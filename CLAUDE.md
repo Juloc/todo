@@ -24,6 +24,7 @@ Built on the shared base of the app family. base version: **0.4.12** (the copy i
 | `src/Todo/Chores/`, `src/Todo/Areas/` | Chores, their rule (`Recurrence`), their numbers (`ChoreStats`), the person's day (`PersonDay`), stores and endpoints. |
 | `tests/Todo.Tests/`, `scripts/test.sh` | The recurring rule and the statistics (pure), the owner checks against PostgreSQL (`OwnerTests`). |
 | `dev/screenshots.sh` | The README pictures with made-up data. |
+| `deploy/stack/`, `.github/workflows/release.yml`, `scripts/check-stack.sh` | The production stack (port 8108), the image of a release, the check of the stack file ([docs/DEPLOY.md](docs/DEPLOY.md)). |
 | `src/Todo/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
 | `src/Todo/wwwroot/` | `index.html`, `app.css` (the accent), `app.js` (frame, settings), `chores.js` (pages), `i18n/` (texts). |
 | `base/` | The copy of the base: C# modules (`src/Base.*`), the look (`ui/`), `RULES.md`, `VERSION`, `MANIFEST`. |

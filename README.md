@@ -50,6 +50,7 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 - How Todo is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - What it is meant to become: [docs/SCOPE.md](docs/SCOPE.md)
+- Running it on a server with a reverse proxy: [docs/DEPLOY.md](docs/DEPLOY.md)
 - Working on Todo: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - The pictures and how they are made: [docs/screenshots/README.md](docs/screenshots/README.md)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)

@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Not released yet
+
+- Todo can run on a server: a ready stack file and an image for every release, with the steps in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## 0.2.1 (2026-11-30)
 
 - **One chore** on a phone shows its four numbers as a 2×2 grid, so the usual gap is always in sight.
