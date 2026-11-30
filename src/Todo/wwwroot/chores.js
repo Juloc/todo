@@ -5,7 +5,7 @@
  * Everything from the base's kit (KIT-02); the one part it lacks, the round tick button, is a stopgap in app.css (CODE-07). */
 import { t, tp, fmtDay, fmtNumber, locale } from '/base/i18n.js';
 import { h, icon, api, openDialog, confirmDialog, actionBar, toast, field, segmented, clearErrors, showErrors, emptyState, badge, errorText, ApiError } from '/base/base.js';
-import { table, chips, numberBox, numberStrip, chart, avatar } from '/base/parts.js';
+import { table, chips, numberBox, numberStrip, avatar } from '/base/parts.js';
 
 /* ---------- days: the server sends local days as "YYYY-MM-DD"; they are compared as days, never as instants ---------- */
 
@@ -48,6 +48,25 @@ function dueBadge(c, today) {
 }
 const lastText = (c, today) => (c.lastOn ? t('chore.last', { when: relDay(c.lastOn, today) }) : t('chore.never'));
 const areaMark = (c) => (c.areaName ? avatar({ name: c.areaName, icon: c.areaIcon || 'home', cat: c.areaCat ?? 0, size: 's' }) : null);
+
+/* ---------- STOPGAP for the base (CODE-07): bars of counts, one per month. chart() of the base draws smooth areas only, which make bumps
+ * between separate monthly counts. Reported to the base chief chat; replace it by the base's bars when the catalogue has them (styles in app.css).
+ * data: [{ label, short, title, n }]. Heights are set through the CSSOM (element.style), never as a style attribute (SEC-02). ---------- */
+function monthBars({ title, data }) {
+  const max = Math.max(1, ...data.map((d) => d.n));
+  const summary = data.map((d) => `${d.title}: ${fmtNumber(d.n)}`).join(', ');
+  const cols = data.map((d) => {
+    const fill = h('span', { class: 'month-bar-fill' + (d.n ? '' : ' none') });
+    fill.style.setProperty('--p', String(Math.round((d.n / max) * 100)));
+    return h('div', { class: 'month-bar' },
+      h('span', { class: 'month-bar-n', text: d.n ? fmtNumber(d.n) : '' }),
+      h('span', { class: 'month-bar-track' }, fill),
+      h('span', { class: 'month-bar-label' }, h('span', { class: 'm-short', text: d.short }), h('span', { class: 'm-narrow', text: d.label })));
+  });
+  return h('section', { class: 'card stack s' },
+    h('h2', { class: 'card-title', text: title }),
+    h('div', { class: 'month-bars', role: 'img', 'aria-label': `${title}: ${summary}` }, cols));
+}
 
 /* ---------- STOPGAP for the base (CODE-07): a round button that ticks a row off in one tap. Reported to the base chief chat;
  * replace it by the base's part when the catalogue has one (styles in app.css). ---------- */
@@ -161,7 +180,8 @@ export function chorePages(pages) {
     const c = d.chore, today = d.today;
     let history = d.completions, next = d.next;
     const gap = d.usualGap == null ? '–' : tp('stats.days', Math.round(d.usualGap));
-    const months = d.months.map((m) => ({ label: dayDate(m.month).toLocaleDateString(locale(), { month: 'short' }),
+    const months = d.months.map((m) => ({ label: dayDate(m.month).toLocaleDateString(locale(), { month: 'narrow' }),
+      short: dayDate(m.month).toLocaleDateString(locale(), { month: 'short' }),
       title: dayDate(m.month).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }), n: m.count }));
 
     const historyList = h('div', { class: 'list' });
@@ -220,13 +240,14 @@ export function chorePages(pages) {
             h('div', { class: 'cluster' },
               h('button', { class: 'btn outline', type: 'button', onclick: () => enterLater(c) }, icon('clock'), t('chore.later')), doneNow)),
           c.note ? h('p', { class: 'pre', text: c.note }) : null),
-        numberStrip([
+        // four numbers as a 2×2 grid on a phone, so the usual gap is never hidden behind a sideways scroll (app.css)
+        h('div', { class: 'stats-grid' }, numberStrip([
           numberBox({ icon: 'check', value: c.count30, label: t('stats.30') }),
           numberBox({ icon: 'chart', value: c.count90, label: t('stats.90') }),
           numberBox({ icon: 'activity', value: c.count365, label: t('stats.365') }),
           numberBox({ icon: 'clock', value: gap, label: t('stats.gap') }),
-        ], t('stats.title')),
-        chart({ title: t('stats.months'), series: [{ key: 'n', label: t('stats.completions'), color: 'var(--accent)' }], data: months }).el,
+        ], t('stats.title'))),
+        monthBars({ title: t('stats.months'), data: months }),
         h('section', { class: 'card stack s' }, h('div', { class: 'card-head' }, h('h2', { class: 'card-title', text: t('history.title') }), badge(fmtNumber(c.total), '')),
           historyList, moreHistory),
         h('div', { class: 'cluster between' },

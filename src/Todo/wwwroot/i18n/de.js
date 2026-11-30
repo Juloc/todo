@@ -91,7 +91,6 @@ export default {
   'stats.days.one': '1 Tag',
   'stats.days.other': '{n} Tage',
   'stats.months': 'Erledigt pro Monat',
-  'stats.completions': 'Erledigt',
   'history.title': 'Verlauf',
   'history.later': 'nachgetragen',
   'history.late.one': '1 Tag zu spät',

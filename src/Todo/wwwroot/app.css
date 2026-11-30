@@ -26,3 +26,20 @@
 .tick-button.done .icon { opacity: 1; color: var(--surface); }
 .tick-button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -4px; }
 @media (prefers-reduced-motion: reduce) { .tick-button::before, .tick-button .icon { transition: none; } }
+
+/* the four numbers of a chore: a 2×2 grid on a phone instead of the base's sideways strip, so none is hidden (reported to the base chief chat) */
+@media (max-width: 599px) {
+  .stats-grid .number-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 0; padding: 0; overflow: visible; }
+  .stats-grid .number-strip .number-box { flex: initial; min-width: 0; }
+}
+
+/* STOPGAP for the base (CODE-07): bars of counts per month (chores.js, monthBars). Tokens only (COLOR-01). */
+.month-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 170px; align-items: stretch; padding-top: var(--s2); }
+.month-bar { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.month-bar-n { font: 600 var(--text-xs)/1.2 var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.month-bar-track { flex: 1 1 auto; display: flex; align-items: flex-end; justify-content: center; width: 100%; border-bottom: 1px solid var(--hair); }
+.month-bar-fill { display: block; width: min(100%, 32px); height: calc(var(--p, 0) * 1%); min-height: 3px; border-radius: 6px 6px 2px 2px; background: var(--accent-ink); }
+.month-bar-fill.none { min-height: 0; height: 0; }
+.month-bar-label { font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
+.month-bar-label .m-narrow { display: none; }
+@media (max-width: 599px) { .month-bars { gap: 3px; } .month-bar-label .m-short { display: none; } .month-bar-label .m-narrow { display: inline; } }
