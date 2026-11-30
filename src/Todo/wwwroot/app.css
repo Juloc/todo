@@ -29,7 +29,8 @@
 
 /* the four numbers of a chore: a 2×2 grid on a phone instead of the base's sideways strip, so none is hidden (reported to the base chief chat) */
 @media (max-width: 599px) {
-  .stats-grid .number-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 0; padding: 0; overflow: visible; }
+  /* the strip is a .swipe: its mask fades the edges and cuts everything at its box (corners, shadows); a grid does not scroll, so neither is needed */
+  .stats-grid .number-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 0; padding: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .stats-grid .number-strip .number-box { flex: initial; min-width: 0; }
 }
 
