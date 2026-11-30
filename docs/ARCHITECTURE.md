@@ -20,7 +20,7 @@ A chore is due on a **day**, not at an instant. The server stores instants in UT
 
 - The person's zone is the setting `todo.zone` (OPS-03; its `SettingRule` accepts only names `TimeZoneInfo.TryFindSystemTimeZoneById` knows, at most 64 characters). While it is unset, `Europe/Berlin` applies; the browser sets it once from `Intl.DateTimeFormat().resolvedOptions().timeZone` when it is unset, and the settings page changes it. A name the server does not know is refused and the default stays (no failure). The runtime image has the zone data (checked on the stack with `Europe/Berlin` and a made-up name).
 - **The stored zone decides the day, not the device.** "Today" is computed on the server from the `TimeProvider` (CODE-05) and that zone; every answer carries `today`. The today page draws itself again when the person comes back to it after ten minutes or more (a page open over midnight).
-- **A stopgap for the base (CODE-07):** a person's time zone with one helper for "today" belongs in the base (calendar has one, todo is the second app, and the two exchange local days). Announced to the base chief; todo switches when the base has it. Until then calendar and todo must use the same zone for the same person (section 9).
+- **A stopgap for the base (CODE-07):** a person's time zone with one helper for "today" belongs in the base (calendar has one, todo is the second app, and the two exchange local days). Announced to the base chief; todo switches when the base has it: at the switch to base 0.6.0, `todo.zone` is renamed to the base's setting key by a small migration of the setting (the stored value is kept). Until then calendar and todo must use the same zone for the same person (section 9).
 - A completion keeps both: `done_at` (the instant, for order) and `done_on` (the local day, for due dates and statistics). `done_on` is the day the person lived and is never recomputed when the zone changes. A completion entered afterwards has only a day: its `done_at` is noon of that day in the zone; ties are broken by `id` (the history's cursor is `(done_on, done_at, id)`, LIST-01).
 - Instants written by the app (`done_at`, `entered_at`) come from the `TimeProvider`. `created_at` and `updated_at` use the database's `now()`, as the base's own tables do; nothing reads them for a decision.
 
@@ -33,7 +33,7 @@ create table area (
   id         uuid primary key,                       -- UUID v7 (Ids.New)
   user_id    uuid not null references users (id) on delete cascade,
   name       text not null,                          -- 1..60, unique per person without regard to case
-  icon       text not null default 'home',           -- one of a fixed list of icons.js names, checked on the server (KIT-01)
+  icon       text not null default 'home',           -- a name of icons.js, checked on the server (KIT-01; see below)
   cat        smallint not null default 0 check (cat between 0 and 9),   -- category colour --cat-N
   created_at timestamptz not null default now(),
   unique (user_id, id)                               -- target of chore's key with its owner
@@ -76,9 +76,10 @@ create index completion_chore_idx on completion (chore_id, done_on desc, done_at
 ```
 
 - **The due day is not stored**; it is derived from the rule and the history (section 4) on every read. Nothing goes stale, and time alone never changes a row.
+- **The symbol of an area** is checked on the server against a list of household icons copied into `AreaEndpoints`. The base will offer icon packs per app; then the server checks against the pack the app uses, not against a copied list. The code stays as it is until the base has the packs.
 - **A completion is part of its chore** (the app's rule on top of DATA-03): it is seen and removed by the chore's owner, whoever made it; `completion.user_id` is only who did it. Every statement reaches a completion through `chore.user_id = $me`, never through `completion.user_id`. On a shared chore (milestone 2) the owner may remove any completion, the other person only their own.
 - **An administrator never sees the private chores, tasks or completions of others** (the owner's decision, scope question 2). Deleting a person is the only act of an administrator on their data. No endpoint reads another person's rows by role; every statement names the person who asks. Test: `OwnerTests.An_admin_sees_no_chore_or_completion_of_another_person`, widened to lists and tasks in milestone 2.
-- **Deleting a completion** is a deliberate act with a confirmation (DIALOG-01) and an undo that puts back the same row (`PUT …/completions/{id}`); nothing deletes one silently (scope rule 2). Deleting a chore deletes its history after a confirmation that says how many completions go with it, guarded by its version; pausing keeps everything.
+- **Deleting a completion** is a deliberate act with a confirmation (DIALOG-01); nothing deletes one silently (scope rule 2). A removed completion waits ten minutes in `completion_trash` (migration `003`); the undo, `POST /api/completions/{id}/restore` without a body, puts back exactly that row for the chore's owner, so nobody can write a made-up history through it. Old rows are swept at every removal and restore. Deleting a chore deletes its history after a confirmation that says how many completions go with it, guarded by its version; pausing keeps everything.
 
 ## 4. The recurring rule
 
@@ -120,16 +121,16 @@ All under `/api`, behind the guard with a session (SEC-03, SEC-04), input throug
 | `GET /api/chores/{id}` | one chore with its numbers and the newest 50 completions; `GET /api/chores/{id}/completions?cursor=` for older ones |
 | `POST /api/chores`, `PUT /api/chores/{id}`, `DELETE /api/chores/{id}?version=` | create, change, delete. `PUT` and `DELETE` carry the version the page showed; a chore that changed meanwhile (a tick on another device) answers 409 `chore.changed` |
 | `PUT /api/chores/{id}/paused` | pause or resume |
-| `POST /api/chores/{id}/done` | tick off: `{ id, on?, note? }`. `id` is made by the page (UUID v7); the same id again changes nothing, an id of another chore answers 409 `completion.taken`. Without `on` it is today (`source = 'tap'`); with an earlier `on` (not in the future, at most three years back) it is entered afterwards (`'later'`). Answers `{ chore, completion }` |
-| `PUT /api/chores/{id}/completions/{cid}` | the undo of a removal: the same row back with its day, times, settled day, source (`tap` or `later` only: calendar writes through its door) and note |
-| `DELETE /api/completions/{id}` | remove one completion, reached through the chore's owner |
+| `POST /api/chores/{id}/done` | tick off: `{ id, on?, note? }`. `id` is made by the page (UUID v7); the same id again on the same chore changes nothing, an id used on another of the person's chores answers 409 `completion.taken`, an id used anywhere else answers 404 (nothing about other people's rows leaks). Without `on` it is today (`source = 'tap'`); with an earlier `on` (not in the future, at most three years back) it is entered afterwards (`'later'`). Answers `{ chore, completion }` |
+| `DELETE /api/completions/{id}` | remove one completion into the trash, reached through the chore's owner |
+| `POST /api/completions/{id}/restore` | the undo of a removal, without a body: the same row back within ten minutes, else 404 |
 | `GET/POST/PUT/DELETE /api/areas…` | the areas of the person; a name is unique without regard to case (`field.taken`) |
 
-**Tested** (`OwnerTests`, against PostgreSQL): another person reads, ticks, enters afterwards, restores, edits, pauses or deletes nothing of a chore, its history or its area, the administrator included, in both directions (DATA-03); an area of another person is refused, also by the database's key; the same completion id twice makes one completion, an id of another chore gives `completion.taken`; edit and delete of an older version answer `chore.changed`; the undo puts back the same row and refuses `source = 'calendar'`; deleting the person who did a completion leaves the history.
+**Tested** (`OwnerTests`, against PostgreSQL): another person reads, ticks, enters afterwards, restores, edits, pauses or deletes nothing of a chore, its history or its area, the administrator included, in both directions (DATA-03); an area of another person is refused, also by the database's key; the same completion id twice makes one completion, an id of another own chore gives `completion.taken`, of another person's chore 404; edit and delete of an older version answer `chore.changed`; the undo puts back the same row for its owner only and only within ten minutes; deleting the person who did a completion leaves the history.
 
 ## 7. Pages of milestone 1
 
-Phone first (MOBILE-01, MOBILE-02), all from the kit (`shell()`, `table()`, `chips()`, `numberStrip()`, `chart()`, `avatar()`, `openDialog()`, `confirmDialog()`, `field()`, `segmented()`, `emptyState()`, `toast()`, `actionBar()`).
+Both the phone and a wide screen are perfect; a page may lean one way (the owner's wording of 2026-11-29, MOBILE-01, MOBILE-02): **Heute** leans to the phone (one tap from the pocket), the **Aufgaben** table to a wide screen (it shows more columns there and two lines per row on a phone). All from the kit (`shell()`, `table()`, `chips()`, `numberStrip()`, `chart()`, `avatar()`, `openDialog()`, `confirmDialog()`, `field()`, `segmented()`, `emptyState()`, `toast()`, `actionBar()`).
 
 1. **Heute** (`#/`): cards Überfällig, Heute dran, Die nächsten 7 Tage; two columns on a wide screen. Each row: a round tick button (44 px) at the left, the name (a link to the chore), below it the area and "2 Tage überfällig" / "zuletzt vor 6 Tagen" / "in 3 Tagen", the area's mark at the right. One tap ticks it off with a toast "„…“ erledigt · Rückgängig". Empty states for "nothing yet" and "all done". The add button stands in the `actionBar()`.
 2. **Aufgaben** (`#/chores`): every chore as a `table()`, filter chips by area, columns name, due, rule, area, last done, count 30 days (the last ones only where the table is wide), "Erledigt" as the row's main action.
@@ -138,7 +139,7 @@ Phone first (MOBILE-01, MOBILE-02), all from the kit (`shell()`, `table()`, `chi
 5. **Neue Aufgabe / bearbeiten**: a dialog: name, area (with "Neuer Bereich …" in place), how it comes back (`segmented()`: Nach Erledigung / Rhythmus / Wochentage, with a line that explains the choice), n and unit or the weekday chips, first due day, note.
 6. **Einstellungen**: the base cards plus the areas (name, symbol, colour) and the time zone.
 
-**A stopgap for the base (CODE-07):** the round tick button (`tickButton()` in `chores.js`, `.tick-button` in `app.css`) is not in the catalogue; announced to the base chief, to be switched when the base has it.
+**A stopgap for the base (CODE-07):** the round tick button (`tickButton()` in `chores.js`, `.tick-button` in `app.css`) is not in the catalogue; announced to the base chief. It stays until base 0.5.1 has it, then todo switches and removes its own.
 
 ## 8. Later milestones (sketch)
 
