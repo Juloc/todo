@@ -12,6 +12,9 @@ The pictures in the main README. They show the real program on a throwaway stack
 | `chore-wide-light.png` | One chore: due day, rule, the numbers for 30, 90 and 365 days, the usual gap, a year by month, the history |
 | `chores-wide-dark.png` | All chores (dark), with the area filter |
 | `chore-phone-dark.png` | One chore on a phone in dark (not in the README; for looking at the phone layout) |
+| `settings-phone-light.png` | The settings on a phone, the whole page: appearance, areas, time zone (not in the README) |
+| `later-phone-dark.png` | Entering a completion afterwards, on a phone in dark (not in the README) |
+| `removal-undone-phone-light.png` | One chore on a phone after a completion was removed and put back with Undo; the test checks the count before, between and after (not in the README) |
 
 The pictured days follow the day of the run: "today" is the day the script runs, and the history lies in the year before it.
 
@@ -31,4 +34,4 @@ ImageMagick then reduces each picture to 256 colours into this folder, and the s
 
 Needs Docker with Compose 2.24 or newer and ImageMagick (`magick`). `SHOTS_KEEP=1 dev/screenshots.sh` keeps the stack for a look (`docker compose -p todo-shots ...`); `dev/screenshots.sh down` removes it. Traces of a failed run are in `~/.cache/todo-shots/out/results`.
 
-Not shown: the settings (areas and time zone), entering a completion afterwards, German.
+Not shown: German.

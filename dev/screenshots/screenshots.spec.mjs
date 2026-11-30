@@ -168,3 +168,46 @@ test('shot ticked-phone-light', async ({ browser }) => {
   await shot(page, errors, 'ticked-phone-light', { toast: true });
   await context.close();
 });
+
+// pictures for looking at the phone layout (not in the README): the settings, entering afterwards, and the undo of a removal
+test('shot settings-phone-light', async ({ browser }) => {
+  const { context, page, errors } = await open(browser, PHONE, 'light');
+  await page.goto('/#/settings');
+  await expect(page.getByRole('heading', { name: 'Areas' })).toBeVisible();
+  await expect(page.getByText('Bathroom').first()).toBeVisible();
+  await shot(page, errors, 'settings-phone-light', { fit: true });
+  await context.close();
+});
+
+/** The detail page of the bathroom chore. */
+async function bathroom(page) {
+  const list = await (await page.request.get('/api/chores?limit=100')).json();
+  await page.goto('/#/chores/' + list.items.find((c) => c.name === 'Clean the bathroom').id);
+  await expect(page.locator('main').getByText('Clean the bathroom').first()).toBeVisible();
+}
+
+test('shot later-phone-dark', async ({ browser }) => {
+  const { context, page, errors } = await open(browser, PHONE, 'dark');
+  await bathroom(page);
+  await page.getByRole('button', { name: 'Enter afterwards' }).click();
+  await expect(page.locator('.dialog')).toBeVisible();
+  await expect(page.getByLabel('Day')).toBeVisible();
+  await shot(page, errors, 'later-phone-dark');
+  await context.close();
+});
+
+test('shot removal-undone-phone-light', async ({ browser }) => {
+  const { context, page, errors } = await open(browser, PHONE, 'light');
+  await bathroom(page);
+  const total = async () => (await (await page.request.get(page.url().replace(/.*#\/chores\//, '/api/chores/'))).json()).chore.total;
+  const before = await total();
+  await page.getByRole('button', { name: 'Remove' }).first().click();
+  await page.locator('.dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.locator('.toast')).toContainText('Completion removed');
+  expect(await total()).toBe(before - 1);
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(total).toBe(before);
+  await expect(page.locator('.dialog')).toHaveCount(0);
+  await shot(page, errors, 'removal-undone-phone-light');
+  await context.close();
+});
