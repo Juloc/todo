@@ -18,5 +18,7 @@ jobs:
           global-json-file: global.json
       - name: Build
         run: dotnet build Todo.slnx
+      - name: Tests
+        run: dotnet test tests/Todo.Tests
       - name: Image
         run: docker build -t todo:ci .
