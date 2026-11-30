@@ -22,7 +22,7 @@ Built on the shared base of the app family. base version: **0.4.12** (the copy i
 |---|---|
 | `src/Todo/Program.cs` | Start: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`, then the app's own services and endpoints. |
 | `src/Todo/Chores/`, `src/Todo/Areas/` | Chores, their rule (`Recurrence`), their numbers (`ChoreStats`), the person's day (`PersonDay`), stores and endpoints. |
-| `tests/Todo.Tests/` | The pure logic: the recurring rule and the statistics. |
+| `tests/Todo.Tests/`, `scripts/test.sh` | The recurring rule and the statistics (pure), the owner checks against PostgreSQL (`OwnerTests`). |
 | `dev/screenshots.sh` | The README pictures with made-up data. |
 | `src/Todo/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
 | `src/Todo/wwwroot/` | `index.html`, `app.css` (the accent), `app.js` (frame, settings), `chores.js` (pages), `i18n/` (texts). |

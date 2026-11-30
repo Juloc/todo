@@ -1,6 +1,6 @@
 # Architecture
 
-How todo is built: milestone 1 as built, with sketches for later milestones. Reviewed on 2026-11-29 by the drift chief (sections 2 to 7 and 10, all points taken in below), section 9 corrected by the calendar chat the same day; todo's chief reviews it next. What to build and why stands in [SCOPE.md](SCOPE.md); what exists in other repositories in [INVENTORY.md](INVENTORY.md). Rules are cited by number from [base/RULES.md](../base/RULES.md). German words in this file are the German texts of keys (I18N-01), given as examples.
+How todo is built: milestone 1 as built, with sketches for later milestones. Reviewed on 2026-11-29 by the drift chief and on 2026-11-30 by todo's chief (all points taken in below); section 9 corrected by the calendar chat on 2026-11-29. Another chief reviews it before milestone 1 is released. What to build and why stands in [SCOPE.md](SCOPE.md); what exists in other repositories in [INVENTORY.md](INVENTORY.md). Rules are cited by number from [base/RULES.md](../base/RULES.md). German words in this file are the German texts of keys (I18N-01), given as examples.
 
 ## 1. Shape
 
@@ -12,7 +12,7 @@ One container plus PostgreSQL (OPS-01), built on the base copy in `base/`. Plain
 | `src/Todo/Areas/` | `AreaStore`, `AreaEndpoints` |
 | `src/Todo/Migrations/` | `002_chores.sql` and on |
 | `src/Todo/wwwroot/` | `app.js` (frame, settings), `chores.js` (pages), `i18n/` |
-| `tests/Todo.Tests/` | `Recurrence` and `ChoreStats` as pure logic (TEST-01); the store and the owner checks are run against a throwaway stack (section 6), not yet as automated database tests |
+| `tests/Todo.Tests/` | `Recurrence` and `ChoreStats` as pure logic; `OwnerTests` against a real PostgreSQL, one schema per test (`scripts/test.sh`, TEST-01) |
 
 ## 2. Days and time zones
 
@@ -77,6 +77,7 @@ create index completion_chore_idx on completion (chore_id, done_on desc, done_at
 
 - **The due day is not stored**; it is derived from the rule and the history (section 4) on every read. Nothing goes stale, and time alone never changes a row.
 - **A completion is part of its chore** (the app's rule on top of DATA-03): it is seen and removed by the chore's owner, whoever made it; `completion.user_id` is only who did it. Every statement reaches a completion through `chore.user_id = $me`, never through `completion.user_id`. On a shared chore (milestone 2) the owner may remove any completion, the other person only their own.
+- **An administrator never sees the private chores, tasks or completions of others** (the owner's decision, scope question 2). Deleting a person is the only act of an administrator on their data. No endpoint reads another person's rows by role; every statement names the person who asks. Test: `OwnerTests.An_admin_sees_no_chore_or_completion_of_another_person`, widened to lists and tasks in milestone 2.
 - **Deleting a completion** is a deliberate act with a confirmation (DIALOG-01) and an undo that puts back the same row (`PUT …/completions/{id}`); nothing deletes one silently (scope rule 2). Deleting a chore deletes its history after a confirmation that says how many completions go with it, guarded by its version; pausing keeps everything.
 
 ## 4. The recurring rule
@@ -120,11 +121,11 @@ All under `/api`, behind the guard with a session (SEC-03, SEC-04), input throug
 | `POST /api/chores`, `PUT /api/chores/{id}`, `DELETE /api/chores/{id}?version=` | create, change, delete. `PUT` and `DELETE` carry the version the page showed; a chore that changed meanwhile (a tick on another device) answers 409 `chore.changed` |
 | `PUT /api/chores/{id}/paused` | pause or resume |
 | `POST /api/chores/{id}/done` | tick off: `{ id, on?, note? }`. `id` is made by the page (UUID v7); the same id again changes nothing, an id of another chore answers 409 `completion.taken`. Without `on` it is today (`source = 'tap'`); with an earlier `on` (not in the future, at most three years back) it is entered afterwards (`'later'`). Answers `{ chore, completion }` |
-| `PUT /api/chores/{id}/completions/{cid}` | the undo of a removal: the same row back with its day, times, settled day, source and note |
+| `PUT /api/chores/{id}/completions/{cid}` | the undo of a removal: the same row back with its day, times, settled day, source (`tap` or `later` only: calendar writes through its door) and note |
 | `DELETE /api/completions/{id}` | remove one completion, reached through the chore's owner |
 | `GET/POST/PUT/DELETE /api/areas…` | the areas of the person; a name is unique without regard to case (`field.taken`) |
 
-**Checked by running** (2026-11-29, a throwaway stack and a second person made by invitation): the second person sees, ticks, changes and removes nothing of the first, and cannot use the first's area or take the id of the first's completion; both directions of DATA-03 hold. The same probe checks the rule, the counts, the gap, the refusals and the undo. It is a script outside the repository; turning it into database tests (TEST-01) is open.
+**Tested** (`OwnerTests`, against PostgreSQL): another person reads, ticks, enters afterwards, restores, edits, pauses or deletes nothing of a chore, its history or its area, the administrator included, in both directions (DATA-03); an area of another person is refused, also by the database's key; the same completion id twice makes one completion, an id of another chore gives `completion.taken`; edit and delete of an older version answer `chore.changed`; the undo puts back the same row and refuses `source = 'calendar'`; deleting the person who did a completion leaves the history.
 
 ## 7. Pages of milestone 1
 
@@ -141,8 +142,9 @@ Phone first (MOBILE-01, MOBILE-02), all from the kit (`shell()`, `table()`, `chi
 
 ## 8. Later milestones (sketch)
 
-- **Milestone 2, the family:** `chore_share (chore_id, user_id, can)` and `list_share` per DATA-03; `chore.rotate boolean` and `person_away (user_id, from, to)`; the next person is whoever has the fewest completions of that chore in the rotation window, ties in a fixed order (scope question 3). Completions carry the person who did it already (`on delete set null`).
-- **Milestone 3:** `task` (one-off, size, due), `list` and `list_item`; reminders through the hub's notify outbox when it exists, switchable per person and per chore or list.
+- **Milestone 2, the family:** the rule of section 3 holds for every new table: no endpoint, the `admin` role included, returns another person's rows unless they are shared with the caller (test `PrivacyTests.An_admin_sees_no_chore_task_or_completion_of_another_person`, also for lists and tasks). `chore_share (chore_id, user_id, can)` and `list_share` per DATA-03; `chore.rotate boolean` and `person_away (user_id, from, to)`; the next person is whoever has the fewest completions of that chore in the rotation window, ties in a fixed order (scope question 3). Completions carry the person who did it already (`on delete set null`).
+- **Milestone 3:** `task` (one-off, size, due), `list` and `list_item`; reminders switchable per person and per chore or list. They depend on push for apps in the hub (`/api/apps/notify`), which JulOS does not offer yet (todo's chief asks the JulOS chief). **Until the hub offers push to apps, reminders come only from the calendar block.**
+- **Milestone 4:** calendar's inbox, areas and app door move into todo; calendar's area `hue` (an angle) maps to todo's `cat` (one of the ten category colours, the nearest hue).
 - **Milestone 5:** `project` and steps as tasks with a `parent_id`; the AI through the hub's gateway, all changes as proposals.
 - **Milestone 6:** the door `/api/v1/tasks` (SEC-07) with `app_key` (`can`: `deliver`, `plan`), Google Tasks read only (`tasks.readonly`).
 
@@ -151,6 +153,8 @@ Phone first (MOBILE-01, MOBILE-02), all from the kit (`shell()`, `table()`, `chi
 A door of its own (SEC-07) under `/api/v1`, an app key of calendar's with `can = {plan}`, one key per installation of calendar. Built in milestone 4, not before.
 
 **Persons.** One key must not see the whole family. calendar registers its people with `PUT /api/v1/planners { "subs": ["…"] }`: the hub `sub` of each of calendar's people who signed in through the hub. todo answers only for registered subs that exist in todo too (matched by `sub`, never by name) and whose switch "my tasks go to the calendar" is on. An item whose person is unregistered or switched off comes once as `gone`. calendar ignores a sub it does not know.
+
+**Only people of the hub.** Planning across the two apps works only for people who sign in through the hub in both apps; local accounts are never matched (by `sub` only, AUTH-13).
 
 **The key of an item** is `(id, occurrence)`. A task has `occurrence: null`; a chore has the due day it stands for. calendar stores `source_ref = "task:<id>"` or `"chore:<id>:<occurrence>"`. An id never changes and is never used again.
 
@@ -194,6 +198,6 @@ PUT /api/v1/items/{id}/{occurrence | "-"}/progress
 
 ## 10. Decided in the review (2026-11-29)
 
-1. **The due day is derived**, not stored on the chore; the settled day is stored on each completion (section 4), and tombstones carry what has no row (section 9).
-2. **The time zone belongs in the base** as a person setting with one helper for "today"; `todo.zone` is a marked stopgap until then (section 2).
-3. **The usual gap is the median of the last 10 gaps**, none older than three years (section 5).
+1. **The due day is derived**, not stored on the chore; `version` and the change time drive the calendar cursor, the settled day is stored on each completion (section 4), and tombstones carry what has no row (section 9).
+2. **The time zone belongs in the base** as a person setting with one helper for "today"; `todo.zone` is a marked stopgap until then (section 2), announced to the base chief.
+3. **The usual gap is the median of the last 10 gaps**, none older than three years (section 5; the drift chief's proposal, agreed by todo's chief).
