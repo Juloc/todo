@@ -2,8 +2,27 @@
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
 :root { --accent-hue: 299; }
 
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-.toolbar .field { flex: 1 1 240px; }
-/* the title of a row is a link (keyboard, a new tab); it reads as the row's name, not as a link in a text */
+/* the title of a table row is a link (keyboard, a new tab); it reads as the row's name, not as a link in a text */
 .table .t-text a { color: inherit; text-decoration: none; }
 @media (hover: hover) { .table .t-text a:hover { text-decoration: underline; } }
+
+/* a row of the today list: the tick at the left, the name is a link to the chore */
+.chore-row { padding-left: var(--s2); }
+.row-link { color: inherit; text-decoration: none; min-height: var(--touch); justify-content: center; }
+@media (hover: hover) { .row-link:hover .row-title { text-decoration: underline; } }
+
+/* the rule of a chore: the number and the unit side by side */
+.rule-row { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.rule-row > [hidden] { display: none; }
+.rule-row:has(> [hidden]) { grid-template-columns: minmax(0, 10rem); }
+
+/* STOPGAP for the base (CODE-07): a round button that ticks a row off in one tap (chores.js, tickButton). Reported to the base chief chat;
+ * when the catalogue has such a part, switch to it and remove this. Colours are tokens only (COLOR-01), the target is 44 px (MOBILE-01). */
+.tick-button { flex: none; display: grid; place-items: center; width: var(--touch); height: var(--touch); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent-ink); cursor: pointer; }
+.tick-button::before { content: ""; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--accent-ink); transition: background var(--dur) var(--ease); }
+.tick-button .icon { grid-area: 1 / 1; width: 18px; height: 18px; color: var(--surface); opacity: 0; transition: opacity var(--dur) var(--ease); }
+@media (hover: hover) { .tick-button:hover::before { background: var(--accent-soft); } .tick-button:hover .icon { opacity: 1; color: var(--on-accent-soft); } }
+.tick-button.done::before { background: var(--accent-ink); }
+.tick-button.done .icon { opacity: 1; color: var(--surface); }
+.tick-button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) { .tick-button::before, .tick-button .icon { transition: none; } }
