@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## 0.2.0 (not released yet)
+## 0.2.0 (2026-11-30)
 
 Milestone 1: chores with statistics.
 
@@ -10,6 +10,7 @@ Milestone 1: chores with statistics.
 - **Chores** come back after the last time, in a fixed rhythm or on fixed weekdays, each in an area with a symbol and a colour.
 - **One chore** shows when it is due, when it was last done, how often in 30, 90 and 365 days, the usual gap, a year by month and its history.
 - A forgotten completion can be **entered afterwards** with its day; a wrong one can be removed.
+- A removed completion can be brought back within 10 minutes.
 - The time zone of each person decides when their day begins (Settings).
 - The example list of the start app is gone (its table is dropped).
 

@@ -10,7 +10,7 @@ Todo keeps the chores of your household: what is due today, ticked off in one ta
 - **Tick it off in one tap.** The next time is worked out by itself. Tapped by mistake? Undo it from the message that appears.
 - **Chores come back the way you want.** A set time after the last time ("7 days after the bathroom was last cleaned"), a fixed rhythm ("every 2 weeks"), or fixed weekdays ("Monday and Thursday").
 - **Know when and how often.** Every chore shows when it was last done, how often in the last 30, 90 and 365 days, its usual gap and a year by month.
-- **Nothing is lost.** Every time a chore is done is kept. A forgotten one can be entered afterwards with its day, and a wrong one can be removed.
+- **Nothing is lost.** Every time a chore is done is kept. A forgotten one can be entered afterwards with its day, and a wrong one can be removed and, within ten minutes, brought back.
 - **Sorted by area.** Kitchen, bathroom, garden: each area has a symbol and a colour, and the list can be filtered by it.
 - **Yours alone.** Everyone you invite signs in with a password and an authenticator app and sees only their own chores. Todo speaks German and English and follows your light or dark setting.
 
