@@ -28,7 +28,6 @@ public sealed record ChoreDetail(ChoreDto Chore, double? UsualGap, IReadOnlyList
 internal static class ChoreEndpoints
 {
     public const int MaxName = 120, MaxNote = 2000, MaxDoneNote = 500, MaxBack = 3 * 365, MaxToday = 200;
-    private static readonly string[] Sources = ["tap", "later", "calendar"];
 
     public static ChoreDto Dto(ChoreRow c, DateOnly today)
     {
@@ -153,8 +152,10 @@ internal static class ChoreEndpoints
             var today = PersonDay.TodayIn(await day.ZoneAsync(me, ctx.RequestAborted), now);
             var v = new Validator();
             var note = v.OptionalText("note", body.Note, MaxDoneNote, multiline: true);
-            var source = v.OneOf("source", body.Source, Sources);
+            // only what the page itself writes; calendar writes through its own door (milestone 4)
+            var source = v.OneOf("source", body.Source, ["tap", "later"]);
             if (body.DoneOn is not { } doneOn || doneOn > today.AddDays(1) || doneOn.DayNumber < today.DayNumber - MaxBack) { v.Fail("doneOn", Validator.OutOfRange); doneOn = today; }
+            if (body.DueOn is { } dueOn && (dueOn.DayNumber > today.DayNumber + 366 || dueOn.DayNumber < today.DayNumber - MaxBack)) v.Fail("dueOn", Validator.OutOfRange);
             if (body.DoneAt is not { } doneAt || doneAt > now.AddMinutes(5)) { v.Fail("doneAt", Validator.OutOfRange); doneAt = now; }
             if (body.EnteredAt is not { } enteredAt || enteredAt > now.AddMinutes(5)) { v.Fail("enteredAt", Validator.OutOfRange); enteredAt = now; }
             if (v.Error is { } error) return error.ToHttp();
