@@ -21,8 +21,10 @@ Built on the shared base of the app family. base version: **0.4.12** (the copy i
 | Where | What |
 |---|---|
 | `src/Todo/Program.cs` | Start: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`, then the app's own services and endpoints. |
-| `src/Todo/Items/` | The example feature (store and endpoints). Replace it by what the app is for; keep the pattern. |
+| `src/Todo/Chores/`, `src/Todo/Areas/` | Chores, their rule (`Recurrence`), their numbers (`ChoreStats`), the person's day (`PersonDay`), stores and endpoints. |
+| `tests/Todo.Tests/` | The pure logic: the recurring rule and the statistics. |
+| `dev/screenshots.sh` | The README pictures with made-up data. |
 | `src/Todo/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
-| `src/Todo/wwwroot/` | `index.html`, `app.css` (the accent), `app.js` (pages), `i18n/` (texts), the PWA files. |
+| `src/Todo/wwwroot/` | `index.html`, `app.css` (the accent), `app.js` (frame, settings), `chores.js` (pages), `i18n/` (texts). |
 | `base/` | The copy of the base: C# modules (`src/Base.*`), the look (`ui/`), `RULES.md`, `VERSION`, `MANIFEST`. |
 | `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |

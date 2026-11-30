@@ -1,105 +1,112 @@
 # Architecture
 
-How todo is built. Draft of 2026-11-29 for milestone 1, with sketches for later milestones. **Not reviewed yet:** another chief reviews it, and the calendar chat corrects section 6. What to build and why stands in [SCOPE.md](SCOPE.md); what exists in other repositories in [INVENTORY.md](INVENTORY.md). Rules are cited by number from [base/RULES.md](../base/RULES.md).
+How todo is built: milestone 1 as built, with sketches for later milestones. Reviewed on 2026-11-29 by the drift chief (sections 2 to 7 and 10, all points taken in below), section 9 corrected by the calendar chat the same day; todo's chief reviews it next. What to build and why stands in [SCOPE.md](SCOPE.md); what exists in other repositories in [INVENTORY.md](INVENTORY.md). Rules are cited by number from [base/RULES.md](../base/RULES.md). German words in this file are the German texts of keys (I18N-01), given as examples.
 
 ## 1. Shape
 
-One container plus PostgreSQL (OPS-01), built on the base copy in `base/`. Plain SQL, every statement names the owner (DATA-01, DATA-03). The browser side is plain modules with the base's kit (CODE-06, CODE-07). The example feature `Items/` goes away with milestone 1 (migration `002` drops `items`).
+One container plus PostgreSQL (OPS-01), built on the base copy in `base/`. Plain SQL, every statement names the owner (DATA-01, DATA-03). The browser side is plain modules with the base's kit (CODE-06, CODE-07). The example feature `Items/` is gone (migration `002` drops `items`).
 
 | Folder | What |
 |---|---|
-| `src/Todo/Chores/` | `ChoreStore` (SQL), `ChoreEndpoints` (API), `Recurrence` (pure: when is it due next), `ChoreStats` (pure: counts and the usual gap) |
+| `src/Todo/Chores/` | `ChoreStore` (SQL), `ChoreEndpoints` (API), `Recurrence` (pure: when is it due next), `ChoreStats` (pure: counts and the usual gap), `PersonDay` (the person's today) |
 | `src/Todo/Areas/` | `AreaStore`, `AreaEndpoints` |
 | `src/Todo/Migrations/` | `002_chores.sql` and on |
-| `src/Todo/wwwroot/` | `app.js` (frame and routes), `chores.js` (pages), `i18n/` |
-| `tests/Todo.Tests/` | `Recurrence` and `ChoreStats` as pure logic, the store against a real PostgreSQL (TEST-01) |
+| `src/Todo/wwwroot/` | `app.js` (frame, settings), `chores.js` (pages), `i18n/` |
+| `tests/Todo.Tests/` | `Recurrence` and `ChoreStats` as pure logic (TEST-01); the store and the owner checks are run against a throwaway stack (section 6), not yet as automated database tests |
 
 ## 2. Days and time zones
 
 A chore is due on a **day**, not at an instant. The server stores instants in UTC (`timestamptz`) and days as `date` in the person's own time zone.
 
-- The person's zone is a setting `todo.zone` (OPS-03, `SettingRule` that accepts only names `TimeZoneInfo.TryFindSystemTimeZoneById` knows, at most 64 characters). The browser sets it once from `Intl.DateTimeFormat().resolvedOptions().timeZone` when it is still empty, and the settings page shows it. Default: `Europe/Berlin`.
-- "Today" is computed on the server from the `TimeProvider` (CODE-05) and that zone. Tests set the time with `ManualTime`.
-- A completion keeps both: `done_at` (the instant, for order and "last by whom") and `done_on` (the local day, for due dates and statistics). A completion entered afterwards has only a day; its `done_at` is noon of that day in the zone, and `entered_at` says when it was typed in.
+- The person's zone is the setting `todo.zone` (OPS-03; its `SettingRule` accepts only names `TimeZoneInfo.TryFindSystemTimeZoneById` knows, at most 64 characters). While it is unset, `Europe/Berlin` applies; the browser sets it once from `Intl.DateTimeFormat().resolvedOptions().timeZone` when it is unset, and the settings page changes it. A name the server does not know is refused and the default stays (no failure). The runtime image has the zone data (checked on the stack with `Europe/Berlin` and a made-up name).
+- **The stored zone decides the day, not the device.** "Today" is computed on the server from the `TimeProvider` (CODE-05) and that zone; every answer carries `today`. The today page draws itself again when the person comes back to it after ten minutes or more (a page open over midnight).
+- **A stopgap for the base (CODE-07):** a person's time zone with one helper for "today" belongs in the base (calendar has one, todo is the second app, and the two exchange local days). Announced to the base chief; todo switches when the base has it. Until then calendar and todo must use the same zone for the same person (section 9).
+- A completion keeps both: `done_at` (the instant, for order) and `done_on` (the local day, for due dates and statistics). `done_on` is the day the person lived and is never recomputed when the zone changes. A completion entered afterwards has only a day: its `done_at` is noon of that day in the zone; ties are broken by `id` (the history's cursor is `(done_on, done_at, id)`, LIST-01).
+- Instants written by the app (`done_at`, `entered_at`) come from the `TimeProvider`. `created_at` and `updated_at` use the database's `now()`, as the base's own tables do; nothing reads them for a decision.
 
 ## 3. Tables (milestone 1)
 
+As in `src/Todo/Migrations/002_chores.sql`:
+
 ```sql
--- 002_chores.sql
 create table area (
   id         uuid primary key,                       -- UUID v7 (Ids.New)
   user_id    uuid not null references users (id) on delete cascade,
-  name       text not null,                          -- 1..60
-  icon       text not null default 'home',           -- a name of icons.js (KIT-01)
+  name       text not null,                          -- 1..60, unique per person without regard to case
+  icon       text not null default 'home',           -- one of a fixed list of icons.js names, checked on the server (KIT-01)
   cat        smallint not null default 0 check (cat between 0 and 9),   -- category colour --cat-N
-  sort       int not null default 0,
   created_at timestamptz not null default now(),
-  unique (user_id, name)
+  unique (user_id, id)                               -- target of chore's key with its owner
 );
+create unique index area_name_idx on area (user_id, lower(name));
 
 create table chore (
   id         uuid primary key,
   user_id    uuid not null references users (id) on delete cascade,
-  area_id    uuid references area (id) on delete set null,
+  area_id    uuid,
   name       text not null,                          -- 1..120
   note       text not null default '',               -- 0..2000
-  -- the recurring rule (section 4)
-  rule_kind  text not null check (rule_kind in ('after', 'every', 'weekdays')),
+  rule_kind  text not null check (rule_kind in ('after', 'every', 'weekdays')),   -- the recurring rule (section 4)
   rule_n     smallint not null default 1 check (rule_n between 1 and 365),
   rule_unit  text not null default 'day' check (rule_unit in ('day', 'week', 'month')),
-  rule_days  smallint not null default 0 check (rule_days between 0 and 127),   -- weekdays as bits, Monday = 1 … Sunday = 64
-  starts_on  date not null,                          -- first due day; anchor of a fixed rhythm
+  rule_days  smallint not null default 0 check (rule_days between 0 and 127),     -- weekdays as bits, Monday = 1 … Sunday = 64
+  starts_on  date not null,                          -- first due day; anchor of a fixed rhythm; nothing is due before it
   paused     boolean not null default false,
   minutes    smallint check (minutes between 1 and 600),   -- size, for calendar later (optional)
-  version    int not null default 1,                 -- +1 on every change of the chore or its history (calendar, section 6)
+  version    int not null default 1,                 -- +1 on every change of the chore or its history: the guard of edit and delete
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  foreign key (user_id, area_id) references area (user_id, id) on delete set null (area_id),   -- never another person's area
+  check (rule_kind <> 'weekdays' or rule_days > 0)
 );
-create index chore_user_idx on chore (user_id, id);
 
 -- the history: every completion, the only source of the statistics (scope rule 2)
 create table completion (
-  id         uuid primary key,
+  id         uuid primary key,                       -- made by the page (UUID v7): the same request twice makes one completion
   chore_id   uuid not null references chore (id) on delete cascade,
-  user_id    uuid not null references users (id) on delete cascade,   -- who did it (milestone 2: another person of a shared chore)
+  user_id    uuid references users (id) on delete set null,   -- who did it; deleting that account leaves the history as it is
   done_on    date not null,                          -- the local day
   done_at    timestamptz not null,
   entered_at timestamptz not null default now(),
+  due_on     date,                                   -- the due day it settled
   source     text not null default 'tap' check (source in ('tap', 'later', 'calendar')),
-  note       text not null default ''
+  note       text not null default '' check (length(note) <= 500)
 );
 create index completion_chore_idx on completion (chore_id, done_on desc, done_at desc);
 ```
 
-- **The due day is not stored**; it is derived from the rule and the last completion (section 4) on every read. A person has tens of chores, not thousands, so this is cheap, and nothing can go stale. A snoozed chore ("not today") is a later milestone (`chore.not_before date`).
-- **Deleting a completion** is a deliberate act with a confirmation (DIALOG-01) and an undo toast; nothing deletes one silently (scope rule 2). Deleting a chore deletes its history after a confirmation that says how many completions go with it; pausing keeps everything.
-- Every statement names `user_id` of the signed-in person (DATA-03); `completion` is reached only through a `chore` of that person in milestone 1.
+- **The due day is not stored**; it is derived from the rule and the history (section 4) on every read. Nothing goes stale, and time alone never changes a row.
+- **A completion is part of its chore** (the app's rule on top of DATA-03): it is seen and removed by the chore's owner, whoever made it; `completion.user_id` is only who did it. Every statement reaches a completion through `chore.user_id = $me`, never through `completion.user_id`. On a shared chore (milestone 2) the owner may remove any completion, the other person only their own.
+- **Deleting a completion** is a deliberate act with a confirmation (DIALOG-01) and an undo that puts back the same row (`PUT …/completions/{id}`); nothing deletes one silently (scope rule 2). Deleting a chore deletes its history after a confirmation that says how many completions go with it, guarded by its version; pausing keeps everything.
 
 ## 4. The recurring rule
 
-Three kinds; the default is `after` (owner, scope question 1).
+Three kinds; the default is `after` (owner, scope question 1). Weeks start on Monday (the bits: Monday = 1 … Sunday = 64; .NET's `DayOfWeek` counts Sunday as 0, `Recurrence.DayBit` maps it, tested).
 
 | Kind | Meaning | Next due day |
 |---|---|---|
-| `after` | n days/weeks/months **after it was last done** ("bathroom 7 days after the last clean") | `last.done_on + n·unit`; never done: `starts_on` |
-| `every` | a fixed rhythm from `starts_on` ("every 2 weeks from Monday 2 Dec") | the first day of the rhythm after `last.done_on` (a late completion does not shift the rhythm); never done: `starts_on` |
-| `weekdays` | on fixed weekdays ("Mon and Thu"), `rule_days` bits, every `rule_n` weeks counted from the week of `starts_on` | the first such day after `last.done_on` (or from `starts_on`) |
+| `after` | n days/weeks/months **after it was last done** ("bathroom 7 days after the last clean") | newest `done_on + n·unit`; never done: `starts_on` |
+| `every` | a fixed rhythm from `starts_on` ("every 2 weeks from Monday 2 Dec") | the first day of the rhythm strictly after the newest of all `done_on` and `due_on`: a late completion does not shift the rhythm, an early one settles the day it was due for |
+| `weekdays` | on fixed weekdays ("Mon and Thu"), every `rule_n` weeks counted from the week of `starts_on` | the first chosen day strictly after the newest of all `done_on` and `due_on` |
 
-- Months add calendar months and clamp to the month's last day (31 Jan + 1 month = 28/29 Feb), then keep the original day of `starts_on` for the next step of an `every` rule.
-- **Overdue** = due day < today; **due** = today; **soon** = within the next 7 days. Overdue chores show how many days late. An overdue `every` or `weekdays` chore is due **once**, not once per missed day: ticking it off moves it to the next day of its rhythm after the completion.
-- Ticking off a chore that is not yet due is allowed (done early); for `after` the next day counts from that completion.
-- `Recurrence.Next(rule, startsOn, lastDoneOn?) -> DateOnly` is a pure function with table tests (TEST-01), the most important tests of the app.
+- **Nothing is due before `starts_on`**, for every kind: moving the start into the future postpones a chore, also one with older history. Changing the kind or n of a chore keeps its history and `starts_on`; the new rule applies from the history as it stands.
+- **Every completion stores the due day it settled** (`due_on`). For a tap: the day it is due now (so "every Monday", ticked on Saturday for the coming Monday, settles that Monday and is next due a week later). For an entry afterwards: the day it was due as the history stood before that day (so a Thursday entry is late for last Monday, not early for the next).
+- Months always step from the anchor (`starts_on` + k·n months), never from the previous day; a day past the month's end clamps to its last day (31 Jan, 28 Feb, 31 Mar).
+- **Overdue** = due day < today; **due** = today; **soon** = within the next 7 days. An overdue `every` or `weekdays` chore is due **once**, not once per missed day.
+- A paused chore is never due; it can still be ticked off or entered afterwards (the history is what happened) and stays paused. The page offers "Erledigt" only while it runs.
+- `Recurrence.Next(rule, startsOn, lastDoneOn?, lastDueOn?) -> DateOnly` is a pure function with table tests (TEST-01).
 
 ## 5. Statistics (from the history only)
 
-`ChoreStats.Of(completions, today)` per chore, computed on read:
+Computed on read:
 
-- **last**: the newest `done_on` and who (milestone 2), shown as "vor 3 Tagen".
-- **count 30 / 90 / 365**: completions with `done_on > today − N`. Two completions on one day count as two.
-- **usual gap**: the **median** of the gaps in days between consecutive distinct `done_on` of the last 365 days (at least 2 completions, else "noch zu wenig Daten"). The median, not the mean, so one forgotten month does not distort it. Shown beside the rule: "alle 7 Tage geplant, üblich 9 Tage".
-- **on time**: share of completions done on or before their due day (later; needs the due day at completion time, so `completion.due_on date` is stored from the start, null for entries afterwards).
+- **last**: the newest `done_on` ("vor 3 Tagen"); who did it follows in milestone 2.
+- **count 30 / 90 / 365**: completions with `today − N < done_on ≤ today`. Two completions on one day count as two.
+- **usual gap**: the **median** of the last 10 gaps between distinct `done_on`, none older than three years, so it works for a yearly chore and shows the present habit of a daily one. It needs three distinct days (two gaps), else the page shows "–". Of an even count it is the mean of the middle two, rounded to whole days on the page. The median, not the mean, so one forgotten month does not distort it.
+- **per month**: completions in each of the last 12 months, for the bar of the year.
+- **on time** (later): share of completions with `done_on ≤ due_on`.
 
-The list loads the numbers for all chores in one statement (`count(*) filter (where done_on > $today - 30)` …, grouped by `chore_id`); the gap is computed in C# from the `done_on` of one chore on its detail page.
+The list loads the counts and the newest day for all chores of the person in one statement (a lateral join through `chore.user_id = $me`); the gap and the months are computed in C# from the days of one chore (at most 2000) on its detail page.
 
 ## 6. API (milestone 1)
 
@@ -107,66 +114,86 @@ All under `/api`, behind the guard with a session (SEC-03, SEC-04), input throug
 
 | Method and path | What |
 |---|---|
-| `GET /api/today` | due and overdue chores of today, then the next 7 days: `{ today, overdue[], due[], soon[] }`, each with area, rule, due day, last, counts |
-| `GET /api/chores?area=&cursor=` | all chores with their state (LIST-01 cursor by name then id) |
-| `GET /api/chores/{id}` | one chore with stats and the newest 50 completions; `GET /api/chores/{id}/completions?cursor=` for older ones |
-| `POST /api/chores`, `PUT /api/chores/{id}`, `DELETE /api/chores/{id}` | create, change, delete (DELETE needs `?confirm=<count of completions>`, so a stale page cannot delete more than it showed) |
-| `POST /api/chores/{id}/done` | tick off: `{ on?: date, note? }`; without `on` it is today and `source = 'tap'`, with `on` (not in the future, at most 365 days back) `source = 'later'`. Answers the chore with its new due day and stats. Twice in one second for one chore makes one completion (the tap that arrives twice) |
-| `DELETE /api/completions/{id}` | remove one completion (confirmed in the page, undo through `POST …/done` with the same day) |
-| `GET/POST/PUT/DELETE /api/areas…` | the areas of the person |
+| `GET /api/today` | what is overdue, due today and in the next 7 days, the most urgent first: `{ today, items[], more }`, clamped to 200 items (LIST-01; `more` says the rest is in the list of all chores). The derived due day cannot be a SQL key, so the server loads the person's chores and sorts in C# |
+| `GET /api/chores?area=&cursor=&limit=` | all chores with their state, by name (LIST-01, cursor `(lower(name), id)`) |
+| `GET /api/chores/{id}` | one chore with its numbers and the newest 50 completions; `GET /api/chores/{id}/completions?cursor=` for older ones |
+| `POST /api/chores`, `PUT /api/chores/{id}`, `DELETE /api/chores/{id}?version=` | create, change, delete. `PUT` and `DELETE` carry the version the page showed; a chore that changed meanwhile (a tick on another device) answers 409 `chore.changed` |
+| `PUT /api/chores/{id}/paused` | pause or resume |
+| `POST /api/chores/{id}/done` | tick off: `{ id, on?, note? }`. `id` is made by the page (UUID v7); the same id again changes nothing, an id of another chore answers 409 `completion.taken`. Without `on` it is today (`source = 'tap'`); with an earlier `on` (not in the future, at most three years back) it is entered afterwards (`'later'`). Answers `{ chore, completion }` |
+| `PUT /api/chores/{id}/completions/{cid}` | the undo of a removal: the same row back with its day, times, settled day, source and note |
+| `DELETE /api/completions/{id}` | remove one completion, reached through the chore's owner |
+| `GET/POST/PUT/DELETE /api/areas…` | the areas of the person; a name is unique without regard to case (`field.taken`) |
+
+**Checked by running** (2026-11-29, a throwaway stack and a second person made by invitation): the second person sees, ticks, changes and removes nothing of the first, and cannot use the first's area or take the id of the first's completion; both directions of DATA-03 hold. The same probe checks the rule, the counts, the gap, the refusals and the undo. It is a script outside the repository; turning it into database tests (TEST-01) is open.
 
 ## 7. Pages of milestone 1
 
-Phone first (MOBILE-01, MOBILE-02), all from the kit (`shell()`, `table()`, `chips()`, `foldCard()`, `numberStrip()`, `spark()`, `openDialog()`, `field()`, `emptyState()`, `toast()`, `actionBar()`).
+Phone first (MOBILE-01, MOBILE-02), all from the kit (`shell()`, `table()`, `chips()`, `numberStrip()`, `chart()`, `avatar()`, `openDialog()`, `confirmDialog()`, `field()`, `segmented()`, `emptyState()`, `toast()`, `actionBar()`).
 
-1. **Heute** (`#/`): sections Überfällig, Heute, Bald. Each row: a round tick button (44 px) at the left, the name, below it the area and "seit 3 Tagen fällig" / "zuletzt vor 6 Tagen". One tap ticks it off: the row lights (`flash()`) and leaves with a toast "Erledigt · Rückgängig". Empty state: "Alles erledigt" with a link to the chores. The add button stands in the `actionBar()`.
-2. **Aufgaben** (`#/chores`): every chore as a `table()`, filter chips by area, columns name, area, rule, next due, last done, count 30 days (wide only). A paused chore is greyed.
-3. **Eine Aufgabe** (`#/chores/:id`): the head with name, area, rule and next due; a `numberStrip()` with "30 Tage", "90 Tage", "365 Tage", "üblicher Abstand"; a small bar of completions per month over a year (`chart()` or `spark()`); the history as a list by day with "nachgetragen" marked; buttons "Erledigt", "Nachtragen", edit, pause, delete.
+1. **Heute** (`#/`): cards Überfällig, Heute dran, Die nächsten 7 Tage; two columns on a wide screen. Each row: a round tick button (44 px) at the left, the name (a link to the chore), below it the area and "2 Tage überfällig" / "zuletzt vor 6 Tagen" / "in 3 Tagen", the area's mark at the right. One tap ticks it off with a toast "„…“ erledigt · Rückgängig". Empty states for "nothing yet" and "all done". The add button stands in the `actionBar()`.
+2. **Aufgaben** (`#/chores`): every chore as a `table()`, filter chips by area, columns name, due, rule, area, last done, count 30 days (the last ones only where the table is wide), "Erledigt" as the row's main action.
+3. **Eine Aufgabe** (`#/chores/:id`): the due day as a badge and a date, when it was last done, "Nachtragen" and "Erledigt"; a `numberStrip()` with 30 Tage, 90 Tage, ein Jahr, üblicher Abstand; a `chart()` of the year by month; the history with "nachgetragen" and "n Tage zu spät", each with remove; delete and pause at the bottom.
 4. **Nachtragen**: a dialog with a date field (default yesterday, not in the future) and a note.
-5. **Neue Aufgabe / bearbeiten**: a dialog: name, area (a `select` with "Neuer Bereich…"), how often (`segmented()`: "nach dem letzten Mal" / "fester Rhythmus" / "an Wochentagen"), n and unit, weekday chips, first due day, note.
-6. **Einstellungen**: the base cards plus the areas (name, icon, colour) and the time zone.
+5. **Neue Aufgabe / bearbeiten**: a dialog: name, area (with "Neuer Bereich …" in place), how it comes back (`segmented()`: Nach Erledigung / Rhythmus / Wochentage, with a line that explains the choice), n and unit or the weekday chips, first due day, note.
+6. **Einstellungen**: the base cards plus the areas (name, symbol, colour) and the time zone.
+
+**A stopgap for the base (CODE-07):** the round tick button (`tickButton()` in `chores.js`, `.tick-button` in `app.css`) is not in the catalogue; announced to the base chief, to be switched when the base has it.
 
 ## 8. Later milestones (sketch)
 
-- **Milestone 2, the family:** `chore_share (chore_id, user_id, can)` and `list_share` per DATA-03; `chore.rotate boolean` and `person_away (user_id, from, to)`; the next person is whoever has the fewest completions of that chore in the rotation window, ties in a fixed order (scope question 3). Completions carry the person who did it already.
+- **Milestone 2, the family:** `chore_share (chore_id, user_id, can)` and `list_share` per DATA-03; `chore.rotate boolean` and `person_away (user_id, from, to)`; the next person is whoever has the fewest completions of that chore in the rotation window, ties in a fixed order (scope question 3). Completions carry the person who did it already (`on delete set null`).
 - **Milestone 3:** `task` (one-off, size, due), `list` and `list_item`; reminders through the hub's notify outbox when it exists, switchable per person and per chore or list.
 - **Milestone 5:** `project` and steps as tasks with a `parent_id`; the AI through the hub's gateway, all changes as proposals.
 - **Milestone 6:** the door `/api/v1/tasks` (SEC-07) with `app_key` (`can`: `deliver`, `plan`), Google Tasks read only (`tasks.readonly`).
 
-## 9. The interface for calendar (sketch for milestone 4; the calendar chat corrects it)
+## 9. The interface for calendar (milestone 4; corrected by the calendar chat on 2026-11-29)
 
-A door of its own (SEC-07) under `/api/v1`, an app key of calendar's with `can = {plan}`, one key per installation of calendar. Persons are matched by the hub's `sub`, never by name (INVENTORY question 4); a person who exists in only one app is not planned. Per person a switch says whether todo's items go to calendar at all (scope, milestone 4).
+A door of its own (SEC-07) under `/api/v1`, an app key of calendar's with `can = {plan}`, one key per installation of calendar. Built in milestone 4, not before.
+
+**Persons.** One key must not see the whole family. calendar registers its people with `PUT /api/v1/planners { "subs": ["…"] }`: the hub `sub` of each of calendar's people who signed in through the hub. todo answers only for registered subs that exist in todo too (matched by `sub`, never by name) and whose switch "my tasks go to the calendar" is on. An item whose person is unregistered or switched off comes once as `gone`. calendar ignores a sub it does not know.
+
+**The key of an item** is `(id, occurrence)`. A task has `occurrence: null`; a chore has the due day it stands for. calendar stores `source_ref = "task:<id>"` or `"chore:<id>:<occurrence>"`. An id never changes and is never used again.
 
 ```
-GET /api/v1/plannable?since=<cursor>&limit=200
+GET /api/v1/plannable                    full read: every open item, no done or gone ones; calendar removes what is missing
+GET /api/v1/plannable?since=<cursor>     changes since the cursor
 200 { "items": [ {
-        "id": "uuid",                  // todo's id of the task or of the chore
-        "kind": "task" | "chore",
-        "occurrence": "2026-12-02",    // chores: the due day this item stands for; null for a task
-        "version": 7,                  // grows with every change; calendar re-plans when it grows
-        "sub": "hub-subject",          // whose it is
+        "id": "uuid", "kind": "task" | "chore",
+        "occurrence": "2026-12-02" | null,
+        "version": 7,                    // per item, strictly growing, also for chores
+        "sub": "hub-subject",
         "title": "…", "area": { "id": "uuid", "name": "…" },
-        "minutes": 30, "minPart": 15, "splittable": false,
-        "due": "2026-12-02", "notBefore": null, "priority": 0,
-        "state": "open" | "done" | "deleted"   // deleted and done come once so calendar can sweep
+        "minutes": 30 | null,            // null: calendar plans 30 and marks the block as estimated
+        "minPart": 15 | null, "splittable": false,
+        "due": "2026-12-02" | null, "notBefore": null,   // local dates of the person
+        "priority": 2,                   // 1 to 3, 2 is the default (calendar's range)
+        "state": "open" | "done" | "gone"
       } ],
-      "next": "<cursor>", "more": false }
+      "next": "<opaque cursor>" }
+410 { "code": "cursor_expired" }        calendar then does a full read
 ```
 
-- The cursor is the largest `(changed_at, id)` seen; calendar keeps it and asks again. A chore yields one item per due occurrence: only the next one (the occurrence is the item, INVENTORY question 3).
+- **The cursor is opaque.** Behind it stands a change sequence (`change_seq bigint` from one sequence, set on every change of a plannable item). A read hands out only rows below the oldest transaction still running (`pg_snapshot_xmin(pg_current_snapshot())`, the row's `xmin` noted with it), so a transaction that commits later never falls behind a cursor that was already passed. With nothing new the answer is 200 with empty `items` and the same `next`; calendar asks about once a minute and is idempotent on `(id, occurrence, version)`.
+- **The version** grows when title, minutes, minPart, splittable, due, notBefore, priority or state change (an area rename may raise it too; then it touches every chore that shows that name).
+- **Tombstones.** A deleted chore or task has no row left, so its end is written to a small table (`gone (kind, id, occurrence, change_seq)`) that the cursor reads too. An occurrence that a tick settled is sent from its completion (`due_on`) with `state: "done"`, not inferred from the chore's higher version.
+- **Days.** `occurrence` and `due` are local days of the person; todo and calendar must use the same zone for that person, or the item names its zone (decided in milestone 4, best through the base's person zone of section 2).
+- **A chore** yields only its next occurrence. When it moves on (done, skipped, or its day passed and a new one is due), the old occurrence is sent once with `state: "done"` or `"gone"`, then the new occurrence arrives as a new item.
+- **Never a note.** No note field reaches calendar: it could reach calendar's AI (scope rule 1).
 
 ```
-PUT /api/v1/tasks/{id}/progress
-{ "occurrence": "2026-12-02" | null, "state": "planned" | "done" | "skipped",
-  "minutesDone": 30, "at": "2026-12-02T09:30:00Z", "version": 7 }
-200 { "version": 8, "state": "done" }      409 when version is older and the item changed meanwhile
+PUT /api/v1/items/{id}/{occurrence | "-"}/progress
+{ "state": "planned" | "done" | "skipped", "plannedFor": "2026-12-02" | null,
+  "minutesDone": 30, "skips": 1, "at": "2026-12-02T09:30:00Z" }
+200 { "state": "done", "version": 8 }   410 for an item that is gone or deleted (calendar removes its blocks)
 ```
 
-- `done` writes a completion with `source = 'calendar'`; the first app in which the person ticks it off wins, the other follows (scope). A second `done` for the same occurrence changes nothing (idempotent).
-- Without todo, calendar keeps planning what it last read (CODE-01).
+- A report is calendar telling what happened, not an edit: **no version guard.** `planned` and `skipped` are last-write-wins by `at`; `done` is idempotent (a second one changes nothing). The answer's version lets calendar recognise its own echo.
+- `done` writes a completion with `source = 'calendar'` and, for a chore, the next occurrence follows in `plannable`. When the person ticks it off in todo first, calendar learns it from `plannable` (`state: "done"`) and marks its block done, not removed. The first app to tick it off wins (scope).
+- Without todo, calendar keeps planning what it last read (CODE-01); its reports wait in its outbox and are sent oldest first, `at` keeps the order.
+- **Open for the owner (milestone 4):** a task without minutes: planned with 30 (calendar's proposal), or not planned at all.
 
-## 10. Open for the review
+## 10. Decided in the review (2026-11-29)
 
-1. Is a derived due day (no stored `due_on`) right, or should it be stored for the calendar cursor? Proposal: derived; `version` and `changed_at` on `chore` drive the cursor.
-2. The time zone as a person setting of todo, or should the base offer one for every app? (Ask the base chief; calendar has its own.)
-3. Median gap over 365 days, or over the last 10 completions?
+1. **The due day is derived**, not stored on the chore; the settled day is stored on each completion (section 4), and tombstones carry what has no row (section 9).
+2. **The time zone belongs in the base** as a person setting with one helper for "today"; `todo.zone` is a marked stopgap until then (section 2).
+3. **The usual gap is the median of the last 10 gaps**, none older than three years (section 5).
