@@ -132,9 +132,11 @@ internal static class ChoreEndpoints
             var doneOn = on ?? today;
             // the due day it settles: for a tap the day it is due now (an early tick settles the coming day), for an entry afterwards
             // the day it was due as the history stood before that day (so Thursday is late for Monday, not early for next Monday)
-            DateOnly dueOn;
-            if (later) { var (done, due) = await chores.StandBeforeAsync(me, id, doneOn, ctx.RequestAborted); dueOn = Recurrence.Next(c.Rule, c.StartsOn, done, due); }
-            else dueOn = Recurrence.Next(c.Rule, c.StartsOn, c.LastDoneOn, c.LastDueOn);
+            // (a day before the chore's first day settles nothing: the chore was not due yet, and a settled day after it would push the rhythm on)
+            DateOnly? dueOn;
+            if (!later) dueOn = Recurrence.Next(c.Rule, c.StartsOn, c.LastDoneOn, c.LastDueOn);
+            else if (doneOn < c.StartsOn) dueOn = null;
+            else { var (done, due) = await chores.StandBeforeAsync(me, id, doneOn, ctx.RequestAborted); dueOn = Recurrence.Next(c.Rule, c.StartsOn, done, due); }
             var k = new Completion(body!.Id!.Value, doneOn, later ? PersonDay.NoonOf(doneOn, zone) : now, now, dueOn, later ? "later" : "tap", note);
             return await chores.CompleteAsync(me, id, k, ctx.RequestAborted) switch
             {

@@ -183,3 +183,26 @@ public class OwnerTests
         Assert.Equal(2, (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("chore").GetProperty("total").GetInt32());
     }
 }
+
+/// <summary>The settled day of a completion entered afterwards (docs/ARCHITECTURE.md, section 4), through the API against PostgreSQL.</summary>
+public class SettledDayTests
+{
+    [Fact]
+    public async Task An_entry_before_the_first_day_settles_nothing_and_a_late_one_keeps_the_rhythm()
+    {
+        await using var db = await TestDb.CreateAsync();
+        using var app = new TestApp(db);
+        var anna = await TestPeople.AdminAsync(app, "anna");
+        var today = DateOnly.Parse((await anna.Get("/api/today")).Body.GetProperty("today").GetString()!);
+        var made = await anna.Post("/api/chores", new { name = "Water the plants", kind = "every", n = 7, unit = "day", startsOn = today });
+        var chore = made.Body.GetProperty("id").GetString();
+
+        // done four days before the chore existed: it stays due today
+        var early = await anna.Post($"/api/chores/{chore}/done", new { id = Guid.CreateVersion7(), on = today.AddDays(-4) });
+        Assert.Equal(today.ToString("yyyy-MM-dd"), early.Body.GetProperty("chore").GetProperty("due").GetString());
+        // ticked today: next week
+        var tick = await anna.Post($"/api/chores/{chore}/done", new { id = Guid.CreateVersion7() });
+        Assert.Equal(today.AddDays(7).ToString("yyyy-MM-dd"), tick.Body.GetProperty("chore").GetProperty("due").GetString());
+    }
+}
+
