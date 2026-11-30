@@ -56,8 +56,6 @@ public class OwnerTests
 
         Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/chores/{chore}/done", new { id = NewId() })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/chores/{chore}/done", new { id = NewId(), on = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-3)) })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Put($"/api/chores/{chore}/completions/{NewId()}",
-            new { doneOn = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2)), doneAt = DateTimeOffset.UtcNow.AddDays(-2), enteredAt = DateTimeOffset.UtcNow.AddDays(-2), source = "tap", note = "" })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Put($"/api/chores/{chore}", Chore("Mine now", version: version))).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Put($"/api/chores/{chore}/paused", new { paused = true })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Delete($"/api/chores/{chore}?version={version}")).Status);
@@ -120,8 +118,9 @@ public class OwnerTests
         var taken = await w.Anna.Post($"/api/chores/{other}/done", new { id = completion });
         Assert.Equal(HttpStatusCode.Conflict, taken.Status);
         Assert.Equal("completion.taken", Id(taken.Body, "error"));
+        // on another person's chore the same id is "not found": the answer tells nothing about Anna's rows
         var bens = Id((await w.Ben.Post("/api/chores", Chore("Feed the fish"))).Body);
-        Assert.Equal(HttpStatusCode.Conflict, (await w.Ben.Post($"/api/chores/{bens}/done", new { id = completion })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/chores/{bens}/done", new { id = completion })).Status);
         Assert.Equal(1, await w.Db.Data.ScalarAsync<long>("select count(*) from completion", CancellationToken.None));
 
         // a tick needs the id
@@ -150,7 +149,7 @@ public class OwnerTests
     }
 
     [Fact]
-    public async Task The_undo_of_a_removal_puts_back_the_same_row_and_only_as_the_page_writes_it()
+    public async Task The_undo_of_a_removal_puts_back_the_same_row_for_its_owner_within_ten_minutes()
     {
         await using var w = await StartAsync();
         var (_, chore, completion, _) = await AnnasAsync(w);
@@ -159,16 +158,16 @@ public class OwnerTests
         Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Delete($"/api/completions/{completion}")).Status);
         Assert.Equal(0, (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("chore").GetProperty("total").GetInt32());
 
-        object Row(string source) => new
-        {
-            doneOn = before.GetProperty("doneOn").GetString(), doneAt = before.GetProperty("doneAt").GetString(), enteredAt = before.GetProperty("enteredAt").GetString(),
-            dueOn = before.GetProperty("dueOn").GetString(), source, note = "",
-        };
-        var forged = await w.Anna.Put($"/api/chores/{chore}/completions/{completion}", Row("calendar"));   // calendar writes only through its door
-        Assert.Equal(HttpStatusCode.BadRequest, forged.Status);
-        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Put($"/api/chores/{chore}/completions/{completion}", Row("tap"))).Status);
-        var after = (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("completions")[0];
-        Assert.Equal(before.ToString(), after.ToString());
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/completions/{completion}/restore")).Status);       // not his
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Post($"/api/completions/{completion}/restore")).Status);
+        Assert.Equal(before.ToString(), (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("completions")[0].ToString());
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Post($"/api/completions/{completion}/restore")).Status);     // once
+
+        // after the window it is gone for good
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Delete($"/api/completions/{completion}")).Status);
+        await w.Db.Data.ExecAsync("update completion_trash set removed_at = removed_at - interval '11 minutes'", CancellationToken.None);
+        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Post($"/api/completions/{completion}/restore")).Status);
+        Assert.Equal(0, await w.Db.Data.ScalarAsync<long>("select count(*) from completion_trash", CancellationToken.None));
     }
 
     [Fact]

@@ -184,7 +184,7 @@ export function chorePages(pages) {
       try {
         await api('DELETE', '/api/completions/' + k.id);
         toast(t('history.removed'), { kind: 'ok', action: { label: t('common.undo'), run: async () => {
-          try { await api('PUT', `/api/chores/${c.id}/completions/${k.id}`, { doneOn: k.doneOn, doneAt: k.doneAt, enteredAt: k.enteredAt, dueOn: k.dueOn, source: k.source, note: k.note }); pages.refresh(); }
+          try { await api('POST', `/api/completions/${k.id}/restore`); pages.refresh(); }
           catch (e) { toast(errorText(e), { kind: 'danger' }); }
         } } });
         pages.refresh();

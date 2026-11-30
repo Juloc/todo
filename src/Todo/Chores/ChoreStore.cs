@@ -138,17 +138,26 @@ public sealed class ChoreStore(NpgsqlDataSource db)
         return rows[0];
     }
 
+    /// <summary>How long a removed completion can be put back.</summary>
+    public static readonly TimeSpan TrashWindow = TimeSpan.FromMinutes(10);
+
     /// <summary>
-    /// Writes one completion with the id the page made (UUID v7). The same id again changes nothing, so a request sent twice (a retry, a double tap)
-    /// makes one completion, and the undo of a removal puts back the same row. One transaction locks the chore.
+    /// Writes one completion with the id the page made (UUID v7). The same id again on the same chore changes nothing, so a request sent twice (a retry,
+    /// a double tap) makes one completion. An id already used on another of the person's chores is Stale (completion.taken); an id used anywhere else
+    /// is NotFound, so the answer tells nothing about other people's rows. One transaction locks the chore.
     /// </summary>
     public Task<Change> CompleteAsync(Guid userId, Guid choreId, Completion k, CancellationToken ct = default) =>
         db.InTransactionAsync(async (conn, tx) =>
         {
             await using (var lk = conn.Cmd(tx, "select 1 from chore where user_id = $1 and id = $2 for update", userId, choreId))
                 if (await lk.ExecuteScalarAsync(ct) is null) return Change.NotFound;
-            await using (var same = conn.Cmd(tx, "select chore_id from completion where id = $1", k.Id))
-                if (await same.ExecuteScalarAsync(ct) is Guid owner) return owner == choreId ? Change.Done : Change.Stale;   // an id of another chore: refused
+            await using (var same = conn.Cmd(tx,
+                """
+                select c.id, c.user_id = $2 from (select chore_id from completion where id = $1 union all select chore_id from completion_trash where id = $1) x
+                join chore c on c.id = x.chore_id limit 1
+                """, k.Id, userId))
+            await using (var r = await same.ExecuteReaderAsync(ct))
+                if (await r.ReadAsync(ct)) return !r.GetBoolean(1) ? Change.NotFound : r.GetGuid(0) == choreId ? Change.Done : Change.Stale;
             await conn.ExecAsync(tx,
                 "insert into completion (id, chore_id, user_id, done_on, done_at, entered_at, due_on, source, note) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing",
                 ct, k.Id, choreId, userId, k.DoneOn, k.DoneAt, k.EnteredAt, k.DueOn, k.Source, k.Note);
@@ -156,19 +165,38 @@ public sealed class ChoreStore(NpgsqlDataSource db)
             return Change.Done;
         }, ct);
 
-    /// <summary>One completion of a chore of the person, or null.</summary>
-    public Task<Completion?> FindCompletionAsync(Guid userId, Guid completionId, CancellationToken ct = default) =>
-        db.FirstAsync(
-            "select k.id, k.done_on, k.done_at, k.entered_at, k.due_on, k.source, k.note from completion k join chore c on c.id = k.chore_id where c.user_id = $1 and k.id = $2",
-            ReadCompletion, ct, userId, completionId);
-
-    /// <summary>Removes one completion of a chore of the person (asked for in the page; scope rule 2: never silently). Returns its chore, null when not found.</summary>
-    public Task<Guid?> DeleteCompletionAsync(Guid userId, Guid completionId, CancellationToken ct = default) =>
+    /// <summary>
+    /// Removes one completion of a chore of the person (asked for in the page; scope rule 2: never silently) into the trash, where it waits
+    /// <see cref="TrashWindow"/> for its undo. Returns its chore, null when not found.
+    /// </summary>
+    public Task<Guid?> DeleteCompletionAsync(Guid userId, Guid completionId, DateTimeOffset now, CancellationToken ct = default) =>
         db.InTransactionAsync<Guid?>(async (conn, tx) =>
         {
+            await conn.ExecAsync(tx, "delete from completion_trash where removed_at < $1", ct, now - TrashWindow);
             Guid? chore = null;
             await using (var cmd = conn.Cmd(tx,
-                "delete from completion k using chore c where c.id = k.chore_id and c.user_id = $1 and k.id = $2 returning k.chore_id", userId, completionId))
+                """
+                with gone as (delete from completion k using chore c where c.id = k.chore_id and c.user_id = $1 and k.id = $2 returning k.*)
+                insert into completion_trash (id, chore_id, user_id, done_on, done_at, entered_at, due_on, source, note, removed_at)
+                select id, chore_id, user_id, done_on, done_at, entered_at, due_on, source, note, $3 from gone returning chore_id
+                """, userId, completionId, now))
+                if (await cmd.ExecuteScalarAsync(ct) is Guid g) chore = g;
+            if (chore is { } id) await conn.ExecAsync(tx, "update chore set version = version + 1 where id = $1", ct, id);
+            return chore;
+        }, ct);
+
+    /// <summary>Puts a removed completion back exactly as it was, within <see cref="TrashWindow"/>, only on a chore of the person. Returns its chore, null when not found.</summary>
+    public Task<Guid?> RestoreCompletionAsync(Guid userId, Guid completionId, DateTimeOffset now, CancellationToken ct = default) =>
+        db.InTransactionAsync<Guid?>(async (conn, tx) =>
+        {
+            await conn.ExecAsync(tx, "delete from completion_trash where removed_at < $1", ct, now - TrashWindow);
+            Guid? chore = null;
+            await using (var cmd = conn.Cmd(tx,
+                """
+                with back as (delete from completion_trash t using chore c where c.id = t.chore_id and c.user_id = $1 and t.id = $2 returning t.*)
+                insert into completion (id, chore_id, user_id, done_on, done_at, entered_at, due_on, source, note)
+                select id, chore_id, user_id, done_on, done_at, entered_at, due_on, source, note from back returning chore_id
+                """, userId, completionId))
                 if (await cmd.ExecuteScalarAsync(ct) is Guid g) chore = g;
             if (chore is { } id) await conn.ExecAsync(tx, "update chore set version = version + 1 where id = $1", ct, id);
             return chore;

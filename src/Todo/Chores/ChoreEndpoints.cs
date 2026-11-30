@@ -7,8 +7,6 @@ namespace Todo.Chores;
 public sealed record ChoreRequest(string? Name, string? Note, Guid? AreaId, string? Kind, int? N, string? Unit, int? Days, DateOnly? StartsOn, bool? Paused, int? Minutes, int? Version);
 /// <summary>Id: made by the page (UUID v7), so the same request twice makes one completion.</summary>
 public sealed record DoneRequest(Guid? Id, DateOnly? On, string? Note);
-/// <summary>A removed completion put back as it was (the undo of a removal).</summary>
-public sealed record RestoreRequest(DateOnly? DoneOn, DateTimeOffset? DoneAt, DateTimeOffset? EnteredAt, DateOnly? DueOn, string? Source, string? Note);
 public sealed record PauseRequest(bool? Paused);
 
 /// <summary>A chore as the page sees it: the stored chore, its due day and state worked out for today, and its numbers.</summary>
@@ -146,32 +144,12 @@ internal static class ChoreEndpoints
             };
         });
 
-        // the undo of a removal: the same row back, as it was
-        app.MapPut("/api/chores/{id:guid}/completions/{cid:guid}", async (Guid id, Guid cid, RestoreRequest body, HttpContext ctx, ChoreStore chores, PersonDay day) =>
-        {
-            var me = ctx.Person().UserId;
-            var now = day.Now;
-            var today = PersonDay.TodayIn(await day.ZoneAsync(me, ctx.RequestAborted), now);
-            var v = new Validator();
-            var note = v.OptionalText("note", body.Note, MaxDoneNote, multiline: true);
-            // only what the page itself writes; calendar writes through its own door (milestone 4)
-            var source = v.OneOf("source", body.Source, ["tap", "later"]);
-            if (body.DoneOn is not { } doneOn || doneOn > today.AddDays(1) || doneOn.DayNumber < today.DayNumber - MaxBack) { v.Fail("doneOn", Validator.OutOfRange); doneOn = today; }
-            if (body.DueOn is { } dueOn && (dueOn.DayNumber > today.DayNumber + 366 || dueOn.DayNumber < today.DayNumber - MaxBack)) v.Fail("dueOn", Validator.OutOfRange);
-            if (body.DoneAt is not { } doneAt || doneAt > now.AddMinutes(5)) { v.Fail("doneAt", Validator.OutOfRange); doneAt = now; }
-            if (body.EnteredAt is not { } enteredAt || enteredAt > now.AddMinutes(5)) { v.Fail("enteredAt", Validator.OutOfRange); enteredAt = now; }
-            if (v.Error is { } error) return error.ToHttp();
-            var k = new Completion(cid, doneOn, doneAt, enteredAt, body.DueOn, source, note);
-            return await chores.CompleteAsync(me, id, k, ctx.RequestAborted) switch
-            {
-                Change.NotFound => Error.NotFound().ToHttp(),
-                Change.Stale => Error.Conflict("completion.taken", "This id belongs to another completion.").ToHttp(),
-                _ => Results.NoContent(),
-            };
-        });
+        // into the trash for a few minutes; the undo is a POST without a body that puts back exactly that row
+        app.MapDelete("/api/completions/{id:guid}", async (Guid id, HttpContext ctx, ChoreStore chores, PersonDay day) =>
+            await chores.DeleteCompletionAsync(ctx.Person().UserId, id, day.Now, ctx.RequestAborted) is not null ? Results.NoContent() : Error.NotFound().ToHttp());
 
-        app.MapDelete("/api/completions/{id:guid}", async (Guid id, HttpContext ctx, ChoreStore chores) =>
-            await chores.DeleteCompletionAsync(ctx.Person().UserId, id, ctx.RequestAborted) is not null ? Results.NoContent() : Error.NotFound().ToHttp());
+        app.MapPost("/api/completions/{id:guid}/restore", async (Guid id, HttpContext ctx, ChoreStore chores, PersonDay day) =>
+            await chores.RestoreCompletionAsync(ctx.Person().UserId, id, day.Now, ctx.RequestAborted) is not null ? Results.NoContent() : Error.NotFound().ToHttp());
     }
 
     private static async Task<(ChoreInput, Error?)> CheckAsync(ChoreRequest b, Guid me, DateOnly today, ChoreStore chores, CancellationToken ct)
