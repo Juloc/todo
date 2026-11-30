@@ -29,3 +29,15 @@ updates:
     groups:
       images:
         patterns: ["*"]
+  # the production stack pins its database image to a minor version (deploy/stack/docker-compose.yml); the app's own image is raised by each release
+  - package-ecosystem: docker-compose
+    directory: /deploy/stack
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ghcr.io/juloc/todo"
+    groups:
+      compose:
+        patterns: ["*"]
