@@ -175,7 +175,7 @@ export function chorePages(pages) {
         h('span', { class: 'row-lead' }, icon(k.source === 'later' ? 'edit' : 'check')),
         h('div', { class: 'row-main' },
           h('span', { class: 'row-title', text: fmtDay(dayDate(k.doneOn), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) }),
-          h('span', { class: 'row-sub', text: [relDay(k.doneOn, today), k.source === 'later' ? t('history.later') : k.dueOn && dayNum(k.doneOn) > dayNum(k.dueOn) ? tp('history.late', dayNum(k.doneOn) - dayNum(k.dueOn)) : null, k.note || null].filter(Boolean).join(' · ') })),
+          h('span', { class: 'row-sub', text: [Math.abs(dayNum(k.doneOn) - dayNum(today)) <= 14 ? relDay(k.doneOn, today) : null, k.source === 'later' ? t('history.later') : k.dueOn && dayNum(k.doneOn) > dayNum(k.dueOn) ? tp('history.late', dayNum(k.doneOn) - dayNum(k.dueOn)) : null, k.note || null].filter(Boolean).join(' · ') })),
         h('button', { class: 'btn ghost icon-only', type: 'button', 'aria-label': t('history.remove'), onclick: () => removeCompletion(k) }, icon('trash'))))
         : [emptyState({ icon: 'clock', title: t('history.empty.title'), text: t('history.empty.text') })]));
     }
