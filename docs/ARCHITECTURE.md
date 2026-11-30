@@ -130,16 +130,16 @@ All under `/api`, behind the guard with a session (SEC-03, SEC-04), input throug
 
 ## 7. Pages of milestone 1
 
-Both the phone and a wide screen are perfect; a page may lean one way (the owner's wording of 2026-11-29, MOBILE-01, MOBILE-02): **Heute** leans to the phone (one tap from the pocket), the **Aufgaben** table to a wide screen (it shows more columns there and two lines per row on a phone). All from the kit (`shell()`, `table()`, `chips()`, `numberStrip()`, `chart()`, `avatar()`, `openDialog()`, `confirmDialog()`, `field()`, `segmented()`, `emptyState()`, `toast()`, `actionBar()`).
+Both the phone and a wide screen are perfect; a page may lean one way (the owner's wording of 2026-11-29, MOBILE-01, MOBILE-02): **Heute** leans to the phone (one tap from the pocket), the **Aufgaben** table to a wide screen (it shows more columns there and two lines per row on a phone). All from the kit (`shell()`, `table()`, `chips()`, `numberStrip()`, `avatar()`, `openDialog()`, `confirmDialog()`, `field()`, `segmented()`, `emptyState()`, `toast()`, `actionBar()`).
 
 1. **Heute** (`#/`): cards Überfällig, Heute dran, Die nächsten 7 Tage; two columns on a wide screen. Each row: a round tick button (44 px) at the left, the name (a link to the chore), below it the area and "2 Tage überfällig" / "zuletzt vor 6 Tagen" / "in 3 Tagen", the area's mark at the right. One tap ticks it off with a toast "„…“ erledigt · Rückgängig". Empty states for "nothing yet" and "all done". The add button stands in the `actionBar()`.
 2. **Aufgaben** (`#/chores`): every chore as a `table()`, filter chips by area, columns name, due, rule, area, last done, count 30 days (the last ones only where the table is wide), "Erledigt" as the row's main action.
-3. **Eine Aufgabe** (`#/chores/:id`): the due day as a badge and a date, when it was last done, "Nachtragen" and "Erledigt"; a `numberStrip()` with 30 Tage, 90 Tage, ein Jahr, üblicher Abstand; a `chart()` of the year by month; the history with "nachgetragen" and "n Tage zu spät", each with remove; delete and pause at the bottom.
+3. **Eine Aufgabe** (`#/chores/:id`): the due day as a badge and a date, when it was last done, "Nachtragen" and "Erledigt"; a `numberStrip()` with 30 Tage, 90 Tage, ein Jahr, üblicher Abstand (a 2×2 grid on a phone, so the usual gap is never hidden behind a sideways scroll); bars of the year by month, one per month with its count; the history with "nachgetragen" and "n Tage zu spät", each with remove; delete and pause at the bottom.
 4. **Nachtragen**: a dialog with a date field (default yesterday, not in the future) and a note.
 5. **Neue Aufgabe / bearbeiten**: a dialog: name, area (with "Neuer Bereich …" in place), how it comes back (`segmented()`: Nach Erledigung / Rhythmus / Wochentage, with a line that explains the choice), n and unit or the weekday chips, first due day, note.
 6. **Einstellungen**: the base cards plus the areas (name, symbol, colour) and the time zone.
 
-**A stopgap for the base (CODE-07):** the round tick button (`tickButton()` in `chores.js`, `.tick-button` in `app.css`) is not in the catalogue; announced to the base chief. It stays until base 0.5.1 has it, then todo switches and removes its own.
+**Stopgaps for the base (CODE-07):** the 2×2 grid of the four numbers on a phone (`.stats-grid` in `app.css`; dropped at the sync to base 0.5.1, which makes four boxes a grid by itself), the bars per month (`monthBars()` in `chores.js`, `.month-bars` in `app.css`; the base's `chart()` draws only smooth areas, which make bumps between separate monthly counts; replaced by the bars of `chart()` in base 0.5.2), and the round tick button (`tickButton()` in `chores.js`, `.tick-button` in `app.css`) is not in the catalogue; announced to the base chief. It stays until base 0.5.1 has it, then todo switches and removes its own.
 
 ## 8. Later milestones (sketch)
 

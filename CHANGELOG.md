@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.1 (not released yet)
+
+- **One chore** on a phone shows its four numbers as a 2×2 grid, so the usual gap is always in sight.
+- **Done per month** is drawn as bars, one per month with its count, instead of a curve.
+
 ## 0.2.0 (2026-11-30)
 
 Milestone 1: chores with statistics.
