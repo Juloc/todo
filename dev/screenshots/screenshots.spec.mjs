@@ -132,6 +132,7 @@ const pictures = [
   ['chores-wide-dark', WIDE, 'dark', '/#/chores', { fit: true }],
   ['chore-wide-light', WIDE, 'light', '/#/chores/:bathroom', { fit: true }],
   ['chore-phone-dark', PHONE, 'dark', '/#/chores/:bathroom', {}],
+  ['chore-phone-light', PHONE, 'light', '/#/chores/:bathroom', {}],
 ];
 for (const [name, options, scheme, path, how] of pictures) {
   test('shot ' + name, async ({ browser }) => {

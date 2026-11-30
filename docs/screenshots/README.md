@@ -12,6 +12,7 @@ The pictures in the main README. They show the real program on a throwaway stack
 | `chore-wide-light.png` | One chore: due day, rule, the numbers for 30, 90 and 365 days, the usual gap, a year by month, the history |
 | `chores-wide-dark.png` | All chores (dark), with the area filter |
 | `chore-phone-dark.png` | One chore on a phone in dark (not in the README; for looking at the phone layout) |
+| `chore-phone-light.png` | The same in light (not in the README) |
 | `settings-phone-light.png` | The settings on a phone, the whole page: appearance, areas, time zone (not in the README) |
 | `later-phone-dark.png` | Entering a completion afterwards, on a phone in dark (not in the README) |
 | `removal-undone-phone-light.png` | One chore on a phone after a completion was removed and put back with Undo; the test checks the count before, between and after (not in the README) |
