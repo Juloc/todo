@@ -20,5 +20,7 @@ jobs:
         run: dotnet build Todo.slnx
       - name: Tests
         run: scripts/test.sh
+      - name: Stack file
+        run: scripts/check-stack.sh
       - name: Image
         run: docker build -t todo:ci .
