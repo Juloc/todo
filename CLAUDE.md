@@ -24,14 +24,15 @@ Built on the shared base of the app family. base version: **1.0.0** (the copy in
 |---|---|
 | `src/Todo/TodoHost.cs` | The app's definition (`BaseAppOptions`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
 | `src/Todo/Data/` | Records: parameters, inputs, rows. An input checks itself. |
-| `src/Todo/Logic/` | Writes and rules of more than one statement; a method takes a transaction (made when the app needs it). |
-| `src/Todo/Service/` | One class per operation (area, operation, permission). The example feature's services; replace them by what the app is for and keep the pattern. |
+| `src/Todo/Logic/` | The pure rules (`Recurrence`, `ItemStats`, `TodayPlan`), the one visibility condition (`Visible`: who sees an item, used by every read and write), the person's day (`Days`). |
+| `src/Todo/Service/` | One class per operation (area, operation, permission): `Reads.cs` (Today, the list, one item, areas), `Writes.cs` (save, delete, complete, remove, restore, areas). |
 | `src/Todo/Pages/` | One class per page (`ItemsPage.cs`, with `ItemsPage.css` or `.js` beside it when it needs them). |
-| `src/Todo/Components/` | The app's own parts: stopgaps until the base has them (CODE-07), each with its `.css` and `.js` beside it. |
+| `src/Todo/Components/` | `DayStrip`, `WeekSquares`, `TickRows`: stopgaps until the base has them (CODE-07); their styles in `Assets/app.css`. |
 | `src/Todo/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/Todo/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
 | `src/Todo/Assets/` | `app.css`: the accent and what is special to this app. |
-| `tests/Todo.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and the app's own tests. |
+| `tests/Todo.Tests/` | `PageBudgetTests` (calls, trips and size of every page), `OwnerTests` (who sees what, against PostgreSQL), the pure tests of the rule, the numbers and Today. |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
 | `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
+| `deploy/stack/`, `.github/workflows/release.yml`, `scripts/check-stack.sh` | The production stack (port 8108), the image of a release, the check of the stack file ([docs/DEPLOY.md](docs/DEPLOY.md)). |
 | `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |

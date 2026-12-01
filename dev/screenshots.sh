@@ -15,9 +15,16 @@ root="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." &&
 cd "$root"
 
 # ---- the pages: "name=address" (a path of the app) ----
-PAGES="${SHOTS_PAGES:-list=/ new=/items/new settings=/settings}"
+PAGES="${SHOTS_PAGES:-today=/ item=/items/00000000-0000-7000-8000-000000000111 all=/items new=/items/new areas=/settings/areas}"
 
 walk="base/tools/walkthrough.sh"
 [ -x "$walk" ] || walk="tools/walkthrough.sh"          # in the base repository itself
 [ -x "$walk" ] || { echo "screenshots: no walkthrough found (base/tools/walkthrough.sh; sync the base)" >&2; exit 2; }
-exec "$walk" --pictures "${SHOTS_OUT:-docs/screenshots}" "$PAGES"
+out="${SHOTS_OUT:-docs/screenshots}"
+"$walk" --pictures "$out" "$PAGES" || exit $?
+# smaller for the repository: 256 colours, no metadata (todo's addition; the pictures are about a fifth of their size afterwards)
+if command -v magick >/dev/null; then
+  for f in "$out"/*.png; do magick "$f" -strip -dither None -colors 256 "PNG8:$f"; done
+else
+  echo "screenshots: ImageMagick (magick) is missing, the pictures stay large" >&2
+fi

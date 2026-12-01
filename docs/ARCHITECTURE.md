@@ -153,7 +153,8 @@ Every page works without script (PAGE-01, decision D1 of base: script only for l
 | Areas | `/settings/areas` | `ListAreas` | name and symbol; household or mine |
 
 **Look B2 is new to base 1.0**, which keeps the old look until the owner has seen base's draft. todo builds B2 with base's tokens and components where they fit, and stopgaps that base takes over (CODE-07: a part of the look is always handed over), written like base parts so the handover is a move, not a rewrite: `Components/<Name>/` with a struct per entry, text keys instead of strings, no LINQ on the write path, no `style` attribute.
-- **TickRow:** base 1.0's `TickButton` plus base's row markup; only what differs is a stopgap, maybe nothing.
+- **TickRow:** a row with base's `.tick-button` in a post form of its own (`cid` and `next` travel with it). Base 1.0's `TickButton` cannot name the row in its label and has no remove action for a done row; base adds both, with a static `Write` for rows, in 1.0.2, and todo then switches (base chief, 2026-12-01).
+- **Done · Undo:** the base's hint carries only a text, so the undo is a notice of todo's own from `?undo=` and `?back=`; a hint with an action is noted for base.
 - **DayStrip:** n days, each a link with a count or dots, today marked; base makes it general (calendar can use it too).
 - **WeekSquares:** 52 weeks, up to 3 person tones from tokens, a legend, a hidden table for screen readers.
 Colours only from tokens and the accent (COLOR-01); the person tones differ in lightness, not only in hue. A menu badge ("n due"), if wanted, comes from memory (`IMenuBadges`), never from the database. Text keys never clash with base's keys (the start stops otherwise).
