@@ -2,8 +2,16 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Not released yet
+## 0.3.0 (not released yet)
 
+Version 1: a fresh start on base 1.0, with a new look and one kind of item. **The data of 0.2.x is not carried over**: an installation starts empty.
+
+- **Today** shows the week as a strip (dots for what is due), then what is due today, late first and marked, and what was done greyed with who and when. One tap ticks it off, with undo.
+- **One item with options:** it comes back (after the last time, a rhythm, or fixed weekdays) or happens once, on a day or some time.
+- **The household's or yours:** an item belongs to everyone in the household or is private; areas are the household's or your own.
+- **One item** shows how it comes back, when it was last done, the usual gap, the last 30 days, and the last 12 months as one square per week in the colour of who did it, with its history.
+- **Done earlier:** a forgotten completion is entered afterwards with its day. One taken back by mistake comes back within ten minutes.
+- The time zone of each person is the one of the account (Settings, Appearance); todo keeps no setting of its own for it.
 - Todo can run on a server: a ready stack file and an image for every release, with the steps in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## 0.2.1 (2026-11-30)

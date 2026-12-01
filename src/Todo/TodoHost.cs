@@ -1,0 +1,98 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Ui;
+using Base.Web;
+using Base.Web.Settings;
+
+namespace Todo;
+
+/// <summary>
+/// todo on base 1.0 (docs/ARCHITECTURE.md): its definition (id, name, colour, menu, roles with their permissions, migrations) and the four calls of the base. Seeing an item is decided by
+/// the visibility condition (Logic/Visible), not by a role: both roles see exactly the household's items and their own (section 5).
+/// </summary>
+public static class TodoHost
+{
+    public const string AppIdValue = "todo";
+
+    public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(TodoHost).Assembly, "todo");
+
+    /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
+    public static BaseAppOptions Options => new(AppIdValue, "Todo", typeof(TodoHost).Assembly)
+    {
+        Migrations = [Migrations],
+        Description = new Localized("Chores and tasks of the household: what is due today, ticked off in one tap, and when and how often each was done.",
+            "Aufgaben und Hausarbeit des Haushalts: was heute dran ist, in einem Tipp abgehakt, und wann und wie oft es erledigt wurde."),
+        Icon = "check",
+        AccentColor = "#2b6cdf",          // the same as --accent-color in Assets/app.css (COLOR-01)
+        AccentHue = 218,                  // its hue, for /api/about and the hub's tile
+        // the menu (B2): Today, all items, the areas at the foot
+        Places =
+        [
+            new("/", "nav.today", "clock", "items.read"),
+            new("/items", "nav.all", "list", "items.read"),
+            new("/settings/areas", "nav.areas", "home", "items.read", Foot: true),
+        ],
+        Roles =
+        [
+            new(Roles.Admin, new Localized("Administrator", "Administration")),
+            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write", "areas.write"]),
+        ],
+    };
+
+    /// <summary>
+    /// Makes the app. The connection string comes from the setting BASE_DB. <paramref name="configure"/> lets a test change the host (for example the test server); <paramref name="options"/> lets it
+    /// change the app's definition (a place of the menu that only some roles may open).
+    /// </summary>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Func<BaseAppOptions, BaseAppOptions>? options = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+        configure?.Invoke(builder);
+        builder.AddBase(options is null ? Options : options(Options));
+        var app = builder.Build();
+        app.UseBase();
+        app.MapBase();
+        return app;
+    }
+
+    /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
+    public static async Task StartAsync(WebApplication app)
+    {
+        await app.StartBaseAsync();
+        await app.StartAsync();
+    }
+}
+
+public static class TodoProgram
+{
+    public static async Task Main(string[] args)
+    {
+        // two helpers for scripts/measure.sh, throwaway data only: a person with a real password hash and known one-time codes, and the code of the moment for a made-up secret
+        if (args is ["seed-person", var name, var password, var secret, var recoveryPrefix, var count]) { await TodoTools.SeedPersonAsync(name, password, secret, recoveryPrefix, int.Parse(count)); return; }
+        if (args is ["code", var key]) { Console.WriteLine(TodoTools.CodeNow(key)); return; }
+
+        var app = TodoHost.Build(args);
+        await TodoHost.StartAsync(app);
+        await app.WaitForShutdownAsync();
+    }
+}
+
+/// <summary>
+/// What scripts/measure.sh needs to sign in for real: a person whose password is hashed by the base's own hasher, a made-up authenticator secret, and many one-time recovery
+/// codes (a code of the app works once per 30 seconds, so a measurement of twenty sign-ins could not use it). Never a real person: the values come from the script.
+/// </summary>
+internal static class TodoTools
+{
+    public static async Task SeedPersonAsync(string name, string password, string secret, string recoveryPrefix, int count)
+    {
+        var app = TodoHost.Build([]);
+        await app.StartBaseAsync();
+        var users = app.Services.GetRequiredService<UserStore>();
+        var hasher = app.Services.GetRequiredService<PasswordHasher>();
+        var codes = Enumerable.Range(1, count).Select(i => RecoveryCodes.Hash($"{recoveryPrefix}-{i:0000}"));
+        await users.CreateAsync(name, await hasher.HashAsync(password), secret, confirmed: true, codes, [Roles.Admin], replacePending: false);
+    }
+
+    public static string CodeNow(string secret) => Totp.Hotp(Base32.Decode(secret), TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / Totp.StepSeconds);
+}

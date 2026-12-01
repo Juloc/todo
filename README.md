@@ -1,29 +1,29 @@
 # Todo
 
-Todo keeps the chores of your household: what is due today, ticked off in one tap, and when and how often each one was done. It runs on your own server and works on your phone or in any browser.
+Todo keeps what your household has to do: what is due today, ticked off in one tap, and when and how often each chore was done. It runs on your own server and works on your phone or in any browser.
 
-![Today on a wide screen: overdue chores, what is due today and the next seven days, each with its area and when it was last done](docs/screenshots/today-wide-light.png)
+![Today on a wide screen: the week as a strip with dots for what is due, then the chores and tasks of the day, late ones first and marked](docs/screenshots/today-wide-light.png)
 
 ## What it does
 
-- **See what is due today.** One list shows what is overdue, what is due today and what comes in the next seven days.
-- **Tick it off in one tap.** The next time is worked out by itself. Tapped by mistake? Undo it from the message that appears.
-- **Chores come back the way you want.** A set time after the last time ("7 days after the bathroom was last cleaned"), a fixed rhythm ("every 2 weeks"), or fixed weekdays ("Monday and Thursday").
-- **Know when and how often.** Every chore shows when it was last done, how often in the last 30, 90 and 365 days, its usual gap and a year by month.
-- **Nothing is lost.** Every time a chore is done is kept. A forgotten one can be entered afterwards with its day, and a wrong one can be removed and, within ten minutes, brought back.
-- **Sorted by area.** Kitchen, bathroom, garden: each area has a symbol and a colour, and the list can be filtered by it.
-- **Yours alone.** Everyone you invite signs in with a password and an authenticator app and sees only their own chores. Todo speaks German and English and follows your light or dark setting.
+- **See your week at a glance.** A strip of seven days shows with dots what is due when; one tap opens a day.
+- **Tick it off in one tap.** Late things come first and are marked. Ticked by mistake? Undo it from the line that appears.
+- **Chores come back by themselves.** A set time after the last time ("7 days after the bathroom was last cleaned"), a fixed rhythm ("every 3 days"), or fixed weekdays ("Monday and Thursday"). A task happens once, on a day or some time.
+- **Know when and how often.** Every chore shows when it was last done, the usual gap, how often in the last 30 days, and the last 12 months as one square per week in the colour of who did it.
+- **Nothing is lost.** Every time something is done is kept. A forgotten one is entered afterwards with its day; one taken back by mistake comes back within ten minutes.
+- **The household's or just yours.** An item belongs to everyone in the household or is private, and sits in an area such as kitchen, bathroom or garden.
+- **Yours alone.** Everyone signs in with a password and an authenticator app. A private item is seen by its person only, the administrator included. Todo speaks German and English and follows your light or dark setting.
 
 ## On the phone and on a wide screen
 
 | | |
 |---|---|
-| ![Today on a phone in light mode: the overdue chores on top, each with a round tick button](docs/screenshots/today-phone-light.png) | ![Today on a phone in dark mode](docs/screenshots/today-phone-dark.png) |
-| ![A chore ticked off on a phone, with the message that offers to undo it](docs/screenshots/ticked-phone-light.png) | ![A new chore on a phone: name, area and how it comes back](docs/screenshots/new-chore-phone-light.png) |
+| ![Today on a phone in light mode: the week strip and the rows of the day with their round ticks](docs/screenshots/today-phone-light.png) | ![Today on a phone in dark mode](docs/screenshots/today-phone-dark.png) |
+| ![One chore on a phone: how it comes back, last done, the usual gap, the last 30 days and the year as week squares by person](docs/screenshots/item-phone-light.png) | ![A new item on a phone: the short form with title, household or mine, area and how it comes back](docs/screenshots/new-phone-light.png) |
 
-![One chore on a wide screen: when it is due, how often it was done in 30, 90 and 365 days, its usual gap, a year by month and its history](docs/screenshots/chore-wide-light.png)
+![One chore on a wide screen in dark mode, with its numbers, the year as week squares and its history](docs/screenshots/item-wide-dark.png)
 
-![All chores on a wide screen in dark mode, with area filters, when each is due and how it comes back](docs/screenshots/chores-wide-dark.png)
+![All items on a wide screen, with filters by kind and by area and when each is due next](docs/screenshots/all-wide-light.png)
 
 ## Install
 
@@ -38,9 +38,9 @@ docker compose logs app
 ```
 
 Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account
-(password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Under Settings you invite the other people of your household and choose your time zone, which decides when a day begins.
+(password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Under People you invite the other adults of your household; under Areas you set up kitchen, bathroom and the rest.
 
-For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies).
+For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies). A ready stack file for a server is described in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 **Update:** get the new version of the repository and run `docker compose up -d --build` again. The database is brought up to date at the start.
 
@@ -48,9 +48,9 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 ## More
 
-- How Todo is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- What it is meant to become: [docs/SCOPE.md](docs/SCOPE.md)
 - Running it on a server with a reverse proxy: [docs/DEPLOY.md](docs/DEPLOY.md)
+- What it is meant to become: [docs/SCOPE.md](docs/SCOPE.md)
+- How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Working on Todo: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - The pictures and how they are made: [docs/screenshots/README.md](docs/screenshots/README.md)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)

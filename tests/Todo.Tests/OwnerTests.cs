@@ -1,207 +1,228 @@
 using System.Net;
-using System.Text.Json;
-using Base.Data;
 
 namespace Todo.Tests;
 
 /// <summary>
-/// Who sees and changes what (DATA-03, TEST-01): a person reaches only their own chores, completions and areas, in both directions, the administrator
-/// included (the owner's rule, docs/ARCHITECTURE.md section 3); the id the page makes, and the version guard. Against a real PostgreSQL.
+/// Who sees and changes what (DATA-03, TEST-01; docs/ARCHITECTURE.md section 2), against a real PostgreSQL: a private item is its owner's alone, in both directions and also for the
+/// administrator; a household item is everyone's; a guessed id changes nothing on every write; the completion id the page makes; the version guard; the trash and its window.
 /// </summary>
 public class OwnerTests
 {
-    private sealed record World(TestDb Db, TestApp App, Person Anna, Person Ben) : IAsyncDisposable
+    private sealed record World(AppKit Kit, (Guid Id, string Token) Anna, (Guid Id, string Token) Ben) : IAsyncDisposable
     {
-        public async ValueTask DisposeAsync() { App.Dispose(); await Db.DisposeAsync(); }
+        public ValueTask DisposeAsync() => Kit.DisposeAsync();
     }
 
-    /// <summary>Anna is the administrator (the first account), Ben a member.</summary>
+    /// <summary>Anna is the administrator, Ben a member.</summary>
     private static async Task<World> StartAsync()
     {
-        var db = await TestDb.CreateAsync();
-        var app = new TestApp(db);
-        var anna = await TestPeople.AdminAsync(app, "anna");
-        var ben = await TestPeople.MemberAsync(app, anna.Cookie.Split('=')[0], "ben");
-        return new World(db, app, anna, ben);
+        var kit = await AppKit.StartAsync();
+        return new World(kit, await kit.AddPersonAsync("anna", "admin"), await kit.AddPersonAsync("ben", "member"));
     }
 
-    private static object Chore(string name, string? area = null, int? version = null) =>
-        new { name, areaId = area, kind = "after", n = 7, unit = "day", version };
-
-    private static string Id(JsonElement e, string name = "id") => e.GetProperty(name).GetString()!;
-    private static string NewId() => Guid.CreateVersion7().ToString();
-
-    /// <summary>Anna's chore with one completion (a tap) and one area; the ids.</summary>
-    private static async Task<(string Area, string Chore, string Completion, int Version)> AnnasAsync(World w)
+    private static async Task<Guid> ItemAsync(AppKit kit, Guid? owner, string title = "Clean the bathroom", Guid? area = null)
     {
-        var area = Id((await w.Anna.Post("/api/areas", new { name = "Bathroom", icon = "drop", cat = 4 })).Body);
-        var chore = Id((await w.Anna.Post("/api/chores", Chore("Clean the bathroom", area))).Body);
-        var tick = NewId();
-        var done = await w.Anna.Post($"/api/chores/{chore}/done", new { id = tick });
-        Assert.Equal(HttpStatusCode.OK, done.Status);
-        return (area, chore, tick, done.Body.GetProperty("chore").GetProperty("version").GetInt32());
+        var id = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, owner_id, area_id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, $2, $3, $4, 'after', 7, 'day', current_date)", id, owner, area, title);
+        return id;
     }
+
+    private static async Task<Guid> CompletionAsync(AppKit kit, Guid item, Guid by)
+    {
+        var id = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, source) values ($1, $2, $3, current_date - 1, now() - interval '1 day', 'tap')", id, item, by);
+        return id;
+    }
+
+    private static async Task<long> CountAsync(AppKit kit, string sql, params object?[] args) => (long)(await kit.SqlAsync(sql, args))!;
+
+    private static (string, string)[] Tick(Guid cid, string? on = null) => on is null ? [("cid", cid.ToString()), ("next", "/")] : [("cid", cid.ToString()), ("on", on), ("next", "/")];
+
+    private static (string, string)[] Form(string title, string whose = "mine", int version = 1, Guid? area = null) =>
+        [("title", title), ("whose", whose), ("comes", "after"), ("n", "7"), ("unit", "day"), ("area", area?.ToString() ?? ""), ("version", version.ToString())];
 
     [Fact]
-    public async Task Another_person_reaches_nothing_of_a_chore_its_history_or_its_area()
-    {
-        await using var w = await StartAsync();
-        var (area, chore, completion, version) = await AnnasAsync(w);
-
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Get($"/api/chores/{chore}")).Status);
-        Assert.Empty((await w.Ben.Get($"/api/chores/{chore}/completions")).Body.GetProperty("items").EnumerateArray());
-        Assert.Empty((await w.Ben.Get("/api/chores")).Body.GetProperty("items").EnumerateArray());
-        Assert.Empty((await w.Ben.Get("/api/today")).Body.GetProperty("items").EnumerateArray());
-        Assert.Empty((await w.Ben.Get("/api/areas")).Body.GetProperty("items").EnumerateArray());
-
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/chores/{chore}/done", new { id = NewId() })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/chores/{chore}/done", new { id = NewId(), on = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-3)) })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Put($"/api/chores/{chore}", Chore("Mine now", version: version))).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Put($"/api/chores/{chore}/paused", new { paused = true })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Delete($"/api/chores/{chore}?version={version}")).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Delete($"/api/completions/{completion}")).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Put($"/api/areas/{area}", new { name = "Mine", icon = "home", cat = 0 })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Delete($"/api/areas/{area}")).Status);
-
-        // nothing of Anna's changed
-        var mine = (await w.Anna.Get($"/api/chores/{chore}")).Body;
-        Assert.Equal("Clean the bathroom", mine.GetProperty("chore").GetProperty("name").GetString());
-        Assert.Equal(1, mine.GetProperty("chore").GetProperty("total").GetInt32());
-        Assert.False(mine.GetProperty("chore").GetProperty("paused").GetBoolean());
-        Assert.Equal(1, await w.Db.Data.ScalarAsync<long>("select count(*) from area", CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task An_admin_sees_no_chore_or_completion_of_another_person()
+    public async Task Another_person_reaches_nothing_of_a_private_item_on_every_read_and_write()
     {
         await using var w = await StartAsync();
-        var bens = Id((await w.Ben.Post("/api/chores", Chore("Feed the fish"))).Body);
-        var tick = NewId();
-        Assert.Equal(HttpStatusCode.OK, (await w.Ben.Post($"/api/chores/{bens}/done", new { id = tick })).Status);
+        var k = w.Kit;
+        var item = await ItemAsync(k, w.Anna.Id);
+        var done = await CompletionAsync(k, item, w.Anna.Id);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Get($"/api/chores/{bens}")).Status);
-        Assert.Empty((await w.Anna.Get($"/api/chores/{bens}/completions")).Body.GetProperty("items").EnumerateArray());
-        Assert.Empty((await w.Anna.Get("/api/chores")).Body.GetProperty("items").EnumerateArray());
-        Assert.Empty((await w.Anna.Get("/api/today")).Body.GetProperty("items").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Delete($"/api/completions/{tick}")).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Post($"/api/chores/{bens}/done", new { id = NewId() })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Ben.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", w.Ben.Token))).StatusCode);
+        Assert.DoesNotContain("Clean the bathroom", await (await k.Client.SendAsync(k.Get("/", w.Ben.Token))).Content.ReadAsStringAsync());
+        Assert.DoesNotContain("Clean the bathroom", await (await k.Client.SendAsync(k.Get("/items", w.Ben.Token))).Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7(), DateTime.UtcNow.AddDays(-3).ToString("yyyy-MM-dd")))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Mine now"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/completions/{done}/remove", w.Ben.Token, ("next", "/"))).StatusCode);
+
+        Assert.Equal("Clean the bathroom", await k.SqlAsync("select title from item where id = $1", item));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion where item_id = $1", item));
+        Assert.Equal(1, await k.SqlAsync("select version from item where id = $1", item));
     }
 
     [Fact]
-    public async Task A_chore_never_takes_an_area_of_another_person()
+    public async Task An_admin_sees_no_private_item_of_another_person()
     {
         await using var w = await StartAsync();
-        var bens = Id((await w.Ben.Post("/api/areas", new { name = "Garden", icon = "sun", cat = 2 })).Body);
-        var made = await w.Anna.Post("/api/chores", Chore("Mow the lawn", bens));
-        Assert.Equal(HttpStatusCode.BadRequest, made.Status);
-        Assert.Equal("invalid", made.Body.GetProperty("fields").GetProperty("areaId").GetString());
-        // and the database refuses it too, whatever the code does (the key names the owner)
-        var chore = Id((await w.Anna.Post("/api/chores", Chore("Mow the lawn"))).Body);
-        await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
-            w.Db.Data.ExecAsync("update chore set area_id = $1 where id = $2", CancellationToken.None, Guid.Parse(bens), Guid.Parse(chore)));
+        var k = w.Kit;
+        var bens = await ItemAsync(k, w.Ben.Id, "Feed the fish");
+        var done = await CompletionAsync(k, bens, w.Ben.Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{bens}", w.Anna.Token))).StatusCode);
+        Assert.DoesNotContain("Feed the fish", await (await k.Client.SendAsync(k.Get("/items", w.Anna.Token))).Content.ReadAsStringAsync());
+        Assert.DoesNotContain("Feed the fish", await (await k.Client.SendAsync(k.Get("/", w.Anna.Token))).Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{bens}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/completions/{done}/remove", w.Anna.Token, ("next", "/"))).StatusCode);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion where item_id = $1", bens));
     }
 
     [Fact]
-    public async Task The_id_of_the_page_makes_one_completion_and_is_never_taken_from_another_chore()
+    public async Task A_household_item_is_everyones_and_any_adult_may_make_it_private()
     {
         await using var w = await StartAsync();
-        var (_, chore, completion, _) = await AnnasAsync(w);
+        var k = w.Kit;
+        var item = await ItemAsync(k, null, "Water the plants");
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Ben.Token))).StatusCode);
+        var tick = await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()));
+        Assert.Equal(HttpStatusCode.SeeOther, tick.StatusCode);
+        Assert.Equal(w.Ben.Id, await k.SqlAsync("select done_by from completion where item_id = $1", item));
 
-        // the same request again (a retry, a second tap): the same completion, nothing new
-        var again = await w.Anna.Post($"/api/chores/{chore}/done", new { id = completion });
-        Assert.Equal(HttpStatusCode.OK, again.Status);
-        Assert.Equal(completion, Id(again.Body, "completion"));
-        Assert.Equal(1, again.Body.GetProperty("chore").GetProperty("total").GetInt32());
-
-        // the id of that completion on another chore, of Anna's or of Ben's: refused
-        var other = Id((await w.Anna.Post("/api/chores", Chore("Water the plants"))).Body);
-        var taken = await w.Anna.Post($"/api/chores/{other}/done", new { id = completion });
-        Assert.Equal(HttpStatusCode.Conflict, taken.Status);
-        Assert.Equal("completion.taken", Id(taken.Body, "error"));
-        // on another person's chore the same id is "not found": the answer tells nothing about Anna's rows
-        var bens = Id((await w.Ben.Post("/api/chores", Chore("Feed the fish"))).Body);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/chores/{bens}/done", new { id = completion })).Status);
-        Assert.Equal(1, await w.Db.Data.ScalarAsync<long>("select count(*) from completion", CancellationToken.None));
-
-        // a tick needs the id
-        var none = await w.Anna.Post($"/api/chores/{chore}/done", new { });
-        Assert.Equal("required", none.Body.GetProperty("fields").GetProperty("id").GetString());
+        // Ben makes it private: it is his, and Anna does not see it any more; she cannot make it the household's again
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Water the plants", "mine", 2))).StatusCode);
+        Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, Form("Water the plants", "household", 3))).StatusCode);
+        Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
     }
 
     [Fact]
+    public async Task A_member_who_did_not_make_a_household_item_may_delete_it_with_its_history()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, null);
+        await k.SqlAsync("update item set created_by = $1 where id = $2", w.Anna.Id, item);
+        await CompletionAsync(k, item, w.Anna.Id);
+        await CompletionAsync(k, item, w.Ben.Id);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item"));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+    }
+
+    [Fact]
+    public async Task A_member_cannot_make_another_persons_private_item_the_households()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var annas = await ItemAsync(k, w.Anna.Id, "Call the tax office");
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{annas}/edit", w.Ben.Token, Form("Call the tax office", "household", 1))).StatusCode);
+        Assert.Equal(w.Anna.Id, await k.SqlAsync("select owner_id from item where id = $1", annas));
+        // its owner may
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{annas}/edit", w.Anna.Token, Form("Call the tax office", "household", 1))).StatusCode);
+        Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", annas));
+    }
+
+    [Fact]
+    public async Task An_item_never_takes_an_area_of_another_person_and_a_household_item_no_private_area()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var bensArea = Guid.CreateVersion7();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Garden')", bensArea, w.Ben.Id);
+        var annasArea = Guid.CreateVersion7();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Papers')", annasArea, w.Anna.Id);
+
+        var foreign = await k.PostAsync("/items/new", w.Anna.Token, Form("Mow the lawn", "mine", 0, bensArea));
+        Assert.NotEqual(HttpStatusCode.SeeOther, foreign.StatusCode);
+        var shared = await k.PostAsync("/items/new", w.Anna.Token, Form("Mow the lawn", "household", 0, annasArea));
+        Assert.NotEqual(HttpStatusCode.SeeOther, shared.StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/items/new", w.Anna.Token, Form("Mow the lawn", "mine", 0, annasArea))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/settings/areas/{bensArea}/delete", w.Anna.Token)).StatusCode);
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from area"));
+    }
+
+    [Fact]
+    public async Task The_id_of_the_page_makes_one_completion_and_is_never_taken_from_another_item()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, null);
+        var other = await ItemAsync(k, null, "Water the plants");
+        var cid = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/done", w.Anna.Token, Tick(cid))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/done", w.Anna.Token, Tick(cid))).StatusCode);    // the same post again
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion where id = $1", cid));
+        // the same id on another item, or by another person on the same item: refused, and nothing changes
+        Assert.Equal(HttpStatusCode.BadRequest, (await k.PostAsync($"/items/{other}/done", w.Anna.Token, Tick(cid))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(cid))).StatusCode);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion"));
+        Assert.Equal(item, await k.SqlAsync("select item_id from completion where id = $1", cid));
+    }
+
+    [Fact]
+    // a refused edit is the error page (409); the delete dialog is shown again with the reason as its notice (422); nothing changes
     public async Task Edit_and_delete_of_an_older_version_are_refused()
     {
         await using var w = await StartAsync();
-        var (_, chore, _, version) = await AnnasAsync(w);
-
-        var stale = await w.Anna.Put($"/api/chores/{chore}", Chore("Clean the bath", version: version - 1));
-        Assert.Equal(HttpStatusCode.Conflict, stale.Status);
-        Assert.Equal("chore.changed", Id(stale.Body, "error"));
-        Assert.Equal(HttpStatusCode.Conflict, (await w.Anna.Delete($"/api/chores/{chore}?version={version - 1}")).Status);
-
-        var edited = await w.Anna.Put($"/api/chores/{chore}", Chore("Clean the bath", version: version));
-        Assert.Equal(HttpStatusCode.OK, edited.Status);
-        var now = edited.Body.GetProperty("version").GetInt32();
-        Assert.Equal(version + 1, now);
-        Assert.Equal(HttpStatusCode.Conflict, (await w.Anna.Put($"/api/chores/{chore}", Chore("Again", version: version))).Status);   // the version just used is old now
-        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Delete($"/api/chores/{chore}?version={now}")).Status);
-        Assert.Equal(0, await w.Db.Data.ScalarAsync<long>("select count(*) from completion", CancellationToken.None));            // the history went with it
+        var k = w.Kit;
+        var item = await ItemAsync(k, null);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()))).StatusCode);   // version 2 now
+        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, Form("Clean the bath", "household", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "1"))).StatusCode);
+        Assert.Equal("Clean the bathroom", await k.SqlAsync("select title from item where id = $1", item));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "2"))).StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));                                                             // the history went with it
     }
 
     [Fact]
-    public async Task The_undo_of_a_removal_puts_back_the_same_row_for_its_owner_within_ten_minutes()
+    public async Task A_removed_completion_comes_back_only_for_who_removed_it_and_only_within_ten_minutes()
     {
         await using var w = await StartAsync();
-        var (_, chore, completion, _) = await AnnasAsync(w);
-        var before = (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("completions")[0];
+        var k = w.Kit;
+        var item = await ItemAsync(k, null);
+        var done = await CompletionAsync(k, item, w.Ben.Id);
+        var before = await k.SqlAsync("select done_at::text || done_on::text || coalesce(due_on::text, '') || source from completion where id = $1", done);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Delete($"/api/completions/{completion}")).Status);
-        Assert.Equal(0, (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("chore").GetProperty("total").GetInt32());
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{done}/remove", w.Anna.Token, ("next", "/"))).StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/completions/{done}/restore", w.Ben.Token, ("next", "/"))).StatusCode);   // Ben did not remove it
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{done}/restore", w.Anna.Token, ("next", "/"))).StatusCode);
+        Assert.Equal(before, await k.SqlAsync("select done_at::text || done_on::text || coalesce(due_on::text, '') || source from completion where id = $1", done));
+        Assert.Equal(w.Ben.Id, await k.SqlAsync("select done_by from completion where id = $1", done));                                    // who did it stays
 
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Ben.Post($"/api/completions/{completion}/restore")).Status);       // not his
-        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Post($"/api/completions/{completion}/restore")).Status);
-        Assert.Equal(before.ToString(), (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("completions")[0].ToString());
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Post($"/api/completions/{completion}/restore")).Status);     // once
-
-        // after the window it is gone for good
-        Assert.Equal(HttpStatusCode.NoContent, (await w.Anna.Delete($"/api/completions/{completion}")).Status);
-        await w.Db.Data.ExecAsync("update completion_trash set removed_at = removed_at - interval '11 minutes'", CancellationToken.None);
-        Assert.Equal(HttpStatusCode.NotFound, (await w.Anna.Post($"/api/completions/{completion}/restore")).Status);
-        Assert.Equal(0, await w.Db.Data.ScalarAsync<long>("select count(*) from completion_trash", CancellationToken.None));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{done}/remove", w.Anna.Token, ("next", "/"))).StatusCode);
+        await k.SqlAsync("update completion_trash set removed_at = removed_at - interval '11 minutes'");
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/completions/{done}/restore", w.Anna.Token, ("next", "/"))).StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
     }
 
     [Fact]
-    public async Task Deleting_the_person_who_did_it_leaves_the_history_of_the_chore()
+    public async Task A_one_off_task_is_done_when_ticked_and_open_again_when_taken_back()
     {
         await using var w = await StartAsync();
-        var (_, chore, _, _) = await AnnasAsync(w);
-        // milestone 2 lets Ben tick off Anna's shared chore; here his completion is written directly
-        await w.Db.Data.ExecAsync("insert into completion (id, chore_id, user_id, done_on, done_at, source) values ($1, $2, $3, current_date, now(), 'tap')",
-            CancellationToken.None, Guid.CreateVersion7(), Guid.Parse(chore), w.Ben.Id);
-        await w.Db.Data.ExecAsync("delete from users where id = $1", CancellationToken.None, w.Ben.Id);
-        Assert.Equal(2, (await w.Anna.Get($"/api/chores/{chore}")).Body.GetProperty("chore").GetProperty("total").GetInt32());
+        var k = w.Kit;
+        var task = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, 'Call the tax office', current_date)", task);
+        var cid = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{task}/done", w.Anna.Token, Tick(cid))).StatusCode);
+        Assert.Equal("done", await k.SqlAsync("select state from item where id = $1", task));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{cid}/remove", w.Anna.Token, ("next", "/"))).StatusCode);
+        Assert.Equal("open", await k.SqlAsync("select state from item where id = $1", task));
     }
-}
 
-/// <summary>The settled day of a completion entered afterwards (docs/ARCHITECTURE.md, section 4), through the API against PostgreSQL.</summary>
-public class SettledDayTests
-{
     [Fact]
-    public async Task An_entry_before_the_first_day_settles_nothing_and_a_late_one_keeps_the_rhythm()
+    public async Task Deleting_the_person_who_did_it_keeps_the_history()
     {
-        await using var db = await TestDb.CreateAsync();
-        using var app = new TestApp(db);
-        var anna = await TestPeople.AdminAsync(app, "anna");
-        var today = DateOnly.Parse((await anna.Get("/api/today")).Body.GetProperty("today").GetString()!);
-        var made = await anna.Post("/api/chores", new { name = "Water the plants", kind = "every", n = 7, unit = "day", startsOn = today });
-        var chore = made.Body.GetProperty("id").GetString();
-
-        // done four days before the chore existed: it stays due today
-        var early = await anna.Post($"/api/chores/{chore}/done", new { id = Guid.CreateVersion7(), on = today.AddDays(-4) });
-        Assert.Equal(today.ToString("yyyy-MM-dd"), early.Body.GetProperty("chore").GetProperty("due").GetString());
-        // ticked today: next week
-        var tick = await anna.Post($"/api/chores/{chore}/done", new { id = Guid.CreateVersion7() });
-        Assert.Equal(today.AddDays(7).ToString("yyyy-MM-dd"), tick.Body.GetProperty("chore").GetProperty("due").GetString());
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, null);
+        await CompletionAsync(k, item, w.Ben.Id);
+        await k.SqlAsync("delete from users where id = $1", w.Ben.Id);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion where item_id = $1 and done_by is null", item));
     }
 }
-

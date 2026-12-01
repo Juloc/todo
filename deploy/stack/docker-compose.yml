@@ -7,7 +7,7 @@ name: todo
 
 services:
   app:
-    image: ghcr.io/juloc/todo:0.2.1
+    image: ghcr.io/juloc/todo:0.3.0
     restart: unless-stopped
     ports:
       - "8108:8080"

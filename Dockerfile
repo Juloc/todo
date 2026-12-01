@@ -1,6 +1,6 @@
 # The image of the app: one container (OPS-01). Built from the root of the repository (the Compose file does that):
 #   docker build .
-# APP_DIR is the folder of the app, BASE_DIR the folder that holds the base (src/, ui/, VERSION).
+# APP_DIR is the folder of the app, BASE_DIR the folder that holds the copy of the base (src/, VERSION; ui/ while a module still embeds it).
 ARG APP_DIR=src/Todo
 ARG BASE_DIR=base
 
@@ -12,7 +12,6 @@ WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props ./
 COPY ${BASE_DIR}/VERSION ${BASE_DIR}/VERSION
 COPY ${BASE_DIR}/src ${BASE_DIR}/src
-COPY ${BASE_DIR}/ui ${BASE_DIR}/ui
 COPY ${APP_DIR} ${APP_DIR}
 # The commit comes from the caller (CI); it only shows in "About". The version stands in Directory.Build.props.
 ARG COMMIT=
@@ -32,6 +31,6 @@ RUN mkdir /data && chown $APP_UID /data
 USER $APP_UID
 EXPOSE 8080
 # healthy means the server answers /api/health with 200, which needs the database too (OPS-04). The runtime image has no curl or wget, so bash asks over
-# its /dev/tcp (0.4.7): a few milliseconds of CPU, where "dotnet Todo.dll health" started a whole runtime every 30 seconds (finance: 0.17 % of a core idle).
+# its /dev/tcp: a few milliseconds of CPU, where starting a whole runtime every 30 seconds costs far more when idle.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r -t 5 _ status _ <&3 && [ \"$status\" = 200 ]"]
 ENTRYPOINT ["dotnet", "Todo.dll"]

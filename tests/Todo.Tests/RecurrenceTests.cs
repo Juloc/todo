@@ -1,4 +1,5 @@
-using Todo.Chores;
+using Todo.Data;
+using Todo.Logic;
 
 namespace Todo.Tests;
 
@@ -69,7 +70,7 @@ public class RecurrenceTests
 }
 
 /// <summary>The numbers come from the history only (scope rule 2).</summary>
-public class ChoreStatsTests
+public class ItemStatsTests
 {
     private static readonly DateOnly Today = DateOnly.Parse("2026-11-29");
     private static DateOnly Ago(int days) => Today.AddDays(-days);
@@ -78,38 +79,102 @@ public class ChoreStatsTests
     public void Counts_include_today_and_end_at_the_edge_of_the_window()
     {
         DateOnly[] days = [Today, Today, Ago(29), Ago(30), Ago(89), Ago(90), Ago(364), Ago(365), Today.AddDays(1)];
-        Assert.Equal(3, ChoreStats.CountIn(days, Today, 30));
-        Assert.Equal(5, ChoreStats.CountIn(days, Today, 90));
-        Assert.Equal(7, ChoreStats.CountIn(days, Today, 365));
+        Assert.Equal(3, ItemStats.CountIn(days, Today, 30));
+        Assert.Equal(5, ItemStats.CountIn(days, Today, 90));
+        Assert.Equal(7, ItemStats.CountIn(days, Today, 365));
     }
 
     [Fact]
     public void The_usual_gap_is_the_median_and_one_long_break_does_not_move_it()
     {
-        Assert.Null(ChoreStats.UsualGap([Today], Today));
-        Assert.Null(ChoreStats.UsualGap([Today, Today], Today));
-        Assert.Null(ChoreStats.UsualGap([Ago(7), Today], Today));                  // one gap is too little to call usual
+        Assert.Null(ItemStats.UsualGap([Today], Today));
+        Assert.Null(ItemStats.UsualGap([Today, Today], Today));
+        Assert.Null(ItemStats.UsualGap([Ago(7), Today], Today));                  // one gap is too little to call usual
         // gaps 7, 7, 8, 60: the median is 7.5, the mean would be 20.5
-        Assert.Equal(7.5, ChoreStats.UsualGap([Ago(82), Ago(22), Ago(14), Ago(7), Today], Today));
-        Assert.Equal(7, ChoreStats.UsualGap([Ago(21), Ago(14), Ago(7), Today], Today));
+        Assert.Equal(7.5, ItemStats.UsualGap([Ago(82), Ago(22), Ago(14), Ago(7), Today], Today));
+        Assert.Equal(7, ItemStats.UsualGap([Ago(21), Ago(14), Ago(7), Today], Today));
     }
 
     [Fact]
     public void The_gap_rests_on_the_last_ten_gaps_and_reaches_back_three_years()
     {
         // a yearly chore: three years of it
-        Assert.Equal(365, ChoreStats.UsualGap([Ago(730), Ago(365), Today], Today));
+        Assert.Equal(365, ItemStats.UsualGap([Ago(730), Ago(365), Today], Today));
         // a daily habit for the last 10 days, after a year of every 30 days: only the present habit counts
         var days = Enumerable.Range(0, 11).Select(Ago).Concat(Enumerable.Range(1, 10).Select(i => Ago(10 + 30 * i))).ToList();
-        Assert.Equal(1, ChoreStats.UsualGap(days, Today));
+        Assert.Equal(1, ItemStats.UsualGap(days, Today));
     }
 
     [Fact]
-    public void Months_are_the_last_twelve_with_the_current_one_last()
+    public void The_year_is_52_weeks_this_week_last_each_in_the_tone_of_who_did_it_most()
     {
-        var months = ChoreStats.PerMonth([Today, Ago(1), DateOnly.Parse("2025-12-31"), DateOnly.Parse("2025-12-01"), DateOnly.Parse("2025-11-30")], Today);
-        Assert.Equal(12, months.Count);
-        Assert.Equal((DateOnly.Parse("2025-12-01"), 2), months[0]);
-        Assert.Equal((DateOnly.Parse("2026-11-01"), 2), months[11]);
+        Guid a = Guid.NewGuid(), m = Guid.NewGuid();
+        var done = new List<(DateOnly, Guid?, string?)>
+        {
+            (Today, a, "A"), (Ago(1), m, "M"), (Ago(2), m, "M"),     // this week (Mon 23 Nov to Sun 29 Nov): M twice, A once
+            (Ago(8), a, "A"),                                       // the week before: A
+            (Ago(400), m, "M"),                                     // older than the year: not counted
+        };
+        var (weeks, legend) = ItemStats.Year(done, Today);
+        Assert.Equal(52, weeks.Length);
+        Assert.Equal(DateOnly.Parse("2026-11-23"), weeks[51].Monday);
+        Assert.Equal(legend.Single(p => p.Name == "M").Tone, weeks[51].Tone);   // M did it most this week
+        Assert.Equal(legend.Single(p => p.Name == "A").Tone, weeks[50].Tone);
+        Assert.Equal(3, weeks[51].Times);
+        Assert.Equal(0, weeks[49].Tone);
+        Assert.Equal(2, legend.Length);
+        Assert.Equal(4, legend.Sum(p => p.Times));
+    }
+
+    [Fact]
+    public void More_than_three_people_share_the_last_tone_as_others()
+    {
+        var people = Enumerable.Range(0, 5).Select(i => (Id: Guid.NewGuid(), Name: "P" + i)).ToList();
+        var done = new List<(DateOnly, Guid?, string?)>();
+        for (var i = 0; i < 5; i++) for (var k = 0; k <= 5 - i; k++) done.Add((Ago(7 * k + i), people[i].Id, people[i].Name));
+        var (_, legend) = ItemStats.Year(done, Today);
+        Assert.Equal(3, legend.Length);
+        Assert.Equal(["P0", "P1"], legend.Take(2).Select(p => p.Name));
+        Assert.True(legend[2].Others);
+        Assert.Equal(4 + 3 + 2, legend[2].Times);
     }
 }
+
+/// <summary>What Today shows (TodayPlan): pure, so the strip and the rows are table tests.</summary>
+public class TodayPlanTests
+{
+    private static readonly DateOnly Today = DateOnly.Parse("2026-11-30");                        // a Monday
+    private static ItemRow Chore(string title, Rule rule, string starts, string? lastDone = null, string? lastDue = null) =>
+        new(Guid.NewGuid(), title, true, null, null, rule, DateOnly.Parse(starts), null, null, "open", false, 1,
+            lastDone is null ? null : DateOnly.Parse(lastDone), lastDue is null ? null : DateOnly.Parse(lastDue));
+    private static ItemRow Task(string title, string? due) =>
+        new(Guid.NewGuid(), title, true, null, null, null, null, due is null ? null : DateOnly.Parse(due), null, "open", false, 1, null, null);
+
+    [Fact]
+    public void Today_lists_late_first_then_due_and_counts_the_week()
+    {
+        var bathroom = Chore("Clean the bathroom", new Rule("after", 7, "day", 0), "2026-11-01", "2026-11-22", "2026-11-22");  // due 29 Nov: 1 day late
+        var plants = Chore("Water the plants", new Rule("every", 3, "day", 0), "2026-11-30");                                  // 30 Nov, 3 Dec, 6 Dec
+        var tax = Task("Call the tax office", "2026-11-30");
+        var later = Task("Sort the photos", null);                                                                           // some time: not on Today
+        var view = TodayPlan.Plan([plants, tax, bathroom, later], [], Today, Today, false);
+        Assert.Equal(["Clean the bathroom", "Call the tax office", "Water the plants"], view.Rows.Select(r => r.Item.Title));
+        Assert.Equal(1, view.Rows[0].LateDays);
+        Assert.Equal(3, view.Open);
+        Assert.Equal([3, 0, 0, 1, 0, 0, 1], view.Strip.Select(d => d.Due));
+        Assert.True(view.Strip[0].IsToday && view.Strip[0].IsShown);
+    }
+
+    [Fact]
+    public void A_future_day_shows_what_comes_on_it_and_a_past_day_only_what_was_done()
+    {
+        var plants = Chore("Water the plants", new Rule("every", 3, "day", 0), "2026-11-30");
+        var future = TodayPlan.Plan([plants], [], Today, DateOnly.Parse("2026-12-03"), false);
+        Assert.Equal(["Water the plants"], future.Rows.Select(r => r.Item.Title));
+        var done = new CompletionRow(Guid.NewGuid(), plants.Id, "Water the plants", DateOnly.Parse("2026-11-29"), DateTimeOffset.Parse("2026-11-29T08:00:00Z"), null, null, "A", "tap");
+        var past = TodayPlan.Plan([plants], [done], Today, DateOnly.Parse("2026-11-29"), false);
+        Assert.Single(past.Rows);
+        Assert.NotNull(past.Rows[0].Done);
+    }
+}
+
