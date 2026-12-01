@@ -1,6 +1,6 @@
 # Screenshots
 
-The pictures in the main README. They show the real program on a throwaway instance with the made-up household of `scripts/walkthrough-seed.sql`: the test account `walker` and a second adult `ines`, the areas (Bathroom, Kitchen, Living room, Garden, and the private Papers), the chores and tasks ("Clean the bathroom", "Water the plants", "Call the tax office", …) and a year of history. Every name and text is invented; the password of the test account is random and thrown away with the instance (SEC-06, scope rule 7).
+The pictures in the main README. They show the real program on a throwaway instance with the made-up household of `scripts/walkthrough-seed.sql`: the test account `walker` (its name is fixed by the base's walkthrough) and a second adult `sam`, the areas (Bathroom, Kitchen, Living room, Garden, and the private Papers), the chores and tasks ("Clean the bathroom", "Water the plants", "Call the tax office", …) and a year of history. Every name and text is invented; the password of the test account is random and thrown away with the instance (SEC-06, scope rule 7).
 
 They are named `<page>-<phone|wide>-<light|dark>.png`: phone is 375 px, wide 1440 px.
 
