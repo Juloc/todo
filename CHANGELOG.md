@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## 0.3.0 (not released yet)
+## 0.3.0 (2026-12-01)
 
 Version 1: a fresh start on base 1.0, with a new look and one kind of item. **The data of 0.2.x is not carried over**: an installation starts empty.
 
