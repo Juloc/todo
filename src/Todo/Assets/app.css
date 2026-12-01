@@ -22,9 +22,9 @@
 .tick-rows { display: flex; flex-direction: column; gap: 2px; }
 .tick-row { display: flex; align-items: center; gap: var(--s2); padding: 4px var(--s2) 4px 2px; border-radius: var(--r-m); scroll-margin-top: calc(var(--head-h) + var(--s4)); }
 .tick-row:target { background: var(--accent-soft); }
-.tick-row.late { background: var(--danger-soft); }
-.tick-row.late .tick-button { color: var(--danger); }
-.tick-row.late .tick-sub { color: var(--on-danger-soft); }
+.tick-row.late { background: color-mix(in oklab, var(--danger-soft) 55%, transparent); }       /* B2: a faint tint, the red in the ring and the words */
+.tick-row.late .tick-button::before { box-shadow: inset 0 0 0 2px var(--danger); }
+.tick-row.late .tick-sub { color: var(--danger); }
 .tick-form { display: contents; }
 .tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; color: inherit; text-decoration: none; }
 .tick-main:hover .tick-title { text-decoration: underline; }
@@ -50,8 +50,9 @@
 .item-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin: 0; }
 .item-values dt { font-size: var(--text-xs); color: var(--text-2); }
 .item-values dd { margin: 2px 0 0; font-size: var(--text-m); font-weight: 600; }
-.item-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
-.item-actions form, .item-actions .done-today { flex: 1 1 12rem; display: flex; }
+.item-actions { display: flex; gap: var(--s2); }
+.item-actions .done-today { flex: 1 1 auto; display: flex; min-width: 0; }
+.item-actions > .btn { flex: none; }
 .item-actions .done-today .btn { flex: 1; justify-content: center; }
 .history { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .history li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--touch); border-top: 1px solid var(--hair); }
@@ -65,3 +66,16 @@
 .area-links .icon { width: 16px; height: 16px; }
 .form-row { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: var(--s3); align-items: start; }
 .weekday-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+
+/* the form of an item: "Comes back" as a 2×2 grid on a phone, four in a row on a wide screen; the fields of the other kinds hidden by the chosen kind (no script) */
+.comes-choice .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; overflow: visible; }
+.comes-choice .seg span { padding: 0 var(--s2); white-space: normal; text-align: center; }
+@media (min-width: 600px) { .comes-choice .seg { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.item-form:has(input[name="comes"][value="once"]:checked) .when-rule,
+.item-form:has(input[name="comes"][value="once"]:checked) .when-weekdays,
+.item-form:has(input[name="comes"][value="after"]:checked) .when-weekdays,
+.item-form:has(input[name="comes"][value="every"]:checked) .when-weekdays,
+.item-form:has(input[name="comes"][value="weekdays"]:checked) .when-unit,
+.item-form:has(input[name="comes"]:not([value="once"]):checked) .when-once { display: none; }
+.item-form:has(input[name="comes"][value="weekdays"]:checked) .form-row { grid-template-columns: minmax(0, 7rem); }
+.form-more > summary { min-height: var(--touch); display: flex; align-items: center; font-weight: 600; cursor: pointer; color: var(--accent-ink); }

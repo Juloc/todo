@@ -76,7 +76,8 @@ public sealed class ItemPage(ReadItem read) : Page
         {
             h.Open(Tag.Dl); h.Class("item-values"u8);
             h.Open(Tag.Div); h.Open(Tag.Dt); h.T("item.last_done"); h.Close(Tag.Dt); h.Open(Tag.Dd);
-            if (v.Last is { } last) h.Ago(last.DoneAt); else h.T("item.never");
+            if (v.Last is { } last) { var ago = v.Today.DayNumber - last.DoneOn.DayNumber; if (ago <= 0) h.T("item.today"); else if (ago == 1) h.T("item.yesterday"); else h.Plural("item.ago", ago); }
+            else h.T("item.never");
             h.Close(Tag.Dd); h.Close(Tag.Div);
             h.Open(Tag.Div); h.Open(Tag.Dt); h.T("item.usual_gap"); h.Close(Tag.Dt); h.Open(Tag.Dd);
             if (v.UsualGap is { } g) h.Plural("item.days", (int)Math.Round(g, MidpointRounding.AwayFromZero)); else h.Text("–");

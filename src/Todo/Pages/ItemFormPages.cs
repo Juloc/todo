@@ -89,18 +89,21 @@ internal static class ItemForm
             new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off"),
             new FormSegmented("whose", "form.whose", state, Whose, i is null || i.Household ? "household" : "mine"),
             new FormSelect("area", "form.area", state, areaChoices, v?.AreaId?.ToString("D") ?? ""),
-            new FormSegmented("comes", "form.comes", state, Comes, i is null ? "after" : i.Rule?.Kind ?? "once"),
+            // the fields that only one kind needs are hidden by CSS from the chosen kind (app.css, :has; no script): without it every field shows and works
+            new El(Tag.Div, new FormSegmented("comes", "form.comes", state, Comes, i is null ? "after" : i.Rule?.Kind ?? "once")).Class("comes-choice"),
             new El(Tag.Div,
-                new FormControl("n", "form.n", state, ControlKind.Number, start: (i?.Rule?.N ?? 7).ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", "365").Hint("form.n_hint"),
-                new FormSelect("unit", "form.unit", state, Units, i?.Rule?.Unit ?? "day")).Class("form-row"),
-            new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field"),
-            new FormControl("starts", "form.starts", state, ControlKind.Date, start: start).Hint("form.starts_hint"),
-            new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : "").Hint("form.due_hint"),
-            new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),
-            new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? ""),
+                new FormControl("n", "form.n", state, ControlKind.Number, start: (i?.Rule?.N ?? 7).ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", "365"),
+                new El(Tag.Div, new FormSelect("unit", "form.unit", state, Units, i?.Rule?.Unit ?? "day")).Class("when-unit")).Class("form-row").Class("when-rule"),
+            new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays"),
+            new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: start).Hint("form.starts_hint")).Class("when-rule"),
+            new El(Tag.Div, new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : "").Hint("form.due_hint")).Class("when-once"),
+            new El(Tag.Details,
+                new El(Tag.Summary, new T("form.more")),
+                new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),
+                new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? "")).Class("form-more").Class("stack"),
         };
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        return new DialogCard(titleKey, closeHref, [new Form(action, [.. fields]) { Id = id }], [],
+        return new DialogCard(titleKey, closeHref, [new Form(action, [.. fields]) { Id = id, Layout = "stack item-form" }], [],
             [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet), new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id }]);
     }
 }
