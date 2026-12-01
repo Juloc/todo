@@ -9,8 +9,8 @@ using Base.Web.Settings;
 namespace Todo;
 
 /// <summary>
-/// The start app's own part of an app on 1.0: its definition (id, name, roles with their permissions, migrations) and the four calls of the base. Everything else (the data sources,
-/// the accounts, the door, the guard, the headers, the texts and files) is the base's.
+/// todo on base 1.0 (docs/ARCHITECTURE.md): its definition (id, name, colour, menu, roles with their permissions, migrations) and the four calls of the base. Seeing an item is decided by
+/// the visibility condition (Logic/Visible), not by a role: both roles see exactly the household's items and their own (section 5).
 /// </summary>
 public static class TodoHost
 {
@@ -22,22 +22,22 @@ public static class TodoHost
     public static BaseAppOptions Options => new(AppIdValue, "Todo", typeof(TodoHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("A small list of things to remember.", "Eine kleine Liste von Dingen, die man nicht vergessen will."),
-        Icon = "bookmark",
-        // the one setting of the list: the person's own filter, which is also the default of the "open only" choice
-        Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
-        // the menu: the list, and the settings at the foot (and in the person menu)
+        Description = new Localized("Chores and tasks of the household: what is due today, ticked off in one tap, and when and how often each was done.",
+            "Aufgaben und Hausarbeit des Haushalts: was heute dran ist, in einem Tipp abgehakt, und wann und wie oft es erledigt wurde."),
+        Icon = "check",
+        AccentColor = "#2b6cdf",          // the same as --accent-color in Assets/app.css (COLOR-01)
+        AccentHue = 218,                  // its hue, for /api/about and the hub's tile
+        // the menu (B2): Today, all items, the areas at the foot
         Places =
         [
-            new("/", "nav.items", "list", "items.read"),
-            new("/ask", "nav.ask", "spark", "items.read"),
-            new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            new("/", "nav.today", "clock", "items.read"),
+            new("/items", "nav.all", "list", "items.read"),
+            new("/settings/areas", "nav.areas", "home", "items.read", Foot: true),
         ],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write"]),
-            new("viewer", new Localized("Viewer", "Leser"), ["items.read"]),
+            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write", "areas.write"]),
         ],
     };
 
@@ -53,17 +53,6 @@ public static class TodoHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        // the live channel as an app uses it: a stream of "the list changed" for the person who asks, and a write that publishes it (the notification after a committed write, in this process)
-        app.MapLiveStream("/api/live/items", "items.read", caller => "items:" + caller.UserId);
-        var live = app.Services.GetRequiredService<LiveHub>();
-        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
-        {
-            if (done.UserId is { } user && done.Service.Namespace == typeof(TodoHost).Namespace + ".Items" && done.Service.Name is "CreateItem" or "UpdateItem" or "DeleteItem" or "SetItemDone" or "DeleteItems" or "ApiCreateItem")
-            {
-                live.Publish("items:" + user, "changed");
-                live.PublishRegion("items:" + user, "counts");
-            }
-        });
         return app;
     }
 

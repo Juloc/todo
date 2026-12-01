@@ -102,6 +102,24 @@ internal sealed class AppKit : IAsyncDisposable
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>One statement on the test schema (todo's own tests: rows to start from, and what a test reads back).</summary>
+    public async Task<object?> SqlAsync(string sql, params object?[] args)
+    {
+        await using var cmd = _data.CreateCommand(sql);
+        foreach (var a in args) cmd.Parameters.Add(new NpgsqlParameter { Value = a ?? DBNull.Value });
+        return await cmd.ExecuteScalarAsync();
+    }
+
+    /// <summary>A form post of a signed-in person, as the browser sends it from a page of the app (SEC-04: the own origin and the header).</summary>
+    public Task<HttpResponseMessage> PostAsync(string url, string token, params (string Name, string Value)[] fields)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Name, f.Value))) };
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), https: false) + "=" + token);
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("X-Base", "1");
+        return Client.SendAsync(request);
+    }
+
     public HttpRequestMessage Get(string url, string token)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
