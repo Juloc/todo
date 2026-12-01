@@ -12,6 +12,8 @@ namespace Todo.Components;
 /// <summary>What todo writes in several places: a post form of one row (with the session's token), a hidden field, an item's id as an element id.</summary>
 internal static class Bits
 {
+    private static readonly Attr DateTimeAttr = Attr.Of("datetime");
+
     public static void PostForm(ref Html h, string cls, string start, Guid id, string end)
     {
         h.Open(Tag.Form); h.Class(cls); h.Set(Attr.Method, "post"); h.SetUrl(Attr.Action, start, id, end);
@@ -51,8 +53,8 @@ internal static class Bits
         h.Plural(Key(rule.Kind, rule.Unit), rule.N);
     }
 
-    public static readonly string[] WeekdayKeys = ["wd.1", "wd.2", "wd.3", "wd.4", "wd.5", "wd.6", "wd.7"];
-    public static readonly string[] MonthKeys = ["mo.1", "mo.2", "mo.3", "mo.4", "mo.5", "mo.6", "mo.7", "mo.8", "mo.9", "mo.10", "mo.11", "mo.12"];
+    public static readonly string[] WeekdayKeys = ["todo.wd.1", "todo.wd.2", "todo.wd.3", "todo.wd.4", "todo.wd.5", "todo.wd.6", "todo.wd.7"];
+    public static readonly string[] MonthKeys = ["todo.mo.1", "todo.mo.2", "todo.mo.3", "todo.mo.4", "todo.mo.5", "todo.mo.6", "todo.mo.7", "todo.mo.8", "todo.mo.9", "todo.mo.10", "todo.mo.11", "todo.mo.12"];
 
     private static string Key(string kind, string unit) => (kind, unit) switch
     {
@@ -63,6 +65,24 @@ internal static class Bits
         (_, "month") => "rule.every.month",
         _ => "rule.every.day",
     };
+
+    /// <summary>
+    /// STOPGAP for the base (CODE-07, base 1.0.2 brings it to the writer): a day as B2 shows it, "Sun 22 Nov" (German "So, 22. Nov"), with the year only when it is not the year
+    /// of <paramref name="today"/>; a <c>&lt;time&gt;</c> with the day in machine form. The words come from todo's own texts.
+    /// </summary>
+    public static void Day(ref Html h, DateOnly day, DateOnly today)
+    {
+        Span<char> iso = stackalloc char[10];
+        day.TryFormat(iso, out _, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        h.Open(Tag.Time); h.Set(DateTimeAttr, iso);
+        Span<char> n = stackalloc char[4];
+        day.Day.TryFormat(n, out var len, default, System.Globalization.CultureInfo.InvariantCulture);
+        var wd = h.Plain(WeekdayKeys[Recurrence.DayBit(day)]);
+        var mo = h.Plain(MonthKeys[day.Month - 1]);
+        if (day.Year == today.Year) h.T("todo.day", ("wd", wd), ("d", new string(n[..len])), ("mo", mo));
+        else h.T("todo.day_year", ("wd", wd), ("d", new string(n[..len])), ("mo", mo), ("y", day.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        h.Close(Tag.Time);
+    }
 
     /// <summary>"household" or "mine", the last words of a row's second line.</summary>
     public static string Whose(bool household) { if (household) return "row.household"; return "row.mine"; }
