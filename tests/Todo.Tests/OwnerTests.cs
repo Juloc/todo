@@ -100,6 +100,33 @@ public class OwnerTests
     }
 
     [Fact]
+    public async Task A_member_who_did_not_make_a_household_item_may_delete_it_with_its_history()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, null);
+        await k.SqlAsync("update item set created_by = $1 where id = $2", w.Anna.Id, item);
+        await CompletionAsync(k, item, w.Anna.Id);
+        await CompletionAsync(k, item, w.Ben.Id);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item"));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+    }
+
+    [Fact]
+    public async Task A_member_cannot_make_another_persons_private_item_the_households()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var annas = await ItemAsync(k, w.Anna.Id, "Call the tax office");
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{annas}/edit", w.Ben.Token, Form("Call the tax office", "household", 1))).StatusCode);
+        Assert.Equal(w.Anna.Id, await k.SqlAsync("select owner_id from item where id = $1", annas));
+        // its owner may
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{annas}/edit", w.Anna.Token, Form("Call the tax office", "household", 1))).StatusCode);
+        Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", annas));
+    }
+
+    [Fact]
     public async Task An_item_never_takes_an_area_of_another_person_and_a_household_item_no_private_area()
     {
         await using var w = await StartAsync();
