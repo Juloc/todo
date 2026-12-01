@@ -2,12 +2,21 @@
   <PropertyGroup>
     <AssemblyName>Todo</AssemblyName>
     <RootNamespace>Todo</RootNamespace>
+    <!-- the entry point has a name of its own, so the tests can reference this project -->
+    <StartupObject>Todo.TodoProgram</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The app's own numbered SQL scripts (DATA-02); they run after those of the base -->
-    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/app/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/todo/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
+    <!-- the app's own stylesheet: the base links it after its own files when it exists (COLOR-01: the app's colour is one variable in it) -->
+    <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />
+    <!-- the files beside a page or a part of the app (Pages/Items/ItemsPage.css, ItemsPage.js): found by the name of the class and linked exactly when that page is shown (design 5.2) -->
+    <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
+    <!-- the accounts (people and sessions) and the settings tables of the base; step 3 and 6 make them services and pages -->
+    <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
   </ItemGroup>
 </Project>
