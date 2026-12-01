@@ -2,7 +2,7 @@
 
 One page, to keep us on track. **This file says what we build and wins whenever a wish and this page disagree.** A new idea goes into `IDEAS.md`. The owner's answers are in [SCOPE-QUESTIONS.md](SCOPE-QUESTIONS.md) (two forms, 2026-11-27); the line to `calendar` was agreed with the calendar chat the same day.
 
-Status: **agreed with the owner on 2026-11-27 (he said yes to the six milestones and decided open questions 1 to 3 and 5 in a form). Nothing is built, there is no repository.** Next: stock-taking (`docs/INVENTORY.md`: calendar's task code and data, which parts move), then `docs/ARCHITECTURE.md`, reviewed by another chief.
+Status: **agreed with the owner on 2026-11-27, re-checked with him on 2026-11-30 and 2026-12-01** (forms; the decisions are at the end). 0.2.0 and 0.2.1 were built on base 0.4.12 and released; **todo starts fresh on base 1.0** (owner, 2026-12-01). The pure rule and statistics code of 0.2.1, with its tests, is carried over; everything else is new. How it is built: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## What the owner wants
 
@@ -10,7 +10,7 @@ One place for everything that has to be done, for the whole family: what is next
 
 ## What this app is
 
-`todo` holds the tasks of the family: one-off tasks, recurring chores, lists without a time and projects with steps. Every completion is kept, so it can say when something was last done and how often. `calendar` gives the tasks a time: it reads the open ones from todo and reports back what it planned and what was done. Other apps (`notes`, `receipts`, `pantry`, `renovate`, `life`) deliver their tasks into todo. todo works on its own: without calendar it is a task app, and without JulOS it has its own sign-in.
+`todo` holds the things the household has to do. **Every thing is one item with options** (owner, 2026-11-30): it can come back (a chore), happen once (a task), hold other items as a checklist (packing, no order, no dates) or as a project (ordered steps; the next step is what Today shows and calendar plans). **An item belongs to the household** (every adult of it sees it) **or is private** (its person, and the people they pick). One installation is one household; only adults use it. Every completion is kept, so it can say when something was last done and how often. `calendar` gives the tasks a time: it reads the open ones from todo and reports back what it planned and what was done. Other apps (`notes`, `receipts`, `pantry`, `renovate`, `life`) deliver their tasks into todo. todo works on its own: without calendar it is a task app, and without JulOS it has its own sign-in.
 
 ## Goal
 
@@ -30,12 +30,12 @@ One milestone is open at a time. Each ends in something the owner can open on th
 
 | # | Milestone | Done when |
 |---|---|---|
-| 1 | **Chores with statistics** | The owner signs in (through the hub or with an account of the app). He makes a chore with a name, an area and how often it comes back (every n days or weeks, or on fixed weekdays). The list "today and overdue" shows what is due; one tap ticks it off, and the next time is worked out by itself. A chore shows when it was last done, how often in the last 30, 90 and 365 days, and the usual gap; a completion that was forgotten can be entered afterwards with its day. Phone first, also wide. |
-| 2 | **The family** | More people of the family, each with an account (role per app from the hub, or local). Each person sees their own tasks and the lists shared with them. A task can be given to another person, who sees it at home. A chore can rotate between people (whoever did it least is next; a person who is away is skipped), and the statistics say who did it how often. |
-| 3 | **Tasks, lists and reminders** | One-off tasks with a size and maybe a due date; lists without a time to tick off (shopping, packing, "someday"), shared or not; quick capture on the phone in one line. Reminders: todo sends a push through the hub for what is due (also chores and lists), **switchable** per person and per list or chore. Until the hub offers push to apps (not scheduled yet), reminders come only from the calendar block. |
-| 4 | **calendar plans todo's tasks** | The interface above works; calendar's inbox, areas and app door have moved into todo, and calendar plans from todo. Ticking off in either app shows in both. Per person a switch says whether todo's tasks and chores go into the calendar (the calendar block is then the second kind of reminder). |
-| 5 | **Projects and the AI** | A project has steps; the next open step is what todo shows and calendar plans. Through the hub's AI, with a daily limit per person: a sentence becomes a task; a big task is split into steps with sizes (as a proposal he confirms); new tasks get an area and a size proposed; once a week it points out what has been lying around or is skipped again and again. |
-| 6 | **Everything comes in** | Google Tasks is read continuously, read only (new and finished tasks follow; nothing is ever written to Google). The other apps deliver through the door (first `notes`, then `receipts`, `pantry`, `renovate`, `life` as they come). The app opens inside the hub's window and describes itself (`/api/about`). |
+| 1 | **Today, chores and tasks** (base 1.0, look B2) | A person signs in (through the hub or with an account of the app). Today shows the week as a strip (dots: things due), then what is due today, late first, and the done ones greyed. One tap ticks an item off, with undo. An item is a chore (after the last time, a fixed rhythm or fixed weekdays) or a one-off task (maybe a due date and a size). It belongs to the household or is private, and sits in an area (household areas, plus private ones). One item shows how it comes back, last done, the usual gap, the last 30 days, and the last 12 months as one square per week in the colour of who did it; a forgotten completion can be entered afterwards. Light and dark, 375 px and wide. |
+| 2 | **The family** | All adults of the household, each with an account (role per app from the hub, or local). A private item can be shared with chosen people; an item can be given to a person; a chore can rotate (whoever did it least is next; a person who is away is skipped). The numbers say who did what how often. |
+| 3 | **Checklists and projects** | A checklist holds items without order or dates; a project holds ordered steps, and its next step shows on Today. Quick capture in one line. Reminders come from the calendar block until the hub offers push to apps (not scheduled yet); then todo sends its own, switchable per person and per item. |
+| 4 | **calendar plans todo's items** | The interface above works; calendar's inbox, areas and app door have moved into todo, and calendar plans from todo. Ticking off in either app shows in both. Per person a switch says whether todo's items go into the calendar. |
+| 5 | **The AI** | Through the hub's AI, with a daily limit per person: a sentence becomes an item; a big task is split into steps with sizes (a proposal he confirms); new items get an area and a size proposed; once a week it points out what has been lying around or is skipped again and again. |
+| 6 | **Everything comes in** | Google Tasks is read continuously, read only. The other apps deliver through the door: `notes` (exams, homework, things from a note, with a link back), `renovate` (its steps), `receipts` (bills to pay); `pantry` owns the shopping list (todo shows a Shopping entry that opens pantry, and pantry may send "buy X" items); `life` reads what was done. The app opens inside the hub's window and describes itself (`/api/about`). |
 
 ### Done for 1.0 when all of this works, on the phone and wide
 
@@ -50,7 +50,7 @@ One milestone is open at a time. Each ends in something the owner can open on th
 
 They come on top of the rulebook of the base (`docs/RULES.md`, `docs/CONTRACT.md`).
 
-1. **A task belongs to a person or to a list that is shared;** nobody else sees it, also not an administrator, and also not the AI (the AI is shown only what the asking person may see).
+1. **An item belongs to the household or to a person.** A private item is seen only by its person and the people they share it with; nobody else, also not an administrator, and also not the AI (the AI is shown only what the asking person may see).
 2. **The history is kept:** a completion is never deleted silently; it can be corrected or removed by hand, and the statistics come only from it.
 3. **Google is only read.** The permission asked for is `tasks.readonly`; the design proves it against Google's documentation. Each person connects their own Google account and can disconnect at once, which deletes the stored token.
 4. **Other apps can only deliver** tasks of their own person and ask for the state of what they sent; they never read other tasks, never create areas, and one tap removes an app with everything it sent (as calendar's door today).
@@ -60,12 +60,23 @@ They come on top of the rulebook of the base (`docs/RULES.md`, `docs/CONTRACT.md
 
 ## Out of scope for 1.0
 
-Other task services (Todoist, Microsoft To Do, Apple Reminders), writing to Google Tasks, work or team projects, Kanban boards, time tracking, reminders by place, attachments (a task links to a note in `notes` instead), the area apps themselves (`renovate`, `pantry`, `wishlist`, `life` are projects of their own), rewards or points for children.
+Other task services (Todoist, Microsoft To Do, Apple Reminders), writing to Google Tasks, work or team projects, Kanban boards, time tracking, reminders by place, attachments (a task links to a note in `notes` instead), the area apps themselves (`renovate`, `pantry`, `wishlist`, `life` are projects of their own), rewards or points, accounts for children, more than one household per installation.
 
 ## Open questions: decided (owner, 2026-11-27, in a form)
 
 1. **When is a chore due next?** Both kinds; the default is "n days after it was last done" (the bathroom 7 days after the last clean), a fixed rhythm ("every Monday") can be chosen.
 2. **The family's roles:** roles come from the hub (person or administrator per app). **An administrator manages accounts but never sees the private tasks of others.** Children are normal persons in 1.0.
 3. **Rotation:** **whoever did it least is next** (counted from the history of that chore); a person marked as away is skipped; ties go in a fixed order.
-4. **Areas:** one list per person (as in calendar); the areas of a shared list belong to that list. Proposal, not asked separately; it stands unless the owner says otherwise.
+4. **Areas:** ~~one list per person~~ replaced on 2026-11-30: household areas plus private ones.
 5. **Order of the milestones:** as in the table: chores first, then the family, the move from calendar only in milestone 4.
+
+## Decisions of the owner, 2026-11-30 and 2026-12-01 (forms in his chat)
+
+- The core of todo stays as agreed. base was rebuilt because its code and architecture were not what he wanted; todo is therefore planned in the open, one topic at a time, and nothing is built before he says yes to the whole page.
+- **One item with options** instead of four kinds (chore, task, list, project).
+- **Household or private;** areas: household areas plus private ones; **only adults**; **one household per installation**.
+- **Checklist and project** are two styles of an item that holds other items.
+- **pantry owns the shopping list.**
+- Links in 1.0: calendar, notes, pantry, renovate, receipts, life (all of them).
+- **The look is B2** (light and dark, blue, every block labelled; the canvas "todo: three look directions"). His look feedback for all apps (denser, fewer number boxes, more modern) went to the base chief.
+- **Start fresh on base 1.0**, not a migration of 0.2.1. **The first version: Today, chores and tasks** (milestone 1 above).
