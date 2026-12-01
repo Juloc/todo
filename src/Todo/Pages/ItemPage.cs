@@ -41,7 +41,7 @@ public sealed class ItemPage(ReadItem read) : Page
                 new WeekSquares(_v.Weeks, _v.Legend)).Class("stack").Class("s"));
         if (_canWrite && item.State == "open")
             page.Add(new El(Tag.Div, new DoneToday(item.Id, _here), new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Outline) { IconName = Ic.Clock }).Class("item-actions"));
-        page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here)));
+        page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here, _v.Today)));
         if (_canWrite) page.Add(new El(Tag.Div, new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }
 
@@ -101,7 +101,7 @@ public sealed class ItemPage(ReadItem read) : Page
     }
 
     /// <summary>The newest completions: the day, who, how it was entered, and a removal (into the trash, with undo).</summary>
-    private sealed class History(CompletionRow[] rows, bool canWrite, string here) : IComponent
+    private sealed class History(CompletionRow[] rows, bool canWrite, string here, DateOnly today) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -110,7 +110,7 @@ public sealed class ItemPage(ReadItem read) : Page
             {
                 h.Open(Tag.Li);
                 h.Open(Tag.Span); h.Class("history-main"u8);
-                h.Open(Tag.Span); h.Class("history-day"u8); h.On(k.DoneAt); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("history-day"u8); Bits.Day(ref h, k.DoneOn, today); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Class("muted small"u8);
                 if (k.DoneByName is { } name) h.Text(name); else h.T("year.gone");
                 if (k.Source == "later") { h.Text(" · "); h.T("row.entered"); }
