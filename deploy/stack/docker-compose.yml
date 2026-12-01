@@ -1,7 +1,8 @@
 # Todo: the production stack, for the owner's stack repository (docs/DEPLOY.md). Nothing here is deployed by this repository.
 # The app and its PostgreSQL, two volumes: data (the server's key file) and db (the database). Minimal as OPS-02 asks: no variables, no .env, no init step;
 # the app needs no environment (it finds the service db with the image's defaults), the database password is a fixed value because the database has no port.
-# ONE published port, 8108 on the Docker host: the reverse proxy reaches the app through it. The image tag is the version of the code (scripts/check-stack.sh).
+# NO published port: todo runs on the same Docker host as Caddy and joins Caddy's external network "proxy"; Caddy reaches the app as todo-app-1:8080.
+# The database stays on the stack's own network. The image tag is the version of the code (scripts/check-stack.sh).
 # Update: raise the tag, then docker compose pull && docker compose up -d. The setup code of the first account: docker compose logs app
 name: todo
 
@@ -9,10 +10,11 @@ services:
   app:
     image: ghcr.io/juloc/todo:0.3.0
     restart: unless-stopped
-    ports:
-      - "8108:8080"
     volumes:
       - data:/data
+    networks:
+      - default
+      - proxy
     depends_on:
       - db
 
@@ -20,9 +22,13 @@ services:
     image: postgres:18.7   # pinned to a minor version; Dependabot proposes the next one (.github/dependabot.yml)
     restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD: app   # the database has no port: only the app of this stack reaches it
+      POSTGRES_PASSWORD: app   # the database has no port and is not on Caddy's network: only the app of this stack reaches it
     volumes:
       - db:/var/lib/postgresql
+
+networks:
+  proxy:
+    external: true
 
 volumes:
   data:
