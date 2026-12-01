@@ -34,5 +34,5 @@ Built on the shared base of the app family. base version: **1.0.1** (the copy in
 | `tests/Todo.Tests/` | `PageBudgetTests` (calls, trips and size of every page), `OwnerTests` (who sees what, against PostgreSQL), the pure tests of the rule, the numbers and Today. |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
 | `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
-| `deploy/stack/`, `.github/workflows/release.yml`, `scripts/check-stack.sh` | The production stack (port 8108), the image of a release, the check of the stack file ([docs/DEPLOY.md](docs/DEPLOY.md)). |
+| `deploy/stack/`, `.github/workflows/release.yml`, `scripts/check-stack.sh` | The production stack (on Caddy's network `proxy`, no published port), the image of a release, the check of the stack file ([docs/DEPLOY.md](docs/DEPLOY.md)). |
 | `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |

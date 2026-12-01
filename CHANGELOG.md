@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Not released yet
+
+- The server stack publishes no port any more: todo joins the network of the reverse proxy on the same host, and the proxy reaches it there ([docs/DEPLOY.md](docs/DEPLOY.md)).
+
 ## 0.3.0 (2026-12-01)
 
 Version 1: a fresh start on base 1.0, with a new look and one kind of item. **The data of 0.2.x is not carried over**: an installation starts empty.
