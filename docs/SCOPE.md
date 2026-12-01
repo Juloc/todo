@@ -80,3 +80,4 @@ Other task services (Todoist, Microsoft To Do, Apple Reminders), writing to Goog
 - Links in 1.0: calendar, notes, pantry, renovate, receipts, life (all of them).
 - **The look is B2** (light and dark, blue, every block labelled; the canvas "todo: three look directions"). His look feedback for all apps (denser, fewer number boxes, more modern) went to the base chief.
 - **Start fresh on base 1.0**, not a migration of 0.2.1. **The first version: Today, chores and tasks** (milestone 1 above).
+- **Household ↔ private and deleting** (2026-12-01): any adult may make a household item private, and any adult may delete a household item with its history (after a confirmation that says how much goes); only its owner makes a private item the household's.

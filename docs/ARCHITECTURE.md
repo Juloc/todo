@@ -1,6 +1,6 @@
 # Architecture
 
-How todo is built on **base 1.0**. Draft of 2026-12-01 by the todo chief, for the owner's yes and a review by another chief. What to build and why: [SCOPE.md](SCOPE.md). The rules are cited by number from `base/RULES.md` (1.0); how an app of 1.0 is written: `base/docs/GUIDE.md`. The version for base 0.4 (todo 0.2.x) is in the history of this file; nothing of its code is kept except the pure rule and statistics code and their tests (section 4).
+How todo is built on **base 1.0**. Written 2026-12-01 by the todo chief; reviewed the same day by the base chief (all points taken in below); the owner said yes to building after the review. What to build and why: [SCOPE.md](SCOPE.md). The rules are cited by number from `base/RULES.md` (1.0); how an app of 1.0 is written: `base/docs/GUIDE.md`. The version for base 0.4 (todo 0.2.x) is in the history of this file; nothing of its code is kept except the pure rule and statistics code and their tests (section 4).
 
 ## 1. Shape
 
@@ -13,7 +13,7 @@ src/Todo/
   Logic/                 Recurrence (pure), ItemStats (pure), Completions (write rules: settle the due day, trash), Items
   Service/               one class per operation (section 6)
   Pages/                 TodayPage, ItemsPage, ItemPage, ItemFormPage, LaterPage, AreasPage (section 7)
-  Components/            WeekStrip, YearSquares, TickRow: stopgaps, told to the base chief (CODE-07)
+  Components/            DayStrip, WeekSquares, TickRow: stopgaps for base, written like base parts (section 7)
   Texts/de.txt en.txt    every text, German first
   Migrations/001_items.sql
   Assets/app.css         the accent (one variable, COLOR-01) and the few rules of the stopgaps
@@ -26,7 +26,9 @@ The person's time zone and "today" come from base 1.0; todo keeps no zone settin
 
 - **One installation is one household.** Every person with a role in todo (`admin` or `member`) belongs to it. Only adults (scope).
 - **An item is the household's or private.** `item.owner_id` is null for a household item and the person's id for a private one.
-- **Who sees an item:** a household item, every person of the household; a private item, its owner and the people it is shared with (`item_share`, milestone 2, the explicit share of DATA-03). Every statement that reads or writes an item carries this condition, and a statement that writes a private item also names its owner (DATA-03).
+- **Who sees an item:** a household item, every person of the household; a private item, its owner and the people it is shared with (`item_share`, milestone 2, the explicit share of DATA-03). The condition is **one SQL fragment in one place** (`Logic/Visible.Item`), used by every read and every write: `SaveItem`, `DeleteItem`, `Complete`, `RemoveCompletion`, `RestoreCompletion` too. A statement that writes a private item also names its owner (DATA-03). Another person's private item is 404 for a read and for every write by a guessed id, and stays unchanged (owner tests in both directions).
+- **Cross-links:** `SaveItem` checks that the area is visible to the writer, and a household item may only sit in a household area (a private area's name must not show to everyone).
+- **Household ↔ private** (owner, 2026-12-01): any adult may make a household item private (it then belongs to them and disappears for the others); only the owner may make a private item the household's. **Any adult may delete a household item** with its history, after a confirmation that says how many completions go with it.
 - **The administrator** manages accounts. No permission and no statement lets the `admin` role read another person's private items (scope rule 1). Test: `OwnerTests.An_admin_sees_no_private_item_of_another_person`.
 - Household items belong to no person, so DATA-03's "every statement names the owner" is met by the visibility condition above. This is written in `docs/DECISIONS.md` and is the first question for the review.
 
@@ -87,9 +89,10 @@ create table completion (
 create index completion_item on completion (item_id, done_on desc);
 
 create table completion_trash (                              -- a removed completion waits 10 minutes for its undo
-  like completion including all,
+  like completion including all,                             -- copies columns and checks, NOT foreign keys:
   removed_by uuid not null references users (id) on delete cascade,
-  removed_at timestamptz not null default now()
+  removed_at timestamptz not null default now(),
+  foreign key (item_id) references item (id) on delete cascade   -- written by hand, so a deleted item takes its trash with it
 );
 ```
 
@@ -126,19 +129,19 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 
 | Service | Op | What |
 |---|---|---|
-| `ReadToday(day?)` | read | one batch: the week strip (count due per day for 7 days), the items due on the day (late first, then due, then done that day), each with area and last done |
+| `ReadToday(day?)` | read | **one batch of two statements:** (a) every open visible item with its rule fields, its area and its newest completion (`done_on`, `due_on`, `done_by`, by `distinct on` or a lateral join); (b) the completions of the strip's 7 days. `Logic` then computes the strip counts and the list of the day in memory with `Recurrence.Next`, since the due day is derived and SQL cannot count it. "Today" is the caller's zone from base (`Caller.Zone` via `Zones`), `ManualTime` in tests, never the server clock |
 | `ListItems(area?, kind?, after?)` | read | all visible items by title, a page by cursor (LIST-01) |
 | `ReadItem(id)` | read | the item, its numbers, the 52 weeks, the newest 20 completions |
 | `SaveItem(input)` | write | create or change (version guard on change) |
 | `DeleteItem(id, version)` | write | with its history, after a confirmation that says how many completions go with it |
-| `Complete(id, completionId, on?)` | write | tick off (today) or enter afterwards (a past day, at most 365 back); idempotent on the completion id |
+| `Complete(id, completionId, on?)` | write | tick off (today) or enter afterwards (a past day, at most 365 back). `insert … on conflict (id) do nothing`, then the existing row must have the same `item_id` and `done_by`, else `invalid`: a re-used or guessed id never says "done" for nothing and never touches another row |
 | `RemoveCompletion(id)` | write | into the trash for 10 minutes |
 | `RestoreCompletion(id)` | write | the same row back, for the person who removed it, within 10 minutes |
 | `ListAreas`, `SaveArea`, `DeleteArea` | read/write | household areas (any person) and one's own |
 
 ## 7. Pages (look B2)
 
-Every page works without script (PAGE-01); a tick is a form post that answers with a redirect and a hint ("Done · Undo"); script only keeps the scroll position. Budgets: 3 service calls, 3 trips, 100 kB, 30 ms (PERF-01 to PERF-04).
+Every page works without script (PAGE-01, decision D1 of base: script only for live views). A tick is a form post (base's `TickButton`) that answers with a redirect to `/?day=…#item-<id>` and a hint ("Done · Undo"); each row has the id `item-<id>`, so the browser keeps the place. **No script on todo's pages in version 1.** Budgets: 3 service calls, 3 trips, 100 kB, 30 ms (PERF-01 to PERF-04).
 
 | Page | Address | Calls | What |
 |---|---|---|---|
@@ -149,13 +152,17 @@ Every page works without script (PAGE-01); a tick is a form post that answers wi
 | Done earlier | `/items/{id}/later` | `ReadItem` | a date (default yesterday) |
 | Areas | `/settings/areas` | `ListAreas` | name and symbol; household or mine |
 
-**Look B2 is new to base 1.0**, which keeps the old look until the owner has seen base's draft. todo builds B2 with base's tokens and components where they fit and three stopgaps where they do not: `WeekStrip`, `YearSquares`, `TickRow` (CODE-07, told to the base chief with the canvas). Colours only from tokens and the accent (COLOR-01); the person colours of the squares are two token colours that differ in lightness, not only in hue.
+**Look B2 is new to base 1.0**, which keeps the old look until the owner has seen base's draft. todo builds B2 with base's tokens and components where they fit, and stopgaps that base takes over (CODE-07: a part of the look is always handed over), written like base parts so the handover is a move, not a rewrite: `Components/<Name>/` with a struct per entry, text keys instead of strings, no LINQ on the write path, no `style` attribute.
+- **TickRow:** base 1.0's `TickButton` plus base's row markup; only what differs is a stopgap, maybe nothing.
+- **DayStrip:** n days, each a link with a count or dots, today marked; base makes it general (calendar can use it too).
+- **WeekSquares:** 52 weeks, up to 3 person tones from tokens, a legend, a hidden table for screen readers.
+Colours only from tokens and the accent (COLOR-01); the person tones differ in lightness, not only in hue. A menu badge ("n due"), if wanted, comes from memory (`IMenuBadges`), never from the database. Text keys never clash with base's keys (the start stops otherwise).
 
 ## 8. Later milestones (sketch)
 
 - **2, the family:** `item_share (item_id, user_id, can)`; `item.assignee_id`; `item_rotation (item_id, user_id, sort)` and `person_away (user_id, from_on, to_on)`; the next person is whoever has the fewest completions of that item in the rotation, ties in the fixed order. Roles per app come from the hub (released as part of JulOS's sign-in centre, which JulOS has not released yet).
 - **3, checklists and projects:** `holds` and `parent_id` in use; a project's next step is its first open step by `position`; quick capture. Push reminders only when the hub offers notify to apps; until then the calendar block.
-- **4, calendar:** the door below.
+- **4, calendar:** the door below. It needs app keys, which base 1.0 does not have: tell the base chief when milestone 4 starts, and base builds them (calendar needs them too). `[ServiceEndpoint]` with the Door area exists.
 - **5, the AI:** through base 1.0's AI client and the hub; all changes as proposals; a daily limit per person.
 - **6, everything comes in:** the door `/api/v1/items` for other apps with `app_key` (`can`: `deliver`); Google Tasks read only (`tasks.readonly`), each person's own connection; pantry owns the shopping list (a menu entry that opens pantry; pantry may deliver "buy X"); life reads counts of what was done per area and day, no titles unless allowed.
 
@@ -168,8 +175,9 @@ A door of its own (SEC-07) under `/api/v1`, calendar's app key with `can = {plan
 - `PUT /api/v1/items/{id}/{occurrence|-}/progress`: planned, done or skipped, with `at`. Done writes a completion with `source = 'calendar'`; the first app to tick it off wins.
 - Without todo, calendar keeps planning what it last read.
 
-## 10. Open for the review
+## 10. Decided in the review (base chief, 2026-12-01)
 
-1. Household items and DATA-03 (section 2): is the visibility condition the right reading of the rule, or does base want a household as an explicit share?
-2. The three stopgaps for B2: which of them base 1.0 should take, after the owner has seen base's draft.
-3. Today's budget: one service call with one batch of three statements (strip, due items, done today). Is that within 3 trips?
+1. **Household items and DATA-03:** the visibility condition is the right reading; one fragment in one place, used by every read and write, tested in both directions (section 2).
+2. **The stopgaps:** base takes all three after the owner has seen base's B2 draft (section 7).
+3. **Today's budget:** one service call with one batch of two statements is 2 trips (the session with the shell, then the batch). With the 10,000 seeded rows of `PageBudgetTests`, look at the walkthrough's server time for Today; over 30 ms, cap the open items read or declare `[Budget]` with a reason.
+4. Completion ids are checked after `on conflict do nothing`; the trash has its foreign key by hand; no script for the scroll position.
