@@ -2,8 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Not released yet
+## 0.4.0 (not released yet)
 
+- **A new look:** todo follows the look of the app family: a lavender gradient, frosted cards, round buttons, light headings. The "+" for a new item is in the floating bar at the bottom of the phone, next to the places.
+- **Undo** after a tick or a removal is a link in the line that appears; it asks once more and then takes the tick back (or puts it back).
+- **Days** read "Mon 23 Nov" in your language, also for the date a chore is next due.
 - The server stack publishes no port any more: todo joins the network of the reverse proxy on the same host, and the proxy reaches it there ([docs/DEPLOY.md](docs/DEPLOY.md)).
 
 ## 0.3.0 (2026-12-01)

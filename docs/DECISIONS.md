@@ -10,3 +10,6 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-01: **A past day shows only what was done on it**; the due days are derived from the history as it stands now, so a past day's "due" cannot be told again.
 - 2026-12-01: **The form hides the fields of the other kinds with CSS (`:has`)**, no script; without it every field shows and works (PAGE-01). Size and note stand under "More".
 - 2026-12-01: **The tick row and the short date are stopgaps until base 1.0.2** (CODE-07): base's `TickButton` cannot name the row in its label nor take back a done row, and its writer has no "Sun 22 Nov"; both come in 1.0.2.
+- 2026-12-02: **todo follows the base's look, not its own B2** (owner: "Keep it", after seeing todo unchanged in Lavender crisp on base 1.1.0). Reason: one look for the family; todo's own parts are only the day strip and the week squares, in tokens.
+- 2026-12-02: **"Undo" is a link to a page that asks and posts**, not a link that acts. Reason: the base's hint link is a GET, and a GET never changes anything (SEC-04).
+- 2026-12-02: base 1.1.0 named the person menu's connect page with the text `ask.title` (only the start app has it), which broke every page for an administrator; todo added the text as a stopgap until base 1.1.1, which fixed it, and removed it.

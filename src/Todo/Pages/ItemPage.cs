@@ -30,7 +30,7 @@ public sealed class ItemPage(ReadItem read) : Page
     {
         var item = _v.Item;
         page.TitleOf(item.Title).Back("/").Layout("narrow stack");
-        if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit });
+        if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
         page.Add(new Head(_v));
         page.Add(new Values(_v));
         if (item.Rule is not null || _v.Total > 0)

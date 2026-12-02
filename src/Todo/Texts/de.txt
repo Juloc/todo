@@ -1,6 +1,4 @@
 # todo: jeder Text, den eine Person liest, auf Deutsch (die Vorgabe; en.txt hat genau dieselben Schlüssel, I18N-01).
-# STOPGAP für base 1.1.0 (von todo gefunden, dem Base-Chef gemeldet): das Personenmenü nennt seinen Verbinden-Eintrag mit dem Text ask.title, den nur die Start-App hat; der Text der Base heißt linkto.title. Entfernen, wenn die Base es behebt.
-ask.title = Mit einer anderen App verbinden
 nav.today = Heute
 nav.all = Alle
 nav.areas = Bereiche

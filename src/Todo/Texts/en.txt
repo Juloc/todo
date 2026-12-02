@@ -1,6 +1,4 @@
 # todo: every text a person reads, in English (German is in de.txt with exactly the same keys, I18N-01).
-# STOPGAP for base 1.1.0 (found by todo, told to the base chief): the person menu names its connect place with the text ask.title, which only the start app has; the base's text is linkto.title. Remove when the base fixes it.
-ask.title = Connect to another app
 nav.today = Today
 nav.all = All
 nav.areas = Areas
