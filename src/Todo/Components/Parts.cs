@@ -5,25 +5,13 @@ using Todo.Logic;
 
 namespace Todo.Components;
 
-// STOPGAPS for the base (CODE-07, docs/ARCHITECTURE.md section 7): DayStrip, WeekSquares and TickRow are written like base parts (a struct or record per entry, text keys, no LINQ and no
-// string built per row on the write path, no style attribute), so handing them over is a move, not a rewrite. The base chief chat is told; base takes them after the owner has
-// seen its B2 draft. Their styles stand in Assets/app.css, marked the same way.
+// STOPGAPS for the base (CODE-07, docs/ARCHITECTURE.md section 7): DayStrip and WeekSquares are written like base parts (a struct or record per entry, text keys, no LINQ and no
+// string built per row on the write path, no style attribute), so handing them over is a move, not a rewrite. The base chief chat is told. Their styles stand in Assets/app.css, marked the same way.
+// TickRows and the short date were stopgaps too; base 1.0.2 brought TickButton (label values, a done action) and h.ShortDate, and todo switched.
 
-/// <summary>What todo writes in several places: a post form of one row (with the session's token), a hidden field, an item's id as an element id.</summary>
+/// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
 internal static class Bits
 {
-    private static readonly Attr DateTimeAttr = Attr.Of("datetime");
-
-    public static void PostForm(ref Html h, string cls, string start, Guid id, string end)
-    {
-        h.Open(Tag.Form); h.Class(cls); h.Set(Attr.Method, "post"); h.SetUrl(Attr.Action, start, id, end);
-        if (h.FormToken is { } token) Hidden(ref h, RequestChecks.TokenField, token);
-    }
-
-    public static void Hidden(ref Html h, string name, string value) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
-
-    public static void Hidden(ref Html h, string name, Guid value) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.SetValue(Attr.Value, value); }
-
     /// <summary>The id <c>item-&lt;id&gt;</c> of a row, so a redirect to <c>#item-&lt;id&gt;</c> keeps the place without script.</summary>
     public static void RowId(ref Html h, Guid id)
     {
@@ -53,8 +41,8 @@ internal static class Bits
         h.Plural(Key(rule.Kind, rule.Unit), rule.N);
     }
 
-    public static readonly string[] WeekdayKeys = ["todo.wd.1", "todo.wd.2", "todo.wd.3", "todo.wd.4", "todo.wd.5", "todo.wd.6", "todo.wd.7"];
-    public static readonly string[] MonthKeys = ["todo.mo.1", "todo.mo.2", "todo.mo.3", "todo.mo.4", "todo.mo.5", "todo.mo.6", "todo.mo.7", "todo.mo.8", "todo.mo.9", "todo.mo.10", "todo.mo.11", "todo.mo.12"];
+    public static readonly string[] WeekdayKeys = ["fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];
+    public static readonly string[] MonthKeys = ["fmt.month.1", "fmt.month.2", "fmt.month.3", "fmt.month.4", "fmt.month.5", "fmt.month.6", "fmt.month.7", "fmt.month.8", "fmt.month.9", "fmt.month.10", "fmt.month.11", "fmt.month.12"];
 
     private static string Key(string kind, string unit) => (kind, unit) switch
     {
@@ -65,24 +53,6 @@ internal static class Bits
         (_, "month") => "rule.every.month",
         _ => "rule.every.day",
     };
-
-    /// <summary>
-    /// STOPGAP for the base (CODE-07, base 1.0.2 brings it to the writer): a day as B2 shows it, "Sun 22 Nov" (German "So, 22. Nov"), with the year only when it is not the year
-    /// of <paramref name="today"/>; a <c>&lt;time&gt;</c> with the day in machine form. The words come from todo's own texts.
-    /// </summary>
-    public static void Day(ref Html h, DateOnly day, DateOnly today)
-    {
-        Span<char> iso = stackalloc char[10];
-        day.TryFormat(iso, out _, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        h.Open(Tag.Time); h.Set(DateTimeAttr, iso);
-        Span<char> n = stackalloc char[4];
-        day.Day.TryFormat(n, out var len, default, System.Globalization.CultureInfo.InvariantCulture);
-        var wd = h.Plain(WeekdayKeys[Recurrence.DayBit(day)]);
-        var mo = h.Plain(MonthKeys[day.Month - 1]);
-        if (day.Year == today.Year) h.T("todo.day", ("wd", wd), ("d", new string(n[..len])), ("mo", mo));
-        else h.T("todo.day_year", ("wd", wd), ("d", new string(n[..len])), ("mo", mo), ("y", day.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        h.Close(Tag.Time);
-    }
 
     /// <summary>"household" or "mine", the last words of a row's second line.</summary>
     public static string Whose(bool household) { if (household) return "row.household"; return "row.mine"; }
@@ -116,9 +86,8 @@ public sealed class DayStrip(StripDay[] days, string labelKey) : IComponent
 }
 
 /// <summary>
-/// One row of Today (B2): a round tick at the left (a form post that makes a completion with an id the page made, then leads back here to <c>#item-&lt;id&gt;</c>), the title (a link to the
-/// item), and a second line (late, or how it comes back, the area, household or mine). A done row is greyed, its tick filled; pressing it takes that completion back. The base's
-/// <c>TickButton</c> posts only <c>done</c>; a completion needs its own id, so the row is a stopgap around the same button look (class <c>tick-button</c>).
+/// One row of Today: the base's <c>TickButton</c> at the left (a post that makes a completion with an id the page made, then leads back here to <c>#item-&lt;id&gt;</c>), the title (a link to the
+/// item), and a second line (late, or how it comes back, the area, household or mine). A done row is greyed, its tick filled; pressing it takes that completion back.
 /// </summary>
 public sealed class TickRows(TodayRow[] rows, string next) : IComponent
 {
@@ -136,21 +105,10 @@ public sealed class TickRows(TodayRow[] rows, string next) : IComponent
         if (r.Done is not null) h.Class("done"u8); else if (r.LateDays > 0) h.Class("late"u8);
         Bits.RowId(ref h, item.Id);
 
-        if (r.Done is { } done) Bits.PostForm(ref h, "tick-form", "/completions/", done.Id, "/remove");
-        else
-        {
-            Bits.PostForm(ref h, "tick-form", "/items/", item.Id, "/done");
-            Bits.Hidden(ref h, "cid", Guid.CreateVersion7());
-        }
-        Bits.Hidden(ref h, "next", next);
-        h.Open(Tag.Button); h.Class("tick-button"u8); if (r.Done is not null) h.Class("done"u8);
-        h.Set(Attr.Type, "submit");
-        var label = r.Done is null ? "row.tick" : "row.untick";
-        h.AttrT(Attr.AriaLabel, label, ("title", item.Title)); h.AttrT(Attr.Title, label, ("title", item.Title));
-        h.Set(Attr.AriaPressed, r.Done is null ? "false" : "true");
-        Icon.Write(ref h, Ic.Check);
-        h.Close(Tag.Button);
-        h.Close(Tag.Form);
+        // base 1.0.2's TickButton: the label names the row, a done row posts to its own remove (the filled box); cid and next travel with the post
+        (string Name, string Value)[] title = [("title", item.Title)];
+        if (r.Done is { } done) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + done.Id.ToString("D") + "/remove", title, [("next", next)]);
+        else TickButton.Write(ref h, "/items/" + item.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)]);
 
         h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", item.Id);
         h.Open(Tag.Span); h.Class("tick-title"u8); h.Text(item.Title); h.Close(Tag.Span);

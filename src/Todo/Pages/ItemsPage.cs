@@ -104,7 +104,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas) : Page
                 {
                     if (due < today) { h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", today.DayNumber - due.DayNumber); h.Close(Tag.Span); }
                     else if (due == today) Badge.Write(ref h, "item.due_today", "accent");
-                    else h.On(new DateTimeOffset(due.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero));
+                    else h.ShortDate(due);
                 }
                 h.Close(Tag.Span);
                 h.Close(Tag.A);

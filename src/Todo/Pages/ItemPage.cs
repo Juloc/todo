@@ -16,7 +16,6 @@ public sealed class ItemPage(ReadItem read) : Page
     private ItemView _v = default!;
     private bool _canWrite;
     private string _here = "/";
-    private Undo.Offer? _undo;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -25,7 +24,6 @@ public sealed class ItemPage(ReadItem read) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
         _here = "/items/" + _v.Item.Id.ToString("D");
-        _undo = Undo.From(c, _here);
     }
 
     public override void Define(PageBody page)
@@ -33,15 +31,14 @@ public sealed class ItemPage(ReadItem read) : Page
         var item = _v.Item;
         page.TitleOf(item.Title).Back("/").Layout("narrow stack");
         if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit });
-        if (_undo is { } u) page.Add(u.Notice());
         page.Add(new Head(_v));
         page.Add(new Values(_v));
         if (item.Rule is not null || _v.Total > 0)
             page.Add(new El(Tag.Section, new El(Tag.H2, new T("year.title")).Class("section-title"), new El(Tag.P, new T("year.text")).Class("muted").Class("small"),
                 new WeekSquares(_v.Weeks, _v.Legend)).Class("stack").Class("s"));
         if (_canWrite && item.State == "open")
-            page.Add(new El(Tag.Div, new DoneToday(item.Id, _here), new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Outline) { IconName = Ic.Clock }).Class("item-actions"));
-        page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here, _v.Today)));
+            page.Add(new El(Tag.Div, new PostButton("/items/" + item.Id.ToString("D") + "/done", "item.done_today") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] }, new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Outline) { IconName = Ic.Clock }).Class("item-actions"));
+        page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here)));
         if (_canWrite) page.Add(new El(Tag.Div, new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }
 
@@ -62,7 +59,7 @@ public sealed class ItemPage(ReadItem read) : Page
             else h.T(i.State == "done" ? "item.done" : "rule.once");
             if (v.LateDays > 0) { h.Text(" · "); h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", v.LateDays); h.Close(Tag.Span); }
             else if (v.Due is { } d && d == v.Today) { h.Text(" · "); h.T("item.due_today"); }
-            else if (v.Due is { } d2) { h.Text(" · "); h.T("item.due_on"); h.Text(" "); h.On(new DateTimeOffset(d2.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero)); }
+            else if (v.Due is { } d2) { h.Text(" · "); h.T("item.due_on"); h.Text(" "); h.ShortDate(d2); }
             if (i.Paused) { h.Text(" · "); h.T("item.paused"); }
             h.Close(Tag.P);
             h.Close(Tag.Div);
@@ -87,21 +84,8 @@ public sealed class ItemPage(ReadItem read) : Page
         }
     }
 
-    /// <summary>"Done today": the same post as a tick, with a completion id made by the page.</summary>
-    private sealed class DoneToday(Guid item, string here) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            Bits.PostForm(ref h, "done-today", "/items/", item, "/done");
-            Bits.Hidden(ref h, "cid", Guid.CreateVersion7());
-            Bits.Hidden(ref h, "next", here);
-            h.Open(Tag.Button); h.Class("btn primary"u8); h.Set(Attr.Type, "submit"); Icon.Write(ref h, Ic.Check); h.Open(Tag.Span); h.T("item.done_today"); h.Close(Tag.Span); h.Close(Tag.Button);
-            h.Close(Tag.Form);
-        }
-    }
-
     /// <summary>The newest completions: the day, who, how it was entered, and a removal (into the trash, with undo).</summary>
-    private sealed class History(CompletionRow[] rows, bool canWrite, string here, DateOnly today) : IComponent
+    private sealed class History(CompletionRow[] rows, bool canWrite, string here) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -110,7 +94,7 @@ public sealed class ItemPage(ReadItem read) : Page
             {
                 h.Open(Tag.Li);
                 h.Open(Tag.Span); h.Class("history-main"u8);
-                h.Open(Tag.Span); h.Class("history-day"u8); Bits.Day(ref h, k.DoneOn, today); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("history-day"u8); h.ShortDate(k.DoneOn); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Class("muted small"u8);
                 if (k.DoneByName is { } name) h.Text(name); else h.T("year.gone");
                 if (k.Source == "later") { h.Text(" · "); h.T("row.entered"); }
