@@ -10,6 +10,8 @@
 /items/00000000-0000-7000-8000-000000000117
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
+/completions/{{select id from completion order by id limit 1}}/take-back?next=%2F
+/completions/00000000-0000-7000-8000-0000000000b1/put-back?next=%2F
 /base/catalog
 # the base's own pages (1.0 step 6a). Taken by hand, not here: /confirm (it leads on at once while the proof of the sign-in stands), the pages of an invitation (a link is a secret shown once, and a dead link counts against the address, so twelve visits would lock it).
 /account

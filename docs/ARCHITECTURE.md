@@ -8,12 +8,12 @@ A fresh app from `scripts/new-app.sh todo` of base 1.0, laid over this repositor
 
 ```
 src/Todo/
-  TodoHost.cs            the definition: id todo, name, accent (B2 blue), menu, roles admin and member, their permissions
+  TodoHost.cs            the definition: id todo, name, accent (blue #2b6cdf), menu, roles admin and member, their permissions
   Data/                  ItemRow, ItemInput (checks itself), Rule, CompletionRow, AreaRow, TodayView, ItemView
   Logic/                 Recurrence (pure), ItemStats (pure), Completions (write rules: settle the due day, trash), Items
   Service/               one class per operation (section 6)
   Pages/                 TodayPage, ItemsPage, ItemPage, ItemFormPage, LaterPage, AreasPage (section 7)
-  Components/            DayStrip, WeekSquares, TickRow: stopgaps for base, written like base parts (section 7)
+  Components/            DayStrip, WeekSquares: stopgaps for base, written like base parts; TickRows (rows of Today, on base's TickButton) (section 7)
   Texts/de.txt en.txt    every text, German first
   Migrations/001_items.sql
   Assets/app.css         the accent (one variable, COLOR-01) and the few rules of the stopgaps
@@ -139,7 +139,7 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | `RestoreCompletion(id)` | write | the same row back, for the person who removed it, within 10 minutes |
 | `ListAreas`, `SaveArea`, `DeleteArea` | read/write | household areas (any person) and one's own |
 
-## 7. Pages (look B2)
+## 7. Pages (the base's look, Lavender crisp since base 1.1.0)
 
 Every page works without script (PAGE-01, decision D1 of base: script only for live views). A tick is a form post (base's `TickButton`) that answers with a redirect to `/?day=…#item-<id>` and a hint ("Done · Undo"); each row has the id `item-<id>`, so the browser keeps the place. **No script on todo's pages in version 1.** Budgets: 3 service calls, 3 trips, 100 kB, 30 ms (PERF-01 to PERF-04).
 
@@ -152,12 +152,11 @@ Every page works without script (PAGE-01, decision D1 of base: script only for l
 | Done earlier | `/items/{id}/later` | `ReadItem` | a date (default yesterday) |
 | Areas | `/settings/areas` | `ListAreas` | name and symbol; household or mine |
 
-**Look B2 is new to base 1.0**, which keeps the old look until the owner has seen base's draft. todo builds B2 with base's tokens and components where they fit, and stopgaps that base takes over (CODE-07: a part of the look is always handed over), written like base parts so the handover is a move, not a rewrite: `Components/<Name>/` with a struct per entry, text keys instead of strings, no LINQ on the write path, no `style` attribute.
-- **TickRow:** a row with base's `.tick-button` in a post form of its own (`cid` and `next` travel with it). Base 1.0's `TickButton` cannot name the row in its label and has no remove action for a done row; base adds both, with a static `Write` for rows, in 1.0.2, and todo then switches (base chief, 2026-12-01).
-- **The short date** ("Sun 22 Nov", `Bits.Day`): base 1.0.1's writer has only the long form; base 1.0.2 brings a short date, and todo switches.
-- **Done · Undo:** the base's hint carries only a text, so the undo is a notice of todo's own from `?undo=` and `?back=`; a hint with an action is noted for base.
-- **DayStrip:** n days, each a link with a count or dots, today marked; base makes it general (calendar can use it too).
-- **WeekSquares:** 52 weeks, up to 3 person tones from tokens, a legend, a hidden table for screen readers.
+**The look is the base's** (owner, 2026-12-02: "Keep it"): todo was first built in its own look B2 on base 1.0; since base 1.0.2 (B2 for all apps) and 1.1.0 (Lavender crisp) todo follows the base's look and has no look of its own. What todo adds is two parts the base does not have, written like base parts (CODE-07): `Components/<Name>/` with a struct per entry, text keys instead of strings, no LINQ on the write path, no `style` attribute, styles with tokens only.
+- **DayStrip:** n days, each a link with dots for what is due, today ringed and the shown day in the look of a main button (a soft tint, an accent line, a glow). Stays a stopgap; base makes it general (calendar can use it too).
+- **WeekSquares:** 52 weeks, up to 3 person tones from tokens, a legend, a sentence for screen readers. Stays a stopgap.
+- **Rows of Today** (`TickRows`) use the base's `TickButton` (since 1.0.2: label values naming the row, a done action that takes a completion back, a static `Write` for rows), the dates use `h.ShortDate` (1.0.2), and the "+" is the first primary action of the page's top-level `ActionBar`, which base 1.1.0 folds into the floating pill on a phone.
+- **Done · Undo:** the base's hint (1.0.2) takes numbers and one link of the own server; its link is a GET, and a GET never changes anything (SEC-04), so "Undo" leads to a small page that asks once and posts (`/completions/{id}/take-back` and `/put-back`).
 Colours only from tokens and the accent (COLOR-01); the person tones differ in lightness, not only in hue. A menu badge ("n due"), if wanted, comes from memory (`IMenuBadges`), never from the database. Text keys never clash with base's keys (the start stops otherwise).
 
 ## 8. Later milestones (sketch)
@@ -180,6 +179,6 @@ A door of its own (SEC-07) under `/api/v1`, calendar's app key with `can = {plan
 ## 10. Decided in the review (base chief, 2026-12-01)
 
 1. **Household items and DATA-03:** the visibility condition is the right reading; one fragment in one place, used by every read and write, tested in both directions (section 2).
-2. **The stopgaps:** base takes all three after the owner has seen base's B2 draft (section 7).
+2. **The stopgaps:** base takes them after the owner has seen its draft (section 7); since 1.0.2 TickButton and the short date are the base's, two stopgaps remain (DayStrip, WeekSquares).
 3. **Today's budget:** one service call with one batch of two statements is 2 trips (the session with the shell, then the batch). With the 10,000 seeded rows of `PageBudgetTests`, look at the walkthrough's server time for Today; over 30 ms, cap the open items read or declare `[Budget]` with a reason.
 4. Completion ids are checked after `on conflict do nothing`; the trash has its foreign key by hand; no script for the scroll position.
