@@ -1,6 +1,6 @@
 # Working on Todo
 
-One container plus PostgreSQL, built on the shared base (version 1.0.1, a copy in `base/`). The pages are built on the server from C# components; there is no build step for the browser.
+One container plus PostgreSQL, built on the shared base (version 1.1.0, a copy in `base/`). The pages are built on the server from C# components; there is no build step for the browser.
 
 - Rules: [CLAUDE.md](../CLAUDE.md) and [base/RULES.md](../base/RULES.md). How to build a page, a service, a component and the texts: [base/GUIDE.md](../base/GUIDE.md).
 - The app's own code is in `src/Todo/`: its definition and the four calls in `TodoHost.cs`, the pages and services beside it, the texts in `Texts/de.txt` and `en.txt`, the SQL in `Migrations/`. `base/` is a copy of the base and is not edited here.

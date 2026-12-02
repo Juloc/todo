@@ -46,6 +46,9 @@ public partial class PageBudgetTests
             Assert.True(int.Parse(counts.Groups[1].Value) <= int.Parse(budget.Groups[1].Value), $"{route}: {counts.Groups[1]} service calls, budget {budget.Groups[1]}");
             Assert.True(int.Parse(counts.Groups[2].Value) <= int.Parse(budget.Groups[2].Value), $"{route}: {counts.Groups[2]} trips to the database, budget {budget.Groups[2]}");
             Assert.True(int.Parse(counts.Groups[4].Value) <= int.Parse(budget.Groups[3].Value) * 1000, $"{route}: {counts.Groups[4]} bytes of HTML, budget {budget.Groups[3]} kB");
+            // PERF-02: every connection of the request is counted. A page whose Execute service opens its own connection (fconns) must declare a [Budget], with the reason as a comment
+            var own = int.Parse(Regex.Match(response.Headers.GetValues("X-Base-Counts").Single(), @"fconns=(\d+)").Groups[1].Value);
+            Assert.True(own == 0 || response.Headers.GetValues("X-Base-Budget").Single().Contains("declared=1"), $"{route}: {own} connection(s) of its own behind an Execute service and no [Budget] that says why");
         }
         Assert.True(asked > 0, "no page answered 200: the test asked nothing");
     }
