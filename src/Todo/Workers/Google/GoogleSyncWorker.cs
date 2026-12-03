@@ -8,7 +8,7 @@ namespace Todo.Google;
 /// The timed work of the Google sync (docs/GOOGLE-SYNC.md, section 3): every 30 seconds it revokes the tokens of deleted people, tidies, and runs the sync for the people whose time has come, ONE at a time
 /// (never a burst). It takes its own scope and never a request's caller. A failure of one person never stops the loop. The tick is a field so a test can run one round itself.
 /// </summary>
-internal sealed class GoogleSyncWorker(GoogleStore store, GoogleSync sync, GoogleClient client, NpgsqlDataSource db, ILogger<GoogleSyncWorker> log) : BackgroundService
+internal sealed class GoogleSyncWorker(GoogleStore store, GoogleSync sync, GoogleRevoker revoker, NpgsqlDataSource db, ILogger<GoogleSyncWorker> log) : BackgroundService
 {
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
 
@@ -29,7 +29,7 @@ internal sealed class GoogleSyncWorker(GoogleStore store, GoogleSync sync, Googl
     /// <summary>One round: revoke, tidy, then the people who are due.</summary>
     public async Task RoundAsync(CancellationToken ct)
     {
-        foreach (var token in await store.TakeRevokeQueueAsync(ct)) await client.RevokeAsync(token, ct);
+        await revoker.RunDueAsync(ct);
         await store.PurgeRevokeQueueAsync(ct);
         // a removed item with no history is deleted for good after the 30 days of its Undo; one with completions stays (the history is the owner's, scope rule 2)
         await db.ExecAsync("delete from item i where i.state = 'dropped' and i.removed_by_sync_at < now() - interval '30 days' and not exists (select 1 from completion k where k.item_id = i.id)", ct);

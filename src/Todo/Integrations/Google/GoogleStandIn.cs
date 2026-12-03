@@ -29,7 +29,7 @@ public sealed class StandTask
     public string? Due, Parent;
     public DateTimeOffset? Completed;
     public DateTimeOffset Updated;
-    public bool Deleted, Hidden;
+    public bool Deleted, Hidden, Broken;                                   // Broken: the stand-in sends it without the fields a task needs (a task that cannot be read)
 }
 
 public sealed class StandList { public string Id = "", Title = ""; public List<StandTask> Tasks = []; }
@@ -51,6 +51,8 @@ public sealed class StandInState
     public List<StandCall> Calls { get; } = [];
     public string Account { get; set; } = "account-1";                    // the account the next consent signs in
     public string GrantedScope { get; set; } = GoogleScopes.Tasks;
+    public Action? OnInsert { get; set; }                                  // a test's hook: runs after a task was made and before the answer goes out (something changes while the call is out)
+    public int? FailRevoke { get; set; }                                    // the next revoke answers with this status, once
     public string? FailNext { get; set; }                                   // "429", "500" or "403": the next task call answers so, once
     private DateTimeOffset _last = DateTimeOffset.MinValue;
     private int _n;
@@ -149,6 +151,8 @@ internal static class GoogleStandIn
             var token = (await ctx.Request.ReadFormAsync())["token"].ToString();
             lock (s.Gate)
             {
+                if (s.FailRevoke is { } status) { s.FailRevoke = null; return Results.StatusCode(status); }
+                if (!s.Refresh.ContainsKey(token) && !s.Access.ContainsKey(token)) return Results.BadRequest();       // an invalid token: Google says 400
                 s.Revoked.Add(token);
                 // revoking by grant: the refresh token and every access token of that account's grant die together
                 if (s.Refresh.TryGetValue(token, out var account) || s.Access.TryGetValue(token, out account))
@@ -207,12 +211,17 @@ internal static class GoogleStandIn
         api.MapPost("/lists/{list}/tasks", async (HttpContext ctx, StandInState s, string list) =>
         {
             var body = JsonNode.Parse(await new StreamReader(ctx.Request.Body).ReadToEndAsync())?.AsObject() ?? new JsonObject();
+            JsonObject made;
             lock (s.Gate)
             {
                 if (Find(ctx, s, list) is not { } l) return Json(404, new JsonObject());
                 var t = s.Add(l, body["title"]?.GetValue<string>() ?? "", Due(body), body["status"]?.GetValue<string>() == "completed", ctx.Request.Query["parent"] is { Count: > 0 } p ? p.ToString() : null, body["notes"]?.GetValue<string>() ?? "");
-                return Json(200, Show(t));
+                made = Show(t);
             }
+            var hook = s.OnInsert;
+            s.OnInsert = null;
+            hook?.Invoke();
+            return Json(200, made);
         });
         api.MapMethods("/lists/{list}/tasks/{task}", ["PATCH"], async (HttpContext ctx, StandInState s, string list, string task) =>
         {
@@ -253,6 +262,7 @@ internal static class GoogleStandIn
 
     private static JsonObject Show(StandTask t)
     {
+        if (t.Broken) return new JsonObject { ["id"] = t.Id };
         var o = new JsonObject { ["id"] = t.Id, ["title"] = t.Title, ["notes"] = t.Notes, ["status"] = t.Status, ["updated"] = t.Updated.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) };
         if (t.Due is not null) o["due"] = t.Due;
         if (t.Completed is { } c) o["completed"] = c.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);

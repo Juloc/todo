@@ -20,29 +20,48 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, GoogleT
     /// <summary>Runs once for a person. Returns whether it changed anything on either side. Errors of the network or the quota end the run and set the back-off; they never escape.</summary>
     public async Task<bool> RunAsync(Guid userId, CancellationToken ct)
     {
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            var token = await tokens.AccessAsync(userId, ct);
-            if (token is null) return false;                         // not connected, or the connection was just set to needs_reconnect
-            var zone = await ZoneOfAsync(userId, ct);
-            var changed = false;
-            foreach (var list in await store.ChosenListsAsync(userId, ct)) changed |= await PullListAsync(userId, token, list, zone, ct);
-            changed |= await PushAsync(userId, token, ct);
-            await store.RunOkAsync(userId, changed, ct);
-            return changed;
+            try { return await RunOnceAsync(userId, ct); }
+            catch (GoogleException e) when (e.Failure == GoogleFailure.Auth && attempt == 0)
+            {
+                // one 401 is no reason to give up: the saved access token may just be stale. One refresh is forced and the run goes again; a refused refresh token sets needs_reconnect there
+                await store.ExpireAccessAsync(userId, ct);
+            }
+            catch (GoogleException e) when (e.Failure is GoogleFailure.Auth or GoogleFailure.InvalidGrant)
+            {
+                await store.SetStatusAsync(userId, "needs_reconnect", "invalid_grant", ct);
+                await store.LogAsync(userId, "error", "Google refused the connection: connect again.", ct);
+                return false;
+            }
+            catch (GoogleException e)
+            {
+                await store.RunFailedAsync(userId, e.Failure.ToString(), ct);
+                await store.LogAsync(userId, "error", "A run failed (" + e.Failure + "); trying again later.", ct);
+                return false;
+            }
         }
-        catch (GoogleException e) when (e.Failure is GoogleFailure.Auth or GoogleFailure.InvalidGrant)
+    }
+
+    private async Task<bool> RunOnceAsync(Guid userId, CancellationToken ct)
+    {
+        var token = await tokens.AccessAsync(userId, ct);
+        if (token is null) return false;                         // not connected, or the connection was just set to needs_reconnect
+        var zone = await ZoneOfAsync(userId, ct);
+        var changed = false;
+        foreach (var list in await store.ChosenListsAsync(userId, ct))
         {
-            await store.SetStatusAsync(userId, "needs_reconnect", "invalid_grant", ct);
-            await store.LogAsync(userId, "error", "Google refused the connection: connect again.", ct);
-            return false;
+            try { changed |= await PullListAsync(userId, token, list, zone, ct); }
+            catch (GoogleException e) when (e.Failure is GoogleFailure.NotFound or GoogleFailure.Gone)
+            {
+                // this list is gone at Google (deleted, or not this account's): it is marked, the items stay, the other lists go on
+                await db.ExecAsync("update google_list set state = 'gone' where id = $1", ct, list.Id);
+                await store.LogAsync(userId, "error", "A linked list no longer exists in Google; it is not synced any more.", ct);
+            }
         }
-        catch (GoogleException e)
-        {
-            await store.RunFailedAsync(userId, e.Failure.ToString(), ct);
-            await store.LogAsync(userId, "error", "A run failed (" + e.Failure + "); trying again later.", ct);
-            return false;
-        }
+        changed |= await PushAsync(userId, token, ct);
+        await store.RunOkAsync(userId, changed, ct);
+        return changed;
     }
 
     private async Task<TimeZoneInfo> ZoneOfAsync(Guid userId, CancellationToken ct)
@@ -54,23 +73,44 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, GoogleT
 
     // ---------- pull ----------
 
+    /// <summary>The runs that may not read a task before the cursor goes past it anyway (a task Google keeps sending in a shape we cannot read must not hold a list back for ever).</summary>
+    public const int MaxSkipRuns = 5;
+
     private async Task<bool> PullListAsync(Guid userId, string token, ListRow list, TimeZoneInfo zone, CancellationToken ct)
     {
-        var page = await client.ListTasksAsync(token, list.GoogleId, list.Cursor, ct);
-        if (!page.Complete)
+        // a big list is read over several runs: the scan goes on at its page token with the updatedMin it began with, and the cursor moves only when the scan is complete
+        var resuming = list.ResumeToken is not null;
+        TaskPage page;
+        try { page = await client.ListTasksAsync(token, list.GoogleId, resuming ? list.ResumeMin : list.Cursor, list.ResumeToken, ct); }
+        catch (GoogleException e) when (resuming && e.Failure == GoogleFailure.Other)
         {
-            // more than ten pages of changes at once: no half read, no moved cursor, a message
-            await db.ExecAsync("update google_list set state = 'too_big' where id = $1", ct, list.Id);
-            await store.LogAsync(userId, "error", "A list has too many changes to read at once; it is not synced until it is smaller.", ct);
+            // the page token ran out: begin the scan again next run
+            await db.ExecAsync("update google_list set resume_token = null, resume_min = null, resume_newest = null where id = $1", ct, list.Id);
+            await store.LogAsync(userId, "error", "A big list could not be read on; it starts again.", ct);
             return false;
         }
-        if (page.Skipped > 0) await store.LogAsync(userId, "skipped", page.Skipped + " task(s) could not be read and were skipped.", ct);
+        if (page.Skipped > 0) await store.LogAsync(userId, "skipped", page.Skipped + " task(s) could not be read (unreadable" + (page.SkippedIds.Any(i => i is not null) ? ", ids " + string.Join(' ', page.SkippedIds.OfType<string>().Take(5)) : "") + ").", ct);
         var changed = false;
         // parents before children, so a child finds its parent's item
         foreach (var t in page.Tasks.OrderBy(t => t.ParentId is null ? 0 : 1).ThenBy(t => t.Updated))
             changed |= await ApplyAsync(userId, list, t, zone, ct);
-        var newest = page.Tasks.Count == 0 ? list.Cursor : page.Tasks.Max(t => t.Updated);
-        await db.ExecAsync("update google_list set cursor = greatest(coalesce(cursor, $2), $2), synced_at = $3, state = 'ok' where id = $1", ct, list.Id, newest ?? clock.GetUtcNow(), clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        DateTimeOffset? newest = page.Tasks.Count == 0 ? list.ResumeNewest : (list.ResumeNewest is { } r && r > page.Tasks.Max(t => t.Updated) ? r : page.Tasks.Max(t => t.Updated));
+        if (page.NextPageToken is { } next)
+        {
+            if (!resuming) await store.LogAsync(userId, "skipped", "A list is big; it is read over several runs.", ct);
+            await db.ExecAsync("update google_list set resume_token = $2, resume_min = $3, resume_newest = $4, state = 'catching_up', synced_at = $5 where id = $1", ct, list.Id, next, resuming ? list.ResumeMin : list.Cursor, newest, now);
+        }
+        else if (page.Skipped > 0 && list.SkipRuns < MaxSkipRuns)
+        {
+            // the cursor waits, so the unreadable task is looked at again next run (bounded); everything else is applied again harmlessly
+            await db.ExecAsync("update google_list set resume_token = null, resume_min = null, resume_newest = null, skip_runs = skip_runs + 1, state = 'ok', synced_at = $2 where id = $1", ct, list.Id, now);
+        }
+        else
+        {
+            await db.ExecAsync("update google_list set cursor = case when $2::timestamptz is null then cursor else greatest(coalesce(cursor, $2), $2) end, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok', synced_at = $3 where id = $1",
+                ct, list.Id, newest, now);
+        }
         return changed;
     }
 

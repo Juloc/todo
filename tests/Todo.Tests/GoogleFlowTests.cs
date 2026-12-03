@@ -178,6 +178,59 @@ public class GoogleFlowTests
     }
 
     [Fact]
+    public async Task A_revoke_that_google_did_not_answer_stays_queued_and_is_tried_again_an_invalid_token_counts_as_done()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc", "Groceries")).Ok);
+        var refresh = w.Stand.Refresh.Keys.Single();
+        w.Stand.FailRevoke = 503;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<DisconnectGoogle>(), new None())).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.DoesNotContain(refresh, w.Stand.Revoked);                                                                         // Google did not answer: the token is NOT forgotten
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_revoke_queue where attempts = 1"));
+        await w.Svc<GoogleSyncWorker>().RoundAsync(default);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_revoke_queue"));                                         // backed off: not due yet
+        await w.Kit.SqlAsync("update google_revoke_queue set next_at = now()");
+        await w.Svc<GoogleSyncWorker>().RoundAsync(default);
+        Assert.Contains(refresh, w.Stand.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+        // an invalid token (Google says 400) is as good as revoked
+        await w.Svc<GoogleStore>().QueueRevokeAsync(w.Ben.Id, "not-a-token-google-knows");
+        await w.Svc<GoogleSyncWorker>().RoundAsync(default);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+    }
+
+    [Fact]
+    public async Task Another_account_for_the_same_person_queues_the_old_grant_and_drops_the_old_lists()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-one", "Groceries")).Ok);
+        var first = w.Stand.Refresh.Keys.Single();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-two", "Work")).Ok);
+        Assert.Contains(first, w.Stand.Revoked);                                                                                 // the old grant is revoked, not just overwritten
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_list"));
+        Assert.Equal("Work", await w.ScalarAsync<string>("select title from google_list"));
+        // the same account again is a refresh of the same grant: nothing is revoked
+        var second = w.Stand.Refresh.Keys.Single(k => k != first);
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-two")).Ok);
+        Assert.DoesNotContain(second, w.Stand.Revoked);
+    }
+
+    [Fact]
+    public async Task When_google_does_not_say_which_account_it_is_nothing_is_kept_and_the_grant_is_revoked()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        w.Stand.Account = "acc-empty";                                                                                           // an account with no list: the default list cannot be read
+        var (state, code, cookie, _) = await w.BeginAsync(w.Anna);
+        await w.CallbackAsync($"code={code}&state={state}", cookie);
+        var r = await w.RunAsync(w.Anna.Token, w.Svc<FinishGoogle>(), new None());
+        Assert.Equal("google.account_unknown", r.Error!.Code);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Contains(w.Stand.Refresh.Keys.Single(), w.Stand.Revoked);
+    }
+
+    [Fact]
     public async Task Deleting_a_person_queues_their_token_and_the_worker_revokes_it()
     {
         await using var w = await GoogleWorld.StartAsync();

@@ -38,7 +38,12 @@ public sealed class GoogleException(GoogleFailure failure, string code) : Except
 
 public sealed record TokenResponse(string AccessToken, string? RefreshToken, int ExpiresIn, string Scope);
 public sealed record GoogleListInfo(string Id, string Title);
-public sealed record TaskPage(List<GoogleTask> Tasks, int Skipped, bool Complete);
+/// <summary>Up to <see cref="GoogleClient.MaxPages"/> pages of tasks. <c>NextPageToken</c> is null when the list was read to its end; else the next run goes on with it. <c>SkippedIds</c>: tasks that could not be read (the id when there was one, never text).</summary>
+public sealed record TaskPage(List<GoogleTask> Tasks, List<string?> SkippedIds, string? NextPageToken)
+{
+    public bool Complete => NextPageToken is null;
+    public int Skipped => SkippedIds.Count;
+}
 
 /// <summary>
 /// The HTTP side of Google: the only place in the app that talks to it. The task writes (<see cref="InsertTask"/>, <see cref="PatchTask"/>, <see cref="DeleteTask"/>) are <c>internal</c> and called
@@ -80,11 +85,17 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
             body.TryGetProperty("expires_in", out var ex) && ex.TryGetInt32(out var seconds) ? seconds : 3600, body.TryGetProperty("scope", out var sc) ? sc.GetString() ?? "" : "");
     }
 
-    /// <summary>Best effort: the answer is not needed, the token is forgotten locally in any case.</summary>
-    public async Task RevokeAsync(string token, CancellationToken ct)
+    /// <summary>
+    /// True when the token is dead at Google: it answered 2xx, or 400 (an invalid token is revoked already). False for anything else (the network, 429, 5xx): the caller keeps the token queued and tries again later.
+    /// </summary>
+    public async Task<bool> RevokeAsync(string token, CancellationToken ct)
     {
-        try { using var res = await SendAsync(new HttpRequestMessage(HttpMethod.Post, endpoints.RevokeUrl) { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }) }, ct); }
-        catch (GoogleException) { /* unreachable or refused: forgotten locally anyway */ }
+        try
+        {
+            using var res = await SendAsync(new HttpRequestMessage(HttpMethod.Post, endpoints.RevokeUrl) { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }) }, ct);
+            return res.IsSuccessStatusCode || res.StatusCode == HttpStatusCode.BadRequest;
+        }
+        catch (GoogleException) { return false; }
     }
 
     // ---------- reads ----------
@@ -118,15 +129,15 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
     }
 
     /// <summary>
-    /// The tasks of a list changed since <paramref name="updatedMin"/> (all when null): completed, hidden and deleted ones too, pages of 100, at most <see cref="MaxPages"/> pages.
-    /// <c>Complete</c> is false when more pages were left: the caller does not move its cursor then (docs/GOOGLE-SYNC.md, section 3).
+    /// The tasks of a list changed since <paramref name="updatedMin"/> (all when null): completed, hidden and deleted ones too, pages of 100, at most <see cref="MaxPages"/> pages per call, starting at
+    /// <paramref name="pageToken"/>. A longer list is read over several runs (the token is kept); the caller moves its cursor only when <see cref="TaskPage.Complete"/> (docs/GOOGLE-SYNC.md, section 3).
     /// </summary>
-    public async Task<TaskPage> ListTasksAsync(string token, string listId, DateTimeOffset? updatedMin, CancellationToken ct)
+    public async Task<TaskPage> ListTasksAsync(string token, string listId, DateTimeOffset? updatedMin, string? pageToken, CancellationToken ct)
     {
         var tasks = new List<GoogleTask>();
-        string? page = null;
+        var skipped = new List<string?>();
+        var page = pageToken;
         var pages = 0;
-        var skipped = 0;
         do
         {
             var q = $"?maxResults={PageSize}&showCompleted=true&showHidden=true&showDeleted=true&fields={Uri.EscapeDataString(TaskJson.Fields)}"
@@ -135,11 +146,12 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
             var body = await CallAsync(HttpMethod.Get, token, $"/lists/{Uri.EscapeDataString(listId)}/tasks{q}", null, ct);
             if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
                 foreach (var i in items.EnumerateArray())
-                    if (TaskJson.TryParse(i) is { } t) tasks.Add(t); else skipped++;
+                    if (TaskJson.TryParse(i) is { } t) tasks.Add(t);
+                    else skipped.Add(i.ValueKind == JsonValueKind.Object && i.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() is { Length: > 0 and <= TaskJson.IdMax } ident ? ident : null);
             page = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("nextPageToken", out var np) ? np.GetString() : null;
             pages++;
         } while (page is not null && pages < MaxPages);
-        return new(tasks, skipped, page is null);
+        return new(tasks, skipped, page);
     }
 
     // ---------- writes: called from GoogleWriter only ----------

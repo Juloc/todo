@@ -99,14 +99,27 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
                 return WriteResult.Postponed;
             }
             task = await client.InsertTask(token, list.GoogleId, body, parentGoogleId, ct);
-            // the link is written at once with the answer: a crash between the call and this line leaves a duplicate in Google, never in Todo (docs/GOOGLE-SYNC.md, section 2)
+            // The link is written at once with the answer: a crash between the call and this line leaves a duplicate in Google, never in Todo (docs/GOOGLE-SYNC.md, section 2). The item is locked and its
+            // eligibility looked at again first: it may have become the household's (or left the area) while the call was out, and then the trigger had no link to queue a delete for. The task would
+            // keep the item's title in Google; so a delete is queued for it instead of the link.
             await Q.InTxAsync(db, async q =>
             {
-                await q.ExecAsync("""
-                    insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated) values ($1, $2, $3, $4, $5, $6, $7)
-                    on conflict (item_id) do update set list_id = $3, google_id = $4, parent_google_id = $5, synced_hash = $6, google_updated = $7, closed_at = null
-                    """, ct, item.Row.Id, row.UserId, list.Id, task.Id, parentGoogleId, fields.Fingerprint(), task.Updated);
-                await DoneAsync(q, row, ct);
+                var again = await ItemSnapshot.LoadAsync(q, item.Row.Id, ct, forUpdate: true);
+                var stillEligible = again is { Row.State: not "dropped" } && again.OwnerId == row.UserId && again.AreaId is { } a
+                    && (await q.QueryAsync("select 1 from google_list where id = $1 and area_id = $2 and chosen and state <> 'gone'", r => r.GetInt32(0), ct, list.Id, a)).Count > 0;
+                if (stillEligible)
+                {
+                    await q.ExecAsync("""
+                        insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated) values ($1, $2, $3, $4, $5, $6, $7)
+                        on conflict (item_id) do update set list_id = $3, google_id = $4, parent_google_id = $5, synced_hash = $6, google_updated = $7, closed_at = null
+                        """, ct, item.Row.Id, row.UserId, list.Id, task.Id, parentGoogleId, fields.Fingerprint(), task.Updated);
+                    await DoneAsync(q, row, ct);
+                }
+                else
+                {
+                    await q.ExecAsync("insert into google_outbox (user_id, op, list_id, google_id) values ($1, 'delete', $2, $3) on conflict do nothing", ct, row.UserId, list.Id, task.Id);
+                    await q.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
+                }
                 return 0;
             }, ct);
             return WriteResult.Done;

@@ -70,7 +70,7 @@ public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard
 
 /// <summary>Finishes a connect under the person's own session: the code that came back to the callback waits in THEIR flow for THIS session, and only here is it exchanged.</summary>
 [NoTool("Connecting an account needs the person's own browser session.")]
-public sealed class FinishGoogle(GoogleStore store, GoogleClient client, GoogleStandInGuard guard, TimeProvider clock) : Service<None, int>
+public sealed class FinishGoogle(GoogleStore store, GoogleClient client, GoogleRevoker revoker, GoogleStandInGuard guard, TimeProvider clock) : Service<None, int>
 {
     // Execute: a call to Google must not sit inside an open transaction
     public override ServiceInfo Info => new(Op.Execute, "items.write") { Secret = true };
@@ -98,38 +98,46 @@ public sealed class FinishGoogle(GoogleStore store, GoogleClient client, GoogleS
         }
         catch (GoogleException) { /* the checks below decide with what is known */ }
 
-        // a grant is revoked only when nothing of the person depends on it: Google revokes by grant, so another person's or an existing connection's token would die with it
-        async Task RevokeIfSafeAsync()
+        var sameAccount = existing?.AccountLabel is { } old && label is not null && string.Equals(old, label, StringComparison.OrdinalIgnoreCase);
+        var otherHolds = label is not null && await store.AccountHolderAsync(label, c.Ct) is { } holder && holder != user;
+        foreach (var l in lists)
+            if (await store.ListHolderAsync(l.Id, c.Ct) is { } owner && owner != user) otherHolds = true;
+
+        // A grant that is refused here is queued to be revoked (and revoked at once when Google answers), but only when nothing else depends on it: Google revokes by grant, so the token of the same account
+        // that is connected already, or of an account another person holds, would die with it. With an unknown account and an existing connection nothing is revoked.
+        async Task RefuseAsync()
         {
-            var otherHolds = label is not null && await store.AccountHolderAsync(label, c.Ct) is { } h && h != user;
-            if (existing is null && !otherHolds && label is not null) await client.RevokeAsync(t.RefreshToken ?? t.AccessToken, c.Ct);
+            if (!sameAccount && !otherHolds && (existing is null || label is not null)) { await store.QueueRevokeAsync(user, t.RefreshToken ?? t.AccessToken, c.Ct); await revoker.RunDueAsync(c.Ct); }
         }
 
-        if (!GoogleScopes.IsExactlyTasks(t.Scope)) { await RevokeIfSafeAsync(); return Error.Invalid("google.scope", "Google granted another permission than the one asked for."); }
-        if (label is not null && await store.AccountHolderAsync(label, c.Ct) is { } holder && holder != user) return Error.Conflict("google.account_in_use", "This Google account is connected by another person.");
-        foreach (var l in lists)
-            if (await store.ListHolderAsync(l.Id, c.Ct) is { } owner && owner != user) return Error.Conflict("google.account_in_use", "This Google account is connected by another person.");
-        if (t.RefreshToken is null && existing?.RefreshToken is not { Length: > 0 }) return Error.Invalid("google.no_refresh", "Google gave no long-lived access; connect again.");
+        if (!GoogleScopes.IsExactlyTasks(t.Scope)) { await RefuseAsync(); return Error.Invalid("google.scope", "Google granted another permission than the one asked for."); }
+        // the account must be known: without it "one account, one person" cannot be checked, so nothing is kept
+        if (label is null) { await RefuseAsync(); return Error.Invalid("google.account_unknown", "Google did not say which account this is."); }
+        if (otherHolds) return Error.Conflict("google.account_in_use", "This Google account is connected by another person.");
+        var switching = existing?.RefreshToken is { Length: > 0 } && existing.AccountLabel is not null && !sameAccount;
+        if (t.RefreshToken is null && (switching || existing?.RefreshToken is not { Length: > 0 })) return Error.Invalid("google.no_refresh", "Google gave no long-lived access; connect again.");
 
+        // another account for the same person: the old grant is queued to be revoked, and what belonged to the old account goes (items and tasks stay)
+        if (switching) await store.SwitchAccountAsync(user, c.Ct);
         await store.SaveTokensAsync(user, t.RefreshToken, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), t.Scope, label, c.Ct);
+        if (switching) await revoker.RunDueAsync(c.Ct);
         var count = await store.UpsertListsAsync(user, lists, c.Ct);
         await store.LogAsync(user, "connected", "Connected to Google Tasks.", c.Ct);
         return count;
     }
 }
 
-/// <summary>Disconnects: the refresh token is revoked at Google (best effort), every Google row of the person goes. The items in Todo and the tasks in Google stay as they are.</summary>
+/// <summary>Disconnects: the refresh token is queued for revoking and every Google row of the person goes in one statement; the queue is worked at once and again by the worker until Google answers. The items in Todo and the tasks in Google stay as they are.</summary>
 [NoTool("Disconnecting is the person's own decision.")]
-public sealed class DisconnectGoogle(GoogleStore store, GoogleClient client) : Service<None, None>
+public sealed class DisconnectGoogle(GoogleStore store, GoogleRevoker revoker) : Service<None, None>
 {
     // Execute: a call to Google must not sit inside an open transaction
     public override ServiceInfo Info => new(Op.Execute, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<None> c)
     {
-        var conn = await store.GetConnectionAsync(c.UserId, c.Ct);
-        if (conn?.RefreshToken is { Length: > 0 } token) await client.RevokeAsync(token, c.Ct);
         await store.ForgetPersonAsync(c.UserId, c.Ct);
+        await revoker.RunDueAsync(c.Ct);
         return new None();
     }
 }
@@ -192,7 +200,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
                 if (n > 8) return Error.Conflict("google.area_name", "No free name for the new area.");
             }
         }
-        await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, cursor = null, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
+        await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
         // what is in the area already goes to Google; what is in the list comes in with the first pull
         await c.Tx.ExecAsync("""
             insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped'
@@ -215,7 +223,7 @@ public sealed class UnlinkGoogleList : Service<Guid, None>
         if (list.Count == 0) return Error.NotFound();
         await c.Tx.ExecAsync("delete from google_outbox where user_id = $1 and (list_id = $2 or (op = 'upsert' and item_id in (select id from item where area_id = $3)))", c.Ct, c.UserId, c.In, list[0]);
         await c.Tx.ExecAsync("delete from google_link where list_id = $1", c.Ct, c.In);
-        await c.Tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null where id = $1", c.Ct, c.In);
+        await c.Tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", c.Ct, c.In);
         return new None();
     }
 }

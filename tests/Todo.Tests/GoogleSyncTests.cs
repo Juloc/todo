@@ -69,16 +69,68 @@ public class GoogleSyncTests
     }
 
     [Fact]
-    public async Task A_list_with_more_than_ten_pages_of_changes_is_not_half_read()
+    public async Task A_big_list_is_read_over_several_runs_and_ends_fully_imported()
     {
         var (w, _, list) = await LinkedAsync();
         await using var _ = w;
         for (var i = 0; i < 1001; i++) w.Stand.Add(list, "t" + i);
         await w.RunSyncAsync(w.Anna.Id);
-        Assert.Equal(0, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));
-        Assert.Equal("too_big", await w.ScalarAsync<string>("select state from google_list"));
-        Assert.Null(await w.ScalarAsync<DateTimeOffset?>("select cursor from google_list"));                                    // the cursor did not move
+        Assert.Equal(1000, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                    // ten pages of a hundred
+        Assert.Equal("catching_up", await w.ScalarAsync<string>("select state from google_list"));
+        Assert.False(await w.ScalarAsync<bool>("select cursor is not null from google_list"));                                    // the cursor moves only when the scan is complete
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1001, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));
+        Assert.Equal(1001, await w.CountAsync("select count(distinct title) from item where owner_id = $1", w.Anna.Id));        // none twice
+        Assert.Equal("ok", await w.ScalarAsync<string>("select state from google_list"));
+        Assert.True(await w.ScalarAsync<bool>("select cursor is not null from google_list"));
+        Assert.Null(await w.ScalarAsync<string>("select resume_token from google_list"));
+        Assert.Equal(0, w.Stand.Writes());
+    }
+
+    [Fact]
+    public async Task A_task_that_cannot_be_read_holds_the_cursor_for_a_few_runs_and_then_lets_go()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        w.Stand.Add(list, "Good");
+        w.Stand.Add(list, "Broken").Broken = true;
+        for (var i = 0; i < 3; i++) await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Good'"));
+        Assert.False(await w.ScalarAsync<bool>("select cursor is not null from google_list"));                                    // it waits: the task is looked at again
+        Assert.Equal(3, await w.CountAsync("select skip_runs::bigint from google_list"));
+        for (var i = 0; i < 3; i++) await w.RunSyncAsync(w.Anna.Id);
+        Assert.True(await w.ScalarAsync<bool>("select cursor is not null from google_list"));                                 // bounded: it goes on
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Good'"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_log where detail like '%Broken%'"));                    // no text in the log
+    }
+
+    [Fact]
+    public async Task A_list_deleted_in_google_is_marked_gone_and_the_other_lists_go_on()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, "Groceries", "Errands")).Ok);
+        await w.LinkAsync(w.Anna, "Groceries");
+        await w.LinkAsync(w.Anna, "Errands");
+        w.Stand.Accounts[Acc].Remove(w.ListOf(Acc, "Groceries"));                                                               // Groceries is deleted at Google
+        w.Stand.Add(w.ListOf(Acc, "Errands"), "Buy stamps");
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("gone", await w.ScalarAsync<string>("select state from google_list where title = 'Groceries'"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Buy stamps'"));                            // the other list was read
+        Assert.Equal(0, (await w.Store.GetConnectionAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
         Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'error'"));
+    }
+
+    [Fact]
+    public async Task A_stale_access_token_is_refreshed_once_and_the_run_goes_on()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        foreach (var t in w.Stand.Access.Keys.ToList()) w.Stand.Revoked.Add(t);                                                 // only the short-lived token is dead, the grant lives
+        await w.ItemAsync(w.Anna.Id, area, "Still goes");
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("connected", (await w.Store.GetConnectionAsync(w.Anna.Id))!.Status);
+        Assert.Equal("Still goes", Assert.Single(list.Tasks).Title);
     }
 
     // ---- out ----
@@ -110,6 +162,22 @@ public class GoogleSyncTests
         Assert.Equal(2, w.Stand.Writes());                                                                                      // Google's own bump of `updated` is not a change
         Assert.Equal(version, await ItemOf(w, item, "version"));
         Assert.Single(list.Tasks);
+    }
+
+    [Fact]
+    public async Task An_item_that_becomes_the_households_while_its_insert_is_out_does_not_leave_its_title_in_google()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Private title");
+        w.Stand.OnInsert = () => w.Kit.SqlAsync("update item set owner_id = null, area_id = null where id = $1", item).GetAwaiter().GetResult();
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // the task was made, then the item changed
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_outbox where op = 'delete'"));
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.True(list.Tasks.Single().Deleted);
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where id = $1", item));
+        Assert.Equal(0, await w.CountAsync("select count(*) from item where title = 'Private title' and owner_id is not null"));
     }
 
     [Fact]

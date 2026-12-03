@@ -15,6 +15,7 @@ public static class GoogleHost
         s.AddSingleton<GoogleStore>();
         s.AddSingleton(sp => new GoogleClient(sp.GetRequiredService<GoogleHttp>().Client, sp.GetRequiredService<GoogleUrls>()));
         s.AddSingleton<GoogleTokens>();
+        s.AddSingleton<GoogleRevoker>();
         s.AddSingleton<GoogleThrottle>();
         s.AddSingleton<GoogleWriter>();
         s.AddSingleton<GoogleSync>();

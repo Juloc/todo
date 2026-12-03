@@ -190,3 +190,4 @@ err.google.too_many_lists = Zu viele Listen sind verknüpft. Löse zuerst eine.
 err.google.area = Nur einer deiner eigenen privaten Bereiche kann mit einer Google-Liste verknüpft werden.
 err.google.area_linked = Dieser Bereich ist schon mit einer anderen Google-Liste verknüpft.
 err.google.area_name = Für den neuen Bereich wurde kein freier Name gefunden. Nimm stattdessen einen vorhandenen Bereich.
+err.google.account_unknown = Google hat nicht gesagt, welches Konto das ist, darum wurde nichts verbunden. Fang noch einmal an.

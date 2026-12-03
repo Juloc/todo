@@ -43,6 +43,8 @@ create table google_revoke_queue (
   id         bigserial primary key,
   user_id    uuid not null,
   token_enc  text not null,
+  attempts   int not null default 0,
+  next_at    timestamptz not null default now(),                -- a failed revoke is tried again later (back-off), until Google answers
   created_at timestamptz not null default now()
 );
 
@@ -56,7 +58,12 @@ create table google_list (
   chosen    boolean not null default false,
   cursor    timestamptz,                                   -- the newest `updated` seen: the next pull asks updatedMin = cursor
   synced_at timestamptz,
-  state     text not null default 'ok' check (state in ('ok', 'too_big', 'gone'))
+  -- a big list is read over several runs: the page token to go on with, the updatedMin of that scan and the newest `updated` seen so far; the cursor moves only when the scan is complete
+  resume_token  text,
+  resume_min    timestamptz,
+  resume_newest timestamptz,
+  skip_runs int not null default 0,                        -- consecutive runs that could not read a task: the cursor waits (bounded) so it is tried again
+  state     text not null default 'ok' check (state in ('ok', 'catching_up', 'gone'))
 );
 create unique index google_list_google on google_list (google_id);
 create unique index google_list_area on google_list (area_id) where chosen and area_id is not null;

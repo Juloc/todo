@@ -11,7 +11,10 @@ public sealed record GoogleClientRow(string ClientId, string ClientSecret);
 public sealed record ConnectionRow(Guid UserId, string? AccountLabel, string? RefreshToken, string? AccessToken, DateTimeOffset? AccessExpiresAt, string Scopes, string Status, string? StatusReason,
     DateTimeOffset? ConnectedAt, DateTimeOffset? LastOkAt, DateTimeOffset NextSyncAt, DateTimeOffset? LastSyncAt, int FailStreak, string? LastError);
 
-public sealed record ListRow(Guid Id, Guid UserId, string GoogleId, string Title, Guid? AreaId, bool Chosen, DateTimeOffset? Cursor, DateTimeOffset? SyncedAt, string State);
+public sealed record ListRow(Guid Id, Guid UserId, string GoogleId, string Title, Guid? AreaId, bool Chosen, DateTimeOffset? Cursor, DateTimeOffset? SyncedAt, string State,
+    string? ResumeToken, DateTimeOffset? ResumeMin, DateTimeOffset? ResumeNewest, int SkipRuns);
+
+public sealed record RevokeRow(long Id, string Token, int Attempts);
 
 public sealed record LogLine(DateTimeOffset At, string Kind, string Detail);
 
@@ -81,6 +84,10 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
     public Task SaveAccessTokenAsync(Guid userId, string accessToken, DateTimeOffset expiresAt, CancellationToken ct = default) =>
         db.ExecAsync("update google_connection set access_token_enc = $2, access_expires_at = $3 where user_id = $1 and status = 'connected' and refresh_token_enc is not null", ct, userId, Seal(accessToken, userId), expiresAt);
 
+    /// <summary>The saved access token counts as run out: the next call to <see cref="GoogleTokens"/> refreshes it.</summary>
+    public Task ExpireAccessAsync(Guid userId, CancellationToken ct = default) =>
+        db.ExecAsync("update google_connection set access_expires_at = null where user_id = $1", ct, userId);
+
     public Task SetStatusAsync(Guid userId, string status, string? reason, CancellationToken ct = default) =>
         db.ExecAsync("update google_connection set status = $2, status_reason = $3 where user_id = $1", ct, userId, status, reason);
 
@@ -135,20 +142,42 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
     public Task<Guid?> AccountHolderAsync(string label, CancellationToken ct = default) =>
         db.ScalarAsync<Guid?>("select user_id from google_connection where lower(account_label) = lower($1)", ct, label);
 
-    /// <summary>Takes what the trigger left of deleted people's tokens, ready to be revoked.</summary>
-    public async Task<List<string>> TakeRevokeQueueAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Every token that must die at Google goes into the queue first (a disconnect, an account switch, a refused connect, a deleted person: the last by trigger) and leaves it only when Google has answered
+    /// (<see cref="RevokeDoneAsync"/>). Encrypted for its owner like any token.
+    /// </summary>
+    public Task QueueRevokeAsync(Guid userId, string token, CancellationToken ct = default) =>
+        db.ExecAsync("insert into google_revoke_queue (user_id, token_enc) values ($1, $2)", ct, userId, Seal(token, userId));
+
+    /// <summary>The rows whose time has come (they stay in the queue until <see cref="RevokeDoneAsync"/>).</summary>
+    public async Task<List<RevokeRow>> DueRevokesAsync(int max, CancellationToken ct = default)
     {
-        var rows = await db.QueryAsync("delete from google_revoke_queue where id in (select id from google_revoke_queue order by id limit 20) returning user_id, token_enc", r => (User: r.GetGuid(0), Token: r.GetString(1)), ct);
-        return rows.Select(r => Open(r.Token, r.User)).Where(t => t.Length > 0).ToList();
+        var rows = await db.QueryAsync("select id, user_id, token_enc, attempts from google_revoke_queue where next_at <= $1 order by id limit $2", r => (Id: r.GetInt64(0), User: r.GetGuid(1), Token: r.GetString(2), Attempts: r.GetInt32(3)), ct, clock.GetUtcNow(), max);
+        var open = new List<RevokeRow>();
+        foreach (var r in rows)
+        {
+            var t = Open(r.Token, r.User);
+            if (t.Length == 0) await RevokeDoneAsync(r.Id, ct);                // unreadable (another key): nothing to revoke with
+            else open.Add(new(r.Id, t, r.Attempts));
+        }
+        return open;
     }
 
+    public Task RevokeDoneAsync(long id, CancellationToken ct = default) => db.ExecAsync("delete from google_revoke_queue where id = $1", ct, id);
+
+    /// <summary>Google did not answer: the next try is later, doubling from a minute up to an hour.</summary>
+    public Task RevokeFailedAsync(long id, int attempts, CancellationToken ct = default) =>
+        db.ExecAsync("update google_revoke_queue set attempts = $2, next_at = $3 where id = $1", ct, id, attempts + 1, clock.GetUtcNow() + Backoff.After(attempts + 1));
+
+    /// <summary>The last resort of the queue: a row that Google never answered in a week is dropped (the token is that old; Google expires unused ones).</summary>
     public Task PurgeRevokeQueueAsync(CancellationToken ct = default) =>
         db.ExecAsync("delete from google_revoke_queue where created_at < now() - interval '7 days'", ct);
 
-    /// <summary>Disconnect: every Google row of the person goes (connection, lists, links, outbox, log). The items and the tasks at Google stay as they are.</summary>
+    /// <summary>Disconnect: the refresh token goes into the revoke queue and every Google row of the person goes (connection, lists, links, outbox, log), in ONE statement. The items and the tasks stay as they are.</summary>
     public Task ForgetPersonAsync(Guid userId, CancellationToken ct = default) =>
         db.ExecAsync("""
-            with a as (delete from google_outbox where user_id = $1),
+            with q as (insert into google_revoke_queue (user_id, token_enc) select user_id, refresh_token_enc from google_connection where user_id = $1 and refresh_token_enc is not null),
+                 a as (delete from google_outbox where user_id = $1),
                  b as (delete from google_link where user_id = $1),
                  c as (delete from google_list where user_id = $1),
                  d as (delete from google_oauth_flow where user_id = $1),
@@ -156,10 +185,21 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
             delete from google_connection where user_id = $1
             """, ct, userId);
 
+    /// <summary>A person connects another Google account: the old refresh token is queued to be revoked, and what belonged to the old account (lists, links, queued pushes) goes; items and tasks stay.</summary>
+    public Task SwitchAccountAsync(Guid userId, CancellationToken ct = default) =>
+        db.ExecAsync("""
+            with q as (insert into google_revoke_queue (user_id, token_enc) select user_id, refresh_token_enc from google_connection where user_id = $1 and refresh_token_enc is not null),
+                 a as (delete from google_outbox where user_id = $1),
+                 b as (delete from google_link where user_id = $1),
+                 c as (delete from google_list where user_id = $1)
+            select 1
+            """, ct, userId);
+
     // ---------- lists ----------
 
-    private const string ListColumns = "id, user_id, google_id, title, area_id, chosen, cursor, synced_at, state";
-    private static ListRow ReadList(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.Time(6), r.IsDBNull(7) ? null : r.Time(7), r.GetString(8));
+    private const string ListColumns = "id, user_id, google_id, title, area_id, chosen, cursor, synced_at, state, resume_token, resume_min, resume_newest, skip_runs";
+    private static ListRow ReadList(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.GetBoolean(5), r.IsDBNull(6) ? null : r.Time(6), r.IsDBNull(7) ? null : r.Time(7), r.GetString(8),
+        r.TextOrNull(9), r.IsDBNull(10) ? null : r.Time(10), r.IsDBNull(11) ? null : r.Time(11), r.GetInt32(12));
 
     public Task<List<ListRow>> ListsOfAsync(Guid userId, CancellationToken ct = default) =>
         db.QueryAsync($"select {ListColumns} from google_list where user_id = $1 order by lower(title), id", ReadList, ct, userId);

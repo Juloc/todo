@@ -190,3 +190,4 @@ err.google.too_many_lists = Too many lists are linked. Unlink one first.
 err.google.area = Only one of your own private areas can be linked to a Google list.
 err.google.area_linked = That area is linked to another Google list already.
 err.google.area_name = No free name was found for the new area. Pick an existing area instead.
+err.google.account_unknown = Google did not say which account this is, so nothing was connected. Start again.
