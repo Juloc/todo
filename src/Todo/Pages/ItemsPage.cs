@@ -90,9 +90,9 @@ public sealed class ItemsPage(ListItems list, ListAreas areas) : Page
             foreach (var r in rows)
             {
                 h.Open(Tag.A); h.Class("row"u8); h.SetUrl(Attr.Href, "/items/", r.Id); Bits.RowId(ref h, r.Id);
-                h.Open(Tag.Span); h.Class("row-main"u8);
-                h.Open(Tag.Span); h.Class("row-title"u8); h.Text(r.Title); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("row-sub"u8);
+                h.Open(Tag.Span); h.Class("g"u8);
+                h.Open(Tag.Span); h.Class("rn"u8); h.Text(r.Title); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("rm"u8);
                 Bits.Rule(ref h, r.Rule);
                 if (r.AreaName is { } area) { h.Text(" · "); h.Text(area); }
                 h.Text(" · "); h.T(Bits.Whose(r.Household));
