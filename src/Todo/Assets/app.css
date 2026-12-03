@@ -1,4 +1,4 @@
-/* The app's own styles. The look comes from the base (tokens.css, base.css, pages.css); here stands only what is special to this app.
+/* The app's own styles. The look comes from the base (tokens.css, kit.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-color, the same as AccentColor in TodoHost.cs. Every other colour is a token. */
 :root { --accent-color: #2b6cdf; }
 
@@ -68,9 +68,9 @@
 .weekday-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 
 /* the form of an item: "Comes back" as a 2×2 grid on a phone, four in a row on a wide screen; the fields of the other kinds hidden by the chosen kind (no script) */
-.comes-choice .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; overflow: visible; border-radius: var(--r-card); }
-.comes-choice .seg span { padding: 0 var(--s2); white-space: normal; text-align: center; }
-@media (min-width: 600px) { .comes-choice .seg { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.comes-choice .mini { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; overflow: visible; border-radius: var(--r-card); }
+.comes-choice .mini > label > span { padding: 0 var(--s2); white-space: normal; text-align: center; }
+@media (min-width: 600px) { .comes-choice .mini { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .item-form:has(input[name="comes"][value="once"]:checked) .when-rule,
 .item-form:has(input[name="comes"][value="once"]:checked) .when-weekdays,
 .item-form:has(input[name="comes"][value="after"]:checked) .when-weekdays,
