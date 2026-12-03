@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.4.1 (2026-12-03)
+
+- Base 1.3.1, with the password eye, Copy and Download of the recovery codes, and the big code field back.
+
 ## 0.4.0 (2026-12-03)
 
 - **A new look:** todo follows the look of the app family: a lavender gradient, frosted cards, round buttons, light headings. The "+" for a new item is in the floating bar at the bottom of the phone, next to the places.
