@@ -16,6 +16,11 @@ public static class GoogleHost
         s.AddSingleton(sp => new GoogleClient(sp.GetRequiredService<GoogleHttp>().Client, sp.GetRequiredService<GoogleUrls>()));
         s.AddSingleton<GoogleTokens>();
         s.AddSingleton<GoogleThrottle>();
+        s.AddSingleton<GoogleWriter>();
+        s.AddSingleton<GoogleSync>();
+        s.AddSingleton<GoogleSyncWorker>();
+        s.AddHostedService(sp => sp.GetRequiredService<GoogleSyncWorker>());
+        s.AddHostedService<GoogleStandInCheck>();
         if (standIn) s.AddSingleton<StandInState>();
     }
 
