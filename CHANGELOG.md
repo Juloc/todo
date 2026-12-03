@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **Tools for an AI that acts for a person (through the hub's AI app).** Todo now offers six tools through the base's tool door: `read_today`, `list_items`, `read_item`, `list_areas` (reads) and `add_item` and `complete` (writes, each only after the person allowed it). Todo lists the connect right `tools`, so an administrator can connect the AI app on *Settings, Connect to another app*. A delete, an edit with a version and every area service are `NoTool`: an AI never deletes or restructures.
+
 ## 0.4.0 (2026-12-03)
 
 - **A new look:** todo follows the look of the app family: a lavender gradient, frosted cards, round buttons, light headings. The "+" for a new item is in the floating bar at the bottom of the phone, next to the places.

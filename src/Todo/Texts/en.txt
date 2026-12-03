@@ -175,3 +175,7 @@ undo.put_title = Put this back?
 undo.put_text = The completion comes back as it was.
 err.item.changed = This item changed meanwhile, perhaps on another device. Look again and decide once more.
 form.error.taken = This name is taken already.
+aitool.add_item.title = Add an item
+aitool.add_item.text = The AI may add a new item to your list. It is private to you unless it says household.
+aitool.complete.title = Tick an item off
+aitool.complete.text = The AI may record that an item was done, today or on an earlier day.

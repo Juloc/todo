@@ -44,6 +44,7 @@ public sealed record TodayQuery(DateOnly? Day);
 /// of the strip's seven days; <see cref="TodayPlan"/> computes the strip and the rows of the day in memory. "Today" is the caller's day in base's zone, never the server clock.
 /// The open items are read up to <see cref="Cap"/> (a household has tens; the 10 000 rows of the budget test show what a cap costs).
 /// </summary>
+[Tool(Main = true)]
 public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQuery, TodayView>
 {
     public const int Cap = 2000;
@@ -76,11 +77,12 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
 /// <param name="After">The cursor (the lower-case title and the id of the last row), or null for the first page.</param>
 /// <param name="Area">Only items of this area, or null.</param>
 /// <param name="Kind">"chores", "tasks", or null for both.</param>
-public sealed record ItemsQuery(string? After, int Limit, Guid? Area, string? Kind);
+public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null);
 
 public sealed record ItemList(Page<ItemRow> Items, DateOnly Today);
 
 /// <summary>Every visible open item by title, one bounded page by cursor (LIST-01), with the area and history that the next due day needs. One statement, no count.</summary>
+[Tool(Main = true)]
 public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQuery, ItemList>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
@@ -106,6 +108,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
 /// One item with its numbers (docs/ARCHITECTURE.md, section 6): ONE batch of three statements, the item (visible, with its area and history), its completions of the last
 /// year and a week (the 52 squares, the last 30 days and the newest 20), and the newest eleven days done of three years (the usual gap). Another person's private item is 404.
 /// </summary>
+[Tool(Main = true)]
 public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, ItemView>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
@@ -143,6 +146,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
 }
 
 /// <summary>The areas the person may use: the household's and their own, by name.</summary>
+[Tool(Main = true)]
 public sealed class ListAreas : Service<None, AreaRow[]>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");

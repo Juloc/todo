@@ -175,3 +175,7 @@ undo.put_title = Das wieder herstellen?
 undo.put_text = Die Erledigung kommt zurück, wie sie war.
 err.item.changed = Dieser Eintrag hat sich inzwischen geändert, vielleicht auf einem anderen Gerät. Sieh noch einmal nach und entscheide neu.
 form.error.taken = Diesen Namen gibt es schon.
+aitool.add_item.title = Eintrag hinzufügen
+aitool.add_item.text = Die KI darf einen neuen Eintrag in deine Liste setzen. Er gehört nur dir, außer es steht Haushalt dabei.
+aitool.complete.title = Eintrag abhaken
+aitool.complete.text = Die KI darf festhalten, dass ein Eintrag erledigt wurde, heute oder an einem früheren Tag.

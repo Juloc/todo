@@ -1,0 +1,29 @@
+# What a model reads about the tools of this app (TOOL-01). English only, written for a model: what the tool does and when to use it.
+# One line per tool, the key is the name of the tool (the class name in snake case); "tool.argument = text" describes one argument.
+
+read_today = Shows today's list of the household: the open items that are due or overdue, what was done today and the strip of the week. Use it first to see what is to do now. Dates are days in the form 2026-12-31.
+read_today.day = A day to look at instead of today, in the form 2026-12-31. Leave it out for today.
+list_items = Lists the open items the person sees (the household's and their own private ones) by title, one page at a time. Use it to find an item and its id.
+list_items.after = The "next" value of the previous page. Leave it out for the first page.
+list_items.limit = How many items per page, at most 100. Default 50.
+list_items.area = Only items of this area (an id from list_areas).
+list_items.kind = "chores" for recurring items, "tasks" for one-off items. Leave it out for both.
+read_item = Shows one item with its note, its rule, when it is due and the history of its completions. Pass the id from list_items or read_today.
+read_item.id = The id of the item.
+list_areas = Lists the areas (rooms or topics) the person may put items into, with their ids.
+add_item = Adds a new item to the list and returns its id. It is private to the person unless household is true. For a one-off task give dueOn (optional); for a recurring chore give comes "after" (so many days or weeks after it was last done) or "every", with n and unit ("day", "week", "month"). This changes data and needs the person's approval.
+add_item.title = The title of the item, required, at most 200 characters.
+add_item.note = A longer note, optional, at most 2000 characters.
+add_item.household = true when the whole household sees and shares the item, false (default) when it is only the person's own.
+add_item.areaId = The id of an area from list_areas, optional. A household item needs a household area.
+add_item.dueOn = The day a one-off task is due, in the form 2026-12-31, optional.
+add_item.comes = "once" (default, a one-off task), "after", "every" or "weekdays".
+add_item.n = For "after" and "every": how many units, 1 to 365.
+add_item.unit = For "after" and "every": "day", "week" or "month".
+add_item.days = For "weekdays": the days of the week as a number from 1 to 127 (Monday is 1, Tuesday 2, Wednesday 4, and so on, added together).
+add_item.startsOn = The first day of a recurring item, optional (default today).
+add_item.minutes = How long it takes, 1 to 600, optional.
+complete = Ticks an item off: records that it was done today, or on an earlier day (not more than a year back). Pass a new random UUID as completionId: the same call twice makes only one completion. This changes data and needs the person's approval.
+complete.itemId = The id of the item.
+complete.completionId = A new random UUID that you make for this completion.
+complete.on = An earlier day it was done, in the form 2026-12-31. Leave it out for today.

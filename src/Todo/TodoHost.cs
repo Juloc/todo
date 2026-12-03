@@ -34,6 +34,8 @@ public static class TodoHost
             new("/items", "nav.all", "list", "items.read"),
             new("/settings/areas", "nav.areas", "home", "items.read", Foot: true),
         ],
+        // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
+        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),

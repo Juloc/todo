@@ -40,6 +40,7 @@ public sealed record ItemInput(
 /// not show to everyone). A change finds the item through the visibility condition and its version: another person's private item and a page that is out of date both change
 /// nothing (404, 409). Any adult may make a household item private (it is then theirs); only its owner makes a private item the household's (owner, 2026-12-01).
 /// </summary>
+[NoTool("the page's form with a version for changes; a tool makes an item with add_item")]
 public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -49,25 +50,13 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
     protected override async ValueTask<Result<Guid>> Run(Call<ItemInput> c)
     {
         var i = c.In;
-        if (i.AreaId is { } area)
-        {
-            var ok = await c.Tx.QueryAsync($"select a.owner_id is null from area a where {Visible.Area} and a.id = $2", r => r.GetBoolean(0), c.Ct, c.UserId, area);
-            if (ok.Count == 0 || (i.Household && !ok[0])) return new Error(ErrorKind.Invalid, "invalid", "The area is not one this item may use.", new Dictionary<string, string> { ["area"] = "invalid" });
-        }
+        if (i.Id is null) return await Items.CreateAsync(c, i, zones, time);
+        if (await Items.AreaProblemAsync(c, i) is { } problem) return problem;
         var rule = i.Rule;
         object? owner = i.Household ? null : c.UserId;
         var title = i.Title.Trim();
         var note = (i.Note ?? "").Trim();
-        if (i.Id is not { } id)
-        {
-            var made = Ids.New();
-            await c.Tx.ExecAsync("""
-                insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by)
-                values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                """, c.Ct, made, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-                rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId);
-            return made;
-        }
+        var id = i.Id.Value;
         // private to the household only by its owner: a private item that is visible is the caller's own in milestone 1; the check stays for the shares of milestone 2
         var changed = await c.Tx.ExecAsync($"""
             update item i set owner_id = $3, area_id = $4, title = $5, note = $6, rule_kind = $7, rule_n = $8, rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12,
@@ -80,9 +69,33 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
     }
 }
 
+
+/// <summary>
+/// What an AI (or any caller through the tool door) gives to make an item: only the title is needed, every other member has a default a model can leave out.
+/// A new item is private to the person unless <see cref="Household"/> says otherwise (the cautious default for something an agent makes).
+/// </summary>
+public sealed record AddItemInput(
+    string Title, string Note = "", bool Household = false, Guid? AreaId = null, DateOnly? DueOn = null,
+    string Comes = "once", int? N = null, string? Unit = null, int Days = 0, DateOnly? StartsOn = null, int? Minutes = null)
+{
+    public ItemInput ToItem() => new(null, 0, Title, Note, Household, AreaId, Comes, N, Unit, Days, StartsOn, DueOn, Minutes);
+}
+
+/// <summary>Makes a new item from the short input of <see cref="AddItemInput"/>: the same checks and the same insert as the form (<see cref="Items.CreateAsync{T}"/>). Never changes an existing item.</summary>
+[Tool(Main = true)]
+public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInput, Guid>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(AddItemInput input) => input.ToItem().Check();
+
+    protected override async ValueTask<Result<Guid>> Run(Call<AddItemInput> c) => await Items.CreateAsync(c, c.In.ToItem(), zones, time);
+}
+
 public sealed record ItemVersion(Guid Id, int Version);
 
 /// <summary>Deletes an item with its history (asked first with how many completions go with it). Only the version the page showed: a tick on another device meanwhile is 409.</summary>
+[NoTool("an agent never deletes an item with its history; the person does that on the page")]
 public sealed class DeleteItem : Service<ItemVersion, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -103,6 +116,7 @@ public sealed record CompleteInput(Guid ItemId, Guid CompletionId, DateOnly? On)
 /// Ticks an item off today, or enters it for an earlier day (at most 365 back). <c>insert … on conflict (id) do nothing</c>, then the row of that id must be of this item and this
 /// person, else <c>invalid</c>: a re-used or guessed id never says "done" for nothing and never touches another row. The item is found through the visibility condition and locked.
 /// </summary>
+[Tool(Main = true)]
 public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -134,6 +148,7 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
 }
 
 /// <summary>Removes one completion of a visible item into the trash, where it waits ten minutes for its undo (scope rule 2: never silently). A one-off item opens again.</summary>
+[NoTool("removing a completion is the person's act on the page, with its undo")]
 public sealed class RemoveCompletion : Service<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -153,6 +168,7 @@ public sealed class RemoveCompletion : Service<Guid, Guid>
 }
 
 /// <summary>Puts a removed completion back exactly as it was: only for the person who removed it, only within ten minutes, only on an item they still see.</summary>
+[NoTool("the undo of a removal belongs to the page")]
 public sealed class RestoreCompletion : Service<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -175,6 +191,7 @@ public sealed class RestoreCompletion : Service<Guid, Guid>
 public sealed record AreaInput(Guid? Id, string Name, string Icon, bool Household);
 
 /// <summary>Makes or renames an area: the household's (any person) or the person's own. A name is unique per owner without regard to case.</summary>
+[NoTool("areas are set up by the people on the page")]
 public sealed class SaveArea : Service<AreaInput, Guid>
 {
     public static readonly string[] Icons = ["home", "drop", "flame", "coffee", "paw", "child", "car", "heart", "pill", "cart", "bag", "gift", "plug", "sun", "folder", "file", "receipt", "list"];
@@ -209,6 +226,7 @@ public sealed class SaveArea : Service<AreaInput, Guid>
 }
 
 /// <summary>Deletes an area (the household's, or one's own); its items stay, without an area.</summary>
+[NoTool("an agent never deletes an area")]
 public sealed class DeleteArea : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "areas.write");
@@ -220,6 +238,28 @@ public sealed class DeleteArea : Service<Guid, None>
 /// <summary>The write rules of items that are more than one statement (SVC-01: logic takes the transaction).</summary>
 internal static class Items
 {
+    /// <summary>The area must be one the writer sees, and a household item only sits in a household area (a private area's name must not show to everyone).</summary>
+    public static async ValueTask<Error?> AreaProblemAsync<T>(Call<T> c, ItemInput i)
+    {
+        if (i.AreaId is not { } area) return null;
+        var ok = await c.Tx.QueryAsync($"select a.owner_id is null from area a where {Visible.Area} and a.id = $2", r => r.GetBoolean(0), c.Ct, c.UserId, area);
+        return ok.Count == 0 || (i.Household && !ok[0]) ? new Error(ErrorKind.Invalid, "invalid", "The area is not one this item may use.", new Dictionary<string, string> { ["area"] = "invalid" }) : null;
+    }
+
+    /// <summary>Makes a new item (the one place that does; the page's form and the AI's tool both come here).</summary>
+    public static async ValueTask<Result<Guid>> CreateAsync<T>(Call<T> c, ItemInput i, Zones zones, TimeProvider time)
+    {
+        if (await AreaProblemAsync(c, i) is { } problem) return problem;
+        var rule = i.Rule;
+        var made = Ids.New();
+        await c.Tx.ExecAsync("""
+            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            """, c.Ct, made, i.Household ? null : c.UserId, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId);
+        return made;
+    }
+
     public static async ValueTask<bool> ExistsAsync(SqlTx tx, Guid me, Guid id, CancellationToken ct) =>
         (await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), ct, me, id)).Count > 0;
 
