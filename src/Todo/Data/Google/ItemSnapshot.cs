@@ -1,0 +1,22 @@
+using Todo.Data;
+using Todo.Logic;
+using Todo.Services;
+
+namespace Todo.Google;
+
+/// <summary>An item as the sync sees it: its synced fields (a chore shows the next due day Todo derives and is never "done"), its row, and when it last changed.</summary>
+internal sealed record ItemSnapshot(ItemRow Row, string Note, Guid? OwnerId, Guid? AreaId, Guid? ParentId, DateTimeOffset UpdatedAt)
+{
+    public bool IsChore => Row.Rule is not null;
+
+    public DateOnly? Due => Row.Rule is { } r && Row.StartsOn is { } s ? Recurrence.Next(r, s, Row.LastDoneOn, Row.LastDueOn) : Row.DueOn;
+
+    public SyncFields Fields => ItemFields.Of(Row.Title, Note, IsChore, Due, Row.State);
+
+    public static async Task<ItemSnapshot?> LoadAsync(Q q, Guid id, CancellationToken ct, bool forUpdate = false)
+    {
+        if (forUpdate) await q.ExecAsync("select 1 from item where id = $1 for update", ct, id);
+        return await q.FirstAsync($"select {ItemSql.Columns}, i.note, i.owner_id, i.area_id, i.parent_id, i.updated_at from item i {ItemSql.Joins} where i.id = $1",
+            r => new ItemSnapshot(ItemSql.Read(r), r.GetString(17), r.IsDBNull(18) ? null : r.GetGuid(18), r.IsDBNull(19) ? null : r.GetGuid(19), r.IsDBNull(20) ? null : r.GetGuid(20), r.GetFieldValue<DateTimeOffset>(21)), ct, id);
+    }
+}
