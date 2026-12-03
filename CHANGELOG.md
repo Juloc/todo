@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **Google Tasks, both ways (backend only, no pages yet):** a person's Google task lists and their private Todo items stay in step. Design in [docs/GOOGLE-SYNC.md](docs/GOOGLE-SYNC.md).
+
 ## 0.4.0 (2026-12-03)
 
 - **A new look:** todo follows the look of the app family: a lavender gradient, frosted cards, round buttons, light headings. The "+" for a new item is in the floating bar at the bottom of the phone, next to the places.

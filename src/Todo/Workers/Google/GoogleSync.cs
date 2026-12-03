@@ -124,12 +124,17 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, GoogleT
         on conflict (item_id) where op = 'upsert' do update set next_at = now(), attempts = 0, failed = false, last_error = null
         """;
 
-    private static Task LogAsync(Q q, Guid userId, string kind, string detail, CancellationToken ct) =>
-        q.ExecAsync("insert into google_log (user_id, kind, detail) values ($1, $2, $3)", ct, userId, kind, detail);
+    private static async Task LogAsync(Q q, Guid userId, string kind, string detail, CancellationToken ct)
+    {
+        await q.ExecAsync("insert into google_log (user_id, kind, detail) values ($1, $2, $3)", ct, userId, kind, detail);
+        await q.ExecAsync(GoogleStore.TrimLogSql, ct, userId);
+    }
 
     private async Task<bool> CreateItemAsync(Q q, Guid userId, ListRow list, GoogleTask t, TimeZoneInfo zone, CancellationToken ct)
     {
         if (t.Hidden && t.Completed) return false;                    // history that Google already hid: not imported
+        // its item was deleted (or left the link) here and the delete is still waiting in the outbox: the task is on its way out, not new
+        if ((await q.QueryAsync("select 1 from google_outbox where op = 'delete' and list_id = $1 and google_id = $2", r => r.GetInt32(0), ct, list.Id, t.Id)).Count > 0) return false;
         var count = (await q.QueryAsync("select count(*) from google_link where user_id = $1", r => r.GetInt64(0), ct, userId))[0];
         if (count >= MaxLinks) { await LogAsync(q, userId, "skipped", "Too many linked items; a new task was not taken over.", ct); return false; }
         Guid? parent = null;
@@ -148,7 +153,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, GoogleT
         if (parent is { } holder) await q.ExecAsync("update item set holds = 'checklist' where id = $1 and holds is null", ct, holder);
         if (t.Completed) await AddCompletionAsync(q, userId, id, t, zone, null, ct);
         await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated) values ($1, $2, $3, $4, $5, $6, $7)",
-            ct, id, userId, list.Id, t.Id, t.Fields.Fingerprint(), t.Updated);
+            ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated);
         return true;
     }
 

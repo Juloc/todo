@@ -35,7 +35,7 @@ One milestone is open at a time. Each ends in something the owner can open on th
 | 3 | **Checklists and projects** | A checklist holds items without order or dates; a project holds ordered steps, and its next step shows on Today. Quick capture in one line. Reminders come from the calendar block until the hub offers push to apps (not scheduled yet); then todo sends its own, switchable per person and per item. |
 | 4 | **calendar plans todo's items** | The interface above works; calendar's inbox, areas and app door have moved into todo, and calendar plans from todo. Ticking off in either app shows in both. Per person a switch says whether todo's items go into the calendar. |
 | 5 | **The AI** | Through the hub's AI, with a daily limit per person: a sentence becomes an item; a big task is split into steps with sizes (a proposal he confirms); new items get an area and a size proposed; once a week it points out what has been lying around or is skipped again and again. |
-| 6 | **Everything comes in** | Google Tasks is read continuously, read only. The other apps deliver through the door: `notes` (exams, homework, things from a note, with a link back), `renovate` (its steps), `receipts` (bills to pay); `pantry` owns the shopping list (todo shows a Shopping entry that opens pantry, and pantry may send "buy X" items); `life` reads what was done. The app opens inside the hub's window and describes itself (`/api/about`). |
+| 6 | **Everything comes in** | Google Tasks stays in step both ways (owner, 2026-12-03): create, change, tick and delete on either side ([GOOGLE-SYNC.md](GOOGLE-SYNC.md)). The other apps deliver through the door: `notes` (exams, homework, things from a note, with a link back), `renovate` (its steps), `receipts` (bills to pay); `pantry` owns the shopping list (todo shows a Shopping entry that opens pantry, and pantry may send "buy X" items); `life` reads what was done. The app opens inside the hub's window and describes itself (`/api/about`). |
 
 ### Done for 1.0 when all of this works, on the phone and wide
 
@@ -52,7 +52,7 @@ They come on top of the rulebook of the base (`docs/RULES.md`, `docs/CONTRACT.md
 
 1. **An item belongs to the household or to a person.** A private item is seen only by its person and the people they share it with; nobody else, also not an administrator, and also not the AI (the AI is shown only what the asking person may see).
 2. **The history is kept:** a completion is never deleted silently; it can be corrected or removed by hand, and the statistics come only from it.
-3. **Google is only read.** The permission asked for is `tasks.readonly`; the design proves it against Google's documentation. Each person connects their own Google account and can disconnect at once, which deletes the stored token.
+3. **Google syncs both ways, for the person who connected it** (owner, 2026-12-03, replacing "only read"). The permission asked for is `tasks` (the one scope that writes); the design is [GOOGLE-SYNC.md](GOOGLE-SYNC.md), checked against Google's documentation. Each person connects their own Google account, picks the lists to sync, and can disconnect at once, which revokes the token and deletes the stored one. Only the person's own private items in a linked area travel; household items, history and numbers never leave todo.
 4. **Other apps can only deliver** tasks of their own person and ask for the state of what they sent; they never read other tasks, never create areas, and one tap removes an app with everything it sent (as calendar's door today).
 5. **Every change of the AI is a proposal** the person confirms, or can be taken back in one tap.
 6. **todo works alone:** without calendar, without JulOS, without the AI.
@@ -60,7 +60,7 @@ They come on top of the rulebook of the base (`docs/RULES.md`, `docs/CONTRACT.md
 
 ## Out of scope for 1.0
 
-Other task services (Todoist, Microsoft To Do, Apple Reminders), writing to Google Tasks, work or team projects, Kanban boards, time tracking, reminders by place, attachments (a task links to a note in `notes` instead), the area apps themselves (`renovate`, `pantry`, `wishlist`, `life` are projects of their own), rewards or points, accounts for children, more than one household per installation.
+Other task services (Todoist, Microsoft To Do, Apple Reminders), work or team projects, Kanban boards, time tracking, reminders by place, attachments (a task links to a note in `notes` instead), the area apps themselves (`renovate`, `pantry`, `wishlist`, `life` are projects of their own), rewards or points, accounts for children, more than one household per installation.
 
 ## Open questions: decided (owner, 2026-11-27, in a form)
 

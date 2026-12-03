@@ -59,7 +59,7 @@ public sealed class StandInState
     {
         lock (Gate)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = TimeProvider.System.GetUtcNow();
             _last = now > _last ? now : _last.AddMilliseconds(1);
             return _last;
         }

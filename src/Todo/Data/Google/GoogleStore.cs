@@ -188,11 +188,14 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
 
     // ---------- the log ----------
 
-    public Task LogAsync(Guid userId, string kind, string detail, CancellationToken ct = default) =>
-        db.ExecAsync("""
-            with ins as (insert into google_log (user_id, kind, detail) values ($1, $2, $3))
-            delete from google_log where user_id = $1 and id < (select coalesce(min(id), 0) from (select id from google_log where user_id = $1 order by id desc limit 200) x)
-            """, ct, userId, kind, detail);
+    /// <summary>The newest 200 lines of a person stay (the one place that says so; every writer of the log runs it).</summary>
+    public const string TrimLogSql = "delete from google_log where user_id = $1 and id <= coalesce((select id from google_log where user_id = $1 order by id desc offset 200 limit 1), 0)";
+
+    public async Task LogAsync(Guid userId, string kind, string detail, CancellationToken ct = default)
+    {
+        await db.ExecAsync("insert into google_log (user_id, kind, detail) values ($1, $2, $3)", ct, userId, kind, detail);
+        await db.ExecAsync(TrimLogSql, ct, userId);
+    }
 
     public Task<List<LogLine>> LogOfAsync(Guid userId, int max, CancellationToken ct = default) =>
         db.QueryAsync("select at, kind, detail from google_log where user_id = $1 order by id desc limit $2", r => new LogLine(r.Time(0), r.GetString(1), r.GetString(2)), ct, userId, max);

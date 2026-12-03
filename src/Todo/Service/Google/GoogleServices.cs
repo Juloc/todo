@@ -262,6 +262,7 @@ public sealed record GoogleCard(bool Configured, string Status, string? StatusRe
     GoogleListView[] Lists, RemovedView[] Removed, LogLine[] Log);
 
 /// <summary>The card's data in one batch. Status "none" when the person has not connected.</summary>
+[NoTool("The card shows the person's own connection state to the person; an AI has no use for it.")]
 public sealed class ReadGoogleCard : Service<None, GoogleCard>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");

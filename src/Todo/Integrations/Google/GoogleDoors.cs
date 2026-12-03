@@ -35,7 +35,7 @@ internal static class GoogleDoors
         public Task ExecuteAsync(HttpContext ctx) => GoOn.WriteAsync(ctx, ctx.RequestServices.GetRequiredService<TextCatalog>().For(null, ctx.Request.Headers.AcceptLanguage), to);
     }
 
-    private static Task Refuse(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."));
+    private static Task Refuse(HttpContext ctx) => ctx.RequestServices.GetRequiredService<ErrorPages>().WriteAsync(ctx, Error.Forbidden());
 
     private static string CardWith(string error) => Card + "?google_error=" + Uri.EscapeDataString(error);
 
@@ -69,7 +69,7 @@ internal static class GoogleDoors
         var caller = await scope.ResolveCallerAsync(cookie, ctx.RequestAborted);
         if (caller is null) { await errors.WriteAsync(ctx, Error.Unauthorized()); return Results.Empty; }
         // SEC-04 (c): the session's token in the form; and the permission to change items (the connect sends the person's own items to Google)
-        if (!RequestChecks.TokenEquals(form[RequestChecks.TokenField].Count == 1 ? form[RequestChecks.TokenField][0] : null, caller.FormToken) || !scope.Allows("items.write")) { await errors.WriteAsync(ctx, Error.Forbidden("request.refused", "Request refused."), caller); return Results.Empty; }
+        if (!RequestChecks.TokenEquals(form[RequestChecks.TokenField].Count == 1 ? form[RequestChecks.TokenField][0] : null, caller.FormToken) || !scope.Allows("items.write")) { await errors.WriteAsync(ctx, Error.Forbidden(), caller); return Results.Empty; }
 
         var cl = await store.GetClientAsync(ctx.RequestAborted);
         if (cl is null || guard.Refuses(cl.ClientId)) return new GoOnResult(CardWith("google.no_client"));

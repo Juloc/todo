@@ -120,6 +120,7 @@ create function google_item_changed() returns trigger language plpgsql as $$
 declare
   eligible uuid;
   link record;
+  had_link boolean;
 begin
   if current_setting('todo.sync', true) = 'on' then
     if tg_op = 'DELETE' then return old; end if;
@@ -134,6 +135,7 @@ begin
       end if;
     end loop;
     delete from google_outbox where item_id = old.id and op = 'upsert';
+    update google_connection set next_sync_at = least(next_sync_at, now() + interval '1 minute') where user_id = old.owner_id and status = 'connected';
     return old;
   end if;
 
@@ -143,7 +145,8 @@ begin
      and gl.area_id = new.area_id and gl.user_id = new.owner_id and gl.chosen and gl.state <> 'gone';
 
   select user_id, list_id, google_id into link from google_link where item_id = new.id and closed_at is null;
-  if found and (eligible is null or eligible <> link.list_id) then
+  had_link := found;
+  if had_link and (eligible is null or eligible <> link.list_id) then
     -- it left the link (made the household's, moved out of the area, another linked area): its task goes, the link ends
     insert into google_outbox (user_id, op, list_id, google_id) values (link.user_id, 'delete', link.list_id, link.google_id) on conflict do nothing;
     delete from google_link where item_id = new.id;
@@ -152,6 +155,10 @@ begin
   if eligible is not null then
     insert into google_outbox (user_id, item_id, op) values (new.owner_id, new.id, 'upsert')
     on conflict (item_id) where op = 'upsert' do update set next_at = now(), attempts = 0, failed = false, last_error = null;
+  end if;
+  -- a queued look pulls the person's next run forward to a minute
+  if eligible is not null or had_link then
+    update google_connection set next_sync_at = least(next_sync_at, now() + interval '1 minute') where user_id = new.owner_id and status = 'connected';
   end if;
   return new;
 end $$;

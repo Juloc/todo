@@ -165,7 +165,7 @@ Colours only from tokens and the accent (COLOR-01); the person tones differ in l
 - **3, checklists and projects:** `holds` and `parent_id` in use; a project's next step is its first open step by `position`; quick capture. Push reminders only when the hub offers notify to apps; until then the calendar block.
 - **4, calendar:** the door below. It needs app keys, which base 1.0 does not have: tell the base chief when milestone 4 starts, and base builds them (calendar needs them too). `[ServiceEndpoint]` with the Door area exists.
 - **5, the AI:** through base 1.0's AI client and the hub; all changes as proposals; a daily limit per person.
-- **6, everything comes in:** the door `/api/v1/items` for other apps with `app_key` (`can`: `deliver`); Google Tasks read only (`tasks.readonly`), each person's own connection; pantry owns the shopping list (a menu entry that opens pantry; pantry may deliver "buy X"); life reads counts of what was done per area and day, no titles unless allowed.
+- **6, everything comes in:** the door `/api/v1/items` for other apps with `app_key` (`can`: `deliver`); Google Tasks both ways (`tasks`), each person's own connection ([GOOGLE-SYNC.md](GOOGLE-SYNC.md); the tables are in `Migrations/002_google.sql`, the code in `Integrations/`, `Workers/` and `Service/Google/`); pantry owns the shopping list (a menu entry that opens pantry; pantry may deliver "buy X"); life reads counts of what was done per area and day, no titles unless allowed.
 
 ## 9. The interface for calendar (milestone 4; agreed with the calendar chat on 2026-11-27 and 2026-11-29)
 
