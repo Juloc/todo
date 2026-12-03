@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using Todo.Google;
 
 namespace Todo;
 
@@ -50,9 +51,11 @@ public static class TodoHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
+        builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the connect doors, the sync worker, the stand-in (only with TODO_GOOGLE_STANDIN=1 in Development)
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapGoogle();
         return app;
     }
 

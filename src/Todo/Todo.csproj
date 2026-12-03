@@ -6,6 +6,9 @@
     <StartupObject>Todo.TodoProgram</StartupObject>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Todo.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/todo/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" />
     <!-- the app's own stylesheet: the base links it after its own files when it exists (COLOR-01: the app's colour is one variable in it) -->
