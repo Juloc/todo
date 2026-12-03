@@ -79,3 +79,6 @@
 .item-form:has(input[name="comes"]:not([value="once"]):checked) .when-once { display: none; }
 .item-form:has(input[name="comes"][value="weekdays"]:checked) .form-row { grid-template-columns: minmax(0, 7rem); }
 .form-more > summary { min-height: var(--touch); display: flex; align-items: center; font-weight: 600; cursor: pointer; color: var(--accent-ink); }
+/* the base's sliding thumb moves in one row; this choice wraps to two rows on a phone, so the chosen part carries the thumb's surface itself */
+.comes-choice .mini .thumb { display: none; }
+.comes-choice .mini > label > input:checked + span { background: var(--surface); box-shadow: var(--sh); }
