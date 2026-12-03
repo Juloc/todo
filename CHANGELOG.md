@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.5.0 (2026-12-03)
 
 - **Google Tasks, both ways (backend only, no pages yet):** a person's Google task lists and their private Todo items stay in step. Design in [docs/GOOGLE-SYNC.md](docs/GOOGLE-SYNC.md).
 - **Tools for an AI that acts for a person (through the hub's AI app).** Todo now offers six tools through the base's tool door: `read_today`, `list_items`, `read_item`, `list_areas` (reads) and `add_item` and `complete` (writes, each only after the person allowed it). Todo lists the connect right `tools`, so an administrator can connect the AI app on *Settings, Connect to another app*. A delete, an edit with a version and every area service are `NoTool`: an AI never deletes or restructures.
