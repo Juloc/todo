@@ -59,7 +59,7 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// <summary>What the app is, in a sentence people read (English required, German expected). The app's name when not given.</summary>
     public Localized? Description { get; init; }
 
-    /// <summary>The icon of the app: a name from the icon file of the base (<c>Base.Ui/Icons/icons.svg</c>).</summary>
+    /// <summary>The icon of the app: a name from the icon file of the base (<c>Base.Ui/Kit/icons.svg</c>).</summary>
     public string Icon { get; init; } = "grid";
 
     /// <summary>
@@ -109,6 +109,11 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     /// The key an app gets is checked by the app's own doors with <see cref="ConnectedApps"/> (SEC-07).
     /// </summary>
     public ConnectOptions? Connect { get; init; }
+
+    /// <summary>
+    /// The limits of the tool door <c>POST /api/mcp/v1</c> that every app has (TOOL-02, TOOL-05): the requests of a token a minute, the size of an answer and of a request, the tools of a page of the list. The defaults suit an app; a value out of range stops the start.
+    /// </summary>
+    public ToolDoorOptions Tools { get; init; } = new();
 }
 
 /// <summary>
@@ -121,6 +126,19 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
 /// <param name="MaxBodyBytes">The largest body a request under the door may have.</param>
 public sealed record ApiDoor(string Prefix, Func<HttpContext, ValueTask<bool>> Check, long MaxBodyBytes)
 {
+    /// <summary>
+    /// Writes the body of a refusal in the app's own shape (for a gateway: its contract's <c>{"error":{"code","message"}}</c>); null (the default) keeps base's shape (<c>{"error","message","fields"}</c>). The guard calls it for its own refusals (401 when the
+    /// check says no, 413 for a body over the limit) and a <c>[ServiceEndpoint]</c> of the area Door for its own (an invalid input, an error result, no such address): the whole door speaks one shape. The STATUS is never the writer's: it is the guard's
+    /// (<c>error.Status</c>, with <c>Retry-After</c>), set before the writer runs and restored after it; the writer sets the content type and writes the body. A writer that throws is no way in and no 500: the refusal is answered in base's shape.
+    /// </summary>
+    public Func<HttpContext, Error, Task>? Refuse { get; init; }
+
+    /// <summary>
+    /// Who counts as ONE caller of this door when the streams of a door are counted (<c>ServiceEndpointAttribute.MaxOpen</c>): the id of the key the check accepted (a stable text that is not the key itself). REQUIRED for a door that has a service with
+    /// <c>Stream = true</c> (the start stops without it: a guess from a header can be dodged by varying the header). It runs after the check passed; null, empty, longer than 200 characters or a throw means "no identity" and the stream is refused (401).
+    /// </summary>
+    public Func<HttpContext, string?>? Key { get; init; }
+
     /// <summary>The first segment under /api that the base itself serves; a door cannot sit on any of them.</summary>
     public static readonly IReadOnlySet<string> ReservedFirstSegments = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {

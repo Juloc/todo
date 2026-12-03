@@ -49,10 +49,10 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
             foreach (var a in areas)
             {
                 h.Open(Tag.Li); h.Class("row"u8);
-                h.Open(Tag.Span); h.Class("row-lead"u8); Icon.Write(ref h, a.Icon); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("row-main"u8);
-                h.Open(Tag.Span); h.Class("row-title"u8); h.Text(a.Name); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("row-sub"u8); h.T(Components.Bits.Whose(a.Household)); h.Text(" · "); h.Plural("areas.items", a.Items); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, a.Icon); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("g"u8);
+                h.Open(Tag.Span); h.Class("rn"u8); h.Text(a.Name); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("rm"u8); h.T(Components.Bits.Whose(a.Household)); h.Text(" · "); h.Plural("areas.items", a.Items); h.Close(Tag.Span);
                 h.Close(Tag.Span);
                 if (canWrite) PostButton.Write(ref h, "/settings/areas/", a.Id, "/delete", "areas.remove", ButtonKind.QuietDanger, Ic.Trash, true);
                 h.Close(Tag.Li);
