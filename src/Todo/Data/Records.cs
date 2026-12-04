@@ -17,7 +17,22 @@ public sealed record AreaRow(Guid Id, string Name, string Icon, bool Household, 
 public sealed record ItemRow(
     Guid Id, string Title, bool Household, string? AreaName, string? AreaIcon,
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
-    DateOnly? LastDoneOn, DateOnly? LastDueOn);
+    DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false);
+
+/// <summary>An account that may be given an item or share one: active, with todo's role <c>admin</c> or <c>member</c> (both are adults).</summary>
+public sealed record PersonRow(Guid Id, string Name);
+
+/// <summary>One person of a rotating chore: their place in the fixed order, and how often they did that chore (its whole history).</summary>
+public sealed record Seat(Guid User, string? Name, int Sort, int Times);
+
+/// <summary>A person is away from <see cref="From"/> to <see cref="To"/>, both days included: every rotation skips them on those days.</summary>
+public readonly record struct AwaySpan(Guid User, DateOnly From, DateOnly To);
+
+/// <summary>An away span as the page lists it, with the person's name and its id (for removing it).</summary>
+public sealed record AwayRow(Guid Id, Guid UserId, string UserName, DateOnly From, DateOnly To);
+
+/// <summary>How often one person did an item: in the last 30 days and in the last 12 months (the 52 weeks of the squares). <see cref="UserId"/> is null for an account that is gone.</summary>
+public sealed record PersonCount(Guid? UserId, string? Name, int Last30, int Year);
 
 /// <summary>One completion as a page shows it: when, by whom (null when that account is gone), and how it was entered.</summary>
 public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source);
@@ -25,11 +40,17 @@ public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateO
 /// <summary>What one day of the week strip says: the day, how many things are due on it, whether it is today and whether it is the day shown.</summary>
 public readonly record struct PlanDay(DateOnly Day, int Due, bool IsToday, bool IsShown);
 
-/// <summary>A row of Today: an item due on the day shown (late when its due day was before today), or a completion of that day (done).</summary>
-public sealed record TodayRow(ItemRow Item, DateOnly Due, int LateDays, CompletionRow? Done);
+/// <summary>
+/// A row of Today: an item due on the day shown (late when its due day was before today), or a completion of that day (done). <see cref="ForId"/> and <see cref="ForName"/> say whose turn it is
+/// when the item is given to a person or rotates (null: everybody's).
+/// </summary>
+public sealed record TodayRow(ItemRow Item, DateOnly Due, int LateDays, CompletionRow? Done, Guid? ForId = null, string? ForName = null);
 
-/// <summary>Today: the person's today, the day shown, the seven days of its week, the rows of the day (late first, then due, then done).</summary>
-public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped);
+/// <summary>
+/// Today: the person's today, the day shown, the seven days of its week, the rows of the day (late first, then due, then done) and, folded, the rows that are another person's turn
+/// (<see cref="Others"/>; <see cref="OthersOpen"/> counts them all, <see cref="Rows"/> and the strip are the person's own and everybody's).
+/// </summary>
+public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen);
 
 /// <summary>One square of the year: the week starting on <see cref="Monday"/>, and the tone of who did it most that week (0: not done, 1 to 3: a person of the legend).</summary>
 public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);
@@ -40,4 +61,5 @@ public sealed record LegendEntry(int Tone, string? Name, int Times, bool Others 
 /// <summary>One item with its numbers: the next due day, last done, the usual gap, the last 30 days, the year as 52 squares with its legend, and the newest completions.</summary>
 public sealed record ItemView(
     ItemRow Item, string Note, Guid? AreaId, DateOnly Today, DateOnly? Due, int LateDays,
-    CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine);
+    CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine,
+    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday);

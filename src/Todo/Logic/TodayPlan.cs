@@ -33,34 +33,55 @@ public static class TodayPlan
         }
     }
 
-    public static TodayView Plan(IReadOnlyList<ItemRow> open, IReadOnlyList<CompletionRow> weekDone, DateOnly today, DateOnly day, bool capped)
+    /// <summary>
+    /// The person an open item is for on <paramref name="day"/>: the one it is given to, or the next of its rotation (<paramref name="book"/>); null for everybody. A due day in the
+    /// past counts as <paramref name="day"/> (a late chore is somebody's turn now).
+    /// </summary>
+    public static (Guid? Id, string? Name) Turn(ItemRow i, RotationBook book, DateOnly day)
     {
+        if (i.AssigneeId is { } a) return (a, i.AssigneeName);
+        if (i.Rotates && book.Next(i.Id, day) is { } seat) return (seat.User, seat.Name);
+        return (null, null);
+    }
+
+    /// <summary>
+    /// Today's strip and rows. An item that is another person's turn (<paramref name="me"/> is the caller) stands apart in <see cref="TodayView.Others"/> and counts neither in the strip nor in
+    /// <see cref="TodayView.Open"/>; everything that is the person's own or nobody's in particular stays in <see cref="TodayView.Rows"/>.
+    /// </summary>
+    public static TodayView Plan(IReadOnlyList<ItemRow> all, IReadOnlyList<CompletionRow> weekDone, DateOnly today, DateOnly day, bool capped, Guid me = default, RotationBook? book = null)
+    {
+        book ??= RotationBook.Empty;
         var monday = ItemStats.Monday(day);
         var sunday = monday.AddDays(6);
         var counts = new int[7];
-        foreach (var i in open)
+        foreach (var i in all)
             foreach (var d in DueDays(i, today, monday < today ? today : monday, sunday))
-                counts[d.DayNumber - monday.DayNumber]++;
+                if (Turn(i, book, d).Id is not { } who || who == me) counts[d.DayNumber - monday.DayNumber]++;
         var strip = new PlanDay[7];
         for (var k = 0; k < 7; k++) strip[k] = new PlanDay(monday.AddDays(k), counts[k], monday.AddDays(k) == today, monday.AddDays(k) == day);
 
         var rows = new List<TodayRow>();
+        var otherRows = new List<TodayRow>();
         if (day >= today)
-            foreach (var i in open)
+            foreach (var i in all)
             {
                 if (Due(i) is not { } due) continue;
                 var shownOn = due < today ? today : due;
-                var isDue = shownOn == day || DueDays(i, today, day, day).Any();
-                if (!isDue) continue;
-                rows.Add(new TodayRow(i, due, day == today && due < today ? today.DayNumber - due.DayNumber : 0, null));
+                if (shownOn != day && !DueDays(i, today, day, day).Any()) continue;
+                var turn = Turn(i, book, day);
+                var row = new TodayRow(i, due, day == today && due < today ? today.DayNumber - due.DayNumber : 0, null, turn.Id, turn.Name);
+                if (turn.Id is { } who && who != me) otherRows.Add(row); else rows.Add(row);
             }
         var open_ = rows.Count;
+        var othersOpen = otherRows.Count;
         if (rows.Count > MaxRows)
         {
             rows.Sort((a, b) => a.LateDays != b.LateDays ? b.LateDays.CompareTo(a.LateDays) : string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase));
             rows.RemoveRange(MaxRows, rows.Count - MaxRows);
             capped = true;
         }
+        otherRows.Sort((a, b) => a.LateDays != b.LateDays ? b.LateDays.CompareTo(a.LateDays) : string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase));
+        if (otherRows.Count > MaxRows) { otherRows.RemoveRange(MaxRows, otherRows.Count - MaxRows); capped = true; }
         var doneShown = 0;
         foreach (var c in weekDone)
             if (c.DoneOn == day && doneShown++ < MaxRows) rows.Add(new TodayRow(new ItemRow(c.ItemId, c.ItemTitle, true, null, null, null, null, null, null, "done", false, 0, c.DoneOn, c.DueOn), c.DoneOn, 0, c));
@@ -74,6 +95,6 @@ public static class TodayPlan
             if (ga == 2) return a.Done!.DoneAt.CompareTo(b.Done!.DoneAt);
             return string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase);
         });
-        return new TodayView(today, day, strip, rows.ToArray(), open_, capped);
+        return new TodayView(today, day, strip, rows.ToArray(), open_, capped, otherRows.ToArray(), othersOpen);
     }
 }
