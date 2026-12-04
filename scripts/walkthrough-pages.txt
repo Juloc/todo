@@ -8,6 +8,13 @@
 /items/00000000-0000-7000-8000-000000000111/later
 /items/00000000-0000-7000-8000-000000000111/delete
 /items/00000000-0000-7000-8000-000000000117
+# the family: a shared private item (its form with the sharing), a rotating chore (the turns), a household task given to a person, the away page
+/items/00000000-0000-7000-8000-000000000121
+/items/00000000-0000-7000-8000-000000000121/edit
+/items/00000000-0000-7000-8000-000000000122
+/items/00000000-0000-7000-8000-000000000122/edit
+/items/00000000-0000-7000-8000-000000000123
+/settings/away
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
 /completions/{{select id from completion order by id limit 1}}/take-back?next=%2F

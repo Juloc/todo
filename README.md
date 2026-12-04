@@ -12,8 +12,9 @@ Todo keeps what your household has to do: what is due today, ticked off in one t
 - **Know when and how often.** Every chore shows when it was last done, the usual gap, how often in the last 30 days, and the last 12 months as one square per week in the colour of who did it.
 - **Nothing is lost.** Every time something is done is kept. A forgotten one is entered afterwards with its day; one taken back by mistake comes back within ten minutes.
 - **The household's or just yours.** An item belongs to everyone in the household or is private, and sits in an area such as kitchen, bathroom or garden.
+- **Share the work.** Give an item to a person and it stands on their day (the others see it folded under "For others"). A chore can take turns: whoever did it the fewest times, and is not away, is next. Mark someone away for a week and the chores skip them. Each chore shows who did it how often.
 - **Keep Google Tasks in step.** Connect your own Google account under Settings, Google Tasks, and link a Google list to one of your private areas: new tasks arrive as items, your items go back as tasks, ticks and deletes follow. Disconnect at any time; nothing is deleted on either side. Setting it up needs your own Google project (an administrator uploads its client file once); a public [privacy page](docs/GOOGLE-SYNC.md#8-the-pages) says what is read and written.
-- **Yours alone.** Everyone signs in with a password and an authenticator app. A private item is seen by its person only, the administrator included. Todo speaks German and English and follows your light or dark setting.
+- **Yours alone.** Everyone signs in with a password and an authenticator app. A private item is seen only by its person and the people they share it with, the administrator included. Todo speaks German and English and follows your light or dark setting.
 
 ## On the phone and on a wide screen
 
