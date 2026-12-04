@@ -10,7 +10,7 @@
 | Branch | What | State |
 |---|---|---|
 | `dev` | 1.0 decisions, push through the hub's notify, hub role `adult` | pushed |
-| `base-dev-outside` | Slice 1: sync to base dev, Google onto the base's outside accounts, todo's Google stopgap removed | stopped for the move; see its last commit (a `WIP:` subject means half done); not merged |
+| `base-dev-outside` | Slice 1: sync to base dev (1.4.0+), Google onto the base's outside accounts (migration 004, start step `GoogleMove`), stopgap removed, `DayStrip` → base `WeekStrip` | built, 132 tests green; WIP at 7ab042e: `check.sh` not finished (run with `BASE_REPO=<base checkout>`), pictures not looked at; chief review, then merge. Tell base: no remove-client, no revoke on client change. Each installation adds `https://<address>/outside/google/callback` in the Google console. Old Google tables dropped by a migration 005 in a later release. |
 | `base-1.2.0` | the old sync to base 1.2.0 | superseded by base 1.3.1 on `dev`; can be deleted |
 
 ## The six slices to 1.0
