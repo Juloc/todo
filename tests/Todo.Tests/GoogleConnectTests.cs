@@ -241,7 +241,7 @@ public class GoogleConnectTests
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Todo.slnx"))) root = root.Parent;
         Assert.NotNull(root);
-        var files = Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")).ToList();
+        var files = Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories).Select(GoogleLogicTests.Slash).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")).ToList();
         Assert.NotEmpty(files);
         foreach (var file in files)
         {
@@ -249,7 +249,7 @@ public class GoogleConnectTests
             Assert.DoesNotContain("\"/google/", text);
             Assert.DoesNotContain("TODO_GOOGLE_STANDIN", text);
         }
-        foreach (var file in Directory.EnumerateFiles(root.FullName, "*.yml", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/") && !f.Contains("/base/")))
+        foreach (var file in Directory.EnumerateFiles(root.FullName, "*.yml", SearchOption.AllDirectories).Select(GoogleLogicTests.Slash).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/") && !f.Contains("/base/")))
             Assert.DoesNotContain("STANDIN", File.ReadAllText(file));
     }
 }
