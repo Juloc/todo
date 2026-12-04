@@ -99,7 +99,22 @@ create table completion_trash (                              -- a removed comple
 - **The due day is derived**, never stored on the item: from the rule, `starts_on` and the newest completion (section 4). Nothing goes stale; time alone never changes a row.
 - **A one-off item** is done when ticked (`state = 'done'`, one completion); undo opens it again.
 - **Who did it** is on every completion from the start, so the year squares can colour by person in milestone 1 already.
-- `item_share`, `item_rotation` and `person_away` come in milestone 2; `holds`, `parent_id` and `position` are there from the start but unused before milestone 3, so the model does not change later.
+- `holds`, `parent_id` and `position` are there from the start but unused before milestone 3, so the model does not change later.
+
+### Milestone 2, the family (`005_family.sql`, adds only)
+
+```sql
+create table item_share    (item_id, user_id, primary key (item_id, user_id));          -- a private item shared with a person; cascades with the item and the account
+alter table item add column assignee_id uuid references users (id) on delete set null;   -- given to one person: stands on their Today
+create table item_rotation (item_id, user_id, sort int, primary key (item_id, user_id)); -- the people of a rotating chore in their fixed order
+create table person_away   (id, user_id, from_on date, to_on date, check (from_on <= to_on));
+```
+
+- **People** are the accounts that are active and hold todo's role `admin` or `member` (both adults); `ListPeople` reads them from `users`.
+- **An item is given to one person (`assignee_id`) or rotates (`item_rotation`, at least two people), never both.** A private item may be given to, or rotate among, only its owner and the people it is shared with; a household item to any person. A rotation needs a chore (an item with a rule).
+- **Who is next in a rotation** (`Logic/Rotation`, pure): among the people of the rotation who are not away on the due day, the one with the fewest completions of that item (all of its history, whoever ticked it counts for who did it); ties go in the fixed order (`sort`); when all are away, the first in order. Anyone may tick the chore.
+- **Who may do what with a shared private item:** the people it is shared with read it, tick it, remove a completion and edit its fields (title, rhythm, note, size, given to); only the owner deletes it, changes its sharing, or makes it the household's. A person who is not the owner cannot make a private item the household's or take it over. Removing a person's share removes them as assignee and from the rotation of that item, and from nothing else (their completions stay).
+- **Household to private** clears the item's assignment (the person gives it again); **private to household** removes its shares (everyone sees it).
 
 ## 4. The rule and the numbers (pure, carried over from 0.2.1 with their tests)
 
