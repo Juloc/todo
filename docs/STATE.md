@@ -31,3 +31,10 @@
 ## Next
 
 Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from the `brief` skill), then 3, 5 and 6; slice 4 with the calendar chat.
+
+## 2026-12-04, evening, on the new PC
+
+- Slice 1 (`base-dev-outside`): full check running; light review running.
+- Slice 2 (`family`, from `base-dev-outside`): Sonnet build agent running.
+- Base: fixes check.sh on Windows (df, walkthrough with Chrome/Edge) on its dev; adds "remove client" and revoke on client change (todo keeps its stopgap until then); plans `HubNotify` (want=notify, send service, outbox, the person's choice). todo builds a notify stopgap in slice 3, marked for the base, and hands its call shape over.
+- Correction: the hub roles are todo's own `admin` and `member` (the base sends the app's roles as `signin_roles`).
