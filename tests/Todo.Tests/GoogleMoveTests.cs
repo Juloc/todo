@@ -140,6 +140,104 @@ public class GoogleMoveTests
     }
 
     [Fact]
+    public async Task An_old_token_of_a_person_who_has_a_live_row_already_is_queued_for_revoking_unless_it_is_the_live_token()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        var store = w.Svc<OutsideStore>();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-anna", "Mine")).Ok);
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben", "Mine")).Ok);
+        var liveBen = (await store.GetAsync(w.Ben.Id, GoogleProvider.Name))!.RefreshToken!;
+        // Anna: an old row with ANOTHER token; Ben: an old row that holds the very token that is live
+        await OldConnectionAsync(w, w.Anna.Id, "list-anna-old", "refresh-anna-old", "access-anna-old");
+        await OldConnectionAsync(w, w.Ben.Id, "list-ben-old", liveBen, "access-ben-old");
+
+        var moved = await w.Svc<GoogleMove>().RunAsync();
+
+        Assert.Equal(0, moved.Connected);
+        Assert.Equal(1, moved.OldTokensQueued);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Equal("connected", (await store.GetAsync(w.Anna.Id, GoogleProvider.Name))!.State);                          // the live rows are as they were
+        Assert.Equal("acc-anna-list-1", (await store.GetAsync(w.Anna.Id, GoogleProvider.Name))!.Label);
+        Assert.Equal(liveBen, (await store.GetAsync(w.Ben.Id, GoogleProvider.Name))!.RefreshToken);
+        var due = await store.DueRevokesAsync(10);
+        var row = Assert.Single(due);                                                                                       // the old token of Anna is not lost; Ben's would have ended his live grant
+        Assert.Equal("refresh-anna-old", row.Token);
+        Assert.Equal(w.Anna.Id, row.UserId);
+    }
+
+    [Fact]
+    public async Task A_queued_revoke_of_a_person_who_is_connected_after_the_move_is_dropped_and_counted_the_others_move()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        // Anna is connected (her old row moves as live) and has a revoke waiting from an earlier connection; Ben only has a revoke waiting
+        await OldConnectionAsync(w, w.Anna.Id, "list-anna", "refresh-anna", "access-anna");
+        await w.Kit.SqlAsync("insert into google_revoke_queue (user_id, token_enc) values ($1, $2)", w.Anna.Id, Old(w, "older-token-of-anna", w.Anna.Id));
+        await w.Kit.SqlAsync("insert into google_revoke_queue (user_id, token_enc) values ($1, $2)", w.Ben.Id, Old(w, "old-token-of-ben", w.Ben.Id));
+
+        var moved = await w.Svc<GoogleMove>().RunAsync();
+
+        Assert.Equal(1, moved.Connected);
+        Assert.Equal(1, moved.Revokes);
+        Assert.Equal(1, moved.RevokesDropped);
+        var due = await w.Svc<OutsideStore>().DueRevokesAsync(10);
+        Assert.Equal("old-token-of-ben", Assert.Single(due).Token);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+    }
+
+    [Fact]
+    public async Task A_connected_person_without_a_sync_row_gets_one_again_and_a_forget_of_everyone_takes_both_halves_together()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-anna", "Mine")).Ok);
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben", "Mine")).Ok);
+        // a disconnect that stopped between its two removals: the sync row is gone, the connection stays
+        await w.Kit.SqlAsync("delete from google_sync where user_id = $1", w.Anna.Id);
+        Assert.Contains(w.Anna.Id, await w.Store.DuePeopleAsync(10));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_sync where user_id = $1", w.Anna.Id));
+
+        await w.Svc<GoogleAccounts>().ForgetEveryoneAsync(default);
+
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_accounts"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_sync"));
+        Assert.Empty(await w.Store.DuePeopleAsync(10));
+    }
+
+    [Fact]
+    public async Task Connecting_the_real_account_over_the_placeholder_of_a_moved_connection_without_a_label_keeps_the_lists_and_links()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        await OldConnectionAsync(w, w.Ben.Id, null, "refresh-ben", "access-ben");                                       // no account label: the move gives it a placeholder
+        await w.Svc<GoogleMove>().RunAsync();
+        Assert.StartsWith(GoogleMove.PlaceholderPrefix, (await w.Svc<OutsideStore>().GetAsync(w.Ben.Id, GoogleProvider.Name))!.Label);
+        var area = Guid.CreateVersion7();
+        await w.Kit.SqlAsync("insert into area (id, owner_id, name, icon) values ($1, $2, 'Mine', 'list')", area, w.Ben.Id);
+        var list = Guid.CreateVersion7();
+        await w.Kit.SqlAsync("insert into google_list (id, user_id, google_id, title, area_id, chosen) values ($1, $2, 'acc-ben-list-1', 'Mine', $3, true)", list, w.Ben.Id, area);
+        var item = await w.ItemAsync(w.Ben.Id, area, "Bread");
+        await w.Kit.SqlAsync("insert into google_link (item_id, user_id, list_id, google_id, synced_hash) values ($1, $2, $3, 'task-1', 'h')", item, w.Ben.Id, list);
+
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben", "Mine")).Ok);
+        Assert.Equal("acc-ben-list-1", (await w.Svc<OutsideStore>().GetAsync(w.Ben.Id, GoogleProvider.Name))!.Label);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_link where user_id = $1", w.Ben.Id));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_list where user_id = $1 and chosen", w.Ben.Id));
+
+        // the label is a real account now: another account goes the usual way
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-other", "Elsewhere")).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link where user_id = $1", w.Ben.Id));
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where id = $1", item));
+    }
+
+    [Fact]
+    public async Task The_move_runs_when_the_old_flow_table_is_gone()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        await w.Kit.SqlAsync("drop table google_oauth_flow");
+        await OldConnectionAsync(w, w.Anna.Id, "list-anna", "refresh-anna", "access-anna");
+        var moved = await w.Svc<GoogleMove>().RunAsync();
+        Assert.Equal(1, moved.Connected);
+    }
+
+    [Fact]
     public async Task A_person_who_ended_the_connection_after_the_move_does_not_come_back()
     {
         await using var w = await GoogleWorld.StartAsync();
