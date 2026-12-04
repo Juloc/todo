@@ -203,6 +203,26 @@ public class GoogleMoveTests
     }
 
     [Fact]
+    public async Task A_connection_without_an_account_label_keeps_no_token_and_its_refresh_token_is_queued_for_revoking_at_once()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        await OldConnectionAsync(w, w.Ben.Id, null, "refresh-ben", "access-ben");
+
+        var moved = await w.Svc<GoogleMove>().RunAsync();
+
+        Assert.Equal(1, moved.ConnectAgain);
+        Assert.Equal(1, moved.OldTokensQueued);
+        var row = (await w.Svc<OutsideStore>().GetAsync(w.Ben.Id, GoogleProvider.Name))!;
+        Assert.StartsWith(GoogleMove.PlaceholderPrefix, row.Label);
+        Assert.Equal("needs_reconnect", row.State);
+        Assert.Null(row.RefreshToken);                                                                                  // nothing is kept that a later connect could be confused with
+        Assert.Null(row.AccessToken);
+        var due = Assert.Single(await w.Svc<OutsideStore>().DueRevokesAsync(10));
+        Assert.Equal("refresh-ben", due.Token);
+        Assert.Equal(w.Ben.Id, due.UserId);
+    }
+
+    [Fact]
     public async Task Connecting_the_real_account_over_the_placeholder_of_a_moved_connection_without_a_label_keeps_the_lists_and_links()
     {
         await using var w = await GoogleWorld.StartAsync();

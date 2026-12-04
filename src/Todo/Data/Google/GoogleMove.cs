@@ -88,10 +88,19 @@ public sealed class GoogleMove(NpgsqlDataSource db, SecretBox box, ILogger<Googl
                     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, now()))
                     on conflict do nothing
                     """, ct, o.User, Provider, label,
-                    refresh is { Length: > 0 } ? Seal(refresh, OutsideStore.Owner("refresh", Provider, o.User)) : null,
+                    refresh is { Length: > 0 } && realLabel is not null ? Seal(refresh, OutsideStore.Owner("refresh", Provider, o.User)) : null,       // a placeholder row keeps no token (see below)
                     live && access is { Length: > 0 } ? Seal(access, OutsideStore.Owner("access", Provider, o.User)) : null,
                     live && access is { Length: > 0 } ? o.Expires : null, o.Scopes, live ? "connected" : "needs_reconnect", reason, o.ConnectedAt);
-                if (made == 1) { if (live) connected++; else again++; }
+                if (made == 1)
+                {
+                    if (live) connected++; else again++;
+                    // a placeholder row holds no token: the real account is connected later, and a token kept here would be queued for revoking under the placeholder label, which the base cannot match to the new live grant (a provider revokes by grant, so it could end it). So the old token goes to the revoke queue now; the revoker runs within a minute of the start, long before a person can connect again.
+                    if (realLabel is null && refresh is { Length: > 0 })
+                    {
+                        await q.ExecAsync("insert into outside_revoke_queue (user_id, provider, token_sealed, purpose) values ($1, $2, $3, 'revoke')", ct, o.User, Provider, Seal(refresh, OutsideStore.Owner("revoke", Provider, o.User)));
+                        kept++;
+                    }
+                }
                 else if (refresh is { Length: > 0 })
                 {
                     // the base holds a row of this person already: the old row goes (below) and its refresh token must not be lost un-revoked, unless it IS the live token (a provider revokes by grant, so that would end the live grant).
