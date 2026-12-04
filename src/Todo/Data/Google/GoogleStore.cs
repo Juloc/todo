@@ -16,7 +16,7 @@ public sealed record ListRow(Guid Id, Guid UserId, string GoogleId, string Title
 
 public sealed record RevokeRow(long Id, string Token, int Attempts);
 
-public sealed record LogLine(DateTimeOffset At, string Kind, string Detail);
+public sealed record SyncLine(DateTimeOffset At, string Kind, string Detail);
 
 /// <summary>
 /// Everything the Google part keeps in the database outside the sync's own transactions.
@@ -261,6 +261,6 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
         await db.ExecAsync(TrimLogSql, ct, userId);
     }
 
-    public Task<List<LogLine>> LogOfAsync(Guid userId, int max, CancellationToken ct = default) =>
-        db.QueryAsync("select at, kind, detail from google_log where user_id = $1 order by id desc limit $2", r => new LogLine(r.Time(0), r.GetString(1), r.GetString(2)), ct, userId, max);
+    public Task<List<SyncLine>> LogOfAsync(Guid userId, int max, CancellationToken ct = default) =>
+        db.QueryAsync("select at, kind, detail from google_log where user_id = $1 order by id desc limit $2", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), ct, userId, max);
 }

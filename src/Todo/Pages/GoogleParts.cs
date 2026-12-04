@@ -220,7 +220,7 @@ internal sealed class Removed(RemovedView[] rows) : IComponent
 }
 
 /// <summary>The newest events of the sync: a short line each, never the text of a task. The words come from the kind of the event, in the person's language.</summary>
-internal sealed class Events(LogLine[] lines) : IComponent
+internal sealed class Events(SyncLine[] lines) : IComponent
 {
     public void Write(ref Html h)
     {

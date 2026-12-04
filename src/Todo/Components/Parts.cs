@@ -62,7 +62,7 @@ internal static class Bits
 /// The week as a strip (B2): seven days, each a link to that day (<c>/?day=…</c>), the weekday, the date and up to three dots for the things due on it, today marked and the day shown
 /// filled. A screen reader hears the day and the count. Without script it is plain links (PAGE-01).
 /// </summary>
-public sealed class DayStrip(StripDay[] days, string labelKey) : IComponent
+public sealed class DayStrip(PlanDay[] days, string labelKey) : IComponent
 {
     public void Write(ref Html h)
     {

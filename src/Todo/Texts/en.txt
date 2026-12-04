@@ -64,8 +64,6 @@ rule.every.month.other = Every {n} months
 rule.weeks.one = every week
 rule.weeks.other = every {n} weeks
 
-strip.due.one = 1 thing due
-strip.due.other = {n} things due
 
 year.title = The last 12 months
 year.text = One square per week. Filled: done that week, in the colour of who did it.

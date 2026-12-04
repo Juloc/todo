@@ -64,8 +64,6 @@ rule.every.month.other = Alle {n} Monate
 rule.weeks.one = jede Woche
 rule.weeks.other = alle {n} Wochen
 
-strip.due.one = 1 Sache fällig
-strip.due.other = {n} Sachen fällig
 
 year.title = Die letzten 12 Monate
 year.text = Ein Feld pro Woche. Gefüllt: in dieser Woche erledigt, in der Farbe der Person, die es getan hat.

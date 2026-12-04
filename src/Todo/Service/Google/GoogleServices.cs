@@ -329,7 +329,7 @@ public sealed record RemovedView(Guid ItemId, string Title, DateTimeOffset At);
 
 /// <summary>What the Settings card "Google Tasks" shows. No token, no account label, no text of Google: only what the person needs.</summary>
 public sealed record GoogleCard(bool Configured, string Status, string? StatusReason, bool FlowWaiting, DateTimeOffset? LastSyncAt, string? LastError, int Pending, int Failed,
-    GoogleListView[] Lists, RemovedView[] Removed, LogLine[] Log, DateTimeOffset? NextSyncAt = null);
+    GoogleListView[] Lists, RemovedView[] Removed, SyncLine[] Log, DateTimeOffset? NextSyncAt = null);
 
 /// <summary>The card's data in one batch. Status "none" when the person has not connected.</summary>
 [NoTool("The card shows the person's own connection state to the person; an AI has no use for it.")]
@@ -350,7 +350,7 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
             """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt32(7)), c.UserId);
         var removed = batch.Add("select id, title, removed_by_sync_at from item where owner_id = $1 and state = 'dropped' and removed_by_sync_at > now() - interval '30 days' order by removed_by_sync_at desc limit 20",
             r => new RemovedView(r.GetGuid(0), r.GetString(1), r.Time(2)), c.UserId);
-        var log = batch.Add("select at, kind, detail from google_log where user_id = $1 order by id desc limit 20", r => new LogLine(r.Time(0), r.GetString(1), r.GetString(2)), c.UserId);
+        var log = batch.Add("select at, kind, detail from google_log where user_id = $1 order by id desc limit 20", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), c.UserId);
         await batch.RunAsync(c.Ct);
         var (pending, failed) = counts.Items.Count > 0 ? counts.Items[0] : (0, 0);
         return conn.Items.Count == 0

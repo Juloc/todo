@@ -41,8 +41,8 @@ public static class TodayPlan
         foreach (var i in open)
             foreach (var d in DueDays(i, today, monday < today ? today : monday, sunday))
                 counts[d.DayNumber - monday.DayNumber]++;
-        var strip = new StripDay[7];
-        for (var k = 0; k < 7; k++) strip[k] = new StripDay(monday.AddDays(k), counts[k], monday.AddDays(k) == today, monday.AddDays(k) == day);
+        var strip = new PlanDay[7];
+        for (var k = 0; k < 7; k++) strip[k] = new PlanDay(monday.AddDays(k), counts[k], monday.AddDays(k) == today, monday.AddDays(k) == day);
 
         var rows = new List<TodayRow>();
         if (day >= today)
