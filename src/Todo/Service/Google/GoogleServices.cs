@@ -1,23 +1,13 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using Base.Accounts;
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Web;
+using Npgsql;
 using Todo.Logic;
 
 namespace Todo.Google;
-
-/// <summary>The same hash on both sides of the flow: the session that began a connect is the only one that may finish it (a hash of the session's id is in the flow row).</summary>
-public static class GoogleFlow
-{
-    public static string SessionHash(Guid sessionId) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("todo-google-session:" + sessionId.ToString("D"))));
-
-    public static string StateHash(string state) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(state)));
-
-    public static string NewState() => Pkce.Base64Url(RandomNumberGenerator.GetBytes(32));
-}
 
 /// <summary>At most one call per person and kind within a wait (the calls that make the server talk to Google on a button). In memory: a restart forgets it, which is harmless.</summary>
 public sealed class GoogleThrottle(TimeProvider clock)
@@ -44,27 +34,70 @@ public sealed record GoogleClientInput(string ClientId, string ClientSecret, str
     {
         var v = new Validator();
         v.Text("client_id", ClientId, 200);
-        v.Text("client_secret", ClientSecret, 200);
+        v.Text("client_secret", ClientSecret, 500);
         if (ClientId.Any(char.IsWhiteSpace)) v.Fail("client_id", Validator.NotValid);
         if (ClientSecret.Any(char.IsWhiteSpace)) v.Fail("client_secret", Validator.NotValid);
         return v.Error;
     }
 }
 
-/// <summary>An administrator enters the installation's Google client (id and secret). The secret is encrypted (SecretBox) and never shown again. With the stand-in on, only a stand-in client is taken.</summary>
-[NoTool("A secret is entered by a person, never by an AI.")]
-public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard, GoogleRevoker revoker) : Service<GoogleClientInput, None>
+/// <summary>
+/// What Todo does around the base's outside accounts that the base does not do for an app: it ends the Google connection of EVERY person (the client was removed or is another one now: a grant made under the old client cannot be refreshed any more),
+/// with what Todo kept for them. Each person's token is queued for revoking first (<see cref="OutsideStore.ForgetAsync(Guid, string, CancellationToken)"/>) and the queue is worked at once; items and Google tasks stay as they are.
+/// </summary>
+public sealed class GoogleAccounts(NpgsqlDataSource db, GoogleStore store, OutsideStore outside, OutsideRevoker revoker)
 {
-    // Execute: the secret goes through the SecretBox before any statement; the store owns its connection (outside the request's budget, a settings form, not a page of the walkthrough)
-    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Secret = true };
+    public async Task ForgetEveryoneAsync(CancellationToken ct)
+    {
+        var people = await db.QueryAsync("select user_id from outside_accounts where provider = $1 union select user_id from google_sync", r => r.GetGuid(0), ct, GoogleProvider.Name);
+        foreach (var person in people)
+        {
+            await store.ForgetRowsAsync(person, ct);
+            await outside.ForgetAsync(person, GoogleProvider.Name, ct);
+        }
+        foreach (var person in people) await revoker.TryRunDueAsync(person, ct);
+    }
+
+    /// <summary>
+    /// Stores the installation's client with the return addresses its file lists. When the client id is a DIFFERENT one, every connection ends first (see <see cref="ForgetEveryoneAsync"/>). The secret is sealed by the base's store and never read back.
+    /// </summary>
+    public async Task SaveClientAsync(string clientId, string clientSecret, string[] redirectUris, CancellationToken ct)
+    {
+        var old = await db.ScalarAsync<string>("select client_id from outside_clients where provider = $1", ct, GoogleProvider.Name);
+        if (old is not null && old != clientId) await ForgetEveryoneAsync(ct);
+        await outside.SetClientAsync(GoogleProvider.Name, clientId, clientSecret, ct);
+        await db.ExecAsync("insert into google_client_file (id, redirect_uris) values (1, $1) on conflict (id) do update set redirect_uris = $1", ct, (object)redirectUris);
+    }
+
+    /// <summary>
+    /// Removes the client: every connection ends first, then the client goes.
+    /// STOPGAP (C-14): the base has no "remove a client" yet (<c>OutsideStore</c> only sets one), so the row is deleted here; the base chief is asked for it, and this line then calls the base.
+    /// </summary>
+    public async Task RemoveClientAsync(CancellationToken ct)
+    {
+        await ForgetEveryoneAsync(ct);
+        await db.ExecAsync("delete from outside_clients where provider = $1", ct, GoogleProvider.Name);
+        await db.ExecAsync("delete from google_client_file where id = 1", ct);
+    }
+}
+
+/// <summary>
+/// An administrator enters the installation's Google client (id and secret) by hand. The secret is sealed by the base's store and never shown again; a person who confirms it is them within the last five minutes enters it (the base's rule for a secret
+/// that lets the app act at a provider, the same purpose as <c>SaveOutsideClient</c>). Todo's own service instead of the base's because a client with ANOTHER id ends every connection (their grants cannot be refreshed any more) and because the
+/// return addresses of an uploaded file are kept for the page. While the base's stand-in is on, only a stand-in client is taken.
+/// </summary>
+[NoTool("A secret is entered by a person, never by an AI.")]
+public sealed class SaveGoogleClient(GoogleAccounts accounts, OutsideStandInGuard standIn) : Service<GoogleClientInput, None>
+{
+    // Execute: the secret goes through the base's store before any statement and the store owns its connection (a settings form, not a page of the walkthrough)
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = "outside.client", Secret = true };
 
     protected override Error? Validate(GoogleClientInput input) => input.Check();
 
     protected override async ValueTask<Result<None>> Run(Call<GoogleClientInput> c)
     {
-        if (guard.Refuses(c.In.ClientId)) return Error.Invalid("google.standin_client", "While the stand-in is on, only a stand-in client is taken.");
-        await store.SetClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.Ct, c.In.RedirectUris);
-        await revoker.RunDueAsync(c.Ct);          // a changed client id queued every old grant
+        if (standIn.Refuses(c.In.ClientId.Trim())) return Error.Invalid("outside.standin_client", "While the stand-in is on, only a stand-in client is taken.");
+        await accounts.SaveClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.In.RedirectUris ?? [], c.Ct);
         return new None();
     }
 }
@@ -74,12 +107,12 @@ public sealed record ClientFileInput(string FileName, string Content);
 
 /// <summary>
 /// The main way to set up Google: the administrator uploads the client file from the Google console. It is read here, on the server, with strict limits (<see cref="ClientFile"/>: JSON only, 16 KB, only the three fields),
-/// and stored as <see cref="SaveGoogleClient"/> stores it (the secret encrypted). Nothing of the file comes back in an answer.
+/// and stored as <see cref="SaveGoogleClient"/> stores it (the secret sealed). Nothing of the file comes back in an answer.
 /// </summary>
 [NoTool("A secret is entered by a person, never by an AI.")]
-public sealed class SaveGoogleClientFile(GoogleStore store, GoogleStandInGuard guard, GoogleRevoker revoker) : Service<ClientFileInput, None>
+public sealed class SaveGoogleClientFile(GoogleAccounts accounts, OutsideStandInGuard standIn) : Service<ClientFileInput, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Secret = true };
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = "outside.client", Secret = true };
 
     protected override Error? Validate(ClientFileInput input)
     {
@@ -93,23 +126,21 @@ public sealed class SaveGoogleClientFile(GoogleStore store, GoogleStandInGuard g
         if (file is null) return Error.Invalid(error!, "The file could not be used.");
         var check = new GoogleClientInput(file.ClientId, file.ClientSecret).Check();
         if (check is not null) return Error.Invalid("google.file_fields", "The file could not be used.");
-        if (guard.Refuses(file.ClientId)) return Error.Invalid("google.standin_client", "While the stand-in is on, only a stand-in client is taken.");
-        await store.SetClientAsync(file.ClientId, file.ClientSecret, c.Ct, file.RedirectUris);
-        await revoker.RunDueAsync(c.Ct);          // a changed client id queued every old grant
+        if (standIn.Refuses(file.ClientId)) return Error.Invalid("outside.standin_client", "While the stand-in is on, only a stand-in client is taken.");
+        await accounts.SaveClientAsync(file.ClientId, file.ClientSecret, file.RedirectUris, c.Ct);
         return new None();
     }
 }
 
 /// <summary>Takes the installation's client away. Every connected person is disconnected (their grants are queued to be revoked at Google and worked at once, retried if Google is unreachable); their items and their Google tasks stay as they are.</summary>
 [NoTool("Removing the set-up is an administrator's own decision.")]
-public sealed class RemoveGoogleClient(GoogleStore store, GoogleRevoker revoker) : Service<None, None>
+public sealed class RemoveGoogleClient(GoogleAccounts accounts) : Service<None, None>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<None> c)
     {
-        await store.RemoveClientAsync(c.Ct);
-        await revoker.RunDueAsync(c.Ct);
+        await accounts.RemoveClientAsync(c.Ct);
         return new None();
     }
 }
@@ -124,88 +155,59 @@ public sealed class ReadGoogleClient : Service<None, GoogleClientView>
 
     protected override async ValueTask<Result<GoogleClientView>> Run(Call<None> c)
     {
-        var rows = await c.Sql.QueryAsync("select client_id, redirect_uris from google_client where id = 1", r => (Id: r.GetString(0), Uris: r.GetFieldValue<string[]>(1)), c.Ct);
+        var rows = await c.Sql.QueryAsync("select o.client_id, coalesce(f.redirect_uris, '{}') from outside_clients o left join google_client_file f on f.id = 1 where o.provider = $1",
+            r => (Id: r.GetString(0), Uris: r.GetFieldValue<string[]>(1)), c.Ct, GoogleProvider.Name);
         return rows.Count == 0 ? new GoogleClientView(false, "", []) : new GoogleClientView(true, ClientFile.Shorten(rows[0].Id), rows[0].Uris);
     }
 }
 
-/// <summary>Finishes a connect under the person's own session: the code that came back to the callback waits in THEIR flow for THIS session, and only here is it exchanged.</summary>
+/// <summary>
+/// Finishes a connect under the person's own session: the base takes the code that came back to its callback (it waits in THEIR flow for THIS session), exchanges it, asks the hook which account it is and keeps the sealed tokens
+/// (<see cref="OutsideConnect.FinishAsync"/>); then Todo starts the person's sync, forgets what belonged to a previous account when the person connected another one, reads the person's task lists and writes the log line. The answer is the number of lists.
+/// </summary>
 [NoTool("Connecting an account needs the person's own browser session.")]
-public sealed class FinishGoogle(GoogleStore store, GoogleClient client, GoogleRevoker revoker, GoogleStandInGuard guard, TimeProvider clock) : Service<None, int>
+public sealed class FinishGoogle(OutsideConnect connect, OutsideRegistry registry, OutsideTokens tokens, GoogleClient client, GoogleStore store) : Service<None, int>
 {
     // Execute: a call to Google must not sit inside an open transaction
     public override ServiceInfo Info => new(Op.Execute, "items.write") { Secret = true };
 
     protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
-        if (c.Caller.Via != Via.Browser) return Error.Forbidden("google.browser_only", "Only the person's own session connects an account.");
+        var done = await connect.FinishAsync(c.Caller, registry.Find(GoogleProvider.Name)!, c.Client, c.Ct);
+        if (!done.Ok) return done.Error!;
         var user = c.UserId;
-        var flow = await store.TakeFinishableFlowAsync(user, GoogleFlow.SessionHash(c.Caller.SessionId), c.Ct);
-        if (flow is not { Code: { } code }) return Error.NotFound("google.no_flow", "There is no connect to finish (it ran out, or it was started in another session).");
-        var cl = await store.GetClientAsync(c.Ct);
-        if (cl is null || guard.Refuses(cl.ClientId)) return Error.Invalid("google.no_client", "Google is not set up for this installation.");
-
-        TokenResponse t;
-        try { t = await client.ExchangeCodeAsync(cl.ClientId, cl.ClientSecret, code, flow.RedirectUri, flow.Verifier, c.Ct); }
-        catch (GoogleException) { return Error.Invalid("google.exchange_failed", "Google did not accept the sign-in."); }
-
-        var existing = await store.GetConnectionAsync(user, c.Ct);
-        string? label = null;
-        List<GoogleListInfo> lists = [];
+        // another account for the same person: what belonged to the old account goes (items and tasks stay); the base has queued the old grant for revoking
+        if (done.Value.Switched) await store.SwitchAccountRowsAsync(user, c.Ct);
+        await store.StartSyncAsync(user, c.Ct);
+        var count = 0;
         try
         {
-            label = await client.DefaultListIdAsync(t.AccessToken, c.Ct);
-            lists = await client.ListListsAsync(t.AccessToken, c.Ct);
+            if (await tokens.AccessTokenAsync(user, GoogleProvider.Name, c.Ct) is { } token) count = await store.UpsertListsAsync(user, await client.ListListsAsync(token, c.Ct), c.Ct);
         }
-        catch (GoogleException) { /* the checks below decide with what is known */ }
-
-        var sameAccount = existing?.AccountLabel is { } old && label is not null && string.Equals(old, label, StringComparison.OrdinalIgnoreCase);
-        var otherHolds = label is not null && await store.AccountHolderAsync(label, c.Ct) is { } holder && holder != user;
-        foreach (var l in lists)
-            if (await store.ListHolderAsync(l.Id, c.Ct) is { } owner && owner != user) otherHolds = true;
-
-        // A grant that is refused here is queued to be revoked (and revoked at once when Google answers), but only when nothing else depends on it: Google revokes by grant, so the token of the same account
-        // that is connected already, or of an account another person holds, would die with it. With an unknown account and an existing connection nothing is revoked.
-        async Task RefuseAsync()
-        {
-            if (!sameAccount && !otherHolds && (existing is null || label is not null)) { await store.QueueRevokeAsync(user, t.RefreshToken ?? t.AccessToken, c.Ct); await revoker.RunDueAsync(c.Ct); }
-        }
-
-        if (!GoogleScopes.IsExactlyTasks(t.Scope)) { await RefuseAsync(); return Error.Invalid("google.scope", "Google granted another permission than the one asked for."); }
-        // the account must be known: without it "one account, one person" cannot be checked, so nothing is kept
-        if (label is null) { await RefuseAsync(); return Error.Invalid("google.account_unknown", "Google did not say which account this is."); }
-        if (otherHolds) return Error.Conflict("google.account_in_use", "This Google account is connected by another person.");
-        var switching = existing?.RefreshToken is { Length: > 0 } && existing.AccountLabel is not null && !sameAccount;
-        if (t.RefreshToken is null && (switching || existing?.RefreshToken is not { Length: > 0 })) return Error.Invalid("google.no_refresh", "Google gave no long-lived access; connect again.");
-
-        // another account for the same person: the old grant is queued to be revoked, and what belonged to the old account goes (items and tasks stay)
-        if (switching) await store.SwitchAccountAsync(user, c.Ct);
-        await store.SaveTokensAsync(user, t.RefreshToken, t.AccessToken, clock.GetUtcNow().AddSeconds(t.ExpiresIn), t.Scope, label, c.Ct);
-        if (switching) await revoker.RunDueAsync(c.Ct);
-        var count = await store.UpsertListsAsync(user, lists, c.Ct);
+        catch (Exception e) when (e is GoogleException or OutsideException) { /* the lists come with the first run */ }
         await store.LogAsync(user, "connected", "Connected to Google Tasks.", c.Ct);
         return count;
     }
 }
 
-/// <summary>Disconnects: the refresh token is queued for revoking and every Google row of the person goes in one statement; the queue is worked at once and again by the worker until Google answers. The items in Todo and the tasks in Google stay as they are.</summary>
+/// <summary>Disconnects: what Todo kept for the person goes (lists, links, queued pushes, log), then the base takes the connection back (the refresh token is queued for revoking and worked at once, retried until Google answers). The items in Todo and the tasks in Google stay as they are.</summary>
 [NoTool("Disconnecting is the person's own decision.")]
-public sealed class DisconnectGoogle(GoogleStore store, GoogleRevoker revoker) : Service<None, None>
+public sealed class DisconnectGoogle(OutsideConnect connect, OutsideRegistry registry, GoogleStore store) : Service<None, None>
 {
     // Execute: a call to Google must not sit inside an open transaction
     public override ServiceInfo Info => new(Op.Execute, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<None> c)
     {
-        await store.ForgetPersonAsync(c.UserId, c.Ct);
-        await revoker.RunDueAsync(c.Ct);
+        await store.ForgetRowsAsync(c.UserId, c.Ct);
+        await connect.DisconnectAsync(c.Caller, registry.Find(GoogleProvider.Name)!, c.Client, c.Ct);
         return new None();
     }
 }
 
 /// <summary>Asks Google for the person's task lists and keeps them (not chosen yet). At most once every 30 seconds per person.</summary>
 [NoTool("Talks to Google on the person's button.")]
-public sealed class RefreshGoogleLists(GoogleStore store, GoogleTokens tokens, GoogleClient client, GoogleThrottle throttle) : Service<None, int>
+public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, GoogleClient client, GoogleThrottle throttle) : Service<None, int>
 {
     // Execute: a call to Google must not sit inside an open transaction
     public override ServiceInfo Info => new(Op.Execute, "items.write");
@@ -213,10 +215,18 @@ public sealed class RefreshGoogleLists(GoogleStore store, GoogleTokens tokens, G
     protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
         if (throttle.Check(c.UserId, "lists", TimeSpan.FromSeconds(30)) is > 0 and var wait) return Error.TooMany(wait);
-        var token = await tokens.AccessAsync(c.UserId, c.Ct);
-        if (token is null) return Error.Conflict("google.not_connected", "Google is not connected.");
-        try { return await store.UpsertListsAsync(c.UserId, await client.ListListsAsync(token, c.Ct), c.Ct); }
-        catch (GoogleException) { return Error.Conflict("google.unreachable", "Google could not be reached."); }
+        try
+        {
+            var token = await tokens.AccessTokenAsync(c.UserId, GoogleProvider.Name, c.Ct);
+            if (token is null) return Error.Conflict("google.not_connected", "Google is not connected.");
+            try { return await store.UpsertListsAsync(c.UserId, await client.ListListsAsync(token, c.Ct), c.Ct); }
+            catch (GoogleException e) when (e.Failure == GoogleFailure.Auth)
+            {
+                await tokens.RejectedAsync(c.UserId, GoogleProvider.Name, token, c.Ct);          // the base decides: ask again, or the person must connect again
+                return Error.Conflict("google.unreachable", "Google could not be reached.");
+            }
+        }
+        catch (Exception e) when (e is GoogleException or OutsideException) { return Error.Conflict("google.unreachable", "Google could not be reached."); }
     }
 }
 
@@ -268,7 +278,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
             insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped'
             on conflict (item_id) where op = 'upsert' do update set next_at = now(), attempts = 0, failed = false, last_error = null
             """, c.Ct, c.UserId, area);
-        await c.Tx.ExecAsync("update google_connection set next_sync_at = least(next_sync_at, now()) where user_id = $1", c.Ct, c.UserId);
+        await c.Tx.ExecAsync("update google_sync set next_sync_at = least(next_sync_at, now()) where user_id = $1", c.Ct, c.UserId);
         return area;
     }
 }
@@ -340,9 +350,11 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
     protected override async ValueTask<Result<GoogleCard>> Run(Call<None> c)
     {
         var batch = c.Sql.Batch();
-        var configured = batch.Add("select 1 from google_client where id = 1", r => r.GetInt32(0));
-        var conn = batch.Add("select status, status_reason, last_sync_at, last_error, next_sync_at from google_connection where user_id = $1", r => (Status: r.GetString(0), Reason: r.TextOrNull(1), Last: r.IsDBNull(2) ? (DateTimeOffset?)null : r.Time(2), Error: r.TextOrNull(3), Next: r.Time(4)), c.UserId);
-        var flow = batch.Add("select 1 from google_oauth_flow where user_id = $1 and session_hash = $2 and code_enc is not null and created_at > now() - interval '10 minutes'", r => r.GetInt32(0), c.UserId, GoogleFlow.SessionHash(c.Caller.SessionId));
+        var configured = batch.Add("select 1 from outside_clients where provider = $1", r => r.GetInt32(0), GoogleProvider.Name);
+        // the base's own read of a person's connection (never a token), and what the sync keeps for the person
+        var account = batch.Add(OutsideStore.ViewSql, OutsideStore.ReadView, c.UserId, GoogleProvider.Name);
+        var sync = batch.Add("select last_sync_at, last_error, next_sync_at from google_sync where user_id = $1", r => (Last: r.IsDBNull(0) ? (DateTimeOffset?)null : r.Time(0), Error: r.TextOrNull(1), Next: (DateTimeOffset?)r.Time(2)), c.UserId);
+        var flow = batch.Add("select 1 from outside_flows where user_id = $1 and provider = $3 and session_hash = $2 and code_sealed is not null and expires_at > now()", r => r.GetInt32(0), c.UserId, OutsideRules.SessionHash(c.Caller.SessionId), GoogleProvider.Name);
         var counts = batch.Add("select count(*) filter (where not failed), count(*) filter (where failed) from google_outbox where user_id = $1", r => (r.GetInt64(0), r.GetInt64(1)), c.UserId);
         var lists = batch.Add("""
             select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at, (select count(*)::int from google_link k where k.list_id = l.id) from google_list l left join area a on a.id = l.area_id
@@ -353,8 +365,9 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
         var log = batch.Add("select at, kind, detail from google_log where user_id = $1 order by id desc limit 20", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), c.UserId);
         await batch.RunAsync(c.Ct);
         var (pending, failed) = counts.Items.Count > 0 ? counts.Items[0] : (0, 0);
-        return conn.Items.Count == 0
-            ? new GoogleCard(configured.Items.Count > 0, "none", null, flow.Items.Count > 0, null, null, 0, 0, [], [], [])
-            : new GoogleCard(configured.Items.Count > 0, conn.Items[0].Status, conn.Items[0].Reason, flow.Items.Count > 0, conn.Items[0].Last, conn.Items[0].Error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], conn.Items[0].Next);
+        if (account.Items.Count == 0 || !account.Items[0].Connected)
+            return new GoogleCard(configured.Items.Count > 0, "none", null, flow.Items.Count > 0, null, null, 0, 0, [], [], []);
+        var (last, error, next) = sync.Items.Count > 0 ? sync.Items[0] : ((DateTimeOffset?)null, (string?)null, (DateTimeOffset?)null);
+        return new GoogleCard(configured.Items.Count > 0, account.Items[0].State, account.Items[0].StateReason, flow.Items.Count > 0, last, error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], next);
     }
 }

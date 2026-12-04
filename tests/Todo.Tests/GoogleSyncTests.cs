@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Todo.Google;
@@ -117,7 +118,7 @@ public class GoogleSyncTests
         await w.RunSyncAsync(w.Anna.Id);
         Assert.Equal("gone", await w.ScalarAsync<string>("select state from google_list where title = 'Groceries'"));
         Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Buy stamps'"));                            // the other list was read
-        Assert.Equal(0, (await w.Store.GetConnectionAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
+        Assert.Equal(0, (await w.Store.GetSyncAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
         Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'error'"));
     }
 
@@ -126,10 +127,10 @@ public class GoogleSyncTests
     {
         var (w, area, list) = await LinkedAsync();
         await using var _ = w;
-        foreach (var t in w.Stand.Access.Keys.ToList()) w.Stand.Revoked.Add(t);                                                 // only the short-lived token is dead, the grant lives
+        foreach (var t in w.OAuth.Access.Keys.ToList()) w.OAuth.Revoked.Add(t);                                                 // only the short-lived token is dead, the grant lives
         await w.ItemAsync(w.Anna.Id, area, "Still goes");
         await w.RunSyncAsync(w.Anna.Id);
-        Assert.Equal("connected", (await w.Store.GetConnectionAsync(w.Anna.Id))!.Status);
+        Assert.Equal("connected", (await w.Svc<OutsideStore>().ViewAsync(w.Anna.Id, GoogleProvider.Name)).State);
         Assert.Equal("Still goes", Assert.Single(list.Tasks).Title);
     }
 
@@ -140,10 +141,10 @@ public class GoogleSyncTests
     {
         var (w, area, list) = await LinkedAsync();
         await using var _ = w;
-        await w.Kit.SqlAsync("update google_connection set next_sync_at = now() + interval '1 hour'");
+        await w.Kit.SqlAsync("update google_sync set next_sync_at = now() + interval '1 hour'");
         var item = await w.ItemAsync(w.Anna.Id, area, "Bread", "2026-12-06");
         Assert.Equal(1, await w.CountAsync("select count(*) from google_outbox where op = 'upsert'"));
-        Assert.Equal(1, await w.CountAsync("select count(*) from google_connection where next_sync_at <= now() + interval '1 minute'"));     // a queued look brings the next run forward
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_sync where next_sync_at <= now() + interval '1 minute'"));     // a queued look brings the next run forward
         await w.RunSyncAsync(w.Anna.Id);
         var task = Assert.Single(list.Tasks);
         Assert.Equal("Bread", task.Title);
@@ -465,13 +466,13 @@ public class GoogleSyncTests
         w.Stand.Add(list, "x");
         w.Stand.FailNext = "429";
         await w.RunSyncAsync(w.Anna.Id);
-        var conn = (await w.Store.GetConnectionAsync(w.Anna.Id))!;
+        var conn = (await w.Store.GetSyncAsync(w.Anna.Id))!;
         Assert.Equal(1, conn.FailStreak);
         Assert.Equal("RateLimited", conn.LastError);
         Assert.True(conn.NextSyncAt > DateTimeOffset.UtcNow.AddSeconds(50));
-        Assert.Equal("connected", conn.Status);
+        Assert.Equal("connected", (await w.Svc<OutsideStore>().ViewAsync(w.Anna.Id, GoogleProvider.Name)).State);
         await w.RunSyncAsync(w.Anna.Id);
-        conn = (await w.Store.GetConnectionAsync(w.Anna.Id))!;
+        conn = (await w.Store.GetSyncAsync(w.Anna.Id))!;
         Assert.Equal(0, conn.FailStreak);
         Assert.Null(conn.LastError);
         Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'x'"));
@@ -482,12 +483,11 @@ public class GoogleSyncTests
     {
         var (w, area, list) = await LinkedAsync();
         await using var _ = w;
-        foreach (var t in w.Stand.Access.Keys.ToList()) w.Stand.Revoked.Add(t);                                                 // the grant was taken back at Google
-        foreach (var t in w.Stand.Refresh.Keys.ToList()) w.Stand.Revoked.Add(t);
+        foreach (var t in w.OAuth.Access.Keys.ToList()) w.OAuth.Revoked.Add(t);                                                 // the grant was taken back at Google
+        foreach (var t in w.OAuth.Refresh.Keys.ToList()) w.OAuth.Revoked.Add(t);
         await w.ItemAsync(w.Anna.Id, area, "Waits");
         await w.RunSyncAsync(w.Anna.Id);
-        var conn = (await w.Store.GetConnectionAsync(w.Anna.Id))!;
-        Assert.Equal("needs_reconnect", conn.Status);
+        Assert.Equal("needs_reconnect", (await w.Svc<OutsideStore>().ViewAsync(w.Anna.Id, GoogleProvider.Name)).State);
         Assert.Empty(list.Tasks);
         Assert.Empty(await w.Store.DuePeopleAsync(10));                                                                         // not due while it needs a reconnect
         Assert.Equal(1, await w.CountAsync("select count(*) from google_outbox"));                                              // what waits stays queued

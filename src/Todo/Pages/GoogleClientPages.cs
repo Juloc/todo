@@ -10,14 +10,14 @@ namespace Todo.Pages;
 /// session's token come first). The file is read here only as far as the cap allows, decoded as strict UTF-8 and handed to <see cref="SaveGoogleClientFile"/>, which parses it with strict limits. Nothing of the file is ever sent back:
 /// a failure leads to the card with a code that has a text. A step-up is not repeated for an upload (the file is not kept).
 /// </summary>
-[Page(GoogleDoors.Card + "/client", BasePermissions.Settings, PostOnly = true, MaxBody = 64 * 1024, ResumeOnStepUp = false)]
+[Page(GoogleProvider.ReturnPath + "/client", BasePermissions.Settings, PostOnly = true, MaxBody = 64 * 1024, ResumeOnStepUp = false)]
 public sealed class GoogleClientUploadPage(SaveGoogleClientFile save) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override void Define(PageBody page) { }
 
-    private static PageResult Back(string code) => PageResult.Redirect(GoogleDoors.Card + "?google_error=" + code + "#g-admin");
+    private static PageResult Back(string code) => PageResult.Redirect(GoogleProvider.ReturnPath + "?google_error=" + code + "#g-admin");
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -40,13 +40,13 @@ public sealed class GoogleClientUploadPage(SaveGoogleClientFile save) : Page
         catch (System.Text.DecoderFallbackException) { return Back("google.file_json"); }
 
         var result = await c.Run(save, new ClientFileInput(file.FileName, text));
-        if (result.Ok) return PageResult.Redirect(GoogleDoors.Card + "#g-admin", "hint.google_client_saved");
-        return Back(result.Error!.Code.StartsWith("google.", StringComparison.Ordinal) ? result.Error.Code : "other");
+        if (result.Ok) return PageResult.Redirect(GoogleProvider.ReturnPath + "#g-admin", "hint.google_client_saved");
+        return Back(GooglePage.Known(result.Error!.Code) ? result.Error.Code : "other");
     }
 }
 
 /// <summary>The question before disconnecting Google or removing the set-up (<c>?what=disconnect</c> or <c>?what=client</c>): both change what the sync can do, so they ask once; the answer is a post to the Google page.</summary>
-[Page(GoogleDoors.Card + "/confirm", "items.read")]
+[Page(GoogleProvider.ReturnPath + "/confirm", "items.read")]
 public sealed class GoogleConfirmPage : Page
 {
     private bool _client;
@@ -63,8 +63,8 @@ public sealed class GoogleConfirmPage : Page
     public override void Define(PageBody page)
     {
         if (_client)
-            page.Title("google.remove_title").AddDialog(new Confirm("google.remove_title", "google.remove_text", null, null, "google.remove", GoogleDoors.Card, GoogleDoors.Card + "#g-admin") { IconName = Ic.Trash, Fields = [("do", "client_remove")] });
+            page.Title("google.remove_title").AddDialog(new Confirm("google.remove_title", "google.remove_text", null, null, "google.remove", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath + "#g-admin") { IconName = Ic.Trash, Fields = [("do", "client_remove")] });
         else
-            page.Title("google.disconnect_title").AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleDoors.Card, GoogleDoors.Card) { IconName = "power", Fields = [("do", "disconnect")] });
+            page.Title("google.disconnect_title").AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath) { IconName = "power", Fields = [("do", "disconnect")] });
     }
 }

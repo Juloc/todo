@@ -92,33 +92,6 @@ public class GoogleLogicTests
     }
 
     [Fact]
-    public void Only_the_tasks_scope_alone_is_accepted()
-    {
-        Assert.True(GoogleScopes.IsExactlyTasks(GoogleScopes.Tasks));
-        Assert.False(GoogleScopes.IsExactlyTasks(""));
-        Assert.False(GoogleScopes.IsExactlyTasks("https://www.googleapis.com/auth/tasks.readonly"));
-        Assert.False(GoogleScopes.IsExactlyTasks(GoogleScopes.Tasks + " https://www.googleapis.com/auth/calendar"));
-    }
-
-    [Fact]
-    public void Pkce_S256_matches_the_example_of_RFC_7636() =>
-        Assert.Equal("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Pkce.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
-
-    [Fact]
-    public void The_authorization_address_asks_for_one_scope_PKCE_and_no_granted_extras()
-    {
-        var client = new GoogleClient(new HttpClient(), GoogleUrls.Real);
-        var url = client.AuthorizeUrl("client-id", "https://example.com/google/callback", "state1", "verifier1");
-        Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth?", url);
-        var q = System.Web.HttpUtility.ParseQueryString(new Uri(url).Query);
-        Assert.Equal(GoogleScopes.Tasks, q["scope"]);
-        Assert.Equal("S256", q["code_challenge_method"]);
-        Assert.Equal(Pkce.Challenge("verifier1"), q["code_challenge"]);
-        Assert.Equal("false", q["include_granted_scopes"]);
-        Assert.Equal("offline", q["access_type"]);
-    }
-
-    [Fact]
     public void The_back_off_doubles_from_a_minute_and_stops_at_an_hour()
     {
         static double Seconds(int failures) => Backoff.After(failures, new Random(1)).TotalSeconds;
@@ -174,13 +147,5 @@ public class GoogleLogicTests
             Assert.DoesNotContain("Development", text, StringComparison.Ordinal);
         }
         Assert.True(File.Exists(Path.Combine(Root(), "docker-compose.yml")));
-    }
-
-    [Fact]
-    public void A_real_client_is_refused_while_the_stand_in_is_on_and_a_stand_in_client_otherwise()
-    {
-        Assert.True(new GoogleStandInGuard(true).Refuses("123-real.apps.googleusercontent.com"));
-        Assert.False(new GoogleStandInGuard(true).Refuses("standin-client"));
-        Assert.False(new GoogleStandInGuard(false).Refuses("123-real.apps.googleusercontent.com"));
     }
 }

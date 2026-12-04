@@ -38,7 +38,7 @@ internal sealed class AppKit : IAsyncDisposable
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? more = null)
+    public static async Task<AppKit> StartAsync(bool background = true, Action<WebApplicationBuilder>? more = null, Func<Base.Web.BaseAppOptions, Base.Web.BaseAppOptions>? options = null)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -55,7 +55,7 @@ internal sealed class AppKit : IAsyncDisposable
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
-        });
+        }, options);
         await TodoHost.StartAsync(kit.App);
         kit.Client = kit.App.GetTestClient();
         return kit;
