@@ -136,6 +136,8 @@ Nothing is due before `starts_on`; months step from the anchor and clamp to the 
 | `items.write` | yes | yes |
 | `areas.write` | yes | yes |
 
+Milestone 2 adds no permission: sharing, giving, rotating and away are `items.write`. The owner-only rules (delete a private item, change its sharing, make it the household's) are not a permission but a condition of the statement, like the visibility.
+
 Seeing is decided by the visibility condition (section 2), not by a role: both roles see exactly the household's items and their own.
 
 ## 6. Services (milestone 1)
@@ -154,17 +156,30 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | `RestoreCompletion(id)` | write | the same row back, for the person who removed it, within 10 minutes |
 | `ListAreas`, `SaveArea`, `DeleteArea` | read/write | household areas (any person) and one's own |
 
+**Milestone 2 (`Service/Family.cs`, all `items.read` or `items.write`):**
+
+| Service | Op | What |
+|---|---|---|
+| `ListPeople` | read, `[Tool]` | the persons of the household: active accounts with todo's role `admin` or `member` |
+| `SaveSharing(item, people)` | write, `[NoTool]` | the same rule on its own (`Family.ApplySharingAsync`, which `SaveItem` also uses): sets who a private item is shared with. Owner only (a shared person 403, another person 404, a household item 400); the people must be persons; whoever loses the item loses it as assignee and from its rotation |
+| `SaveAssignment(item, assignee, rotation)` | write, `[NoTool]` | the same on its own (`Family.ApplyAssignmentAsync`): gives the item to one person, or makes it rotate among two or more (their order is the order given; a chore only), or to nobody. Anybody who sees the item; a private item only to its owner and its shared people (400 `invalid` with the field `assignee` or `rota` otherwise) |
+| `ListAway` | read, `[Tool]` | the spans that have not ended, with names, and the caller's today |
+| `SaveAway(person, from, to)` | write, `[NoTool]` | any adult marks any person away; the span has not ended and is at most a year |
+| `DeleteAway(id)` | write, `[NoTool]` | any adult takes a span back |
+
+The three tool-visible reads of milestone 1 change too. `ReadToday` is one batch of four statements (the items, the week's completions, the people of the rotations with their counts, who is away this week): the rows that are another person's turn (given to them, or their turn in a rotation on the day shown) go to `Others`, which the page folds under "For others", and they count neither in the strip nor in "n open". `ReadItem` adds, in the same batch, who it is shared with, the rotation with each person's count and who is away today, and `ItemStats.PerPerson` (the last 30 days and the last 12 months per person). `SaveItem` takes the form's Who part (`ItemInput.ForWhom`) and saves it with the item; it finds the item through `Visible.Item` and locks it: the person it is only shared with may edit its fields but gets 403 for making it the household's, and its owner and area stay; household to private clears the assignment, private to household removes the shares. `DeleteItem` is for the owner of a private item or any adult for a household item (403 for a shared person). The new writes stay `[NoTool]` until the owner decides on the AI's changes.
 ## 7. Pages (the base's look, Lavender crisp since base 1.1.0)
 
 Every page works without script (PAGE-01, decision D1 of base: script only for live views). A tick is a form post (base's `TickButton`) that answers with a redirect to `/?day=…#item-<id>` and a hint ("Done · Undo"); each row has the id `item-<id>`, so the browser keeps the place. **No script on todo's pages in version 1.** Budgets: 3 service calls, 3 trips, 100 kB, 30 ms (PERF-01 to PERF-04).
 
 | Page | Address | Calls | What |
 |---|---|---|---|
-| Today | `/` and `/?day=2026-12-02` | `ReadToday` | B2 Today: the week strip ("This week · dots = things due", each day a link), "Due today · n open" with tick rows, late items first and marked, done ones greyed with who and when |
+| Today | `/` and `/?day=2026-12-02` | `ReadToday` | B2 Today: the week strip ("This week · dots = things due", each day a link), "Due today · n open" with tick rows, late items first and marked, done ones greyed with who and when; what is another person's turn is folded under "For others" (a `FoldCard` of tick rows: anybody may still tick them) |
 | All | `/items` | `ListItems`, `ListAreas` | every item, filter by area and by kind (chores, tasks), a page by cursor |
-| One item | `/items/{id}` | `ReadItem` | B2 chore page: title, how it comes back, late or due; three labelled values (last done, usual gap, last 30 days); the year as squares with its explanation and a legend per person; the history; Done today, Done earlier |
-| New / edit | `/items/new`, `/items/{id}/edit` | `ListAreas` (+ `ReadItem`) | one form: title, household or private, area, "comes back" (after the last time / a rhythm / weekdays / once), n and unit or weekdays, first day or due day, size, note |
+| One item | `/items/{id}` | `ReadItem` | B2 chore page: title, how it comes back, late or due; three labelled values (last done, usual gap, last 30 days); a "Who" card (household or private and shared with, given to or the people who take turns with their counts, who is away, who is next); the year as squares with its explanation and a legend per person; "Who did it" (per person, the last 30 days and the last 12 months); the history; Done today, Done earlier |
+| New / edit | `/items/new`, `/items/{id}/edit` | `ListAreas`, `ListPeople` (+ `ReadItem`) | one form: title, household or private, area, **the Who part (shared with, given to, takes turns)**, "comes back" (after the last time / a rhythm / weekdays / once), n and unit or weekdays, first day or due day, size, note. A post is one `SaveItem` call: the item, then its sharing, then who it is given to, in one transaction, so nothing is saved that cannot be given |
 | Done earlier | `/items/{id}/later` | `ReadItem` | a date (default yesterday) |
+| Away | `/settings/away` (person menu) | `ListAway`, `ListPeople` | who is away and until when, a short form to mark a person away, a button to take a span back |
 | Areas | `/settings/areas` | `ListAreas` | name and symbol; household or mine |
 
 **The look is the base's** (owner, 2026-12-02: "Keep it"): todo was first built in its own look B2 on base 1.0; since base 1.0.2 (B2 for all apps) and 1.1.0 (Lavender crisp) todo follows the base's look and has no look of its own. What todo adds is two parts the base does not have, written like base parts (CODE-07): `Components/<Name>/` with a struct per entry, text keys instead of strings, no LINQ on the write path, no `style` attribute, styles with tokens only.
@@ -176,7 +191,7 @@ Colours only from tokens and the accent (COLOR-01); the person tones differ in l
 
 ## 8. Later milestones (sketch)
 
-- **2, the family:** `item_share (item_id, user_id, can)`; `item.assignee_id`; `item_rotation (item_id, user_id, sort)` and `person_away (user_id, from_on, to_on)`; the next person is whoever has the fewest completions of that item in the rotation, ties in the fixed order. Roles per app come from the hub (released as part of JulOS's sign-in centre, which JulOS has not released yet).
+- **2, the family:** built, see sections 2, 3 (tables and rules), 6 (services) and 7 (pages). Roles per app come from the hub (the base sends the app's roles, `admin` and `member`).
 - **3, checklists and projects:** `holds` and `parent_id` in use; a project's next step is its first open step by `position`; quick capture. Push reminders only when the hub offers notify to apps; until then the calendar block.
 - **4, calendar:** the door below. It needs app keys, which base 1.0 does not have: tell the base chief when milestone 4 starts, and base builds them (calendar needs them too). `[ServiceEndpoint]` with the Door area exists.
 - **5, the AI:** through base 1.0's AI client and the hub; all changes as proposals; a daily limit per person.
