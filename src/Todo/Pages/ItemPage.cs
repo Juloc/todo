@@ -33,13 +33,16 @@ public sealed class ItemPage(ReadItem read) : Page
         if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
         page.Add(new Head(_v));
         page.Add(new Values(_v));
+        page.Add(new Card("item.who", new WhoRows(_v)));
         if (item.Rule is not null || _v.Total > 0)
             page.Add(new El(Tag.Section, new El(Tag.H2, new T("year.title")).Class("section-title"), new El(Tag.P, new T("year.text")).Class("muted").Class("small"),
                 new WeekSquares(_v.Weeks, _v.Legend)).Class("stack").Class("s"));
         if (_canWrite && item.State == "open")
             page.Add(new El(Tag.Div, new PostButton("/items/" + item.Id.ToString("D") + "/done", "item.done_today") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] }, new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Outline) { IconName = Ic.Clock }).Class("item-actions"));
+        if (_v.People.Length > 0) page.Add(new Card("item.who_did", new PerPerson(_v.People)));
         page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here)));
-        if (_canWrite) page.Add(new El(Tag.Div, new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
+        // only the owner deletes a private item (the service says so too); a household item any adult
+        if (_canWrite && (item.Household || _v.Mine)) page.Add(new El(Tag.Div, new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
     }
 
     /// <summary>"Chore · Bathroom · household", how it comes back, and whether it is late or when it is due.</summary>
@@ -81,6 +84,80 @@ public sealed class ItemPage(ReadItem read) : Page
             h.Close(Tag.Dd); h.Close(Tag.Div);
             h.Open(Tag.Div); h.Open(Tag.Dt); h.T("item.last_30"); h.Close(Tag.Dt); h.Open(Tag.Dd); h.Plural("item.times", v.Last30); h.Close(Tag.Dd); h.Close(Tag.Div);
             h.Close(Tag.Dl);
+        }
+    }
+
+    /// <summary>
+    /// Whose the item is and who it is for: household, or private (only mine, shared with these, or shared with me); given to a person, or the people who take turns with how often each did it,
+    /// who is away today and whose turn is next.
+    /// </summary>
+    private sealed class WhoRows(ItemView v) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            var i = v.Item;
+            h.Open(Tag.Ul); h.Class("list lines who-list"u8);
+            Line(ref h, "item.who.whose");
+            if (i.Household) h.T("item.who.household");
+            else if (!v.Mine) h.T("item.who.shared_with_you");
+            else if (v.Shared.Length == 0) h.T("item.who.private_only");
+            else { h.T("item.who.shared"); h.Text(" "); Names(ref h, v.Shared); }
+            EndLine(ref h);
+            Line(ref h, "item.who.given");
+            if (v.Rota.Length > 0) h.T("item.who.rota");
+            else if (i.AssigneeName is { } name) h.Text(name);
+            else h.T("item.who.nobody");
+            EndLine(ref h);
+            foreach (var s in v.Rota)
+            {
+                h.Open(Tag.Li); h.Class("row"u8);
+                h.Open(Tag.Span); h.Class("g"u8);
+                h.Open(Tag.Span); h.Class("rn"u8); h.Text(s.Name ?? ""); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("rm"u8); h.Plural("item.times", s.Times);
+                if (Array.IndexOf(v.AwayToday, s.User) >= 0) { h.Text(" · "); h.T("item.who.away"); }
+                if (v.Next is { } next && next.User == s.User) { h.Text(" · "); h.T("item.who.next"); }
+                h.Close(Tag.Span);
+                h.Close(Tag.Span);
+                h.Close(Tag.Li);
+            }
+            h.Close(Tag.Ul);
+        }
+
+        private static void Line(ref Html h, string labelKey)
+        {
+            h.Open(Tag.Li); h.Class("row"u8);
+            h.Open(Tag.Span); h.Class("g"u8);
+            h.Open(Tag.Span); h.Class("rn"u8); h.T(labelKey); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("rm"u8);
+        }
+
+        private static void EndLine(ref Html h)
+        {
+            h.Close(Tag.Span); h.Close(Tag.Span); h.Close(Tag.Li);
+        }
+
+        private static void Names(ref Html h, PersonRow[] people)
+        {
+            for (var k = 0; k < people.Length; k++) { if (k > 0) h.Text(", "); h.Text(people[k].Name); }
+        }
+    }
+
+    /// <summary>Who did it how often: per person the last 30 days and the last 12 months, most in the year first.</summary>
+    private sealed class PerPerson(PersonCount[] people) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            h.Open(Tag.Ul); h.Class("list lines who-list"u8);
+            foreach (var p in people)
+            {
+                h.Open(Tag.Li); h.Class("row"u8);
+                h.Open(Tag.Span); h.Class("g"u8);
+                h.Open(Tag.Span); h.Class("rn"u8); if (p.Name is { } name) h.Text(name); else h.T("year.gone"); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("rm"u8); h.T("item.who_did.counts", ("a", p.Last30), ("b", p.Year)); h.Close(Tag.Span);
+                h.Close(Tag.Span);
+                h.Close(Tag.Li);
+            }
+            h.Close(Tag.Ul);
         }
     }
 
