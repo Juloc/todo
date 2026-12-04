@@ -43,7 +43,7 @@ public static class ClientFile
                 if (list.ValueKind != JsonValueKind.Array) return (null, "google.file_fields");
                 foreach (var u in list.EnumerateArray())
                 {
-                    if (u.ValueKind != JsonValueKind.String || u.GetString() is not { Length: > 0 and <= MaxUriLength } s || s.Any(char.IsControl) || s.Any(char.IsWhiteSpace)) return (null, "google.file_fields");
+                    if (u.ValueKind != JsonValueKind.String || u.GetString() is not { Length: > 0 and <= MaxUriLength } s || s.Any(char.IsControl) || s.Any(char.IsWhiteSpace) || !IsReturnAddress(s)) return (null, "google.file_fields");
                     if (uris.Count >= MaxUris) return (null, "google.file_fields");
                     uris.Add(s);
                 }
@@ -51,6 +51,11 @@ public static class ClientFile
             return (new ClientFileContent(id, secret, [.. uris]), null);
         }
     }
+
+    /// <summary>An absolute https address, or http for this machine only (what Google itself accepts for a web client).</summary>
+    private static bool IsReturnAddress(string s) =>
+        Uri.TryCreate(s, UriKind.Absolute, out var u) && u.UserInfo.Length == 0 && u.Host.Length > 0
+        && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && (u.IsLoopback || u.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))));
 
     private static string? Text(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 200 } s && !s.Any(char.IsWhiteSpace) && !s.Any(char.IsControl) ? s : null;

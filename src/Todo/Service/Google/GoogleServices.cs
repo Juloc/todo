@@ -53,7 +53,7 @@ public sealed record GoogleClientInput(string ClientId, string ClientSecret, str
 
 /// <summary>An administrator enters the installation's Google client (id and secret). The secret is encrypted (SecretBox) and never shown again. With the stand-in on, only a stand-in client is taken.</summary>
 [NoTool("A secret is entered by a person, never by an AI.")]
-public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard) : Service<GoogleClientInput, None>
+public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard, GoogleRevoker revoker) : Service<GoogleClientInput, None>
 {
     // Execute: the secret goes through the SecretBox before any statement; the store owns its connection (outside the request's budget, a settings form, not a page of the walkthrough)
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Secret = true };
@@ -64,6 +64,7 @@ public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard
     {
         if (guard.Refuses(c.In.ClientId)) return Error.Invalid("google.standin_client", "While the stand-in is on, only a stand-in client is taken.");
         await store.SetClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.Ct, c.In.RedirectUris);
+        await revoker.RunDueAsync(c.Ct);          // a changed client id queued every old grant
         return new None();
     }
 }
@@ -76,7 +77,7 @@ public sealed record ClientFileInput(string FileName, string Content);
 /// and stored as <see cref="SaveGoogleClient"/> stores it (the secret encrypted). Nothing of the file comes back in an answer.
 /// </summary>
 [NoTool("A secret is entered by a person, never by an AI.")]
-public sealed class SaveGoogleClientFile(GoogleStore store, GoogleStandInGuard guard) : Service<ClientFileInput, None>
+public sealed class SaveGoogleClientFile(GoogleStore store, GoogleStandInGuard guard, GoogleRevoker revoker) : Service<ClientFileInput, None>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Secret = true };
 
@@ -94,19 +95,21 @@ public sealed class SaveGoogleClientFile(GoogleStore store, GoogleStandInGuard g
         if (check is not null) return Error.Invalid("google.file_fields", "The file could not be used.");
         if (guard.Refuses(file.ClientId)) return Error.Invalid("google.standin_client", "While the stand-in is on, only a stand-in client is taken.");
         await store.SetClientAsync(file.ClientId, file.ClientSecret, c.Ct, file.RedirectUris);
+        await revoker.RunDueAsync(c.Ct);          // a changed client id queued every old grant
         return new None();
     }
 }
 
-/// <summary>Takes the installation's client away. People who are connected must connect again; their items and their Google tasks stay as they are.</summary>
+/// <summary>Takes the installation's client away. Every connected person is disconnected (their grants are queued to be revoked at Google and worked at once, retried if Google is unreachable); their items and their Google tasks stay as they are.</summary>
 [NoTool("Removing the set-up is an administrator's own decision.")]
-public sealed class RemoveGoogleClient(GoogleStore store) : Service<None, None>
+public sealed class RemoveGoogleClient(GoogleStore store, GoogleRevoker revoker) : Service<None, None>
 {
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<None> c)
     {
         await store.RemoveClientAsync(c.Ct);
+        await revoker.RunDueAsync(c.Ct);
         return new None();
     }
 }

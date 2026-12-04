@@ -181,6 +181,9 @@ public class GooglePagesTests
     [InlineData("""{"web":{"client_id":"a","client_secret":"b"}} trailing""", false)]
     [InlineData("""{"web":{"client_id":"a","client_secret":"b"} /* comment */}""", false)]
     [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":[1]}}""", false)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["http://evil.example.com/cb"]}}""", false)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["http://localhost:8080/google/callback"]}}""", true)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["ftp://x.example.com/cb"]}}""", false)]
     [InlineData("""{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"web":{}}}}}}}}}}}""", false)]                // deeper than the file is
     public void The_reader_takes_only_what_it_needs(string json, bool ok) =>
         Assert.Equal(ok, ClientFile.Parse(Encoding.UTF8.GetBytes(json)).Content is not null);
@@ -190,5 +193,36 @@ public class GooglePagesTests
     {
         Assert.Equal("google.file_too_big", ClientFile.Parse(new byte[ClientFile.MaxBytes + 1]).Error);
         Assert.Equal("google.file_missing", ClientFile.Parse([]).Error);
+    }
+
+    [Fact]
+    public async Task Removing_the_client_revokes_every_grant_and_disconnects_everybody()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
+        var refresh = w.Stand.Refresh.Keys.Single();
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RemoveGoogleClient>(), new Base.Service.None())).Ok);
+        Assert.Contains(refresh, w.Stand.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+    }
+
+    [Fact]
+    public async Task A_different_client_id_revokes_the_old_grants_and_the_same_one_does_not()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
+        var refresh = w.Stand.Refresh.Keys.Single();
+        // the same id with a new secret: nobody is disconnected
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-client", "standin-secret"))).Ok);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_connection"));
+        Assert.DoesNotContain(refresh, w.Stand.Revoked);
+        // another id: the old grant is revoked and the connection is gone
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-other", "standin-secret"))).Ok);
+        Assert.Contains(refresh, w.Stand.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_client where client_id = 'standin-other'"));
     }
 }

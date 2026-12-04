@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Builder;
 using System.Net;
 using System.Text.RegularExpressions;
 using Base.Accounts;
@@ -18,6 +19,15 @@ internal sealed class GoogleWorld : IAsyncDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => new HttpMessageInvoker(Inner!).SendAsync(request, ct);
     }
 
+    private sealed class LoopbackFilter : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            app.Use((ctx, n) => { ctx.Connection.RemoteIpAddress = IPAddress.Loopback; return n(ctx); });
+            next(app);
+        };
+    }
+
     public AppKit Kit { get; private set; } = null!;
     public (Guid Id, string Token) Anna { get; private set; }       // the administrator
     public (Guid Id, string Token) Ben { get; private set; }        // a member
@@ -35,6 +45,8 @@ internal sealed class GoogleWorld : IAsyncDisposable
         {
             if (standIn) { b.Environment.EnvironmentName = "Development"; b.Configuration[GoogleStandInGuard.Variable] = "1"; }
             b.Services.AddSingleton(new GoogleHttp(new HttpClient(late)));
+            // registered before the kit's own filter, so it wins: the stand-in answers only a peer on this machine
+            b.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, LoopbackFilter>();
         });
         late.Inner = w.Kit.App.GetTestServer().CreateHandler();
         w.Http = new HttpClient(late.Inner) { BaseAddress = new Uri("http://localhost") };
