@@ -2,8 +2,9 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## 0.6.0 (2026-12-04)
+## 0.6.1 (2026-12-04)
 
+- The image of 0.6.0 was never built (the stack file still pinned 0.5.0); 0.6.1 is the first published image of this content.
 - **Google Tasks page** (Settings, Google Tasks): connect or disconnect your Google account, choose which Google lists to keep in step and link each to a private area, see what the sync removed (with Undo for 30 days) and its recent events. Administrators set up Google by uploading the client file from the Google console (the secret is stored encrypted and never shown), or by entering id and secret by hand; the page says whether the file's return address matches this Todo.
 - **A public privacy page** (`/privacy`, no sign-in) says what Todo reads and writes at Google and how to stop. German and English.
 
