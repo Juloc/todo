@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Base.Accounts;
+using Base.Service;
 using Microsoft.Extensions.DependencyInjection;
 using Todo.Google;
 
@@ -16,7 +17,7 @@ public class GooglePagesTests
     private const string Id = "standin-1234567890abcdef.apps.googleusercontent.com";
 
     private static string Good(string redirect = "http://localhost/google/callback") =>
-        $$"""{"web":{"client_id":"{{Id}}","project_id":"p","client_secret":"{{Secret}}","redirect_uris":["{{redirect}}"],"auth_uri":"https://accounts.example.com/o"}}""";
+        $$$"""{"web":{"client_id":"{{{Id}}}","project_id":"p","client_secret":"{{{Secret}}}","redirect_uris":["{{{redirect}}}"],"auth_uri":"https://accounts.example.com/o"}}""";
 
     /// <summary>A multipart post as the page's file drop sends it: the session's token first, then the file.</summary>
     private static async Task<HttpResponseMessage> UploadAsync(GoogleWorld w, (Guid Id, string Token) who, string fileName, string content, bool token = true, bool origin = true)
@@ -44,6 +45,7 @@ public class GooglePagesTests
     public async Task Only_an_administrator_uploads_the_client_file_and_through_the_forms_rules()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Ben, "client.json", Good())).StatusCode);                    // a member
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), token: false)).StatusCode);    // no form token
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), origin: false)).StatusCode);   // not from the own page
@@ -72,6 +74,7 @@ public class GooglePagesTests
     public async Task A_wrong_file_is_refused_and_nothing_is_stored(string name, string content, string code)
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         var res = await UploadAsync(w, w.Anna, name, content);
         Assert.Equal(HttpStatusCode.SeeOther, res.StatusCode);
         Assert.Contains("google_error=" + code, Location(res));
@@ -86,6 +89,7 @@ public class GooglePagesTests
     public async Task A_file_over_the_cap_is_refused_whatever_it_holds()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         var padding = new string(' ', ClientFile.MaxBytes);
         var res = await UploadAsync(w, w.Anna, "client.json", Good() + padding);                      // valid JSON, one byte class too many
         Assert.Contains("google.file_too_big", Location(res));
@@ -102,6 +106,7 @@ public class GooglePagesTests
     public async Task The_secret_is_never_in_any_answer_and_the_id_is_shortened()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         var res = await UploadAsync(w, w.Anna, "client.json", Good());
         Assert.DoesNotContain(Secret, Location(res));
         Assert.DoesNotContain(Secret, await res.Content.ReadAsStringAsync());
@@ -128,6 +133,7 @@ public class GooglePagesTests
     public async Task The_card_says_whether_the_return_address_matches()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         await UploadAsync(w, w.Anna, "client.json", Good());
         Assert.Contains("matches this Todo", await PageAsync(w, w.Anna));
         await UploadAsync(w, w.Anna, "client.json", Good("https://other.example.com/google/callback"));
@@ -140,6 +146,7 @@ public class GooglePagesTests
     public async Task Removing_the_client_is_for_administrators_and_asks_first()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         await UploadAsync(w, w.Anna, "client.json", Good());
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Ben.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Anna.Token))).StatusCode);
@@ -153,6 +160,7 @@ public class GooglePagesTests
     public async Task Privacy_is_public_and_every_other_page_of_the_google_part_needs_a_session()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         var open = await w.Http.GetAsync("/privacy");
         Assert.Equal(HttpStatusCode.OK, open.StatusCode);
         var html = await open.Content.ReadAsStringAsync();
