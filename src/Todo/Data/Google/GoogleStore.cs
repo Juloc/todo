@@ -47,11 +47,14 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
     public Task<GoogleClientRow?> GetClientAsync(CancellationToken ct = default) =>
         db.FirstAsync("select client_id, client_secret_enc from google_client where id = 1", r => new GoogleClientRow(r.GetString(0), Open(r.GetString(1), ClientOwner)), ct);
 
-    public Task SetClientAsync(string clientId, string clientSecret, CancellationToken ct = default) =>
+    /// <param name="redirectUris">The return addresses the uploaded client file lists (public values); empty when the client was entered by hand.</param>
+    public Task SetClientAsync(string clientId, string clientSecret, CancellationToken ct = default, string[]? redirectUris = null) =>
         db.ExecAsync("""
-            insert into google_client (id, client_id, client_secret_enc) values (1, $1, $2)
-            on conflict (id) do update set client_id = $1, client_secret_enc = $2, updated_at = now()
-            """, ct, clientId, Seal(clientSecret, ClientOwner));
+            insert into google_client (id, client_id, client_secret_enc, redirect_uris) values (1, $1, $2, $3)
+            on conflict (id) do update set client_id = $1, client_secret_enc = $2, redirect_uris = $3, updated_at = now()
+            """, ct, clientId, Seal(clientSecret, ClientOwner), redirectUris ?? []);
+
+    public Task RemoveClientAsync(CancellationToken ct = default) => db.ExecAsync("delete from google_client where id = 1", ct);
 
     // ---------- the connection of a person ----------
 

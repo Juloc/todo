@@ -82,3 +82,7 @@
 /* the base's sliding thumb moves in one row; this choice wraps to two rows on a phone, so the chosen part carries the thumb's surface itself */
 .comes-choice .mini .thumb { display: none; }
 .comes-choice .mini > label > input:checked + span { background: var(--surface); box-shadow: var(--sh); }
+
+/* ---------- the Google page: the form "Link a list" shows the field of the chosen way only (no script; without :has both fields show and work) ---------- */
+.link-form:has(input[name="mode"][value="new"]:checked) .when-mine,
+.link-form:has(input[name="mode"][value="mine"]:checked) .when-new { display: none; }
