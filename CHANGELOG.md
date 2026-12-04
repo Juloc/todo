@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **Google Tasks page** (Settings, Google Tasks): connect or disconnect your Google account, choose which Google lists to keep in step and link each to a private area, see what the sync removed (with Undo for 30 days) and its recent events. Administrators set up Google by uploading the client file from the Google console (the secret is stored encrypted and never shown), or by entering id and secret by hand; the page says whether the file's return address matches this Todo.
+- **A public privacy page** (`/privacy`, no sign-in) says what Todo reads and writes at Google and how to stop. German and English.
+
 ## 0.5.0 (2026-12-03)
 
 - **Google Tasks, both ways (backend only, no pages yet):** a person's Google task lists and their private Todo items stay in step. Design in [docs/GOOGLE-SYNC.md](docs/GOOGLE-SYNC.md).

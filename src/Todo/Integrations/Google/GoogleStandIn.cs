@@ -105,7 +105,8 @@ internal static class GoogleStandIn
     public static void MapGoogleStandIn(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/standin/google").ExcludeFromDescription();
-        g.AddEndpointFilter(async (ctx, next) => LocalHost(ctx.HttpContext.Request.Host.Host) ? await next(ctx) : Results.NotFound());
+        // the host name is not trusted alone: the connection itself must come from this machine (a test server has no address and counts as local)
+        g.AddEndpointFilter(async (ctx, next) => LocalHost(ctx.HttpContext.Request.Host.Host) && LoopbackPeer(ctx.HttpContext) ? await next(ctx) : Results.NotFound());
 
         g.MapGet("/auth", (HttpContext ctx, StandInState s) =>
         {
@@ -251,6 +252,9 @@ internal static class GoogleStandIn
             }
         });
     }
+
+    /// <summary>The peer of the connection is this machine (a connection with no address is the in-memory test server).</summary>
+    private static bool LoopbackPeer(HttpContext ctx) => ctx.Connection.RemoteIpAddress is not { } ip || System.Net.IPAddress.IsLoopback(ip) || (ip.IsIPv4MappedToIPv6 && System.Net.IPAddress.IsLoopback(ip.MapToIPv4()));
 
     private static bool LocalHost(string host) => host is "localhost" or "127.0.0.1" or "[::1]" or "::1" || host.EndsWith(".localhost", StringComparison.Ordinal);
 

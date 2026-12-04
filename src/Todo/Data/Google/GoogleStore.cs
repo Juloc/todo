@@ -47,11 +47,35 @@ public sealed class GoogleStore(NpgsqlDataSource db, SecretBox box, TimeProvider
     public Task<GoogleClientRow?> GetClientAsync(CancellationToken ct = default) =>
         db.FirstAsync("select client_id, client_secret_enc from google_client where id = 1", r => new GoogleClientRow(r.GetString(0), Open(r.GetString(1), ClientOwner)), ct);
 
-    public Task SetClientAsync(string clientId, string clientSecret, CancellationToken ct = default) =>
-        db.ExecAsync("""
-            insert into google_client (id, client_id, client_secret_enc) values (1, $1, $2)
-            on conflict (id) do update set client_id = $1, client_secret_enc = $2, updated_at = now()
-            """, ct, clientId, Seal(clientSecret, ClientOwner));
+    /// <summary>
+    /// Stores the client. When the client id is a DIFFERENT one, every grant made under the old client is orphaned (it cannot be refreshed or revoked with the new one's secret by the person), so in the same statement every stored refresh
+    /// token is queued to be revoked and the Google rows of all people go (connections, lists, links, queued pushes, flows); items and tasks stay. The caller then works the revoke queue.
+    /// </summary>
+    /// <param name="redirectUris">The return addresses the uploaded client file lists (public values); empty when the client was entered by hand.</param>
+    public Task SetClientAsync(string clientId, string clientSecret, CancellationToken ct = default, string[]? redirectUris = null) =>
+        db.ExecAsync($$"""
+            with chg as (select 1 from google_client where id = 1 and client_id <> $1),
+                 {{ForgetAll("exists (select 1 from chg)")}}
+            insert into google_client (id, client_id, client_secret_enc, redirect_uris) values (1, $1, $2, $3)
+            on conflict (id) do update set client_id = $1, client_secret_enc = $2, redirect_uris = $3, updated_at = now()
+            """, ct, clientId, Seal(clientSecret, ClientOwner), redirectUris ?? []);
+
+    /// <summary>Removes the client: every grant is queued to be revoked and the Google rows of all people go, in one statement (see <see cref="SetClientAsync"/>). The caller then works the revoke queue.</summary>
+    public Task RemoveClientAsync(CancellationToken ct = default) =>
+        db.ExecAsync($$"""
+            with {{ForgetAll("true")}}
+            delete from google_client where id = 1
+            """, ct);
+
+    // the shared part of the two statements above: data-modifying CTEs a..e and the queue q, all under one condition
+    private static string ForgetAll(string when) => $"""
+        q as (insert into google_revoke_queue (user_id, token_enc) select user_id, refresh_token_enc from google_connection where refresh_token_enc is not null and {when}),
+                 a as (delete from google_outbox where {when}),
+                 b as (delete from google_link where {when}),
+                 c as (delete from google_list where {when}),
+                 d as (delete from google_oauth_flow where {when}),
+                 e as (delete from google_connection where {when})
+        """;
 
     // ---------- the connection of a person ----------
 

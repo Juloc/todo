@@ -38,7 +38,7 @@ public sealed class GoogleThrottle(TimeProvider clock)
     }
 }
 
-public sealed record GoogleClientInput(string ClientId, string ClientSecret)
+public sealed record GoogleClientInput(string ClientId, string ClientSecret, string[]? RedirectUris = null)
 {
     public Error? Check()
     {
@@ -53,7 +53,7 @@ public sealed record GoogleClientInput(string ClientId, string ClientSecret)
 
 /// <summary>An administrator enters the installation's Google client (id and secret). The secret is encrypted (SecretBox) and never shown again. With the stand-in on, only a stand-in client is taken.</summary>
 [NoTool("A secret is entered by a person, never by an AI.")]
-public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard) : Service<GoogleClientInput, None>
+public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard, GoogleRevoker revoker) : Service<GoogleClientInput, None>
 {
     // Execute: the secret goes through the SecretBox before any statement; the store owns its connection (outside the request's budget, a settings form, not a page of the walkthrough)
     public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Secret = true };
@@ -63,8 +63,69 @@ public sealed class SaveGoogleClient(GoogleStore store, GoogleStandInGuard guard
     protected override async ValueTask<Result<None>> Run(Call<GoogleClientInput> c)
     {
         if (guard.Refuses(c.In.ClientId)) return Error.Invalid("google.standin_client", "While the stand-in is on, only a stand-in client is taken.");
-        await store.SetClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.Ct);
+        await store.SetClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.Ct, c.In.RedirectUris);
+        await revoker.RunDueAsync(c.Ct);          // a changed client id queued every old grant
         return new None();
+    }
+}
+
+/// <param name="Content">The text of the file Google lets an administrator download for a web client (at most 16 KB; <see cref="ClientFile"/> reads it).</param>
+public sealed record ClientFileInput(string FileName, string Content);
+
+/// <summary>
+/// The main way to set up Google: the administrator uploads the client file from the Google console. It is read here, on the server, with strict limits (<see cref="ClientFile"/>: JSON only, 16 KB, only the three fields),
+/// and stored as <see cref="SaveGoogleClient"/> stores it (the secret encrypted). Nothing of the file comes back in an answer.
+/// </summary>
+[NoTool("A secret is entered by a person, never by an AI.")]
+public sealed class SaveGoogleClientFile(GoogleStore store, GoogleStandInGuard guard, GoogleRevoker revoker) : Service<ClientFileInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Secret = true };
+
+    protected override Error? Validate(ClientFileInput input)
+    {
+        if (ClientFile.RefuseName(input.FileName) is { } code) return Error.Invalid(code, "The file must be a .json file.");
+        return System.Text.Encoding.UTF8.GetByteCount(input.Content) > ClientFile.MaxBytes ? new Error(ErrorKind.TooLarge, "google.file_too_big", "The file is too large.") : null;
+    }
+
+    protected override async ValueTask<Result<None>> Run(Call<ClientFileInput> c)
+    {
+        var (file, error) = ClientFile.Parse(System.Text.Encoding.UTF8.GetBytes(c.In.Content));
+        if (file is null) return Error.Invalid(error!, "The file could not be used.");
+        var check = new GoogleClientInput(file.ClientId, file.ClientSecret).Check();
+        if (check is not null) return Error.Invalid("google.file_fields", "The file could not be used.");
+        if (guard.Refuses(file.ClientId)) return Error.Invalid("google.standin_client", "While the stand-in is on, only a stand-in client is taken.");
+        await store.SetClientAsync(file.ClientId, file.ClientSecret, c.Ct, file.RedirectUris);
+        await revoker.RunDueAsync(c.Ct);          // a changed client id queued every old grant
+        return new None();
+    }
+}
+
+/// <summary>Takes the installation's client away. Every connected person is disconnected (their grants are queued to be revoked at Google and worked at once, retried if Google is unreachable); their items and their Google tasks stay as they are.</summary>
+[NoTool("Removing the set-up is an administrator's own decision.")]
+public sealed class RemoveGoogleClient(GoogleStore store, GoogleRevoker revoker) : Service<None, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { Danger = Danger.Dangerous };
+
+    protected override async ValueTask<Result<None>> Run(Call<None> c)
+    {
+        await store.RemoveClientAsync(c.Ct);
+        await revoker.RunDueAsync(c.Ct);
+        return new None();
+    }
+}
+
+/// <summary>What the set-up card shows of the client: the id shortened, the return addresses of the file. Never the secret (the service does not even read it).</summary>
+public sealed record GoogleClientView(bool Present, string ClientIdShort, string[] RedirectUris);
+
+[NoTool("The set-up card is for an administrator.")]
+public sealed class ReadGoogleClient : Service<None, GoogleClientView>
+{
+    public override ServiceInfo Info => new(Op.Read, BasePermissions.Settings, Area.Admin);
+
+    protected override async ValueTask<Result<GoogleClientView>> Run(Call<None> c)
+    {
+        var rows = await c.Sql.QueryAsync("select client_id, redirect_uris from google_client where id = 1", r => (Id: r.GetString(0), Uris: r.GetFieldValue<string[]>(1)), c.Ct);
+        return rows.Count == 0 ? new GoogleClientView(false, "", []) : new GoogleClientView(true, ClientFile.Shorten(rows[0].Id), rows[0].Uris);
     }
 }
 
@@ -161,7 +222,8 @@ public sealed class RefreshGoogleLists(GoogleStore store, GoogleTokens tokens, G
 
 /// <param name="ListId">The id of the list in Todo (<c>google_list.id</c>), not Google's.</param>
 /// <param name="AreaId">One of the person's own private areas, or null to make a new one named after the list.</param>
-public sealed record LinkInput(Guid ListId, Guid? AreaId);
+/// <param name="NewName">The name of the new area when none is given; empty: named after the list.</param>
+public sealed record LinkInput(Guid ListId, Guid? AreaId, string? NewName = null);
 
 /// <summary>Links a Google list to a private area of the person; every item of that area is then queued for Google, and the list is read in full. A new area is made when none is named.</summary>
 [NoTool("Linking a list sends the person's items to Google: the person decides.")]
@@ -190,7 +252,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
         else
         {
             area = Ids.New();
-            var baseName = GoogleText.Clean(list[0].Title, 50);
+            var baseName = GoogleText.Clean(string.IsNullOrWhiteSpace(c.In.NewName) ? list[0].Title : c.In.NewName, 50);
             for (var n = 0; ; n++)
             {
                 var name = n == 0 ? baseName : n == 1 ? baseName + " (Google)" : $"{baseName} (Google {n})";
@@ -262,12 +324,12 @@ public sealed class RestoreSyncRemoval : Service<Guid, Guid>
     }
 }
 
-public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt);
+public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt, int Tasks = 0);
 public sealed record RemovedView(Guid ItemId, string Title, DateTimeOffset At);
 
 /// <summary>What the Settings card "Google Tasks" shows. No token, no account label, no text of Google: only what the person needs.</summary>
 public sealed record GoogleCard(bool Configured, string Status, string? StatusReason, bool FlowWaiting, DateTimeOffset? LastSyncAt, string? LastError, int Pending, int Failed,
-    GoogleListView[] Lists, RemovedView[] Removed, LogLine[] Log);
+    GoogleListView[] Lists, RemovedView[] Removed, LogLine[] Log, DateTimeOffset? NextSyncAt = null);
 
 /// <summary>The card's data in one batch. Status "none" when the person has not connected.</summary>
 [NoTool("The card shows the person's own connection state to the person; an AI has no use for it.")]
@@ -279,13 +341,13 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
     {
         var batch = c.Sql.Batch();
         var configured = batch.Add("select 1 from google_client where id = 1", r => r.GetInt32(0));
-        var conn = batch.Add("select status, status_reason, last_sync_at, last_error from google_connection where user_id = $1", r => (Status: r.GetString(0), Reason: r.TextOrNull(1), Last: r.IsDBNull(2) ? (DateTimeOffset?)null : r.Time(2), Error: r.TextOrNull(3)), c.UserId);
+        var conn = batch.Add("select status, status_reason, last_sync_at, last_error, next_sync_at from google_connection where user_id = $1", r => (Status: r.GetString(0), Reason: r.TextOrNull(1), Last: r.IsDBNull(2) ? (DateTimeOffset?)null : r.Time(2), Error: r.TextOrNull(3), Next: r.Time(4)), c.UserId);
         var flow = batch.Add("select 1 from google_oauth_flow where user_id = $1 and session_hash = $2 and code_enc is not null and created_at > now() - interval '10 minutes'", r => r.GetInt32(0), c.UserId, GoogleFlow.SessionHash(c.Caller.SessionId));
         var counts = batch.Add("select count(*) filter (where not failed), count(*) filter (where failed) from google_outbox where user_id = $1", r => (r.GetInt64(0), r.GetInt64(1)), c.UserId);
         var lists = batch.Add("""
-            select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at from google_list l left join area a on a.id = l.area_id
+            select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at, (select count(*)::int from google_link k where k.list_id = l.id) from google_list l left join area a on a.id = l.area_id
             where l.user_id = $1 order by lower(l.title), l.id
-            """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6)), c.UserId);
+            """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt32(7)), c.UserId);
         var removed = batch.Add("select id, title, removed_by_sync_at from item where owner_id = $1 and state = 'dropped' and removed_by_sync_at > now() - interval '30 days' order by removed_by_sync_at desc limit 20",
             r => new RemovedView(r.GetGuid(0), r.GetString(1), r.Time(2)), c.UserId);
         var log = batch.Add("select at, kind, detail from google_log where user_id = $1 order by id desc limit 20", r => new LogLine(r.Time(0), r.GetString(1), r.GetString(2)), c.UserId);
@@ -293,6 +355,6 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
         var (pending, failed) = counts.Items.Count > 0 ? counts.Items[0] : (0, 0);
         return conn.Items.Count == 0
             ? new GoogleCard(configured.Items.Count > 0, "none", null, flow.Items.Count > 0, null, null, 0, 0, [], [], [])
-            : new GoogleCard(configured.Items.Count > 0, conn.Items[0].Status, conn.Items[0].Reason, flow.Items.Count > 0, conn.Items[0].Last, conn.Items[0].Error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items]);
+            : new GoogleCard(configured.Items.Count > 0, conn.Items[0].Status, conn.Items[0].Reason, flow.Items.Count > 0, conn.Items[0].Last, conn.Items[0].Error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], conn.Items[0].Next);
     }
 }

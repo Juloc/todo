@@ -1,0 +1,228 @@
+using System.Net;
+using System.Text;
+using Base.Accounts;
+using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
+using Todo.Google;
+
+namespace Todo.Tests;
+
+/// <summary>
+/// What protects on the Google pages (docs/GOOGLE-SYNC.md, section 8): the upload of Google's client file (administrators only, the base's form rules, a strict reader), the secret that is never in any answer, and
+/// the one public page (<c>/privacy</c>) beside pages that all need a session. How the pages look is checked by looking at them, not by tests.
+/// </summary>
+public class GooglePagesTests
+{
+    private const string Secret = "GOCSPX-never-in-any-answer-4711";
+    private const string Id = "standin-1234567890abcdef.apps.googleusercontent.com";
+
+    private static string Good(string redirect = "http://localhost/google/callback") =>
+        $$$"""{"web":{"client_id":"{{{Id}}}","project_id":"p","client_secret":"{{{Secret}}}","redirect_uris":["{{{redirect}}}"],"auth_uri":"https://accounts.example.com/o"}}""";
+
+    /// <summary>A multipart post as the page's file drop sends it: the session's token first, then the file.</summary>
+    private static async Task<HttpResponseMessage> UploadAsync(GoogleWorld w, (Guid Id, string Token) who, string fileName, string content, bool token = true, bool origin = true)
+    {
+        var caller = await w.CallerOfAsync(who.Token);
+        var body = new MultipartFormDataContent();
+        if (token) body.Add(new StringContent(caller.FormToken), "_token");
+        body.Add(new StringContent(content, Encoding.UTF8, "application/json"), "file", fileName);
+        var req = new HttpRequestMessage(HttpMethod.Post, "/settings/google/client") { Content = body };
+        req.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), false) + "=" + who.Token);
+        if (origin) req.Headers.Add("Origin", "http://localhost");
+        return await w.Http.SendAsync(req);
+    }
+
+    private static string Location(HttpResponseMessage r) => r.Headers.Location?.ToString() ?? "";
+
+    private static async Task<string> PageAsync(GoogleWorld w, (Guid Id, string Token) who, string path = "/settings/google")
+    {
+        var res = await w.Http.SendAsync(w.Kit.Get(path, who.Token));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        return await res.Content.ReadAsStringAsync();
+    }
+
+    [Fact]
+    public async Task Only_an_administrator_uploads_the_client_file_and_through_the_forms_rules()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Ben, "client.json", Good())).StatusCode);                    // a member
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), token: false)).StatusCode);    // no form token
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), origin: false)).StatusCode);   // not from the own page
+        var anon = await w.Http.PostAsync("/settings/google/client", new MultipartFormDataContent { { new StringContent(Good()), "file", "client.json" } });
+        Assert.True(anon.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Redirect, anon.StatusCode.ToString());
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+
+        var ok = await UploadAsync(w, w.Anna, "client.json", Good());
+        Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
+        Assert.DoesNotContain("google_error", Location(ok));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(Id, (await w.Store.GetClientAsync())!.ClientId);
+        Assert.Equal(Secret, (await w.Store.GetClientAsync())!.ClientSecret);
+    }
+
+    [Theory]
+    [InlineData("client.txt", "{\"web\":{}}", "google.file_type")]                                                     // wrong type
+    [InlineData("client.json", "this is not json", "google.file_json")]
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\",}}", "google.file_json")]                                // a trailing comma
+    [InlineData("client.json", "[1,2]", "google.file_json")]
+    [InlineData("client.json", "{\"installed\":{\"client_id\":\"a\",\"client_secret\":\"b\"}}", "google.file_fields")]    // a desktop client: not a web client
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\"}}", "google.file_fields")]                                // no secret
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"\",\"client_secret\":\"b\"}}", "google.file_fields")]
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\",\"client_secret\":\"b\",\"redirect_uris\":\"x\"}}", "google.file_fields")]
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a b\",\"client_secret\":\"b\"}}", "google.file_fields")]
+    public async Task A_wrong_file_is_refused_and_nothing_is_stored(string name, string content, string code)
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var res = await UploadAsync(w, w.Anna, name, content);
+        Assert.Equal(HttpStatusCode.SeeOther, res.StatusCode);
+        Assert.Contains("google_error=" + code, Location(res));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        // the card says it in words, and never echoes what was uploaded
+        var shown = await PageAsync(w, w.Anna, "/settings/google?google_error=" + code);
+        Assert.Contains("notice danger", shown);
+        Assert.DoesNotContain(content, shown);
+    }
+
+    [Fact]
+    public async Task A_file_over_the_cap_is_refused_whatever_it_holds()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var padding = new string(' ', ClientFile.MaxBytes);
+        var res = await UploadAsync(w, w.Anna, "client.json", Good() + padding);                      // valid JSON, one byte class too many
+        Assert.Contains("google.file_too_big", Location(res));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        // and the service itself does not trust the page
+        var direct = await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClientFile>(), new ClientFileInput("client.json", Good() + padding));
+        Assert.Equal("google.file_too_big", direct.Error!.Code);
+        Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<SaveGoogleClientFile>(), new ClientFileInput("client.json", Good()))).Error!.Status);
+        Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<RemoveGoogleClient>(), new Base.Service.None())).Error!.Status);
+        Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleClient>(), new Base.Service.None())).Error!.Status);
+    }
+
+    [Fact]
+    public async Task The_secret_is_never_in_any_answer_and_the_id_is_shortened()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var res = await UploadAsync(w, w.Anna, "client.json", Good());
+        Assert.DoesNotContain(Secret, Location(res));
+        Assert.DoesNotContain(Secret, await res.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(Secret, string.Join(';', res.Headers.SelectMany(h => h.Value)));
+
+        foreach (var who in new[] { w.Anna, w.Ben })
+        {
+            var page = await PageAsync(w, who);
+            Assert.DoesNotContain(Secret, page);
+            Assert.DoesNotContain(Id, page);                                  // not even the whole id: a member sees no set-up card at all, an administrator the shortened id
+        }
+        var admin = await PageAsync(w, w.Anna);
+        Assert.Contains("stored, encrypted", admin);
+        Assert.Contains("stan…cdef.apps.googleusercontent.com", admin);
+        Assert.DoesNotContain("stored, encrypted", await PageAsync(w, w.Ben));
+        // at rest: the column holds the encrypted value only
+        Assert.DoesNotContain(Secret, (string)(await w.Kit.SqlAsync("select client_secret_enc from google_client"))!);
+        // the by-hand form: a refused entry shows the form again, and the secret typed is not written back
+        var again = await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "client"), ("client_id", "has space"), ("client_secret", Secret), ("_form", "client-form"));
+        Assert.DoesNotContain(Secret, await again.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task The_card_says_whether_the_return_address_matches()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        await UploadAsync(w, w.Anna, "client.json", Good());
+        Assert.Contains("matches this Todo", await PageAsync(w, w.Anna));
+        await UploadAsync(w, w.Anna, "client.json", Good("https://other.example.com/google/callback"));
+        var page = await PageAsync(w, w.Anna);
+        Assert.Contains("does not match", page);
+        Assert.Contains("https://other.example.com/google/callback", page);
+    }
+
+    [Fact]
+    public async Task Removing_the_client_is_for_administrators_and_asks_first()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        await UploadAsync(w, w.Anna, "client.json", Good());
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Ben.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Anna.Token))).StatusCode);
+        await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "client_remove"));          // a member's post: the service refuses, nothing is removed
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "client_remove"))).StatusCode);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+    }
+
+    [Fact]
+    public async Task Privacy_is_public_and_every_other_page_of_the_google_part_needs_a_session()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var open = await w.Http.GetAsync("/privacy");
+        Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+        var html = await open.Content.ReadAsStringAsync();
+        Assert.Contains("Privacy", html);
+        Assert.DoesNotContain("/settings/google", html);                       // no menu of the app for someone who is not signed in
+        foreach (var path in new[] { "/settings/google", "/settings/google/confirm?what=disconnect", "/settings/google/confirm?what=client", "/" })
+        {
+            var res = await w.Http.GetAsync(path);
+            Assert.NotEqual(HttpStatusCode.OK, res.StatusCode);
+            Assert.True(res.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.SeeOther or HttpStatusCode.Unauthorized, path + " " + res.StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/privacy", w.Ben.Token))).StatusCode);       // signed in: the same page inside the app
+    }
+
+    [Theory]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b"}}""", true)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["https://x.example.com/cb"]}}""", true)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b"}} trailing""", false)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b"} /* comment */}""", false)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":[1]}}""", false)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["http://evil.example.com/cb"]}}""", false)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["http://localhost:8080/google/callback"]}}""", true)]
+    [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["ftp://x.example.com/cb"]}}""", false)]
+    [InlineData("""{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"web":{}}}}}}}}}}}""", false)]                // deeper than the file is
+    public void The_reader_takes_only_what_it_needs(string json, bool ok) =>
+        Assert.Equal(ok, ClientFile.Parse(Encoding.UTF8.GetBytes(json)).Content is not null);
+
+    [Fact]
+    public void The_reader_refuses_a_file_over_the_cap_and_an_empty_one()
+    {
+        Assert.Equal("google.file_too_big", ClientFile.Parse(new byte[ClientFile.MaxBytes + 1]).Error);
+        Assert.Equal("google.file_missing", ClientFile.Parse([]).Error);
+    }
+
+    [Fact]
+    public async Task Removing_the_client_revokes_every_grant_and_disconnects_everybody()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
+        var refresh = w.Stand.Refresh.Keys.Single();
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RemoveGoogleClient>(), new Base.Service.None())).Ok);
+        Assert.Contains(refresh, w.Stand.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+    }
+
+    [Fact]
+    public async Task A_different_client_id_revokes_the_old_grants_and_the_same_one_does_not()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
+        var refresh = w.Stand.Refresh.Keys.Single();
+        // the same id with a new secret: nobody is disconnected
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-client", "standin-secret"))).Ok);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_connection"));
+        Assert.DoesNotContain(refresh, w.Stand.Revoked);
+        // another id: the old grant is revoked and the connection is gone
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-other", "standin-secret"))).Ok);
+        Assert.Contains(refresh, w.Stand.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_client where client_id = 'standin-other'"));
+    }
+}
