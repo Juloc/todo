@@ -1,0 +1,33 @@
+# State of the work (chief, 2026-12-04, before the move to the new machine)
+
+## Where todo stands
+
+- Live: **0.6.1** (tag `v0.6.1`, `main`). `dev` holds the 1.0 decisions on top (see the 2026-12-04 block in [DECISIONS.md](DECISIONS.md)).
+- Way of working (owner, 2026-12-04): no mini releases; every feature of [SCOPE.md](SCOPE.md) is built on `dev` up to **1.0**; one release at 1.0 with the owner's yes. todo builds on the base's `dev` (base makes one release, 2.0.0).
+
+## Branches
+
+| Branch | What | State |
+|---|---|---|
+| `dev` | 1.0 decisions, push through the hub's notify, hub role `adult` | pushed |
+| `base-dev-outside` | Slice 1: sync to base dev, Google onto the base's outside accounts, todo's Google stopgap removed | stopped for the move; see its last commit (a `WIP:` subject means half done); not merged |
+| `base-1.2.0` | the old sync to base 1.2.0 | superseded by base 1.3.1 on `dev`; can be deleted |
+
+## The six slices to 1.0
+
+1. **Base dev + Google on the base** (`base-dev-outside`, in progress). Finish, `base/tools/check.sh` green, chief review, merge into `dev`.
+2. **Family:** share a private item, give an item to a person, rotation (whoever did it least, away is skipped), numbers per person; roles from the hub (`signin_roles=adult`), local accounts as fallback.
+3. **Checklists and projects:** the next step on Today; quick capture in one line (`#area @person` day word); push reminders through the hub's notify (connect scope `notify`).
+4. **Calendar:** door `plannable` and `progress` through the base's app connect (scope `plan`), a switch per person; calendar's tasks move to todo (owner's answer Q3/Q4 pending).
+5. **Other apps deliver** (notes, renovate, receipts, pantry "buy X") through the connect (scope `deliver`); life reads counts; the Shopping entry opens pantry.
+6. **AI:** sentence to item, steps with sizes, area and size proposals, the weekly "what is stuck" card; the tools per the owner's answer to Q1.
+
+## Waiting for the owner (in the JulOS chief's question round of 2026-12-04)
+
+- Q1 AI tools: "Everything" (as he said on 2026-12-02; recommended) / everything but deleting / keep the six of 0.6.1.
+- Q3 calendar's tasks: one-time import into todo (recommended) / start empty / keep both a while.
+- Q4 calendar's own read-only Google Tasks import: goes (recommended) / stays.
+
+## Next
+
+Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from the `brief` skill), then 3, 5 and 6; slice 4 with the calendar chat.
