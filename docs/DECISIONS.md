@@ -30,3 +30,18 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-04: **The "How it behaves" card shows no switches** (the mockup drew two checked ones). Reason: both behaviours are fixed in the sync (docs/GOOGLE-SYNC.md, section 2) and there is no setting behind them; a switch that does nothing would be a lie. They become switches when the owner asks for the choice.
 - 2026-12-04: **The sign-in door has no link to `/privacy`.** Reason: the base's door has no slot for an app's link and a base change was not asked for; the connection card links it. Asked of the base chief.
 
+
+## Decisions for 1.0 (chief, 2026-12-04, after the owner's "full speed to 1.0")
+
+- 2026-12-04: **Todo is built straight to 1.0 on `dev`, with every feature of SCOPE.md; no release before 1.0** (owner, through the JulOS chief). Reason: mini releases cost time and tokens; the live release of 1.0 needs his yes.
+- 2026-12-04: **Todo builds on the base's `dev` until base 2.0.0** (base chief). Reason: base makes one release at the end; the Google stopgap moves onto the base's outside accounts now, not at a later base release.
+- 2026-12-04: **0.6.1 is live, so from now on a migration only adds.** Reason: no second fresh start over real data.
+- 2026-12-04: **calendar and the other apps reach todo through the base's app-to-app connect** (scope `plan` for calendar, `deliver` for the others), not through app keys of todo's own. Reason: the base has the connect with scopes and sealed keys (CONTRACT-03); one way for every app.
+- 2026-12-04: **A household item given to a person stands on that person's Today;** the others see it folded under "For others". Reason: Today shows what is mine first, and nothing of the household is hidden.
+- 2026-12-04: **Rotation: anyone may tick a rotating chore, and the count follows who did it;** the next person is whoever did it least among the chosen people who are not away, ties in the fixed order. Any adult may mark any adult away (from, to). Reason: one household, trust between adults; the rule stays countable from the history.
+- 2026-12-04: **A tick inside a checklist is its state, not history;** the history is the completion of the item itself, and a project's steps are items with their own history. A chore may hold a checklist, which resets when the chore is done. Reason: the numbers are about the thing done, not about each packed sock.
+- 2026-12-04: **Quick capture is one line:** `#area`, `@person`, a day word (today, tomorrow, a weekday, a date; German and English); the rest is the title. Reason: the short form stays one field; nothing is guessed beyond these marks (the AI does more).
+- 2026-12-04: **Items other apps deliver are private to their person and stand under "New from apps" on All until sorted;** an app's area name is used when the person has that area. Reason: an app never creates areas (scope rule 4).
+- 2026-12-04: **life reads only counts per area and day; the menu's Shopping entry opens pantry** (its address from the hub's directory). Reason: scope rule 4 and "pantry owns the shopping list".
+- 2026-12-04: **The AI's weekly note is a card on Today on the person's first day of the week; the daily limit is the hub's.** Reason: no push yet, and one limit in one place.
+- 2026-12-04: **In 1.0 Google receives a checklist or a project as one task; its steps stay in todo.** Reason: Google moves subtasks only by `move` and forbids them under repeating tasks; the sync is complex enough. A step in Google that has a parent still comes in as an item.
