@@ -83,14 +83,20 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         object? owner = household ? null : c.UserId;
         var title = i.Title.Trim();
         var note = (i.Note ?? "").Trim();
-        if (i.Holds is null && await c.Tx.QueryAsync("select 1 from item where parent_id = $1 limit 1", r => r.GetInt32(0), c.Ct, id) is { Count: > 0 })
-            return new Error(ErrorKind.Invalid, "invalid", "The item still has lines or steps.", new Dictionary<string, string> { ["holds"] = "not_empty" });
+        var holds = i.Holds;
+        if (holds is null)
+        {
+            // an item with lines keeps holding; one that holds nothing yet but has children (a Google task with subtasks, before the import set it) becomes a checklist
+            var kids = await c.Tx.QueryAsync("select p.holds is not null from item p where p.id = $1 and exists (select 1 from item k where k.parent_id = p.id)", r => r.GetBoolean(0), c.Ct, id);
+            if (kids.Count > 0 && kids[0]) return new Error(ErrorKind.Invalid, "invalid", "The item still has lines or steps.", new Dictionary<string, string> { ["holds"] = "not_empty" });
+            if (kids.Count > 0) holds = "checklist";
+        }
         var changed = await c.Tx.ExecAsync($"""
             update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
                    rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, version = i.version + 1, updated_at = now()
-            where {Visible.Item} and i.id = $2 and i.version = $14
+            where {Visible.Item} and i.parent_id is null and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, i.Holds);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds);
         if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
         if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
         if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
@@ -133,7 +139,7 @@ public sealed class DeleteItem : Service<ItemVersion, None>
 
     protected override async ValueTask<Result<None>> Run(Call<ItemVersion> c)
     {
-        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.id = $2 and i.version = $3 and (i.owner_id is null or i.owner_id = $1)", c.Ct, c.UserId, c.In.Id, c.In.Version);
+        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.id = $2 and i.version = $3 and i.parent_id is null and (i.owner_id is null or i.owner_id = $1)", c.Ct, c.UserId, c.In.Id, c.In.Version);
         if (gone == 1) return new None();
         // not deleted: not found, or a private item that is only shared with the person (only its owner deletes it), or an older version
         var found = await Family.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct);
@@ -177,7 +183,7 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
         var mine = await c.Tx.QueryAsync("select item_id = $2 and done_by = $3 from completion where id = $1", r2 => r2.GetBoolean(0), c.Ct, c.In.CompletionId, c.In.ItemId, c.UserId);
         if (mine.Count == 0 || !mine[0]) return Error.Invalid("invalid", "That completion id belongs to something else.");
         await c.Tx.ExecAsync("update item set version = version + 1, state = case when rule_kind is null then 'done' else state end, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
-        await Items.ChoreDoneAsync(c.Tx, c.In.ItemId, c.Ct);
+        await Items.ChoreDoneAsync(c.Tx, c.In.ItemId, doneOn, c.Ct);
         await Items.ProjectChangedAsync(c.Tx, c.In.ItemId, c.Ct);
         return c.In.CompletionId;
     }
@@ -324,7 +330,8 @@ internal static class Items
     /// </summary>
     public static async ValueTask<(ItemRow Row, (DateOnly? Done, DateOnly? Due) Before)?> LockAsync(SqlTx tx, Guid me, Guid id, DateOnly day, bool later, CancellationToken ct)
     {
-        var locked = await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2 for update", r => r.GetInt32(0), ct, me, id);
+        // a line of a checklist is no completion's item (its tick is its state); a top item and a step of a project are
+        var locked = await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2 and not exists (select 1 from item p where p.id = i.parent_id and p.holds = 'checklist') for update", r => r.GetInt32(0), ct, me, id);
         if (locked.Count == 0) return null;
         var rows = await tx.QueryAsync($"select {ItemSql.Columns} from item i {ItemSql.Joins} where i.id = $1", ItemSql.Read, ct, id);
         (DateOnly? Done, DateOnly? Due) before = (null, null);
@@ -349,21 +356,30 @@ internal static class Items
     }
 
     /// <summary>
-    /// A chore that holds a checklist is done: its ticked lines open again for the next time (a tick of a line is its state, never a completion; docs/DECISIONS.md, 2026-12-04). Does nothing for
-    /// any other item. The lines' own version does not change: nothing else reads it.
+    /// A chore that holds a checklist is done: its ticked lines open again for the next time (a tick of a line is its state, never a completion; docs/DECISIONS.md, 2026-12-04). Only when the new
+    /// completion is the newest (a day entered afterwards, before a later one, leaves the lines as they are), and a taken-back completion does not close them again. Does nothing for any other item.
     /// </summary>
-    public static async ValueTask ChoreDoneAsync(SqlTx tx, Guid item, CancellationToken ct) =>
-        await tx.ExecAsync("update item k set state = 'open', updated_at = now() from item p where p.id = $1 and p.rule_kind is not null and k.parent_id = p.id and k.state = 'done'", ct, item);
+    public static async ValueTask ChoreDoneAsync(SqlTx tx, Guid item, DateOnly doneOn, CancellationToken ct) =>
+        await tx.ExecAsync("""
+            update item k set state = 'open', updated_at = now() from item p
+            where p.id = $1 and p.rule_kind is not null and k.parent_id = p.id and k.state = 'done'
+              and not exists (select 1 from completion c where c.item_id = p.id and c.done_on > $2)
+            """, ct, item, doneOn);
 
     /// <summary>
     /// After a step of a project was ticked, taken back, added or deleted (<paramref name="step"/> is the step; any other item does nothing): the project is done exactly while it has steps and none is open.
-    /// The project's own tick by hand is its completion; here nothing is recorded, the steps keep their own history.
+    /// The parent row is locked first, so two last ticks at once cannot both count an open step and leave the project open. A project closed BY HAND (it has a completion of its own) opens again only when a
+    /// step is <paramref name="added"/>. The state changes without a new version: the project's form must not be refused for a change it did not make (the page shows the state, nothing else reads it).
     /// </summary>
-    public static async ValueTask ProjectChangedAsync(SqlTx tx, Guid step, CancellationToken ct) =>
+    public static async ValueTask ProjectChangedAsync(SqlTx tx, Guid step, CancellationToken ct, bool added = false)
+    {
+        await tx.ExecAsync("select 1 from item where id = (select parent_id from item where id = $1) for update", ct, step);
         await tx.ExecAsync("""
-            update item p set state = case when p.state = 'open' then 'done' else 'open' end, version = p.version + 1, updated_at = now()
+            update item p set state = case when p.state = 'open' then 'done' else 'open' end, updated_at = now()
             where p.id = (select parent_id from item where id = $1) and p.holds = 'project' and p.state <> 'dropped'
               and exists (select 1 from item k where k.parent_id = p.id)
               and (p.state = 'open') = not exists (select 1 from item k where k.parent_id = p.id and k.state <> 'done')
-            """, ct, step);
+              and (p.state = 'open' or $2 or not exists (select 1 from completion c where c.item_id = p.id))
+            """, ct, step, added);
+    }
 }

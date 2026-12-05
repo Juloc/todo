@@ -41,7 +41,7 @@ public sealed class AddLine : Service<LineInput, Guid>
             insert into item (id, owner_id, parent_id, title, position, created_by)
             select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4 from item p where p.id = $2
             """, c.Ct, made, c.In.Parent, c.In.Title.Trim(), c.UserId);
-        await Items.ProjectChangedAsync(c.Tx, made, c.Ct);
+        await Items.ProjectChangedAsync(c.Tx, made, c.Ct, added: true);
         return made;
     }
 }

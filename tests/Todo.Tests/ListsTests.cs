@@ -260,4 +260,57 @@ public class ListsTests
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Cleo.Token, ("text", "Mow #garden"), ("next", "/"))).StatusCode);
         Assert.Equal(DBNull.Value, await k.SqlAsync("select area_id from item where title = 'Mow #garden'"));
     }
+
+    [Fact]
+    public async Task A_child_is_changed_only_through_the_line_services()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (list, lines) = await HolderAsync(k, w.Ben.Id, "checklist", "Pack the bag", "Socks");
+        (string, string)[] Form() => [("title", "Renamed"), ("whose", "mine"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("holds", "project")];
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{lines[0]}/edit", w.Ben.Token, Form())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{lines[0]}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{lines[0]}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"))).StatusCode);
+        Assert.Equal("Socks", await k.SqlAsync("select title from item where id = $1", lines[0]));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where id = $1", lines[0]));
+    }
+
+    [Fact]
+    public async Task A_parent_without_holds_that_has_children_becomes_a_checklist_when_saved_and_a_backdated_tick_leaves_the_lines()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (list, lines) = await HolderAsync(k, w.Ben.Id, "checklist", "Imported", "Sub");
+        await k.SqlAsync("update item set holds = null where id = $1", list);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{list}/edit", w.Ben.Token,
+            [("title", "Imported"), ("whose", "mine"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("holds", "none")])).StatusCode);
+        Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", list));
+
+        var chore = Guid.CreateVersion7();
+        var line = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, title, holds, rule_kind, rule_n, rule_unit, starts_on) values ($1, $2, 'Weekly shop', 'checklist', 'after', 7, 'day', current_date - 30)", chore, w.Ben.Id);
+        await k.SqlAsync("insert into item (id, owner_id, parent_id, title, position, state) values ($1, $2, $3, 'Milk', 1, 'done')", line, w.Ben.Id, chore);
+        await k.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, source) values ($1, $2, $3, current_date, now(), 'tap')", Guid.CreateVersion7(), chore, w.Ben.Id);
+        var back = DateTime.UtcNow.AddDays(-5).ToString("yyyy-MM-dd");
+        await k.PostAsync($"/items/{chore}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("on", back), ("next", "/"));
+        Assert.Equal("done", await StateAsync(k, line));          // entered for a day before the newest: the lines stay as they are
+    }
+
+    [Fact]
+    public async Task A_project_closed_by_hand_stays_closed_when_a_step_changes_and_opens_when_one_is_added()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (project, steps) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand", "Prime");
+        await k.PostAsync($"/items/{project}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
+        Assert.Equal("done", await StateAsync(k, project));
+        await k.PostAsync($"/items/{steps[0]}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
+        Assert.Equal("done", await StateAsync(k, project));
+        var version = await k.SqlAsync("select version from item where id = $1", project);
+        await k.PostAsync($"/items/{steps[1]}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
+        Assert.Equal(version, await k.SqlAsync("select version from item where id = $1", project));          // a state change by the steps does not bump the form's version
+        await LineAsync(w, w.Ben.Token, project, "add", title: "Clean the brushes");
+        Assert.Equal("open", await StateAsync(k, project));
+    }
 }
