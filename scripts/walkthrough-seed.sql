@@ -95,3 +95,9 @@ insert into item (id, owner_id, parent_id, title, position, state) values
 insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source)
 select gen_random_uuid(), '00000000-0000-7000-8000-000000000136', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1),
        current_date - 2, (current_date - 2) + time '10:00', (current_date - 2) + time '10:00', null, 'tap';
+
+-- milestone 4: a private item with the planning fields (an urgent one that may be split into parts), the switch of the first person turned on
+insert into item (id, owner_id, area_id, title, due_on, minutes, min_part_minutes, splittable, not_before, priority) values
+  ('00000000-0000-7000-8000-000000000141', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), null,
+   'Sort the winter clothes', current_date + 9, 120, 30, true, current_date + 2, 1);
+insert into person_plan (user_id) select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1;

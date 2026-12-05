@@ -121,6 +121,20 @@ create table person_away   (id, user_id, from_on date, to_on date, check (from_o
 - **Who may do what with a shared private item:** the people it is shared with read it, tick it, remove a completion and edit its fields (title, rhythm, note, size, given to); only the owner deletes it, changes its sharing, or makes it the household's. A person who is not the owner cannot make a private item the household's or take it over. Removing a person's share removes them as assignee and from the rotation of that item, and from nothing else (their completions stay).
 - **Household to private** clears the item's assignment (the person gives it again); **private to household** removes its shares (everyone sees it).
 
+### Milestone 4, calendar (`007_calendar.sql`, adds only)
+
+```sql
+alter table item add column priority smallint not null default 2 check (priority between 1 and 3);   -- 1 urgent .. 3 later
+alter table item add column min_part_minutes smallint, add column splittable boolean not null default false, add column not_before date, add column imported_from text;
+create unique index on item (imported_from) where imported_from is not null;                           -- 'calendar:<id>': a second import changes nothing
+create table person_plan  (user_id pk, since);                                                         -- the switch "Plan my items in the calendar"; a row means on
+create table plan_change  (seq bigint identity, item_id, reset boolean, at timestamptz);               -- the change sequence the cursor reads
+create table calendar_import (id, user_id, body text <= 1 MiB, created_at);                            -- the uploaded file while its preview is looked at (one per administrator, a day)
+```
+
+- **The change log** is filled by triggers on `item`, `completion`, `item_share` and `area`, so no write path can forget it (like `google_item_changed`). A child's change also logs its parent. A change of an item's owner or parent, and every change of a share, is a `reset` entry: an item may then have left a person without a row of its own, so the reader answers 410. The log keeps the last 10,000 entries (pruned every 200th).
+- **The cursor** is opaque (`p1:<seq>:<fingerprint of the people who plan>`). It trails the newest change by five seconds, so a transaction that had not committed yet is never skipped; what is read twice, calendar writes twice. It expires (410 `cursor_expired`, "read everything") when it is older than the log, when a `reset` lies after it, when the people who plan changed (the fingerprint), or when more than 2000 items changed.
+
 ## 4. The rule and the numbers (pure, carried over from 0.2.1 with their tests)
 
 `Recurrence.Next(rule, startsOn, lastDoneOn?, lastDueOn?)` and `ItemStats.Of(completions, today)` are the tested pure code of 0.2.1 (`Recurrence`, `ChoreStats`), moved into `Logic/` with their tests. Unchanged behaviour:
@@ -210,18 +224,19 @@ Colours only from tokens and the accent (COLOR-01); the person tones differ in l
 
 - **2, the family:** built, see sections 2, 3 (tables and rules), 6 (services) and 7 (pages). Roles per app come from the hub (the base sends the app's roles, `admin` and `member`).
 - **3, checklists and projects:** built (sections 2, 3 and 6); quick capture is built, the pushes are not. Push reminders only when the hub offers notify to apps; until then the calendar block.
-- **4, calendar:** the door below. It needs app keys, which base 1.0 does not have: tell the base chief when milestone 4 starts, and base builds them (calendar needs them too). `[ServiceEndpoint]` with the Door area exists.
+- **4, calendar:** built (todo's side): the door of section 9, the person's switch, the planning fields of an item, and the one-time import of calendar 0.2.0's tasks. Calendar connects through the base's app-to-app connect with the scope `plan`; the order of the switch day is in [DEPLOY.md](DEPLOY.md).
 - **5, the AI:** through base 1.0's AI client and the hub; all changes as proposals; a daily limit per person.
 - **6, everything comes in:** the door `/api/v1/items` for other apps with `app_key` (`can`: `deliver`); Google Tasks both ways (`tasks`), each person's own connection ([GOOGLE-SYNC.md](GOOGLE-SYNC.md); the tables are in `Migrations/002_google.sql`, the code in `Integrations/`, `Workers/` and `Service/Google/`); pantry owns the shopping list (a menu entry that opens pantry; pantry may deliver "buy X"); life reads counts of what was done per area and day, no titles unless allowed.
 
-## 9. The interface for calendar (milestone 4; agreed with the calendar chat on 2026-11-27 and 2026-11-29)
+## 9. The interface for calendar (milestone 4; agreed with the calendar chat on 2026-11-27, 2026-11-29 and 2026-12-04)
 
-A door of its own (SEC-07) under `/api/v1`, calendar's app key with `can = {plan}`. Unchanged from the 0.2.x architecture except the names (`item` for `task`):
+A door of its own (SEC-07), `PlanDoor`, under `/api/v1`. Calendar is an app connected through the base's app-to-app connect (CONTRACT-03) with the scope `plan`, which todo declares once in `TodoHost` (`ConnectOptions.Scopes`, its text `connect.scope.plan`); the base keeps the key sealed, counts wrong keys per address and stops a taken-back key at once. The services carry `[ServiceEndpoint]` in the area `Door`.
 
-- calendar registers its people by the hub's `sub` (`PUT /api/v1/planners`); todo answers only for people who sign in through the hub in both apps and whose switch is on. Local accounts are never matched.
-- `GET /api/v1/plannable?since=<cursor>`: open items with `(id, occurrence)`, a version per item, title, area, minutes, due, priority, state; never a note. An opaque cursor over a change sequence; `410 cursor_expired` means a full read.
-- `PUT /api/v1/items/{id}/{occurrence|-}/progress`: planned, done or skipped, with `at`. Done writes a completion with `source = 'calendar'`; the first app to tick it off wins.
+- **The person is never the key's.** Every call is about people named by the hub's `sub`. Todo answers only for a person who signs in through the hub (`users.hub_sub`), is a person of the household (`Family.Person`) and has the switch **Plan my items in the calendar** on (Settings, Calendar, `/settings/calendar`; off for everybody until they turn it on; a row in `person_plan`). A local account is never matched. There is no registration call: the switch is the registration.
+- `GET /api/v1/plannable?since=<cursor>` (`ReadPlannable`): for each such person, their open items as they see them (`Visible.ItemFor`, the same fragment as the pages: the household's, their own private ones, the ones shared with them), and the next open step of each open project. Each item: `id`, `occurrence` (the due day of a chore's open occurrence, else `-`), `version`, `title`, `project`, `area` (a private area of another person never shows), `minutes`, `minPartMinutes`, `splittable`, `dueOn` (derived for a chore), `notBefore`, `priority`, `state`. **Never a note.** Without `since` it is a full read (`full: true`); with a cursor only what changed, with `gone` for ids that no longer exist, and `state` other than `open` meaning stop planning it. `410 cursor_expired` means read everything (section 3, the cursor).
+- `PUT /api/v1/items/{id}/{occurrence|-}/progress` (`ReportProgress`) with `{sub, state, at}`: `planned`, `done` or `skipped`. `done` writes a completion with `source = 'calendar'` by that person through the same rules as the tick (`Items.AddCompletionAsync`, one place with `Complete`); it is idempotent and the first app to tick wins (a done task, or a chore occurrence that is settled already, answers `changed: false`). `planned` and `skipped` are acknowledged and change nothing (calendar owns the planning). An item the person does not see, however the id was guessed, is 404; a switch that is off, a local account and an unknown `sub` are all 403 `plan.off`; a chore occurrence that is not the open one is 400 `occurrence.unknown`; a project, a dropped or paused item and a checklist line cannot be reported (`item.not_plannable`, `item.closed`, `item.paused`).
 - Without todo, calendar keeps planning what it last read.
+- **The one-time import** of calendar 0.2.0's tasks is an administrator's page (`/settings/calendar/import`, `[NoTool]`, step-up): upload the JSON file of calendar's export (version 1, at most 1 MiB, strict UTF-8), a preview with counts per calendar person, a choice of the todo person each one goes to (or skip), then one transaction. `CalendarFile` (pure) reads and checks the file; `StageCalendarImport`, `ReadCalendarImport` and `RunCalendarImport` are the services. Each task becomes a private item of the mapped person (areas by name, private; an area of the same name is used), a done task has one completion with source `calendar` at its `doneAt`, a dropped task is skipped, and `imported_from = 'calendar:<id>'` makes a second import change nothing.
 
 ## 10. Decided in the review (base chief, 2026-12-01)
 

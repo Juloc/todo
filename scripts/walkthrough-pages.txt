@@ -20,6 +20,11 @@
 /items/00000000-0000-7000-8000-000000000131/edit
 /items/00000000-0000-7000-8000-000000000132
 /items/00000000-0000-7000-8000-000000000132/edit
+# milestone 4: an item with the planning fields (its page and its form), the calendar settings and the import page of an administrator
+/items/00000000-0000-7000-8000-000000000141
+/items/00000000-0000-7000-8000-000000000141/edit
+/settings/calendar
+/settings/calendar/import
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
 /completions/{{select id from completion order by id limit 1}}/take-back?next=%2F
