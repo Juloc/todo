@@ -12,12 +12,19 @@ public sealed record AreaRow(Guid Id, string Name, string Icon, bool Household, 
 
 /// <summary>
 /// An open item as Today and the list need it: its rule (or its one-off day), its area, and what its history says (the newest day done, the newest due day a completion settled).
-/// <see cref="Rule"/> is null for a one-off item.
+/// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today.
 /// </summary>
 public sealed record ItemRow(
     Guid Id, string Title, bool Household, string? AreaName, string? AreaIcon,
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
-    DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false);
+    DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
+    string? Holds = null, string? Under = null);
+
+/// <summary>
+/// A line of a checklist or a step of a project, as the item's page shows it (<see cref="State"/> open or done). A line's tick is its state alone; a step has its own completions, so
+/// <see cref="CompletionId"/> is its newest one (to take it back), null for a line and for an open step.
+/// </summary>
+public sealed record LineRow(Guid Id, string Title, string State, int Version, Guid? CompletionId);
 
 /// <summary>An account that may be given an item or share one: active, with todo's role <c>admin</c> or <c>member</c> (both are adults).</summary>
 public sealed record PersonRow(Guid Id, string Name);
@@ -62,4 +69,4 @@ public sealed record LegendEntry(int Tone, string? Name, int Times, bool Others 
 public sealed record ItemView(
     ItemRow Item, string Note, Guid? AreaId, DateOnly Today, DateOnly? Due, int LateDays,
     CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine,
-    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday);
+    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines);

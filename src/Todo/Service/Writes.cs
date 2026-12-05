@@ -15,12 +15,14 @@ public sealed record ItemWho(Guid[]? Share, Guid? Assignee, Guid[] Rotation);
 
 /// <summary>
 /// An item as the form sends it. <see cref="Id"/> null makes a new one; <see cref="Comes"/> is "after", "every", "weekdays" or "once". The input checks itself (FORM-02): every
-/// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular). <see cref="KeepWhose"/> (a change only): the form did not ask whose it is or in which area, so both stay as they are (a person a private item is shared with gets no such fields).
+/// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular). <see cref="Holds"/> is "checklist" (lines without order or dates), "project" (ordered steps, a task) or null; an item that still has lines cannot stop holding. <see cref="KeepWhose"/> (a change only): the form did not ask whose it is or in which area, so both stay as they are (a person a private item is shared with gets no such fields).
 /// </summary>
 public sealed record ItemInput(
     Guid? Id, int Version, string Title, string Note, bool Household, Guid? AreaId,
-    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false)
+    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false, string? Holds = null)
 {
+    public static readonly string[] HoldKinds = ["checklist", "project"];
+
     public static readonly string[] Kinds = ["after", "every", "weekdays", "once"];
 
     public Error? Check()
@@ -36,6 +38,8 @@ public sealed record ItemInput(
             else if (Days is < 1 or > 127) v.Fail("days", Validator.Required);
         }
         if (Minutes is { } m && (m < 1 || m > 600)) v.Fail("minutes", Validator.OutOfRange);
+        if (Holds is not null && Array.IndexOf(HoldKinds, Holds) < 0) v.Fail("holds", Validator.NotValid);
+        else if (Holds == "project" && comes != "once") v.Fail("holds", Validator.NotValid);          // a project is done once; a chore holds a checklist at most
         if (ForWhom is { } who)
         {
             if (who.Share is { Length: > SaveSharing.Max }) v.Fail("share", Validator.OutOfRange);
@@ -79,13 +83,16 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         object? owner = household ? null : c.UserId;
         var title = i.Title.Trim();
         var note = (i.Note ?? "").Trim();
+        if (i.Holds is null && await c.Tx.QueryAsync("select 1 from item where parent_id = $1 limit 1", r => r.GetInt32(0), c.Ct, id) is { Count: > 0 })
+            return new Error(ErrorKind.Invalid, "invalid", "The item still has lines or steps.", new Dictionary<string, string> { ["holds"] = "not_empty" });
         var changed = await c.Tx.ExecAsync($"""
             update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
-                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, version = i.version + 1, updated_at = now()
+                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, i.Holds);
         if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
+        if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
         if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
         if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
         if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
@@ -170,6 +177,8 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
         var mine = await c.Tx.QueryAsync("select item_id = $2 and done_by = $3 from completion where id = $1", r2 => r2.GetBoolean(0), c.Ct, c.In.CompletionId, c.In.ItemId, c.UserId);
         if (mine.Count == 0 || !mine[0]) return Error.Invalid("invalid", "That completion id belongs to something else.");
         await c.Tx.ExecAsync("update item set version = version + 1, state = case when rule_kind is null then 'done' else state end, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
+        await Items.ChoreDoneAsync(c.Tx, c.In.ItemId, c.Ct);
+        await Items.ProjectChangedAsync(c.Tx, c.In.ItemId, c.Ct);
         return c.In.CompletionId;
     }
 }
@@ -280,10 +289,10 @@ internal static class Items
         var rule = i.Rule;
         var made = Ids.New();
         await c.Tx.ExecAsync("""
-            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by, holds)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             """, c.Ct, made, i.Household ? null : c.UserId, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId, i.Holds);
         if (i.ForWhom is { } who && await ApplyWhoAsync(c.Tx, c.UserId, made, i.Household ? null : c.UserId, i.Household, rule is not null, who, c.Ct) is { } whoProblem) return whoProblem;
         return made;
     }
@@ -329,10 +338,32 @@ internal static class Items
     }
 
     /// <summary>After a removal or a restore: the version grows, and a one-off item is done exactly while it has a completion.</summary>
-    public static async ValueTask HistoryChangedAsync(SqlTx tx, Guid item, CancellationToken ct) =>
+    public static async ValueTask HistoryChangedAsync(SqlTx tx, Guid item, CancellationToken ct)
+    {
         await tx.ExecAsync("""
             update item set version = version + 1, updated_at = now(),
                    state = case when rule_kind is not null then state when exists (select 1 from completion where item_id = $1) then 'done' else 'open' end
             where id = $1
             """, ct, item);
+        await ProjectChangedAsync(tx, item, ct);
+    }
+
+    /// <summary>
+    /// A chore that holds a checklist is done: its ticked lines open again for the next time (a tick of a line is its state, never a completion; docs/DECISIONS.md, 2026-12-04). Does nothing for
+    /// any other item. The lines' own version does not change: nothing else reads it.
+    /// </summary>
+    public static async ValueTask ChoreDoneAsync(SqlTx tx, Guid item, CancellationToken ct) =>
+        await tx.ExecAsync("update item k set state = 'open', updated_at = now() from item p where p.id = $1 and p.rule_kind is not null and k.parent_id = p.id and k.state = 'done'", ct, item);
+
+    /// <summary>
+    /// After a step of a project was ticked, taken back, added or deleted (<paramref name="step"/> is the step; any other item does nothing): the project is done exactly while it has steps and none is open.
+    /// The project's own tick by hand is its completion; here nothing is recorded, the steps keep their own history.
+    /// </summary>
+    public static async ValueTask ProjectChangedAsync(SqlTx tx, Guid step, CancellationToken ct) =>
+        await tx.ExecAsync("""
+            update item p set state = case when p.state = 'open' then 'done' else 'open' end, version = p.version + 1, updated_at = now()
+            where p.id = (select parent_id from item where id = $1) and p.holds = 'project' and p.state <> 'dropped'
+              and exists (select 1 from item k where k.parent_id = p.id)
+              and (p.state = 'open') = not exists (select 1 from item k where k.parent_id = p.id and k.state <> 'done')
+            """, ct, step);
 }
