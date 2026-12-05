@@ -25,6 +25,7 @@
 /items/00000000-0000-7000-8000-000000000141/edit
 /settings/calendar
 /settings/calendar/import
+/settings/calendar/import?stage=00000000-0000-7000-8000-000000000151
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
 /completions/{{select id from completion order by id limit 1}}/take-back?next=%2F

@@ -40,7 +40,7 @@ public sealed class CalendarPage(ReadPlanSwitch read, SavePlanSwitch save) : Pag
         if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub")));
         page.Add(new Card("calendar.switch_title", new Form("/settings/calendar",
             new FormSwitch("on", "calendar.switch", Form, _switch.On, "calendar.switch_hint"),
-            new Button("common.save", ButtonKind.Primary))));
+            new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
         if (_admin)
             page.Add(new Card("calendar.import_title", new El(Tag.P, new T("calendar.import_text")).Class("muted"), new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Quiet)));
     }
@@ -114,7 +114,7 @@ public sealed class CalendarImportPage(ReadCalendarImport read, RunCalendarImpor
                 new Say("calendar.counts", ("open", N(count.Open)), ("done", N(count.Done)), ("dropped", N(count.Dropped)), ("areas", N(count.Areas)))));
             fields.Add(new FormSelect("to_" + k, "calendar.map_to", Form, [.. choices], same?.Id.ToString("D") ?? ""));
         }
-        fields.Add(new Button("calendar.import_run", ButtonKind.Primary) );
+        fields.Add(new Button("calendar.import_run", ButtonKind.Primary) { IconName = Ic.Check });
         page.Add(new Card("calendar.preview_title", new Form(Path, [.. fields]) { Layout = "stack" }));
         page.Add(new El(Tag.P, new T("calendar.import_rules")).Class("muted").Class("small"));
     }

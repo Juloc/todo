@@ -101,3 +101,8 @@ insert into item (id, owner_id, area_id, title, due_on, minutes, min_part_minute
   ('00000000-0000-7000-8000-000000000141', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), null,
    'Sort the winter clothes', current_date + 9, 120, 30, true, current_date + 2, 1);
 insert into person_plan (user_id) select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1;
+
+-- the file of calendar's export staged by the first person (the administrator of the walkthrough), so the preview of the import is walked with a calendar person in it
+insert into calendar_import (id, user_id, body) select '00000000-0000-7000-8000-000000000151', id,
+  '{"version":1,"exportedAt":"2026-12-05T08:00:00Z","people":[{"id":"00000000-0000-7000-8000-00000000c001","name":"Sam"}],"areas":[],"tasks":[{"id":"00000000-0000-7000-8000-00000000e001","personId":"00000000-0000-7000-8000-00000000c001","title":"Sort the shed","note":"","minutes":30,"splittable":false,"priority":2,"state":"open","source":"hand","createdAt":"2026-11-01T10:00:00Z","updatedAt":"2026-11-01T10:00:00Z"}]}'
+from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1;
