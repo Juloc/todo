@@ -6,6 +6,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Todo.Google;
+using Todo.Services;
 
 namespace Todo;
 
@@ -41,9 +42,13 @@ public static class TodoHost
             new("/settings/google", "nav.google", "cloud", "items.read", Foot: true, MenuOnly: true),
             // who is away stands in the person menu too: any adult marks any adult away, and the chores that take turns skip them
             new("/settings/away", "nav.away", "plane", "items.read", Foot: true, MenuOnly: true),
+            // whether calendar plans a person's items, and (for an administrator) the import of calendar's tasks
+            new("/settings/calendar", "nav.calendar", "calendar", "items.read", Foot: true, MenuOnly: true),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
-        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
+        // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
+        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools, PlanDoor.ConnectScope] },
+        Doors = [PlanDoor.Door],
         // Google Tasks: the base connects a person's Google account (the doors /outside/google/connect and /callback, the sealed tokens, the revoke queue); the sync keeps only its own columns (docs/GOOGLE-SYNC.md)
         Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         Roles =
