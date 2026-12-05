@@ -2,6 +2,7 @@ using System.Text.Json;
 using Base.Core;
 using Base.Data;
 using Base.Service;
+using Base.Web;
 using Base.Web.Settings;
 using Npgsql;
 using Todo.Data;
@@ -13,25 +14,35 @@ namespace Todo.Google;
 /// One run of the sync for one person (docs/GOOGLE-SYNC.md, section 3): pull every chosen list since its cursor, then work the outbox. Every change it makes in Todo runs in a transaction with
 /// <c>todo.sync = on</c> (no echo), and whether a pair changed is decided by the fingerprint of its fields against what both sides last agreed on, never by a clock alone.
 /// </summary>
-internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, GoogleTokens tokens, GoogleClient client, GoogleWriter writer, Zones zones, SettingsStore settings, TimeProvider clock)
+internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, OutsideTokens tokens, GoogleClient client, GoogleWriter writer, Zones zones, SettingsStore settings, TimeProvider clock)
 {
     public const int MaxLinks = 2000, MaxWritesPerRun = 40;
 
-    /// <summary>Runs once for a person. Returns whether it changed anything on either side. Errors of the network or the quota end the run and set the back-off; they never escape.</summary>
+    /// <summary>
+    /// Runs once for a person. Returns whether it changed anything on either side. Errors of the network or the quota end the run and set the back-off; they never escape. The access token is the base's
+    /// (<see cref="OutsideTokens"/>: refreshed one at a time, a refused refresh token or a second 401 turns the connection into "connect again").
+    /// </summary>
     public async Task<bool> RunAsync(Guid userId, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
         {
-            try { return await RunOnceAsync(userId, ct); }
-            catch (GoogleException e) when (e.Failure == GoogleFailure.Auth && attempt == 0)
+            string? token;
+            try { token = await tokens.AccessTokenAsync(userId, GoogleProvider.Name, ct); }
+            catch (OutsideException e)
             {
-                // one 401 is no reason to give up: the saved access token may just be stale. One refresh is forced and the run goes again; a refused refresh token sets needs_reconnect there
-                await store.ExpireAccessAsync(userId, ct);
+                // the account could not be asked for a token right now: back off, the connection stays
+                await store.RunFailedAsync(userId, "Token" + e.Failure, ct);
+                return false;
             }
-            catch (GoogleException e) when (e.Failure is GoogleFailure.Auth or GoogleFailure.InvalidGrant)
+            if (token is null) return false;                         // not connected, or the base set "connect again" (a refused refresh token)
+            try { return await RunOnceAsync(userId, token, ct); }
+            catch (GoogleException e) when (e.Failure == GoogleFailure.Auth)
             {
-                await store.SetStatusAsync(userId, "needs_reconnect", "invalid_grant", ct);
-                await store.LogAsync(userId, "error", "Google refused the connection: connect again.", ct);
+                // one 401 is no reason to give up: the saved access token may just be stale. The base notes it and says whether to ask for a fresh token once more, or the person must connect again
+                var verdict = await tokens.RejectedAsync(userId, GoogleProvider.Name, token, ct);
+                if (verdict == OutsideRejection.Retry && attempt == 0) continue;
+                if (verdict == OutsideRejection.Reconnect) await store.LogAsync(userId, "error", "Google refused the connection: connect again.", ct);
+                else await store.RunFailedAsync(userId, e.Failure.ToString(), ct);
                 return false;
             }
             catch (GoogleException e)
@@ -43,10 +54,8 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, GoogleT
         }
     }
 
-    private async Task<bool> RunOnceAsync(Guid userId, CancellationToken ct)
+    private async Task<bool> RunOnceAsync(Guid userId, string token, CancellationToken ct)
     {
-        var token = await tokens.AccessAsync(userId, ct);
-        if (token is null) return false;                         // not connected, or the connection was just set to needs_reconnect
         var zone = await ZoneOfAsync(userId, ct);
         var changed = false;
         foreach (var list in await store.ChosenListsAsync(userId, ct))

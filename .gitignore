@@ -7,7 +7,9 @@ __pycache__/
 *.pyc
 .claude/
 TestResults/
-# local data folder of an app started with dotnet run (secret.key lives there)
-data/
+# run-time folder of an app started with dotnet run: it only holds these two files (on Windows it is the same folder as src/Todo/Data, so no bare "data/" here)
+/data/
+secret.key
+install.json
 shots/
 core.[0-9]*

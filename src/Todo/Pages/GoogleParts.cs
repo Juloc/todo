@@ -1,4 +1,5 @@
 using Base.Ui;
+using Base.Web;
 using Todo.Google;
 
 namespace Todo.Pages;
@@ -75,7 +76,7 @@ internal sealed class Connection(GoogleCard card) : IComponent
 
     // the connect is a form of its own door (the session's token and the own origin are checked there)
     private static IComponent ConnectCluster(string label) =>
-        GBits.Cluster(new Form("/google/connect", new Button(label, ButtonKind.Primary) { IconName = "cloud" }) { Layout = "" });
+        GBits.Cluster(new Form(OutsidePaths.Connect(GoogleProvider.Name), new Button(label, ButtonKind.Primary) { IconName = "cloud" }) { Layout = "" });
 
     private void Connected(ref Html h)
     {
@@ -220,7 +221,7 @@ internal sealed class Removed(RemovedView[] rows) : IComponent
 }
 
 /// <summary>The newest events of the sync: a short line each, never the text of a task. The words come from the kind of the event, in the person's language.</summary>
-internal sealed class Events(LogLine[] lines) : IComponent
+internal sealed class Events(SyncLine[] lines) : IComponent
 {
     public void Write(ref Html h)
     {

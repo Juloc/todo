@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using Todo.Data;
 using Todo.Google;
 using Todo.Services;
@@ -11,14 +12,14 @@ namespace Todo.Pages;
 /// <summary>
 /// Settings, Google Tasks (docs/GOOGLE-SYNC.md, the mockup <c>todo/google</c> of the ui-designer): the connection, the lists to sync and linking one to a private area, how the sync behaves, what it removed (with Undo), the events,
 /// and for an administrator the set-up of the Google client (the file Google lets you download, or id and secret by hand). One page, one address: every button posts here with a <c>do</c> field and the answer leads back here.
-/// The connect itself is a door outside the pages (<c>POST /google/connect</c>, <see cref="GoogleDoors"/>); Google's way back comes to <c>/settings/google?finish=1</c> or <c>?google_error=…</c>.
+/// The connect itself is the base's door (<c>POST /outside/google/connect</c>, <see cref="OutsidePaths"/>); Google's way back lands here with <c>?outside=google&amp;result=ready|denied|failed|noclient</c>; a failure of a button leads here with <c>?google_error=…</c>.
 /// Calls: the card, the client (administrators), and the areas (only while a list is being linked).
 /// </summary>
-[Page(GoogleDoors.Card, "items.read")]
+[Page(GoogleProvider.ReturnPath, "items.read")]
 public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow,
     LinkGoogleList link, UnlinkGoogleList unlink, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient) : Page
 {
-    private const string Path = GoogleDoors.Card;
+    private const string Path = GoogleProvider.ReturnPath;
 
     private GoogleCard _card = default!;
     private GoogleClientView _client = new(false, "", []);
@@ -34,10 +35,12 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
     {
         _admin = c.Allows(BasePermissions.Settings);
         _origin = c.Origin;
-        _callback = _origin + GoogleDoors.Callback;
+        _callback = _origin + OutsidePaths.Callback(GoogleProvider.Name);
         _replace = c.Query("replace") == "1";
         var shown = c.Query("google_error");
-        _error = shown is { Length: > 0 and <= 60 } && (shown == "other" || shown.StartsWith("google.", StringComparison.Ordinal)) ? shown : null;
+        _error = shown is { Length: > 0 and <= 60 } && (shown == "other" || Known(shown)) ? shown : null;
+        // the base's callback says how it went with one of four words; "ready" is the card's own "one step left" (the flow waits for this session)
+        if (_error is null && c.Query("outside") == GoogleProvider.Name && c.Query("result") is ("denied" or "failed" or "noclient") and var result) _error = "google." + result;
 
         var card = await c.Run(read, new None());
         if (!card.Ok) { c.Fail(card.Error!); return; }
@@ -65,12 +68,15 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
     private static PageResult Back(string? hint = null, (string Name, int Value)[]? values = null, string fragment = "") =>
         hint is null ? PageResult.Redirect(Path + fragment) : PageResult.Redirect(Path + fragment, hint, values);
 
+    /// <summary>A code the page has a text for: Todo's own (<c>google.…</c>) and the base's outside accounts (<c>outside.…</c>, <c>err.outside.…</c>).</summary>
+    internal static bool Known(string code) => code.StartsWith("google.", StringComparison.Ordinal) || code.StartsWith("outside.", StringComparison.Ordinal);
+
     /// <summary>A failure leads back with a code the page knows how to say (a wait with its seconds); wrong fields of a form show the form again.</summary>
     private static PageResult Failed(Error e)
     {
         if (e.Kind == ErrorKind.TooMany) return PageResult.Redirect(Path, "hint.google_wait", [("n", Math.Clamp(e.RetryAfter, 1, 999))]);
         if (e.Fields is { Count: > 0 }) return PageResult.ShowAgain(e);
-        return PageResult.Redirect(Path + "?google_error=" + Uri.EscapeDataString(e.Code.StartsWith("google.", StringComparison.Ordinal) && e.Code.Length <= 60 ? e.Code : "other"));
+        return PageResult.Redirect(Path + "?google_error=" + Uri.EscapeDataString(Known(e.Code) && e.Code.Length <= 60 ? e.Code : "other"));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

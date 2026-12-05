@@ -5,9 +5,9 @@ using Todo.Logic;
 
 namespace Todo.Components;
 
-// STOPGAPS for the base (CODE-07, docs/ARCHITECTURE.md section 7): DayStrip and WeekSquares are written like base parts (a struct or record per entry, text keys, no LINQ and no
-// string built per row on the write path, no style attribute), so handing them over is a move, not a rewrite. The base chief chat is told. Their styles stand in Assets/app.css, marked the same way.
-// TickRows and the short date were stopgaps too; base 1.0.2 brought TickButton (label values, a done action) and h.ShortDate, and todo switched.
+// STOPGAP for the base (CODE-07, docs/ARCHITECTURE.md section 7): WeekSquares is written like a base part (a struct or record per entry, text keys, no LINQ and no string built per row on the write path, no style attribute), so handing it over is a move,
+// not a rewrite. The base has YearGrid (five shades of one colour, no legend); WeekSquares paints the tone of WHO did it most that week and names each person, so it stays until the base grows tones. Its styles stand in Assets/app.css, marked the same way.
+// The week strip is the base's WeekStrip now (TodayPage); TickRows and the short date were stopgaps too, and todo switched to TickButton and h.ShortDate with base 1.0.2.
 
 /// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
 internal static class Bits
@@ -56,33 +56,6 @@ internal static class Bits
 
     /// <summary>"household" or "mine", the last words of a row's second line.</summary>
     public static string Whose(bool household) { if (household) return "row.household"; return "row.mine"; }
-}
-
-/// <summary>
-/// The week as a strip (B2): seven days, each a link to that day (<c>/?day=…</c>), the weekday, the date and up to three dots for the things due on it, today marked and the day shown
-/// filled. A screen reader hears the day and the count. Without script it is plain links (PAGE-01).
-/// </summary>
-public sealed class DayStrip(StripDay[] days, string labelKey) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Nav); h.Class("day-strip"u8); h.AttrT(Attr.AriaLabel, labelKey);
-        foreach (var d in days)
-        {
-            h.Open(Tag.A); h.Class("strip-day"u8);
-            if (d.IsToday) h.Class("today"u8);
-            if (d.IsShown) { h.Class("shown"u8); h.Set(Attr.AriaCurrent, "date"); }
-            h.SetUrl(Attr.Href, "/?day=", Days.Text(d.Day));
-            h.Open(Tag.Span); h.Class("strip-wd"u8); h.T(Bits.WeekdayKeys[Recurrence.DayBit(d.Day)]); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("strip-n"u8); h.Number(d.Day.Day); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("strip-dots"u8); h.Set(Attr.AriaHidden, "true");
-            for (var k = 0; k < d.Due && k < 3; k++) { h.Open(Tag.I); h.Close(Tag.I); }
-            h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("strip.due", d.Due); h.Close(Tag.Span);
-            h.Close(Tag.A);
-        }
-        h.Close(Tag.Nav);
-    }
 }
 
 /// <summary>

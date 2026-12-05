@@ -32,3 +32,5 @@
 # the connections and the AI (1.0 step 6b), as they look without a hub: the connections page empty, the person's card
 /settings/connections
 /settings/ai
+# the Google Tasks page of Settings (not connected: the connect card, and for the administrator the set-up card)
+/settings/google

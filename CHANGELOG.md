@@ -2,6 +2,15 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **Todo runs on the base's `dev` (1.4.0, unreleased) and Google Tasks uses the base's outside accounts.** The sign-in at Google, the token store and the revoke queue are the base's now; Todo's own copy is deleted. The Google page looks and works as before.
+- **If you set Google up under 0.6: add `https://<your address>/outside/google/callback` as an authorised redirect URI in the Google console** (the old `.../google/callback` can stay or go). People who were connected **stay connected**: their tokens are moved and sealed again at the first start. Only connecting again, or another person connecting, needs the new address. The Google page says when the uploaded client file does not list it.
+- **A person whose connection cannot be moved is shown "connect again"** on the Google page, with their lists and links kept: this happens only when their stored token cannot be read (the data key changed), when it already said "connect again", or when it has no account. Connecting the same Google account again changes nothing of their lists.
+- Entering or replacing the Google client now asks you to confirm it is you (the base's rule for a secret), as it does for other secrets of the family.
+- A moved old token whose person already had a connection with the base is queued for revoking instead of being lost, a queued revoke of a person who is connected after the move is dropped (it could end their live grant), a person who is connected but lost their sync row gets it again, and connecting the real account over the placeholder of a connection that had no account label keeps the person's lists and links.
+- Todo's migration only adds (`004_google_outside.sql`); the old Google tables stay, empty, and are dropped by a later version.
+
 ## 0.6.1 (2026-12-04)
 
 - The image of 0.6.0 was never built (the stack file still pinned 0.5.0); 0.6.1 is the first published image of this content.

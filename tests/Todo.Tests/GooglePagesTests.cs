@@ -16,7 +16,7 @@ public class GooglePagesTests
     private const string Secret = "GOCSPX-never-in-any-answer-4711";
     private const string Id = "standin-1234567890abcdef.apps.googleusercontent.com";
 
-    private static string Good(string redirect = "http://localhost/google/callback") =>
+    private static string Good(string redirect = "http://localhost/outside/google/callback") =>
         $$$"""{"web":{"client_id":"{{{Id}}}","project_id":"p","client_secret":"{{{Secret}}}","redirect_uris":["{{{redirect}}}"],"auth_uri":"https://accounts.example.com/o"}}""";
 
     /// <summary>A multipart post as the page's file drop sends it: the session's token first, then the file.</summary>
@@ -51,14 +51,14 @@ public class GooglePagesTests
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), origin: false)).StatusCode);   // not from the own page
         var anon = await w.Http.PostAsync("/settings/google/client", new MultipartFormDataContent { { new StringContent(Good()), "file", "client.json" } });
         Assert.True(anon.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Redirect, anon.StatusCode.ToString());
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
 
         var ok = await UploadAsync(w, w.Anna, "client.json", Good());
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
         Assert.DoesNotContain("google_error", Location(ok));
-        Assert.Equal(1, await w.CountAsync("select count(*) from google_client"));
-        Assert.Equal(Id, (await w.Store.GetClientAsync())!.ClientId);
-        Assert.Equal(Secret, (await w.Store.GetClientAsync())!.ClientSecret);
+        Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients"));
+        Assert.Equal(Id, (await w.Svc<Base.Accounts.OutsideStore>().GetClientAsync("google"))!.ClientId);
+        Assert.Equal(Secret, (await w.Svc<Base.Accounts.OutsideStore>().GetClientAsync("google"))!.ClientSecret);
     }
 
     [Theory]
@@ -78,7 +78,7 @@ public class GooglePagesTests
         var res = await UploadAsync(w, w.Anna, name, content);
         Assert.Equal(HttpStatusCode.SeeOther, res.StatusCode);
         Assert.Contains("google_error=" + code, Location(res));
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
         // the card says it in words, and never echoes what was uploaded
         var shown = await PageAsync(w, w.Anna, "/settings/google?google_error=" + code);
         Assert.Contains("notice danger", shown);
@@ -93,7 +93,7 @@ public class GooglePagesTests
         var padding = new string(' ', ClientFile.MaxBytes);
         var res = await UploadAsync(w, w.Anna, "client.json", Good() + padding);                      // valid JSON, one byte class too many
         Assert.Contains("google.file_too_big", Location(res));
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
         // and the service itself does not trust the page
         var direct = await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClientFile>(), new ClientFileInput("client.json", Good() + padding));
         Assert.Equal("google.file_too_big", direct.Error!.Code);
@@ -123,7 +123,7 @@ public class GooglePagesTests
         Assert.Contains("stan…cdef.apps.googleusercontent.com", admin);
         Assert.DoesNotContain("stored, encrypted", await PageAsync(w, w.Ben));
         // at rest: the column holds the encrypted value only
-        Assert.DoesNotContain(Secret, (string)(await w.Kit.SqlAsync("select client_secret_enc from google_client"))!);
+        Assert.DoesNotContain(Secret, (string)(await w.Kit.SqlAsync("select secret_sealed from outside_clients"))!);
         // the by-hand form: a refused entry shows the form again, and the secret typed is not written back
         var again = await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "client"), ("client_id", "has space"), ("client_secret", Secret), ("_form", "client-form"));
         Assert.DoesNotContain(Secret, await again.Content.ReadAsStringAsync());
@@ -151,9 +151,9 @@ public class GooglePagesTests
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Ben.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Anna.Token))).StatusCode);
         await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "client_remove"));          // a member's post: the service refuses, nothing is removed
-        Assert.Equal(1, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients"));
         Assert.Equal(HttpStatusCode.SeeOther, (await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "client_remove"))).StatusCode);
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
     }
 
     [Fact]
@@ -200,13 +200,13 @@ public class GooglePagesTests
     {
         await using var w = await GoogleWorld.StartAsync();
         Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
-        var refresh = w.Stand.Refresh.Keys.Single();
+        var refresh = w.OAuth.Refresh.Keys.Single();
         Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RemoveGoogleClient>(), new Base.Service.None())).Ok);
-        Assert.Contains(refresh, w.Stand.Revoked);
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_client"));
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
+        Assert.Contains(refresh, w.OAuth.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_accounts"));
         Assert.Equal(0, await w.CountAsync("select count(*) from google_list"));
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_revoke_queue"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_revoke_queue"));
     }
 
     [Fact]
@@ -214,15 +214,15 @@ public class GooglePagesTests
     {
         await using var w = await GoogleWorld.StartAsync();
         Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
-        var refresh = w.Stand.Refresh.Keys.Single();
+        var refresh = w.OAuth.Refresh.Keys.Single();
         // the same id with a new secret: nobody is disconnected
         Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-client", "standin-secret"))).Ok);
-        Assert.Equal(1, await w.CountAsync("select count(*) from google_connection"));
-        Assert.DoesNotContain(refresh, w.Stand.Revoked);
+        Assert.Equal(1, await w.CountAsync("select count(*) from outside_accounts"));
+        Assert.DoesNotContain(refresh, w.OAuth.Revoked);
         // another id: the old grant is revoked and the connection is gone
         Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-other", "standin-secret"))).Ok);
-        Assert.Contains(refresh, w.Stand.Revoked);
-        Assert.Equal(0, await w.CountAsync("select count(*) from google_connection"));
-        Assert.Equal(1, await w.CountAsync("select count(*) from google_client where client_id = 'standin-other'"));
+        Assert.Contains(refresh, w.OAuth.Revoked);
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_accounts"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients where client_id = 'standin-other'"));
     }
 }

@@ -1,34 +1,24 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Todo.Google;
 
-/// <summary>Where Google's three services are. The real addresses are the defaults; the stand-in (GoogleStandIn) replaces them for tests and local runs.</summary>
-public sealed record GoogleUrls(string AuthUrl, string TokenUrl, string RevokeUrl, string TasksBase)
+/// <summary>Where Google's Tasks API is. The sign-in, the tokens and the revoke are the base's (outside accounts); a test names the address of its fake.</summary>
+public sealed record GoogleUrls(string TasksBase)
 {
-    public static readonly GoogleUrls Real = new("https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", "https://oauth2.googleapis.com/revoke", "https://tasks.googleapis.com/tasks/v1");
-
-    public bool IsStandIn => AuthUrl.StartsWith("/standin/", StringComparison.Ordinal);
-
-    /// <param name="origin">The address the server itself reaches the stand-in at (it runs inside the app).</param>
-    public static GoogleUrls StandIn(string origin) => new("/standin/google/auth", origin + "/standin/google/token", origin + "/standin/google/revoke", origin + "/standin/google/tasks/v1");
+    public static readonly GoogleUrls Real = new("https://tasks.googleapis.com/tasks/v1");
 }
 
-/// <summary>The one scope the app asks for and nothing else (docs/GOOGLE-SYNC.md, section 0): full access to the person's tasks, because the sync writes.</summary>
+/// <summary>The one scope the app asks for and nothing else (docs/GOOGLE-SYNC.md, section 0): full access to the person's tasks, because the sync writes. The base refuses a grant that comes back with another scope.</summary>
 public static class GoogleScopes
 {
     public const string Tasks = "https://www.googleapis.com/auth/tasks";
-
-    /// <summary>True only when what Google granted is exactly the one scope: more is refused (and revoked), less cannot write.</summary>
-    public static bool IsExactlyTasks(string granted) =>
-        granted.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().SequenceEqual([Tasks]);
 }
 
-public enum GoogleFailure { Auth, InvalidGrant, Forbidden, RateLimited, NotFound, Gone, Unavailable, Other }
+public enum GoogleFailure { Auth, Forbidden, RateLimited, NotFound, Gone, Unavailable, Other }
 
 /// <summary>A failed call, reduced to a fixed class. The text of Google's answer is never kept (it may carry names).</summary>
 public sealed class GoogleException(GoogleFailure failure, string code) : Exception(code)
@@ -36,7 +26,6 @@ public sealed class GoogleException(GoogleFailure failure, string code) : Except
     public GoogleFailure Failure { get; } = failure;
 }
 
-public sealed record TokenResponse(string AccessToken, string? RefreshToken, int ExpiresIn, string Scope);
 public sealed record GoogleListInfo(string Id, string Title);
 /// <summary>Up to <see cref="GoogleClient.MaxPages"/> pages of tasks. <c>NextPageToken</c> is null when the list was read to its end; else the next run goes on with it. <c>SkippedIds</c>: tasks that could not be read (the id when there was one, never text).</summary>
 public sealed record TaskPage(List<GoogleTask> Tasks, List<string?> SkippedIds, string? NextPageToken)
@@ -54,49 +43,6 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
     public GoogleUrls Endpoints => endpoints;
 
     public const int PageSize = 100, MaxPages = 10, MaxBodyBytes = 8 << 20, MaxLists = 20;
-
-    // ---------- sign-in and tokens ----------
-
-    public string AuthorizeUrl(string clientId, string redirectUri, string state, string verifier)
-    {
-        var q = new Dictionary<string, string>
-        {
-            ["response_type"] = "code", ["client_id"] = clientId, ["redirect_uri"] = redirectUri, ["scope"] = GoogleScopes.Tasks,
-            ["access_type"] = "offline", ["prompt"] = "consent select_account", ["include_granted_scopes"] = "false", ["state"] = state,
-            ["code_challenge"] = Pkce.Challenge(verifier), ["code_challenge_method"] = "S256",
-        };
-        return endpoints.AuthUrl + "?" + string.Join('&', q.Select(kv => kv.Key + "=" + Uri.EscapeDataString(kv.Value)));
-    }
-
-    public Task<TokenResponse> ExchangeCodeAsync(string clientId, string clientSecret, string code, string redirectUri, string verifier, CancellationToken ct) =>
-        TokenAsync(new() { ["grant_type"] = "authorization_code", ["code"] = code, ["redirect_uri"] = redirectUri, ["client_id"] = clientId, ["client_secret"] = clientSecret, ["code_verifier"] = verifier }, ct);
-
-    public Task<TokenResponse> RefreshAsync(string clientId, string clientSecret, string refreshToken, CancellationToken ct) =>
-        TokenAsync(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken, ["client_id"] = clientId, ["client_secret"] = clientSecret }, ct);
-
-    private async Task<TokenResponse> TokenAsync(Dictionary<string, string> form, CancellationToken ct)
-    {
-        using var res = await SendAsync(new HttpRequestMessage(HttpMethod.Post, endpoints.TokenUrl) { Content = new FormUrlEncodedContent(form) }, ct);
-        var body = await ReadAsync(res, ct);
-        if (!res.IsSuccessStatusCode)
-            throw new GoogleException(body.ValueKind == JsonValueKind.Object && body.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String && e.GetString() == "invalid_grant" ? GoogleFailure.InvalidGrant : Classify(res.StatusCode, body), "token");
-        if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("access_token", out var at) || at.GetString() is not { Length: > 0 } access) throw new GoogleException(GoogleFailure.Other, "token_shape");
-        return new TokenResponse(access, body.TryGetProperty("refresh_token", out var rt) ? rt.GetString() : null,
-            body.TryGetProperty("expires_in", out var ex) && ex.TryGetInt32(out var seconds) ? seconds : 3600, body.TryGetProperty("scope", out var sc) ? sc.GetString() ?? "" : "");
-    }
-
-    /// <summary>
-    /// True when the token is dead at Google: it answered 2xx, or 400 (an invalid token is revoked already). False for anything else (the network, 429, 5xx): the caller keeps the token queued and tries again later.
-    /// </summary>
-    public async Task<bool> RevokeAsync(string token, CancellationToken ct)
-    {
-        try
-        {
-            using var res = await SendAsync(new HttpRequestMessage(HttpMethod.Post, endpoints.RevokeUrl) { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }) }, ct);
-            return res.IsSuccessStatusCode || res.StatusCode == HttpStatusCode.BadRequest;
-        }
-        catch (GoogleException) { return false; }
-    }
 
     // ---------- reads ----------
 
@@ -215,16 +161,6 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
             _ => GoogleFailure.Other,
         };
     }
-}
-
-/// <summary>PKCE (RFC 7636): a random verifier kept in the flow row, and its S256 challenge sent to Google.</summary>
-public static class Pkce
-{
-    public static string NewVerifier() => Base64Url(RandomNumberGenerator.GetBytes(48));
-
-    public static string Challenge(string verifier) => Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
-
-    public static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
 
 /// <summary>The one HttpClient that talks to Google, made once. A test registers its own (aimed at the in-memory server) before the app's registration, which only adds when none is there.</summary>

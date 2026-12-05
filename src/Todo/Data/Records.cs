@@ -23,13 +23,13 @@ public sealed record ItemRow(
 public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source);
 
 /// <summary>What one day of the week strip says: the day, how many things are due on it, whether it is today and whether it is the day shown.</summary>
-public readonly record struct StripDay(DateOnly Day, int Due, bool IsToday, bool IsShown);
+public readonly record struct PlanDay(DateOnly Day, int Due, bool IsToday, bool IsShown);
 
 /// <summary>A row of Today: an item due on the day shown (late when its due day was before today), or a completion of that day (done).</summary>
 public sealed record TodayRow(ItemRow Item, DateOnly Due, int LateDays, CompletionRow? Done);
 
 /// <summary>Today: the person's today, the day shown, the seven days of its week, the rows of the day (late first, then due, then done).</summary>
-public sealed record TodayView(DateOnly Today, DateOnly Day, StripDay[] Strip, TodayRow[] Rows, int Open, bool Capped);
+public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped);
 
 /// <summary>One square of the year: the week starting on <see cref="Monday"/>, and the tone of who did it most that week (0: not done, 1 to 3: a person of the legend).</summary>
 public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);

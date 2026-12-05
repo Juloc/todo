@@ -20,7 +20,10 @@ public static class TodoHost
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(TodoHost).Assembly, "todo");
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
-    public static BaseAppOptions Options => new(AppIdValue, "Todo", typeof(TodoHost).Assembly)
+    public static BaseAppOptions Options => OptionsFor(GoogleUrls.Real);
+
+    /// <summary>The same definition with the Google Tasks addresses a test names (the account hook asks Tasks, so it needs the address of its fake).</summary>
+    public static BaseAppOptions OptionsFor(GoogleUrls google) => new(AppIdValue, "Todo", typeof(TodoHost).Assembly)
     {
         Migrations = [Migrations],
         Description = new Localized("Chores and tasks of the household: what is due today, ticked off in one tap, and when and how often each was done.",
@@ -39,6 +42,8 @@ public static class TodoHost
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
+        // Google Tasks: the base connects a person's Google account (the doors /outside/google/connect and /callback, the sealed tokens, the revoke queue); the sync keeps only its own columns (docs/GOOGLE-SYNC.md)
+        Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
@@ -55,11 +60,10 @@ public static class TodoHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
-        builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the connect doors, the sync worker, the stand-in (only with TODO_GOOGLE_STANDIN=1 in Development)
+        builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the Tasks client, the sync and its worker (the connect doors are the base's: BaseAppOptions.Outside)
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        app.MapGoogle();
         return app;
     }
 
@@ -67,6 +71,7 @@ public static class TodoHost
     public static async Task StartAsync(WebApplication app)
     {
         await app.StartBaseAsync();
+        await app.Services.GetRequiredService<GoogleMove>().RunAsync();      // the stopgap's connections and client move into the base's outside accounts (once; docs/GOOGLE-SYNC.md)
         await app.StartAsync();
     }
 }

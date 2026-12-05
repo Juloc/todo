@@ -28,11 +28,23 @@ public sealed class TodayPage(ReadToday read) : Page
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
     }
 
+    /// <summary>The week as the base's <c>WeekStrip</c> wants it: each day a link to that day (<c>/?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
+    private static StripDay[] Week(PlanDay[] strip)
+    {
+        var days = new StripDay[strip.Length];
+        for (var k = 0; k < days.Length; k++)
+        {
+            var d = strip[k];
+            days[k] = new StripDay(new DayHead(Recurrence.DayBit(d.Day) + 1, d.Day.Day, d.IsToday), d.Due, d.IsShown, "/?day=" + Days.Text(d.Day));
+        }
+        return days;
+    }
+
     public override void Define(PageBody page)
     {
         page.Title(_view.Day == _view.Today ? "today.title" : "today.day_title").Layout("narrow stack");
         page.Add(new El(Tag.Div, new T("today.week")).Class("section-label"));
-        page.Add(new DayStrip(_view.Strip, "today.week_label"));
+        page.Add(new WeekStrip("today.week_label", Week(_view.Strip)));
         if (_view.Day == _view.Today) page.Add(new El(Tag.Div, new Say("today.due", ("n", _view.Open.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("section-label"));
         else page.Add(new El(Tag.Div, new T("today.on_day")).Class("section-label"));
         if (_view.Capped) page.Add(new Notice("warn", new T("today.capped")));
