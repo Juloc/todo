@@ -16,10 +16,13 @@ public sealed record ItemWho(Guid[]? Share, Guid? Assignee, Guid[] Rotation);
 /// <summary>
 /// An item as the form sends it. <see cref="Id"/> null makes a new one; <see cref="Comes"/> is "after", "every", "weekdays" or "once". The input checks itself (FORM-02): every
 /// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular). <see cref="Holds"/> is "checklist" (lines without order or dates), "project" (ordered steps, a task) or null; an item that still has lines cannot stop holding. <see cref="KeepWhose"/> (a change only): the form did not ask whose it is or in which area, so both stay as they are (a person a private item is shared with gets no such fields).
+/// What calendar plans with (milestone 4): <see cref="Priority"/> 1 (first), 2 (normal) or 3 (last), <see cref="MinPart"/> the smallest piece in minutes it may be cut into (not more than the size), <see cref="Splittable"/> whether it may be cut at all,
+/// <see cref="NotBefore"/> the earliest day it may be planned (not after its due day).
 /// </summary>
 public sealed record ItemInput(
     Guid? Id, int Version, string Title, string Note, bool Household, Guid? AreaId,
-    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false, string? Holds = null)
+    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false, string? Holds = null,
+    int Priority = 2, int? MinPart = null, bool Splittable = false, DateOnly? NotBefore = null)
 {
     public static readonly string[] HoldKinds = ["checklist", "project"];
 
@@ -38,6 +41,9 @@ public sealed record ItemInput(
             else if (Days is < 1 or > 127) v.Fail("days", Validator.Required);
         }
         if (Minutes is { } m && (m < 1 || m > 600)) v.Fail("minutes", Validator.OutOfRange);
+        if (Priority is < 1 or > 3) v.Fail("priority", Validator.OutOfRange);
+        if (MinPart is { } part && (part < 1 || part > 600 || (Minutes is { } size && part > size) || Minutes is null)) v.Fail("min_part", Validator.OutOfRange);
+        if (NotBefore is { } early && comes == "once" && DueOn is { } late && early > late) v.Fail("not_before", Validator.OutOfRange);
         if (Holds is not null && Array.IndexOf(HoldKinds, Holds) < 0) v.Fail("holds", Validator.NotValid);
         else if (Holds == "project" && comes != "once") v.Fail("holds", Validator.NotValid);          // a project is done once; a chore holds a checklist at most
         if (ForWhom is { } who)
@@ -93,10 +99,12 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         }
         var changed = await c.Tx.ExecAsync($"""
             update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
-                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, version = i.version + 1, updated_at = now()
+                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, priority = $17, min_part_minutes = $18, splittable = $19, not_before = $20,
+                   version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.parent_id is null and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds,
+            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore);
         if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
         if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
         if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
@@ -177,14 +185,7 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
         DateOnly? settles = row.Rule is { } r && row.StartsOn is { } s
             ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
             : row.DueOn;
-        await c.Tx.ExecAsync("""
-            insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing
-            """, c.Ct, c.In.CompletionId, c.In.ItemId, c.UserId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap");
-        var mine = await c.Tx.QueryAsync("select item_id = $2 and done_by = $3 from completion where id = $1", r2 => r2.GetBoolean(0), c.Ct, c.In.CompletionId, c.In.ItemId, c.UserId);
-        if (mine.Count == 0 || !mine[0]) return Error.Invalid("invalid", "That completion id belongs to something else.");
-        await c.Tx.ExecAsync("update item set version = version + 1, state = case when rule_kind is null then 'done' else state end, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
-        await Items.ChoreDoneAsync(c.Tx, c.In.ItemId, doneOn, c.Ct);
-        await Items.ProjectChangedAsync(c.Tx, c.In.ItemId, c.Ct);
+        if (await Items.AddCompletionAsync(c.Tx, c.UserId, c.In.ItemId, c.In.CompletionId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap", c.Ct) is { } refused) return refused;
         return c.In.CompletionId;
     }
 }
@@ -295,10 +296,11 @@ internal static class Items
         var rule = i.Rule;
         var made = Ids.New();
         await c.Tx.ExecAsync("""
-            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by, holds)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by, holds, priority, min_part_minutes, splittable, not_before)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
             """, c.Ct, made, i.Household ? null : c.UserId, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId, i.Holds);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId, i.Holds,
+            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore);
         if (i.ForWhom is { } who && await ApplyWhoAsync(c.Tx, c.UserId, made, i.Household ? null : c.UserId, i.Household, rule is not null, who, c.Ct) is { } whoProblem) return whoProblem;
         return made;
     }
@@ -342,6 +344,33 @@ internal static class Items
             before = b[0];
         }
         return (rows[0], before);
+    }
+
+    /// <summary>
+    /// Writes one completion of an item the caller has locked and seen, and everything that follows from it (the one place that does: a tick of a page, an entry afterwards, and a report of calendar all come here).
+    /// <c>insert … on conflict (id) do nothing</c>, then the row of that id must be of this item and this person, else <c>invalid</c>: a re-used or guessed id never says "done" for nothing and never touches another row.
+    /// Then the version grows, a one-off item is done, a chore's lines open again, a project's state follows its steps. Null: written (or already there as the same person's); else the error.
+    /// </summary>
+    public static async ValueTask<Error?> AddCompletionAsync(SqlTx tx, Guid person, Guid item, Guid completion, DateOnly doneOn, DateTimeOffset doneAt, DateTimeOffset enteredAt, DateOnly? settles, string source, CancellationToken ct)
+    {
+        await tx.ExecAsync("""
+            insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing
+            """, ct, completion, item, person, doneOn, doneAt, enteredAt, settles, source);
+        var mine = await tx.QueryAsync("select item_id = $2 and done_by = $3 from completion where id = $1", r2 => r2.GetBoolean(0), ct, completion, item, person);
+        if (mine.Count == 0 || !mine[0]) return Error.Invalid("invalid", "That completion id belongs to something else.");
+        await tx.ExecAsync("update item set version = version + 1, state = case when rule_kind is null then 'done' else state end, updated_at = now() where id = $1", ct, item);
+        await ChoreDoneAsync(tx, item, doneOn, ct);
+        await ProjectChangedAsync(tx, item, ct);
+        return null;
+    }
+
+    /// <summary>The time zone of a person as their sign-in would know it (their choice, else their device's, else the installation's): for work that has no session of theirs to read it from (the door of calendar, the import).</summary>
+    public static async ValueTask<TimeZoneInfo> ZoneOfAsync(SqlTx tx, Zones zones, Guid person, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("""
+            select (select value #>> '{}' from user_settings where user_id = $1 and key = 'zone'), (select value #>> '{}' from user_settings where user_id = $1 and key = 'zone_device')
+            """, r => (Choice: r.IsDBNull(0) ? null : r.GetString(0), Device: r.IsDBNull(1) ? null : r.GetString(1)), ct, person);
+        return zones.Of(rows[0].Choice, rows[0].Device);
     }
 
     /// <summary>After a removal or a restore: the version grows, and a one-off item is done exactly while it has a completion.</summary>

@@ -65,8 +65,14 @@ public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);
 /// <summary>A person of the year's legend: the tone, the name (null: an account that is gone) and how often in the year; <see cref="Others"/>: everybody after the first tones together.</summary>
 public sealed record LegendEntry(int Tone, string? Name, int Times, bool Others = false);
 
+/// <summary>What calendar plans an item with (milestone 4): 1 first, 2 normal, 3 last; the smallest piece it may be cut into; whether it may be cut; the earliest day it may be planned.</summary>
+public sealed record ItemPlanning(int Priority, int? MinPart, bool Splittable, DateOnly? NotBefore)
+{
+    public static readonly ItemPlanning Default = new(2, null, false, null);
+}
+
 /// <summary>One item with its numbers: the next due day, last done, the usual gap, the last 30 days, the year as 52 squares with its legend, and the newest completions.</summary>
 public sealed record ItemView(
     ItemRow Item, string Note, Guid? AreaId, DateOnly Today, DateOnly? Due, int LateDays,
     CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine,
-    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines);
+    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null);

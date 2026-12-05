@@ -165,7 +165,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
 
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    private sealed record Head(ItemRow Item, string Note, Guid? AreaId, bool Mine, int Total);
+    private sealed record Head(ItemRow Item, string Note, Guid? AreaId, bool Mine, int Total, ItemPlanning Planning);
 
     protected override async ValueTask<Result<ItemView>> Run(Call<Guid> c)
     {
@@ -173,9 +173,10 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
         var yearStart = ItemStats.Monday(today).AddDays(-7 * (ItemStats.Weeks - 1));
         var batch = c.Sql.Batch();
         var head = batch.Add($"""
-            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id)
+            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id), i.priority, i.min_part_minutes, i.splittable, i.not_before
             from item i {ItemSql.CallerJoins} where {Visible.Item} and i.id = $2
-            """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3)), c.UserId, c.In);
+            """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3),
+                new ItemPlanning(r.GetInt16(ItemSql.Width + 4), r.IsDBNull(ItemSql.Width + 5) ? null : r.GetInt16(ItemSql.Width + 5), r.GetBoolean(ItemSql.Width + 6), r.IsDBNull(ItemSql.Width + 7) ? null : r.GetFieldValue<DateOnly>(ItemSql.Width + 7))), c.UserId, c.In);
         var year = batch.Add($"""
             select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.item_id = $2 and k.done_on >= $3 order by k.done_on desc, k.done_at desc limit 2000
@@ -212,7 +213,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             done.Count > 20 ? done.GetRange(0, 20).ToArray() : done.ToArray(), h.Mine,
             ItemStats.PerPerson(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), shared.Items.ToArray(), seats.Items.ToArray(),
             h.Item.Rotates ? Rotation.Next(seats.Items, away.Items, today) : null,
-            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray());
+            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray(), h.Planning);
     }
 }
 
