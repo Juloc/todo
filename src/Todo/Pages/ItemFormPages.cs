@@ -178,6 +178,6 @@ internal static class ItemForm
         ]);
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return new DialogCard(titleKey, closeHref, [new Form(action, [.. fields]) { Id = id, Layout = "stack item-form" }], [],
-            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet), new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id }]);
+            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
     }
 }
