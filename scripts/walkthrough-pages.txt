@@ -15,6 +15,11 @@
 /items/00000000-0000-7000-8000-000000000122/edit
 /items/00000000-0000-7000-8000-000000000123
 /settings/away
+# milestone 3: a checklist, a project (its steps with the arrows), their forms
+/items/00000000-0000-7000-8000-000000000131
+/items/00000000-0000-7000-8000-000000000131/edit
+/items/00000000-0000-7000-8000-000000000132
+/items/00000000-0000-7000-8000-000000000132/edit
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
 /completions/{{select id from completion order by id limit 1}}/take-back?next=%2F

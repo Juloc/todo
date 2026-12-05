@@ -12,11 +12,11 @@ internal static class ItemSql
     /// <summary>The columns of <see cref="Read"/>, for an item of the alias <c>i</c> with its area <c>a</c> (left join) and its history <c>h</c> (lateral).</summary>
     public const string Columns = """
         i.id, i.title, i.owner_id is null, a.name, a.icon, i.rule_kind, i.rule_n, i.rule_unit, i.rule_days, i.starts_on, i.due_on, i.minutes, i.state, i.paused, i.version,
-        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id)
+        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id), i.holds
         """;
 
     /// <summary>How many columns <see cref="Columns"/> has: a statement that reads more columns after them starts at this index.</summary>
-    public const int Width = 20;
+    public const int Width = 21;
 
     /// <summary>The joins of <see cref="Columns"/>, for the code that reads an item by its id without a caller (the Google sync, the lock of a tick): the area as it is.</summary>
     public const string Joins = """
@@ -41,7 +41,7 @@ internal static class ItemSql
         r.IsDBNull(9) ? null : r.GetFieldValue<DateOnly>(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateOnly>(10), r.IsDBNull(11) ? null : r.GetInt16(11),
         r.GetString(12), r.GetBoolean(13), r.GetInt32(14),
         r.IsDBNull(15) ? null : r.GetFieldValue<DateOnly>(15), r.IsDBNull(16) ? null : r.GetFieldValue<DateOnly>(16),
-        r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19));
+        r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19), r.IsDBNull(20) ? null : r.GetString(20));
 
     /// <summary>A completion with its item's title and the name of who did it (null when that account is gone). Columns of <c>k</c>, <c>i</c> and <c>u</c>.</summary>
     public const string CompletionColumns = "k.id, k.item_id, i.title, k.done_on, k.done_at, k.due_on, k.done_by, u.name, k.source";
@@ -76,9 +76,19 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
         var batch = c.Sql.Batch();
         var open = batch.Add($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2)
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
             order by i.id limit $3
             """, ItemSql.Read, c.UserId, monday.AddDays(6), Cap + 1);
+        // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
+        var steps = batch.Add($"""
+            select {ItemSql.Columns}, p.title, p.due_on from item i join item p on p.id = i.parent_id
+            left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
+            left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+            left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
+            where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2)
+              and not exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
+            order by i.id limit $3
+            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today }, c.UserId, monday.AddDays(6), Cap + 1);
         var done = batch.Add($"""
             select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.done_on between $2 and $3 order by k.done_at
@@ -95,6 +105,8 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
         var items = open.Items;
         var capped = items.Count > Cap;
         if (capped) items.RemoveAt(items.Count - 1);
+        if (steps.Items.Count > Cap) { steps.Items.RemoveAt(steps.Items.Count - 1); capped = true; }
+        items.AddRange(steps.Items);
         var book = RotationBook.Empty;
         if (seats.Items.Count > 0)
         {
@@ -141,13 +153,16 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
 }
 
 /// <summary>
-/// One item with its numbers (docs/ARCHITECTURE.md, section 6): ONE batch of six statements, the item (visible, with its area and history), its completions of the last
+/// One item with its numbers (docs/ARCHITECTURE.md, section 6): ONE batch of seven statements, the item (visible, with its area and history), its completions of the last
 /// year and a week (the 52 squares, the last 30 days and the newest 20, and who did it how often), the newest eleven days done of three years (the usual gap), the people it is shared
-/// with, and the people of its rotation with their counts and who is away today. Another person's private item is 404.
+/// with, the people of its rotation with their counts and who is away today, and its lines or steps. Another person's private item is 404.
 /// </summary>
 [Tool(Main = true)]
 public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, ItemView>
 {
+    /// <summary>At most this many lines or steps of one item are read (and added: <see cref="AddLine"/>); a household has a few dozen.</summary>
+    public const int LineCap = 200;
+
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
     private sealed record Head(ItemRow Item, string Note, Guid? AreaId, bool Mine, int Total);
@@ -180,6 +195,11 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             """, r => new Seat(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3)), c.UserId, c.In);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $1",
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today);
+        // the lines of a checklist or the steps of a project: seen exactly by who sees the parent (Visible.Item on a child asks for the parent)
+        var lines = batch.Add($"""
+            select i.id, i.title, i.state, i.version, (select k.id from completion k where k.item_id = i.id order by k.done_at desc limit 1)
+            from item i where i.parent_id = $2 and {Visible.Item} order by i.position nulls last, lower(i.title), i.id limit {LineCap}
+            """, r => new LineRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetGuid(4)), c.UserId, c.In);
         await batch.RunAsync(c.Ct);
         if (head.Items.Count == 0) return Error.NotFound();
         var h = head.Items[0];
@@ -192,7 +212,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             done.Count > 20 ? done.GetRange(0, 20).ToArray() : done.ToArray(), h.Mine,
             ItemStats.PerPerson(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), shared.Items.ToArray(), seats.Items.ToArray(),
             h.Item.Rotates ? Rotation.Next(seats.Items, away.Items, today) : null,
-            away.Items.ConvertAll(a => a.User).ToArray());
+            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray());
     }
 }
 

@@ -75,6 +75,7 @@ internal static class ItemForm
 {
     private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays"), new("once", "form.comes.once")];
+    private static readonly Choice[] Holds = [new("none", "form.holds.none"), new("checklist", "form.holds.checklist"), new("project", "form.holds.project")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>
@@ -108,7 +109,8 @@ internal static class ItemForm
         var comes = form.Get("comes") is { Length: > 0 } k ? k : "after";
         return new ItemInput(id, version, form.Get("title"), form.Get("note"), form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var a) ? a : null,
             comes, Int(form.Get("n")), form.Get("unit"), days, Days.Parse(form.Get("starts")), Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes),
-            KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")));      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
+            KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")),
+            Holds: form.Get("holds") is { Length: > 0 } hold && hold != "none" ? hold : null);      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
     }
 
     /// <summary>
@@ -162,6 +164,7 @@ internal static class ItemForm
             new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays"),
             new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: start).Hint("form.starts_hint")).Class("when-rule"),
             new El(Tag.Div, new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : "").Hint("form.due_hint")).Class("when-once"),
+            new FormSegmented("holds", "form.holds", state, Holds, i?.Holds ?? "none"),
             new El(Tag.Details,
                 new El(Tag.Summary, new T("form.more")),
                 new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),

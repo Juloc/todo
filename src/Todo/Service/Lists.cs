@@ -1,0 +1,156 @@
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Todo.Data;
+using Todo.Logic;
+
+namespace Todo.Services;
+
+/// <param name="Parent">The checklist or the project the line belongs to.</param>
+public sealed record LineInput(Guid Parent, string Title)
+{
+    public Error? Check()
+    {
+        var v = new Validator();
+        v.Text("title", Title, 200);
+        return v.Error;
+    }
+}
+
+/// <summary>
+/// Adds a line to a checklist or a step to the end of a project (docs/ARCHITECTURE.md, sections 3 and 6). The parent is found through the visibility condition (another person's private item is 404;
+/// a person it is shared with may add) and locked; it must hold a checklist or a project (else <c>holds</c> is invalid). The child gets the parent's owner and no area, so Google never sends it.
+/// At most <see cref="ReadItem.LineCap"/> children. A new step reopens a project that was done.
+/// </summary>
+[NoTool("the page's line field; a tool adds whole items with add_item")]
+public sealed class AddLine : Service<LineInput, Guid>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(LineInput input) => input.Check();
+
+    protected override async ValueTask<Result<Guid>> Run(Call<LineInput> c)
+    {
+        var held = await c.Tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
+            r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), c.Ct, c.UserId, c.In.Parent);
+        if (held.Count == 0) return Error.NotFound();
+        if (held[0].Holds is null) return new Error(ErrorKind.Invalid, "invalid", "The item holds no lines.", new Dictionary<string, string> { ["holds"] = Validator.NotValid });
+        if (held[0].Count >= ReadItem.LineCap) return new Error(ErrorKind.Invalid, "invalid", "The item holds as many lines as it may.", new Dictionary<string, string> { ["title"] = Validator.OutOfRange });
+        var made = Ids.New();
+        await c.Tx.ExecAsync("""
+            insert into item (id, owner_id, parent_id, title, position, created_by)
+            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4 from item p where p.id = $2
+            """, c.Ct, made, c.In.Parent, c.In.Title.Trim(), c.UserId);
+        await Items.ProjectChangedAsync(c.Tx, made, c.Ct, added: true);
+        return made;
+    }
+}
+
+/// <param name="Line">The line of a checklist.</param>
+/// <param name="Done">The state it gets: ticked or open.</param>
+public sealed record TickLineInput(Guid Line, bool Done);
+
+/// <summary>
+/// Ticks a line of a checklist, or opens it again: its state, never a completion (the history is the parent's; docs/DECISIONS.md, 2026-12-04). The same call twice does the same. A step of a project is not
+/// a line: it is ticked like any item and has its own completions (invalid here). Another person's private item is 404.
+/// </summary>
+[NoTool("a tick of a line belongs to the item's page")]
+public sealed class TickLine : Service<TickLineInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<TickLineInput> c)
+    {
+        var found = await c.Tx.QueryAsync($"select p.holds from item i join item p on p.id = i.parent_id where {Visible.Item} and i.id = $2 for update of i", r => r.IsDBNull(0) ? "" : r.GetString(0), c.Ct, c.UserId, c.In.Line);
+        if (found.Count == 0) return Error.NotFound();
+        if (found[0] != "checklist") return new Error(ErrorKind.Invalid, "invalid", "Only a line of a checklist is ticked here.", new Dictionary<string, string> { ["line"] = Validator.NotValid });
+        await c.Tx.ExecAsync("update item set state = $2, updated_at = now() where id = $1 and state <> $2", c.Ct, c.In.Line, c.In.Done ? "done" : "open");
+        return new None();
+    }
+}
+
+/// <summary>Deletes a line or a step (a step with its completions); any person who sees the parent may. Another person's private item is 404. A project is done or open again by what is left.</summary>
+[NoTool("the page's delete of a line")]
+public sealed class DeleteLine : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        var parents = await c.Tx.QueryAsync($"select i.parent_id from item i where {Visible.Item} and i.parent_id is not null and i.id = $2 for update of i", r => r.GetGuid(0), c.Ct, c.UserId, c.In);
+        if (parents.Count == 0) return Error.NotFound();
+        var parent = parents[0];
+        await c.Tx.ExecAsync("delete from item where id = $1", c.Ct, c.In);
+        // the project is looked at through a sibling: one that is left stands for the others
+        var left = await c.Tx.QueryAsync("select id from item where parent_id = $1 limit 1", r => r.GetGuid(0), c.Ct, parent);
+        if (left.Count > 0) await Items.ProjectChangedAsync(c.Tx, left[0], c.Ct);
+        return new None();
+    }
+}
+
+/// <param name="Line">The step to move.</param>
+/// <param name="Dir">-1 one place up (earlier), 1 one place down.</param>
+public sealed record MoveStepInput(Guid Line, int Dir);
+
+/// <summary>Moves a step of a project one place up or down: the positions of the project's steps are written again 1, 2, 3 … in the new order. A line of a checklist has no order (invalid). Another person's private item is 404.</summary>
+[NoTool("the page's arrows beside a step")]
+public sealed class MoveStep : Service<MoveStepInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(MoveStepInput input)
+    {
+        var v = new Validator();
+        if (input.Dir is not (-1 or 1)) v.Fail("dir", Validator.OutOfRange);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<None>> Run(Call<MoveStepInput> c)
+    {
+        var found = await c.Tx.QueryAsync($"select p.id, p.holds from item i join item p on p.id = i.parent_id where {Visible.Item} and i.id = $2", r => (Parent: r.GetGuid(0), Holds: r.IsDBNull(1) ? "" : r.GetString(1)), c.Ct, c.UserId, c.In.Line);
+        if (found.Count == 0) return Error.NotFound();
+        if (found[0].Holds != "project") return new Error(ErrorKind.Invalid, "invalid", "Only the steps of a project have an order.", new Dictionary<string, string> { ["line"] = Validator.NotValid });
+        var parent = found[0].Parent;
+        await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, parent);
+        var ids = await c.Tx.QueryAsync("select id from item where parent_id = $1 order by position nulls last, lower(title), id", r => r.GetGuid(0), c.Ct, parent);
+        var at = ids.IndexOf(c.In.Line);
+        var to = at + c.In.Dir;
+        if (at < 0 || to < 0 || to >= ids.Count) return new None();              // already first or last: nothing to do
+        (ids[at], ids[to]) = (ids[to], ids[at]);
+        var places = new int[ids.Count];
+        for (var k = 0; k < places.Length; k++) places[k] = k + 1;
+        await c.Tx.ExecAsync("update item i set position = x.pos, updated_at = now() from unnest($1::uuid[], $2::int[]) as x(id, pos) where i.id = x.id and i.position is distinct from x.pos", c.Ct, ids.ToArray(), places);
+        return new None();
+    }
+}
+
+/// <summary>What the capture field posts: one line (docs/DECISIONS.md, 2026-12-04; <see cref="Capture"/>).</summary>
+public sealed record CaptureInput(string Text);
+
+/// <summary>
+/// Makes an item from one line of quick capture: <see cref="Capture.Parse"/> reads <c>#area</c> (an area the person may use), <c>@person</c> (the item is then the household's and given to that person)
+/// and a day word; the rest is the title of a task. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
+/// </summary>
+[NoTool("the capture field of Today and All; a tool makes an item with add_item")]
+public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<CaptureInput, Guid>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(CaptureInput input)
+    {
+        var v = new Validator();
+        v.Text("text", input.Text, 400);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<Guid>> Run(Call<CaptureInput> c)
+    {
+        var areas = await c.Tx.QueryAsync($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.Ct, c.UserId);
+        var people = await c.Tx.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), c.Ct);
+        var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), areas, people);
+        var item = new ItemInput(null, 0, got.Title, "", got.PersonId is not null, got.AreaId, "once", null, null, 0, null, got.Day, null,
+            got.PersonId is { } who ? new ItemWho(null, who, []) : null);
+        if (item.Check() is { } wrong) return wrong;
+        return await Items.CreateAsync(c, item, zones, time);
+    }
+}

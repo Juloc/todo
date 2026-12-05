@@ -79,3 +79,19 @@ from generate_series(0, 9) g;
 insert into person_away (id, user_id, from_on, to_on) values
   ('00000000-0000-7000-8000-0000000000b2', '00000000-0000-7000-8000-0000000000a4', current_date - 1, current_date + 6),
   ('00000000-0000-7000-8000-0000000000b3', '00000000-0000-7000-8000-0000000000a1', current_date + 20, current_date + 27);
+
+-- milestone 3: a household checklist (one line ticked) and a household project (steps in order, the first one done, so Today shows the second)
+insert into item (id, owner_id, area_id, title, holds, due_on) values
+  ('00000000-0000-7000-8000-000000000131', null, null, 'Pack for the weekend away', 'checklist', current_date + 2),
+  ('00000000-0000-7000-8000-000000000132', null, '00000000-0000-7000-8000-000000000103', 'Repaint the living room', 'project', null);
+insert into item (id, owner_id, parent_id, title, position, state) values
+  ('00000000-0000-7000-8000-000000000133', null, '00000000-0000-7000-8000-000000000131', 'Chargers', null, 'done'),
+  ('00000000-0000-7000-8000-000000000134', null, '00000000-0000-7000-8000-000000000131', 'Toothbrushes', null, 'open'),
+  ('00000000-0000-7000-8000-000000000135', null, '00000000-0000-7000-8000-000000000131', 'Rain jackets', null, 'open'),
+  ('00000000-0000-7000-8000-000000000136', null, '00000000-0000-7000-8000-000000000132', 'Choose the colour', 1, 'done'),
+  ('00000000-0000-7000-8000-000000000137', null, '00000000-0000-7000-8000-000000000132', 'Cover the floor and the furniture', 2, 'open'),
+  ('00000000-0000-7000-8000-000000000138', null, '00000000-0000-7000-8000-000000000132', 'Paint the walls', 3, 'open'),
+  ('00000000-0000-7000-8000-000000000139', null, '00000000-0000-7000-8000-000000000132', 'Put everything back', 4, 'open');
+insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source)
+select gen_random_uuid(), '00000000-0000-7000-8000-000000000136', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1),
+       current_date - 2, (current_date - 2) + time '10:00', (current_date - 2) + time '10:00', null, 'tap';

@@ -151,14 +151,14 @@ internal static class Family
     /// <summary>A person of the household, for the alias <c>u</c>: active, and holding todo's role admin or member.</summary>
     public const string Person = "u.state = 'active' and u.roles && array['admin', 'member']::text[]";
 
-    /// <summary>A visible item locked for an assignment or a sharing: who owns it (null: the household's), whether it is a chore, and its version.</summary>
+    /// <summary>A visible TOP item locked (a line or a step is changed only through the line services: it is "not found" here) for an assignment or a sharing: who owns it (null: the household's), whether it is a chore, and its version.</summary>
     public sealed record Found(Guid? Owner, bool Chore, int Version);
 
     public static Error Changed => Error.Conflict("item.changed", "The item changed meanwhile.");
 
     public static async ValueTask<Found?> LockAsync(SqlTx tx, Guid me, Guid id, CancellationToken ct)
     {
-        var rows = await tx.QueryAsync($"select i.owner_id, i.rule_kind is not null, i.version from item i where {Visible.Item} and i.id = $2 for update",
+        var rows = await tx.QueryAsync($"select i.owner_id, i.rule_kind is not null, i.version from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
             r => new Found(r.IsDBNull(0) ? null : r.GetGuid(0), r.GetBoolean(1), r.GetInt32(2)), ct, me, id);
         return rows.Count == 0 ? null : rows[0];
     }
