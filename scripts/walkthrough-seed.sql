@@ -6,7 +6,9 @@
 insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, state) values
   ('00000000-0000-7000-8000-0000000000a1', 'sam', '', '', true, array['member'], 'active'),
   ('00000000-0000-7000-8000-0000000000a2', 'alex', '', '', true, array['member'], 'blocked'),
-  ('00000000-0000-7000-8000-0000000000a3', 'robin', '', '', false, array['member'], 'invited');
+  ('00000000-0000-7000-8000-0000000000a3', 'robin', '', '', false, array['member'], 'invited'),
+  -- the family (milestone 2): one more active adult, so a rotation has three people (the test account, sam and jo)
+  ('00000000-0000-7000-8000-0000000000a4', 'jo', '', '', true, array['member'], 'active');
 
 insert into area (id, owner_id, name, icon) values
   ('00000000-0000-7000-8000-000000000101', null, 'Bathroom', 'drop'),
@@ -51,3 +53,29 @@ insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_
 select gen_random_uuid(), '00000000-0000-7000-8000-000000000115', '00000000-0000-7000-8000-0000000000a1',
        current_date - 14 * g - 5, (current_date - 14 * g - 5) + time '16:00', (current_date - 14 * g - 5) + time '16:00', null, 'tap'
 from generate_series(0, 12) g;
+
+-- the family (milestone 2): a private item shared with sam and jo and given to sam; a household task given to sam (folded under "For others" on the test account's Today) and one given to the test
+-- account; a chore that takes turns among the three, done by each in a different number of times (the fewest is next); and jo away this week, so the rotation skips jo
+insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, assignee_id) values
+  ('00000000-0000-7000-8000-000000000121', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1),
+       '00000000-0000-7000-8000-000000000105', 'Plan the summer trip', 'Dates, the route and who brings what.', null, null, null, null, null, current_date + 2, 30, '00000000-0000-7000-8000-0000000000a1'),
+  ('00000000-0000-7000-8000-000000000122', null, '00000000-0000-7000-8000-000000000103', 'Vacuum the stairs', '', 'every', 1, 'week', 0, current_date - 90, null, 20, null),
+  ('00000000-0000-7000-8000-000000000123', null, '00000000-0000-7000-8000-000000000102', 'Pay the water bill', '', null, null, null, null, null, current_date, 10, '00000000-0000-7000-8000-0000000000a1'),
+  ('00000000-0000-7000-8000-000000000124', null, '00000000-0000-7000-8000-000000000103', 'Renew the car insurance', '', null, null, null, null, null, current_date, 15,
+       (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1));
+insert into item_share (item_id, user_id) values
+  ('00000000-0000-7000-8000-000000000121', '00000000-0000-7000-8000-0000000000a1'),
+  ('00000000-0000-7000-8000-000000000121', '00000000-0000-7000-8000-0000000000a4');
+insert into item_rotation (item_id, user_id, sort) values
+  ('00000000-0000-7000-8000-000000000122', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), 0),
+  ('00000000-0000-7000-8000-000000000122', '00000000-0000-7000-8000-0000000000a1', 1),
+  ('00000000-0000-7000-8000-000000000122', '00000000-0000-7000-8000-0000000000a4', 2);
+insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source)
+select gen_random_uuid(), '00000000-0000-7000-8000-000000000122',
+       case when g % 5 in (0, 1, 2) then (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1)
+            when g % 5 in (3) then '00000000-0000-7000-8000-0000000000a1'::uuid else '00000000-0000-7000-8000-0000000000a4'::uuid end,
+       current_date - 7 * g - 8, (current_date - 7 * g - 8) + time '11:00', (current_date - 7 * g - 8) + time '11:00', null, 'tap'
+from generate_series(0, 9) g;
+insert into person_away (id, user_id, from_on, to_on) values
+  ('00000000-0000-7000-8000-0000000000b2', '00000000-0000-7000-8000-0000000000a4', current_date - 1, current_date + 6),
+  ('00000000-0000-7000-8000-0000000000b3', '00000000-0000-7000-8000-0000000000a1', current_date + 20, current_date + 27);

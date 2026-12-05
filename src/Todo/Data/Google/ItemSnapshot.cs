@@ -17,6 +17,6 @@ internal sealed record ItemSnapshot(ItemRow Row, string Note, Guid? OwnerId, Gui
     {
         if (forUpdate) await q.ExecAsync("select 1 from item where id = $1 for update", ct, id);
         return await q.FirstAsync($"select {ItemSql.Columns}, i.note, i.owner_id, i.area_id, i.parent_id, i.updated_at from item i {ItemSql.Joins} where i.id = $1",
-            r => new ItemSnapshot(ItemSql.Read(r), r.GetString(17), r.IsDBNull(18) ? null : r.GetGuid(18), r.IsDBNull(19) ? null : r.GetGuid(19), r.IsDBNull(20) ? null : r.GetGuid(20), r.GetFieldValue<DateTimeOffset>(21)), ct, id);
+            r => new ItemSnapshot(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), r.IsDBNull(ItemSql.Width + 2) ? null : r.GetGuid(ItemSql.Width + 2), r.IsDBNull(ItemSql.Width + 3) ? null : r.GetGuid(ItemSql.Width + 3), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 4)), ct, id);
     }
 }

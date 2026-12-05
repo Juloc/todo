@@ -60,18 +60,18 @@ internal static class Bits
 
 /// <summary>
 /// One row of Today: the base's <c>TickButton</c> at the left (a post that makes a completion with an id the page made, then leads back here to <c>#item-&lt;id&gt;</c>), the title (a link to the
-/// item), and a second line (late, or how it comes back, the area, household or mine). A done row is greyed, its tick filled; pressing it takes that completion back.
+/// item), and a second line (late, or how it comes back, the area, household or mine, and whose turn it is when it is given to a person or rotates). A done row is greyed, its tick filled; pressing it takes that completion back.
 /// </summary>
-public sealed class TickRows(TodayRow[] rows, string next) : IComponent
+public sealed class TickRows(TodayRow[] rows, string next, Guid me = default) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("tick-rows"u8);
-        foreach (var r in rows) Row(ref h, r, next);
+        foreach (var r in rows) Row(ref h, r, next, me);
         h.Close(Tag.Div);
     }
 
-    public static void Row(ref Html h, TodayRow r, string next)
+    public static void Row(ref Html h, TodayRow r, string next, Guid me = default)
     {
         var item = r.Item;
         h.Open(Tag.Div); h.Class("tick-row"u8);
@@ -97,6 +97,7 @@ public sealed class TickRows(TodayRow[] rows, string next) : IComponent
             if (r.LateDays > 0) h.Plural("row.late", r.LateDays); else Bits.Rule(ref h, item.Rule);
             if (item.AreaName is { } area) { h.Text(" · "); h.Text(area); }
             h.Text(" · "); h.T(Bits.Whose(item.Household));
+            if (r.ForName is { } who) { h.Text(" · "); if (r.ForId == me) h.T("row.your_turn"); else h.T("row.for", "name", who); }
         }
         h.Close(Tag.Span);
         h.Close(Tag.A);

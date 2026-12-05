@@ -71,4 +71,25 @@ public static class ItemStats
         if (others > 0) legend.Add(new LegendEntry(Tones, null, others, Others: true));
         return (weeks, legend.ToArray());
     }
+
+    /// <summary>
+    /// Who did the item how often: per person the completions of the last 30 days and of the last 52 weeks (the squares' year), most in the year first, then by name. An account that is gone
+    /// (null) is one entry of its own. Pure: the completions in, the numbers out.
+    /// </summary>
+    public static PersonCount[] PerPerson(IReadOnlyList<(DateOnly DoneOn, Guid? By, string? Name)> done, DateOnly today)
+    {
+        var first = Monday(today).AddDays(-7 * (Weeks - 1));
+        var counts = new Dictionary<Guid, (string? Name, int Last30, int Year)>();     // Guid.Empty: an account that is gone
+        foreach (var d in done)
+        {
+            if (d.DoneOn < first || d.DoneOn > today) continue;
+            var key = d.By ?? Guid.Empty;
+            counts.TryGetValue(key, out var c);
+            counts[key] = (c.Name ?? d.Name, c.Last30 + (d.DoneOn.DayNumber > today.DayNumber - 30 ? 1 : 0), c.Year + 1);
+        }
+        var list = new List<PersonCount>(counts.Count);
+        foreach (var (by, c) in counts) list.Add(new PersonCount(by == Guid.Empty ? null : by, c.Name, c.Last30, c.Year));
+        list.Sort((a, b) => a.Year != b.Year ? b.Year.CompareTo(a.Year) : string.CompareOrdinal(a.Name, b.Name));
+        return list.ToArray();
+    }
 }

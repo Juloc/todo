@@ -72,3 +72,6 @@
 /* ---------- the Google page: the form "Link a list" shows the field of the chosen way only (no script; without :has both fields show and work) ---------- */
 .link-form:has(input[name="mode"][value="new"]:checked) .when-mine,
 .link-form:has(input[name="mode"][value="mine"]:checked) .when-new { display: none; }
+
+/* the "Who" part of the item form: sharing is only for a private item (no script; without :has it shows and the service ignores it for a household item) */
+.item-form:has(input[name="whose"][value="household"]:checked) .when-private { display: none; }

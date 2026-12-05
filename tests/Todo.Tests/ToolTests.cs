@@ -42,8 +42,8 @@ public class ToolTests
         var token = await TokenAsync(kit, anna.Id);
         var list = await RpcAsync(kit, token, "tools/list", new { all = true });
         var tools = list.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
-        foreach (var name in new[] { "add_item", "complete", "list_areas", "list_items", "read_item", "read_today" }) Assert.Contains(name, tools.Keys);       // the base adds tools of its own (the person's settings)
-        foreach (var never in new[] { "delete_item", "save_item", "save_area", "delete_area", "remove_completion", "restore_completion" }) Assert.DoesNotContain(never, tools.Keys);
+        foreach (var name in new[] { "add_item", "complete", "list_areas", "list_away", "list_items", "list_people", "read_item", "read_today" }) Assert.Contains(name, tools.Keys);       // the base adds tools of its own (the person's settings)
+        foreach (var never in new[] { "delete_item", "save_item", "save_area", "delete_area", "remove_completion", "restore_completion", "save_sharing", "save_assignment", "save_away", "delete_away" }) Assert.DoesNotContain(never, tools.Keys);
         Assert.True(tools["read_today"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         Assert.False(tools["add_item"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         // a model fills in only the title: nothing else is required

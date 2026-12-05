@@ -7,12 +7,19 @@ using Todo.Logic;
 namespace Todo.Services;
 
 /// <summary>
+/// Who an item is for, as the form's "Who" part sends it, saved with the item in one transaction. <see cref="Share"/> is everybody a private item is shared with (null: not asked, leave it; ignored for
+/// a household item and for a person the item is only shared with); <see cref="Assignee"/> the one person it is given to; <see cref="Rotation"/> the people who take turns, in their order (not together
+/// with an assignee, at least two, a chore only).
+/// </summary>
+public sealed record ItemWho(Guid[]? Share, Guid? Assignee, Guid[] Rotation);
+
+/// <summary>
 /// An item as the form sends it. <see cref="Id"/> null makes a new one; <see cref="Comes"/> is "after", "every", "weekdays" or "once". The input checks itself (FORM-02): every
-/// wrong field is named at once, before anything is asked of the database.
+/// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular). <see cref="KeepWhose"/> (a change only): the form did not ask whose it is or in which area, so both stay as they are (a person a private item is shared with gets no such fields).
 /// </summary>
 public sealed record ItemInput(
     Guid? Id, int Version, string Title, string Note, bool Household, Guid? AreaId,
-    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes)
+    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false)
 {
     public static readonly string[] Kinds = ["after", "every", "weekdays", "once"];
 
@@ -29,6 +36,12 @@ public sealed record ItemInput(
             else if (Days is < 1 or > 127) v.Fail("days", Validator.Required);
         }
         if (Minutes is { } m && (m < 1 || m > 600)) v.Fail("minutes", Validator.OutOfRange);
+        if (ForWhom is { } who)
+        {
+            if (who.Share is { Length: > SaveSharing.Max }) v.Fail("share", Validator.OutOfRange);
+            if (who.Rotation is null || who.Rotation.Length > SaveSharing.Max) v.Fail("rota", Validator.OutOfRange);
+            else if (Todo.Logic.Who.Check(who.Assignee, who.Rotation, comes != "once") is { Fields: { } shape }) foreach (var (field, code) in shape) v.Fail(field, code);
+        }
         return v.Error;
     }
 
@@ -38,7 +51,10 @@ public sealed record ItemInput(
 /// <summary>
 /// Makes or changes an item (one call, one transaction). The area must be visible to the writer, and a household item only sits in a household area (a private area's name must
 /// not show to everyone). A change finds the item through the visibility condition and its version: another person's private item and a page that is out of date both change
-/// nothing (404, 409). Any adult may make a household item private (it is then theirs); only its owner makes a private item the household's (owner, 2026-12-01).
+/// nothing (404, 409). Any adult may make a household item private (it is then theirs, and its assignment is cleared); only its owner makes a private item the household's (its shares
+/// then go: everyone sees it). The "Who" part of the form (<see cref="ItemInput.ForWhom"/>) is saved in the same transaction: its sharing, then who it is given to, so a post never saves
+/// an item and then fails to give it. A person a private item is shared with edits its fields but is none of that: they cannot make it the household's (403), take it over, or move it into
+/// an area of theirs (owner, 2026-12-04).
 /// </summary>
 [NoTool("the page's form with a version for changes; a tool makes an item with add_item")]
 public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput, Guid>
@@ -51,21 +67,29 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
     {
         var i = c.In;
         if (i.Id is null) return await Items.CreateAsync(c, i, zones, time);
-        if (await Items.AreaProblemAsync(c, i) is { } problem) return problem;
+        var id = i.Id.Value;
+        var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
+        if (found is null) return Error.NotFound();
+        var foreign = found.Owner is { } o && o != c.UserId;          // a private item of another person that is shared with the writer
+        if (foreign && i.Household && !i.KeepWhose) return Error.Forbidden("item.owner_only", "Only the owner makes a private item the household's.");
+        var keep = foreign || i.KeepWhose;                             // whose and which area stay as they are
+        var household = keep ? found.Owner is null : i.Household;
+        if (!keep && await Items.AreaProblemAsync(c, i) is { } problem) return problem;
         var rule = i.Rule;
-        object? owner = i.Household ? null : c.UserId;
+        object? owner = household ? null : c.UserId;
         var title = i.Title.Trim();
         var note = (i.Note ?? "").Trim();
-        var id = i.Id.Value;
-        // private to the household only by its owner: a private item that is visible is the caller's own in milestone 1; the check stays for the shares of milestone 2
         var changed = await c.Tx.ExecAsync($"""
-            update item i set owner_id = $3, area_id = $4, title = $5, note = $6, rule_kind = $7, rule_n = $8, rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12,
-                   minutes = $13, version = i.version + 1, updated_at = now()
-            where {Visible.Item} and i.id = $2 and i.version = $14 and ($3::uuid is not null or i.owner_id is null or i.owner_id = $1)
+            update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
+                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, version = i.version + 1, updated_at = now()
+            where {Visible.Item} and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version);
-        if (changed == 1) return id;
-        return await Items.ExistsAsync(c.Tx, c.UserId, id, c.Ct) ? Error.Conflict("item.changed", "The item changed meanwhile.") : Error.NotFound();
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep);
+        if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
+        if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
+        if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
+        if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
+        return id;
     }
 }
 
@@ -94,7 +118,7 @@ public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInp
 
 public sealed record ItemVersion(Guid Id, int Version);
 
-/// <summary>Deletes an item with its history (asked first with how many completions go with it). Only the version the page showed: a tick on another device meanwhile is 409.</summary>
+/// <summary>Deletes an item with its history (asked first with how many completions go with it). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
 [NoTool("an agent never deletes an item with its history; the person does that on the page")]
 public sealed class DeleteItem : Service<ItemVersion, None>
 {
@@ -102,9 +126,12 @@ public sealed class DeleteItem : Service<ItemVersion, None>
 
     protected override async ValueTask<Result<None>> Run(Call<ItemVersion> c)
     {
-        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.id = $2 and i.version = $3", c.Ct, c.UserId, c.In.Id, c.In.Version);
+        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.id = $2 and i.version = $3 and (i.owner_id is null or i.owner_id = $1)", c.Ct, c.UserId, c.In.Id, c.In.Version);
         if (gone == 1) return new None();
-        return await Items.ExistsAsync(c.Tx, c.UserId, c.In.Id, c.Ct) ? Error.Conflict("item.changed", "The item changed meanwhile.") : Error.NotFound();
+        // not deleted: not found, or a private item that is only shared with the person (only its owner deletes it), or an older version
+        var found = await Family.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct);
+        if (found is null) return Error.NotFound();
+        return found.Owner is { } o && o != c.UserId ? Error.Forbidden("item.owner_only", "Only the owner deletes a private item.") : Error.Conflict("item.changed", "The item changed meanwhile.");
     }
 }
 
@@ -257,11 +284,30 @@ internal static class Items
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             """, c.Ct, made, i.Household ? null : c.UserId, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
             rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId);
+        if (i.ForWhom is { } who && await ApplyWhoAsync(c.Tx, c.UserId, made, i.Household ? null : c.UserId, i.Household, rule is not null, who, c.Ct) is { } whoProblem) return whoProblem;
         return made;
     }
 
-    public static async ValueTask<bool> ExistsAsync(SqlTx tx, Guid me, Guid id, CancellationToken ct) =>
-        (await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), ct, me, id)).Count > 0;
+    /// <summary>The "Who" part of a saved item: the sharing (only a private item, only by its owner, only when asked), then who it is given to, checked against that sharing. Null: fine; else the error.</summary>
+    public static async ValueTask<Error?> ApplyWhoAsync(SqlTx tx, Guid me, Guid item, Guid? owner, bool household, bool chore, ItemWho who, CancellationToken ct)
+    {
+        if (!household && owner == me && who.Share is { } share && await Family.ApplySharingAsync(tx, me, item, share, ct) is { } shareProblem) return shareProblem;
+        return await Family.ApplyAssignmentAsync(tx, item, owner, chore, who.Assignee, who.Rotation, ct);
+    }
+
+    /// <summary>
+    /// After the owner (or an adult, for a household item) changed whose an item is: household to private clears its assignee and its rotation (the person gives it again, to who may have it);
+    /// private to household removes its shares (everyone sees it now).
+    /// </summary>
+    public static async ValueTask WhoseChangedAsync(SqlTx tx, Guid item, bool wasHousehold, bool nowHousehold, CancellationToken ct)
+    {
+        if (wasHousehold && !nowHousehold)
+        {
+            await tx.ExecAsync("update item set assignee_id = null where id = $1", ct, item);
+            await tx.ExecAsync("delete from item_rotation where item_id = $1", ct, item);
+        }
+        else if (!wasHousehold && nowHousehold) await tx.ExecAsync("delete from item_share where item_id = $1", ct, item);
+    }
 
     /// <summary>
     /// Locks a visible item and reads it with its history; for an entry afterwards also the newest day done and settled BEFORE that day (what the item stood at then).
