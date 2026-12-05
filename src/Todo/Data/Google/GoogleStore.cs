@@ -28,13 +28,20 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
     /// The people whose turn it is: connected (the base's state), active, and their time has come. One at a time, the oldest first. A person whose connection says "connect again" is not run; a person with a sync row and no connection
     /// (it ended while the rows were being removed) is not either.
     /// </summary>
-    public Task<List<Guid>> DuePeopleAsync(int max, CancellationToken ct = default) =>
-        db.QueryAsync("""
+    public async Task<List<Guid>> DuePeopleAsync(int max, CancellationToken ct = default)
+    {
+        // a connected person without a sync row (a disconnect or a forget that stopped between the two removals) gets one again, or the sync would never run for them
+        await db.ExecAsync("""
+            insert into google_sync (user_id, next_sync_at) select a.user_id, $1 from outside_accounts a
+            where a.provider = 'google' and a.state = 'connected' and not exists (select 1 from google_sync s where s.user_id = a.user_id) on conflict do nothing
+            """, ct, clock.GetUtcNow());
+        return await db.QueryAsync("""
             select s.user_id from google_sync s
             join outside_accounts a on a.user_id = s.user_id and a.provider = 'google' and a.state = 'connected'
             join users u on u.id = s.user_id
             where u.state = 'active' and s.next_sync_at <= $1 order by s.next_sync_at limit $2
             """, r => r.GetGuid(0), ct, clock.GetUtcNow(), max);
+    }
 
     /// <summary>A person has connected (the base saved the account): the first run is due now, with a clean record.</summary>
     public Task StartSyncAsync(Guid userId, CancellationToken ct = default) =>
@@ -63,13 +70,22 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
     /// (<c>DisconnectOutside</c> or <c>OutsideStore.ForgetAsync</c>), so the caller forgets it too.
     /// </summary>
     public Task ForgetRowsAsync(Guid userId, CancellationToken ct = default) =>
-        db.ExecAsync("""
-            with a as (delete from google_outbox where user_id = $1),
-                 b as (delete from google_link where user_id = $1),
-                 c as (delete from google_list where user_id = $1),
-                 d as (delete from google_log where user_id = $1)
-            delete from google_sync where user_id = $1
-            """, ct, userId);
+        db.ExecAsync(ForgetRowsSql, ct, userId);
+
+    /// <summary>The same inside a transaction of the caller, so Todo's rows and the base's connection of a person can go in ONE commit.</summary>
+    public async Task ForgetRowsAsync(SqlTx tx, Guid userId, CancellationToken ct = default) => await tx.ExecAsync(ForgetRowsSql, ct, userId);
+
+    private const string ForgetRowsSql = """
+        with a as (delete from google_outbox where user_id = $1),
+             b as (delete from google_link where user_id = $1),
+             c as (delete from google_list where user_id = $1),
+             d as (delete from google_log where user_id = $1)
+        delete from google_sync where user_id = $1
+        """;
+
+    /// <summary>Whether the person's connection is the placeholder a moved connection without an account label got (<see cref="GoogleMove.PlaceholderPrefix"/>).</summary>
+    public async Task<bool> HasPlaceholderAccountAsync(Guid userId, CancellationToken ct = default) =>
+        GoogleMove.IsPlaceholder(await db.ScalarAsync<string?>("select account_label from outside_accounts where user_id = $1 and provider = 'google'", ct, userId));
 
     /// <summary>A person connects ANOTHER Google account: what belonged to the old account (lists, links, queued pushes) goes; items and tasks stay. The log and the sync row stay (the person is still connected).</summary>
     public Task SwitchAccountRowsAsync(Guid userId, CancellationToken ct = default) =>

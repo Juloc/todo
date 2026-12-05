@@ -5,9 +5,9 @@ using Npgsql;
 namespace Todo.Google;
 
 /// <summary>What one run of <see cref="GoogleMove"/> did.</summary>
-public sealed record GoogleMoved(bool Client, int Connected, int ConnectAgain, int Revokes)
+public sealed record GoogleMoved(bool Client, int Connected, int ConnectAgain, int Revokes, int OldTokensQueued = 0, int RevokesDropped = 0)
 {
-    public bool Any => Client || Connected + ConnectAgain + Revokes > 0;
+    public bool Any => Client || Connected + ConnectAgain + Revokes + OldTokensQueued + RevokesDropped > 0;
 }
 
 /// <summary>
@@ -25,6 +25,11 @@ public sealed record GoogleMoved(bool Client, int Connected, int ConnectAgain, i
 public sealed class GoogleMove(NpgsqlDataSource db, SecretBox box, ILogger<GoogleMove> log)
 {
     private const string Provider = "google";
+
+    /// <summary>The start of the account label a connection without a label gets (the base requires one). It is a placeholder, not an account: connecting the real account is not "another account" (see <c>FinishGoogle</c>).</summary>
+    public const string PlaceholderPrefix = "unknown-";
+
+    public static bool IsPlaceholder(string? label) => label is not null && label.StartsWith(PlaceholderPrefix, StringComparison.Ordinal);
 
     /// <summary>The owner id the old store sealed the installation's client secret for.</summary>
     private static readonly Guid OldClientOwner = new("00000000-0000-7000-8000-00000000c11e");
@@ -51,7 +56,7 @@ public sealed class GoogleMove(NpgsqlDataSource db, SecretBox box, ILogger<Googl
         {
             var q = new Q(conn, tx);
             var clientMoved = false;
-            int connected = 0, again = 0, revokes = 0;
+            int connected = 0, again = 0, revokes = 0, kept = 0, dropped = 0;
 
             // the installation's client: the secret is sealed for the base's owner of a client secret
             var clients = await q.QueryAsync("select client_id, client_secret_enc from google_client where id = 1", r => (Id: r.GetString(0), Secret: r.GetString(1)), ct);
@@ -76,16 +81,38 @@ public sealed class GoogleMove(NpgsqlDataSource db, SecretBox box, ILogger<Googl
                 var live = o.Status == "connected" && refresh is { Length: > 0 } && label is not null;
                 var reason = live ? null : refresh is not { Length: > 0 } ? "token_unreadable" : label is null ? "account_unknown" : o.Reason ?? "moved";
                 // an account label is required by the base; a connection that never had one gets one of its own that no real account can have, so it is shown as "connect again"
-                label ??= "unknown-" + o.User.ToString("N");
+                var realLabel = label;
+                label ??= PlaceholderPrefix + o.User.ToString("N");
                 var made = await q.ExecAsync("""
                     insert into outside_accounts (user_id, provider, account_label, refresh_sealed, access_sealed, access_expires_at, scopes, state, state_reason, connected_at)
                     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, now()))
                     on conflict do nothing
                     """, ct, o.User, Provider, label,
-                    refresh is { Length: > 0 } ? Seal(refresh, OutsideStore.Owner("refresh", Provider, o.User)) : null,
+                    refresh is { Length: > 0 } && realLabel is not null ? Seal(refresh, OutsideStore.Owner("refresh", Provider, o.User)) : null,       // a placeholder row keeps no token (see below)
                     live && access is { Length: > 0 } ? Seal(access, OutsideStore.Owner("access", Provider, o.User)) : null,
                     live && access is { Length: > 0 } ? o.Expires : null, o.Scopes, live ? "connected" : "needs_reconnect", reason, o.ConnectedAt);
-                if (made == 1) { if (live) connected++; else again++; }
+                if (made == 1)
+                {
+                    if (live) connected++; else again++;
+                    // a placeholder row holds no token: the real account is connected later, and a token kept here would be queued for revoking under the placeholder label, which the base cannot match to the new live grant (a provider revokes by grant, so it could end it). So the old token goes to the revoke queue now; the revoker runs within a minute of the start, long before a person can connect again.
+                    if (realLabel is null && refresh is { Length: > 0 })
+                    {
+                        await q.ExecAsync("insert into outside_revoke_queue (user_id, provider, token_sealed, purpose) values ($1, $2, $3, 'revoke')", ct, o.User, Provider, Seal(refresh, OutsideStore.Owner("revoke", Provider, o.User)));
+                        kept++;
+                    }
+                }
+                else if (refresh is { Length: > 0 })
+                {
+                    // the base holds a row of this person already: the old row goes (below) and its refresh token must not be lost un-revoked, unless it IS the live token (a provider revokes by grant, so that would end the live grant).
+                    // The old label travels with it: the base drops a revoke whose account is connected again.
+                    var liveRefresh = Open((await q.QueryAsync("select refresh_sealed from outside_accounts where user_id = $1 and provider = $2", r => r.TextOrNull(0), ct, o.User, Provider)).FirstOrDefault(), OutsideStore.Owner("refresh", Provider, o.User));
+                    if (liveRefresh != refresh)
+                    {
+                        await q.ExecAsync("insert into outside_revoke_queue (user_id, provider, token_sealed, purpose, account_label) values ($1, $2, $3, 'revoke', $4)", ct,
+                            o.User, Provider, Seal(refresh, OutsideStore.Owner("revoke", Provider, o.User)), realLabel);
+                        kept++;
+                    }
+                }
                 await q.ExecAsync("insert into google_sync (user_id) values ($1) on conflict do nothing", ct, o.User);
                 await q.ExecAsync("delete from google_connection where user_id = $1", ct, o.User);
             }
@@ -95,7 +122,9 @@ public sealed class GoogleMove(NpgsqlDataSource db, SecretBox box, ILogger<Googl
                 r => (Id: r.GetInt64(0), User: r.GetGuid(1), Token: r.GetString(2), Attempts: r.GetInt32(3), Next: r.Time(4), Created: r.Time(5)), ct);
             foreach (var r in queued)
             {
-                if (Open(r.Token, r.User) is { Length: > 0 } token)
+                // the old queue has no account label, so the base could not tell such a revoke from the live grant of the same Google account (a provider revokes by grant): a person who is connected now keeps their grant, the queued token is let go
+                if (await q.QueryAsync("select 1 from outside_accounts where user_id = $1 and provider = $2 and state = 'connected'", r2 => r2.GetInt32(0), ct, r.User, Provider) is { Count: > 0 }) dropped++;
+                else if (Open(r.Token, r.User) is { Length: > 0 } token)
                 {
                     await q.ExecAsync("insert into outside_revoke_queue (user_id, provider, token_sealed, purpose, attempts, next_at, created_at) values ($1, $2, $3, 'revoke', $4, $5, $6)", ct,
                         r.User, Provider, Seal(token, OutsideStore.Owner("revoke", Provider, r.User)), r.Attempts, r.Next, r.Created);
@@ -104,11 +133,11 @@ public sealed class GoogleMove(NpgsqlDataSource db, SecretBox box, ILogger<Googl
                 await q.ExecAsync("delete from google_revoke_queue where id = $1", ct, r.Id);
             }
             // a connect that was under way is not carried over: it lives ten minutes and the person starts it again
-            await q.ExecAsync("delete from google_oauth_flow", ct);
-            return new GoogleMoved(clientMoved, connected, again, revokes);
+            if (await q.QueryAsync("select to_regclass('google_oauth_flow') is not null", r => r.GetBoolean(0), ct) is [true]) await q.ExecAsync("delete from google_oauth_flow", ct);
+            return new GoogleMoved(clientMoved, connected, again, revokes, kept, dropped);
         }, ct);
 
-        if (moved.Any) log.LogInformation("Google: moved to the base's outside accounts (client {Client}, {Connected} connected, {Again} to connect again, {Revokes} revokes waiting).", moved.Client ? "yes" : "no", moved.Connected, moved.ConnectAgain, moved.Revokes);
+        if (moved.Any) log.LogInformation("Google: moved to the base's outside accounts (client {Client}, {Connected} connected, {Again} to connect again, {Revokes} revokes waiting, {Kept} old tokens queued for revoking, {Dropped} revokes dropped for people who are connected).", moved.Client ? "yes" : "no", moved.Connected, moved.ConnectAgain, moved.Revokes, moved.OldTokensQueued, moved.RevokesDropped);
         return moved;
     }
 }

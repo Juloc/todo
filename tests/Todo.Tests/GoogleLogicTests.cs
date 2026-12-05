@@ -112,6 +112,9 @@ public class GoogleLogicTests
 
     // ---- two rules of the sources ----
 
+    /// <summary>The path with / as the separator, so a path rule holds on Windows too.</summary>
+    internal static string Slash(string path) => path.Replace('\\', '/');
+
     private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -123,7 +126,7 @@ public class GoogleLogicTests
     public void Nothing_but_the_writer_sends_a_task_write_and_nothing_but_Integrations_holds_an_HttpClient()
     {
         var src = Path.Combine(Root(), "src", "Todo");
-        foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")))
+        foreach (var file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Select(Slash).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")))
         {
             var name = Path.GetFileName(file);
             var text = File.ReadAllText(file);

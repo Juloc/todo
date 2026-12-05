@@ -52,8 +52,11 @@ public sealed class GoogleAccounts(NpgsqlDataSource db, GoogleStore store, Outsi
         var people = await db.QueryAsync("select user_id from outside_accounts where provider = $1 union select user_id from google_sync", r => r.GetGuid(0), ct, GoogleProvider.Name);
         foreach (var person in people)
         {
-            await store.ForgetRowsAsync(person, ct);
-            await outside.ForgetAsync(person, GoogleProvider.Name, ct);
+            // Todo's rows and the base's connection of a person go in ONE commit: a stop between the two would leave "connected" without a sync row
+            await using var tx = await SqlTx.BeginAsync(db, ct);
+            await store.ForgetRowsAsync(tx, person, ct);
+            await outside.ForgetAsync(tx, person, GoogleProvider.Name, ct);
+            await tx.CommitAsync(ct);
         }
         foreach (var person in people) await revoker.TryRunDueAsync(person, ct);
     }
@@ -173,11 +176,13 @@ public sealed class FinishGoogle(OutsideConnect connect, OutsideRegistry registr
 
     protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
+        var user = c.UserId;
+        // a connection moved from the old store without an account label holds a placeholder label, not an account: the real account that replaces it is the same person's own, so nothing of theirs goes (GoogleMove)
+        var placeholder = await store.HasPlaceholderAccountAsync(user, c.Ct);
         var done = await connect.FinishAsync(c.Caller, registry.Find(GoogleProvider.Name)!, c.Client, c.Ct);
         if (!done.Ok) return done.Error!;
-        var user = c.UserId;
         // another account for the same person: what belonged to the old account goes (items and tasks stay); the base has queued the old grant for revoking
-        if (done.Value.Switched) await store.SwitchAccountRowsAsync(user, c.Ct);
+        if (done.Value.Switched && !placeholder) await store.SwitchAccountRowsAsync(user, c.Ct);
         await store.StartSyncAsync(user, c.Ct);
         var count = 0;
         try
@@ -199,6 +204,7 @@ public sealed class DisconnectGoogle(OutsideConnect connect, OutsideRegistry reg
 
     protected override async ValueTask<Result<None>> Run(Call<None> c)
     {
+        // two commits (the base's disconnect audits and works the revoke): a stop between them leaves "connected" without a sync row, which DuePeopleAsync makes again
         await store.ForgetRowsAsync(c.UserId, c.Ct);
         await connect.DisconnectAsync(c.Caller, registry.Find(GoogleProvider.Name)!, c.Client, c.Ct);
         return new None();
