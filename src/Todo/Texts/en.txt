@@ -454,5 +454,7 @@ err.occurrence.unknown = That occurrence is not the open one.
 err.item.not_plannable = A project is planned through its steps.
 err.item.closed = The item was dropped.
 err.item.paused = The item is paused.
+err.item.waiting = An earlier step of the project is still open.
+err.plan.too_many = There are too many items to hand over in one read.
 hint.calendar_saved = Saved.
 hint.calendar_imported = Imported {n} items, {done} of them done. Already there: {there}.

@@ -454,5 +454,7 @@ err.occurrence.unknown = Dieses Vorkommen ist nicht das offene.
 err.item.not_plannable = Ein Projekt wird über seine Schritte geplant.
 err.item.closed = Die Aufgabe wurde verworfen.
 err.item.paused = Die Aufgabe ist pausiert.
+err.item.waiting = Ein früherer Schritt des Projekts ist noch offen.
+err.plan.too_many = Es sind zu viele Aufgaben für ein einziges Lesen.
 hint.calendar_saved = Gespeichert.
 hint.calendar_imported = {n} Aufgaben importiert, davon {done} erledigt. Schon vorhanden: {there}.

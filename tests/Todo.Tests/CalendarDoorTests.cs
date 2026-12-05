@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Base.Accounts;
 using Base.Core;
+using Todo.Services;
 
 namespace Todo.Tests;
 
@@ -428,5 +429,97 @@ public class CalendarDoorTests
         Assert.Equal(HttpStatusCode.Conflict, (await ProgressAsync(w, dropped, "-", "sub-anna", "done")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await ProgressAsync(w, line, "-", "sub-anna", "done")).Status);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+    }
+
+    // ---- the cursor against long transactions and the trimmed log ----
+
+    [Fact]
+    public async Task A_transaction_that_stays_open_is_never_passed_by_the_cursor_and_its_rows_are_read_when_it_commits()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        await using var conn = await k.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var slow = Guid.CreateVersion7();
+        await using (var cmd = new Npgsql.NpgsqlCommand("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Slow', current_date + 3)", conn, tx) { Parameters = { new() { Value = slow }, new() { Value = w.Anna.Id } } })
+            await cmd.ExecuteNonQueryAsync();
+        await TaskAsync(k, w.Anna.Id, "Quick");                                       // committed after the slow one took its number
+        await Task.Delay(TimeSpan.FromSeconds(5.5));                                 // older than the settle time of five seconds, but newer than the open transaction
+
+        var first = await ReadAsync(w);
+        Assert.Equal(["Quick"], Titles(first.Body, "sub-anna"));
+        await tx.CommitAsync();
+        var next = await ReadAsync(w, first.Body.GetProperty("cursor").GetString());
+        Assert.Equal(HttpStatusCode.OK, next.Status);
+        Assert.Contains("Slow", Titles(next.Body, "sub-anna"));
+    }
+
+    [Fact]
+    public async Task The_log_is_trimmed_only_beyond_twice_the_window_so_a_valid_cursor_never_loses_a_row()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        await k.SqlAsync("select count(plan_log(gen_random_uuid(), false)) from generate_series(1, 20400)");
+        var newest = (long)(await k.SqlAsync("select max(seq) from plan_change"))!;
+        var oldest = (long)(await k.SqlAsync("select min(seq) from plan_change"))!;
+        Assert.True(oldest <= newest - ReadPlannable.Retained, $"oldest {oldest}, newest {newest}");        // everything a cursor of the window needs is still there
+        Assert.True(newest - oldest < 2 * ReadPlannable.Retained + 200);                                      // and it is still trimmed
+    }
+
+    [Fact]
+    public async Task A_read_over_the_cap_is_refused_and_never_cut_silently()
+    {
+        await using var w = await StartAsync();
+        await w.Kit.SqlAsync("insert into item (id, owner_id, title) select gen_random_uuid(), $1, 'T' || g from generate_series(1, $2) g", w.Anna.Id, ReadPlannable.MaxRows + 1);
+        var read = await ReadAsync(w);
+        Assert.Equal(((HttpStatusCode)413, "plan.too_many"), (read.Status, read.Body.GetProperty("error").GetString()));
+    }
+
+    // ---- progress: a day before, and steps ----
+
+    [Fact]
+    public async Task A_report_for_a_day_before_the_newest_completion_is_settled_as_the_history_stood_before_that_day()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var chore = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, $2, 'Water the plants', 'every', 1, 'day', current_date - 3)", chore, w.Anna.Id);
+        var first = (string)(await k.SqlAsync("select to_char(current_date - 3, 'YYYY-MM-DD')"))!;
+        Assert.True((await ProgressAsync(w, chore, first, "sub-anna", "done")).Body.GetProperty("changed").GetBoolean());              // today
+        var open = Person((await ReadAsync(w)).Body, "sub-anna").GetProperty("items").EnumerateArray().Single().GetProperty("occurrence").GetString()!;
+        Assert.NotEqual(first, open);
+
+        var yesterday = DateTimeOffset.UtcNow.AddDays(-1).ToString("o");
+        var late = await ProgressAsync(w, chore, open, "sub-anna", "done", yesterday);
+        Assert.Equal((HttpStatusCode.OK, true), (late.Status, late.Body.GetProperty("changed").GetBoolean()));
+        // it settles what was due before yesterday (the first day), not the occurrence that is open now
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion where item_id = $1 and source = 'calendar' and done_on = current_date - 1 and due_on = current_date - 3", chore));
+    }
+
+    [Fact]
+    public async Task A_step_is_reported_only_while_it_is_the_one_to_do_and_a_done_step_stays_done()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var project = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, title, holds, due_on) values ($1, $2, 'Paint the shed', 'project', current_date + 10)", project, w.Anna.Id);
+        Guid a = Guid.CreateVersion7(), b = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, parent_id, title, position) values ($1, $2, $3, 'Sand', 1), ($4, $2, $3, 'Prime', 2)", a, w.Anna.Id, project, b);
+
+        var early = await ProgressAsync(w, b, "-", "sub-anna", "done");
+        Assert.Equal((HttpStatusCode.Conflict, "item.waiting"), (early.Status, early.Body.GetProperty("error").GetString()));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+
+        await k.SqlAsync("update item set paused = true where id = $1", project);
+        Assert.Equal("item.paused", (await ProgressAsync(w, a, "-", "sub-anna", "done")).Body.GetProperty("error").GetString());
+        await k.SqlAsync("update item set paused = false, state = 'dropped' where id = $1", project);
+        Assert.Equal("item.closed", (await ProgressAsync(w, a, "-", "sub-anna", "done")).Body.GetProperty("error").GetString());
+        await k.SqlAsync("update item set state = 'open' where id = $1", project);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+
+        Assert.True((await ProgressAsync(w, a, "-", "sub-anna", "done")).Body.GetProperty("changed").GetBoolean());
+        Assert.False((await ProgressAsync(w, a, "-", "sub-anna", "done")).Body.GetProperty("changed").GetBoolean());                  // the first step is done: said again, nothing more
+        Assert.True((await ProgressAsync(w, b, "-", "sub-anna", "done")).Body.GetProperty("changed").GetBoolean());                   // now it is the next one
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from completion"));
     }
 }

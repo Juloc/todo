@@ -262,4 +262,16 @@ public class CalendarImportTests
         await StageAsync(w, CalendarFileTests.Valid());
         Assert.Equal(1L, await CountAsync(w, "select count(*) from calendar_import"));
     }
+
+    [Fact]
+    public async Task The_import_ends_with_a_reset_in_the_change_log_and_clears_expired_files_of_anybody()
+    {
+        await using var w = await StartAsync();
+        var stage = await StageAsync(w, CalendarFileTests.Valid());
+        await w.Kit.SqlAsync("insert into calendar_import (id, user_id, body, created_at) values ($1, $2, '{}', now() - interval '3 days')", Guid.NewGuid(), w.Ben.Id);
+        await ConfirmAsync(w);
+        Assert.Equal(HttpStatusCode.SeeOther, (await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id))).StatusCode);
+        Assert.Equal(0L, await CountAsync(w, "select count(*) from calendar_import"));
+        Assert.Equal(1L, await CountAsync(w, "select count(*) from plan_change where reset and seq = (select max(seq) from plan_change)"));          // the last row of the import: calendar reads everything again
+    }
 }

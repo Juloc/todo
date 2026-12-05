@@ -111,6 +111,9 @@ internal sealed class AppKit : IAsyncDisposable
         return await cmd.ExecuteScalarAsync();
     }
 
+    /// <summary>A connection of its own on the test schema (a test that holds a transaction open while the app works).</summary>
+    public ValueTask<NpgsqlConnection> OpenAsync() => _data.OpenConnectionAsync();
+
     /// <summary>A form post of a signed-in person, as the browser sends it from a page of the app (SEC-04: the own origin and the header).</summary>
     public Task<HttpResponseMessage> PostAsync(string url, string token, params (string Name, string Value)[] fields)
     {

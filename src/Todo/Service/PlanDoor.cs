@@ -68,6 +68,8 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
 
     public override ServiceInfo Info => ServiceInfo.Door(Op.Read);
 
+    internal static readonly Error TooMany = new(ErrorKind.TooLarge, "plan.too_many", "There are too many items to hand over in one read.");
+
     internal static readonly Error Expired = new((ErrorKind)410, "cursor_expired", "The cursor is too old or the people who plan have changed: read everything again.");
 
     private static readonly string Joins = ItemSql.CallerJoins.Replace("$1", "u.id", StringComparison.Ordinal);
@@ -118,7 +120,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         var first = c.Sql.Batch();
         var people = first.Add($"select u.id, u.hub_sub from users u join person_plan pl on pl.user_id = u.id where u.hub_sub is not null and {Family.Person} order by u.hub_sub",
             r => (Id: r.GetGuid(0), Sub: r.GetString(1)));
-        var bounds = first.Add("select coalesce(max(seq), 0), coalesce(max(seq) filter (where at < clock_timestamp() - $1::interval), 0) from plan_change", r => (Newest: r.GetInt64(0), Settled: r.GetInt64(1)), Settle);
+        var bounds = first.Add("select coalesce(max(seq), 0), coalesce(max(seq) filter (where at < least(clock_timestamp() - $1::interval, coalesce((select min(xact_start) from pg_stat_activity where backend_xid is not null and pid <> pg_backend_pid() and datname = current_database()), 'infinity'))), 0) from plan_change", r => (Newest: r.GetInt64(0), Settled: r.GetInt64(1)), Settle);
         var log = since is null ? null : first.Add("select item_id, reset from plan_change where seq > $1 order by seq limit " + (MaxChanged + 1), r => (Item: r.GetGuid(0), Reset: r.GetBoolean(1)), since.Value);
         await first.RunAsync(c.Ct);
 
@@ -141,6 +143,8 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         var steps = second.Add(StepSql, r => Item(r, step: true), (object?)ids);
         var gone = ids is null ? null : second.Add("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x)", r => r.GetGuid(0), ids);
         await second.RunAsync(c.Ct);
+        // more than the cap is never cut silently: a read that says "everything" must be everything
+        if (top.Items.Count > MaxRows || steps.Items.Count > MaxRows) return TooMany;
         foreach (var (sub, item) in top.Items.Concat(steps.Items))
             if (byPerson.TryGetValue(sub, out var list)) list.Add(item);
         return new Plannable(cursor, ids is null, [.. people.Items.Select(p => new PlanPerson(p.Sub, [.. byPerson[p.Sub]]))], gone is null ? [] : [.. gone.Items]);
@@ -223,9 +227,11 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
         var doneOn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
         if (doneOn.DayNumber < today.DayNumber - 365) return Wrong("at", Validator.OutOfRange);
 
-        var item = await Items.LockAsync(c.Tx, person, c.In.Id, doneOn, later: false, c.Ct);
+        // a report for a day before today is an entry afterwards: settled as the history stood before that day, like the page's own (Complete)
+        var later = doneOn != today;
+        var item = await Items.LockAsync(c.Tx, person, c.In.Id, doneOn, later, c.Ct);
         if (item is null) return Error.NotFound();
-        var (row, _) = item.Value;
+        var (row, before) = item.Value;
         if (row.Holds == "project") return Error.Invalid("item.not_plannable", "A project is planned through its steps.");
         if (row.State == "dropped") return Error.Conflict("item.closed", "The item was dropped.");
 
@@ -237,13 +243,24 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
             var current = Recurrence.Next(rule, starts, row.LastDoneOn, row.LastDueOn);
             if (occurrence < current) return new ProgressAnswer("done", false);          // settled already: the first app to tick wins
             if (occurrence > current) return Error.Invalid("occurrence.unknown", "That occurrence is not the open one.");
-            settles = current;
+            settles = later ? (doneOn < starts ? null : Recurrence.Next(rule, starts, before.Done, before.Due)) : current;
         }
         else
         {
             if (c.In.Occurrence != "-") return Wrong("occurrence", Validator.NotValid);
             if (row.State == "done") return new ProgressAnswer("done", false);
             settles = row.DueOn;
+        }
+        // a step is reported only while it is the one to do: its project open and not paused, and no earlier step open (what the read calls "waiting")
+        var project = await c.Tx.QueryAsync("""
+            select p.state, p.paused, exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
+            from item i join item p on p.id = i.parent_id and p.holds = 'project' where i.id = $1
+            """, r => (State: r.GetString(0), Paused: r.GetBoolean(1), Earlier: r.GetBoolean(2)), c.Ct, c.In.Id);
+        if (project.Count > 0)
+        {
+            if (project[0].State != "open") return Error.Conflict("item.closed", "The project is closed.");
+            if (project[0].Paused) return Error.Conflict("item.paused", "The project is paused.");
+            if (project[0].Earlier) return Error.Conflict("item.waiting", "An earlier step of the project is still open.");
         }
         if (await Items.AddCompletionAsync(c.Tx, person, c.In.Id, Ids.New(), doneOn, at, now, settles, "calendar", c.Ct) is { } refused) return refused;
         return new ProgressAnswer("done", true);

@@ -105,7 +105,7 @@ public sealed class RunCalendarImport(Zones zones) : Service<RunImportInput, Imp
         if (!parsed.Ok) return parsed.Error!;
         var result = await CalendarImport.RunAsync(c.Tx, zones, parsed.Value, c.In.Map, c.Ct);
         if (!result.Ok) return result;
-        await c.Tx.ExecAsync("delete from calendar_import where id = $1", c.Ct, c.In.Stage);
+        await c.Tx.ExecAsync("delete from calendar_import where id = $1 or created_at < now() - interval '1 day'", c.Ct, c.In.Stage);
         return result;
     }
 }
@@ -126,6 +126,7 @@ internal static class CalendarImport
         var zoneOf = new Dictionary<Guid, TimeZoneInfo>();
         var areaOf = new Dictionary<Guid, Guid>();
         int made = 0, done = 0, there = 0, dropped = 0, skipped = 0, areasMade = 0;
+        Guid? last = null;
 
         // the areas first: a private area of the person, the one of the same name when there is one (without regard to case)
         foreach (var a in file.Areas)
@@ -153,6 +154,7 @@ internal static class CalendarImport
                 t.NotBefore, (short)t.Priority, t.State, t.CreatedAt, t.UpdatedAt, Key(t.Id));
             if (inserted.Count == 0) { there++; continue; }
             made++;
+            last = id;
             if (t.State != "done") continue;
             // a done task is one completion, by its person, at the moment calendar says
             if (!zoneOf.TryGetValue(owner, out var zone)) zoneOf[owner] = zone = await Items.ZoneOfAsync(tx, zones, owner, ct);
@@ -161,6 +163,8 @@ internal static class CalendarImport
                 Ids.New(), id, owner, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime), at, t.DueOn);
             done++;
         }
+        // the last statement: a reset in the change log, so calendar reads everything again. The import may run long, and rows of a long transaction can come to light behind a cursor that was handed out meanwhile.
+        if (last is { } item) await tx.ExecAsync("select plan_log($1, true)", ct, item);
         return new ImportResult(made, done, there, dropped, skipped, areasMade);
     }
 

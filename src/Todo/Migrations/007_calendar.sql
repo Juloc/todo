@@ -18,7 +18,7 @@ create table person_plan (
 
 -- the change sequence behind the cursor of GET /api/v1/plannable: one row per change of an item (its id only, never a value). A step of a project names its project too, so the next step is read again.
 -- reset: a change that can take an item away from a person without a row of its own (a sharing, a new owner): calendar then reads everything again (410 cursor_expired).
--- Only the newest 10 000 rows stay; an older cursor is expired. at is the moment of the insert (clock_timestamp), so a reader can leave out the last seconds: a transaction that took its number but has not
+-- A cursor older than the newest 10 000 rows is expired by the reader; the rows are trimmed only beyond twice that (every 200th insert), so a cursor that is still valid never has lost a row. at is the moment of the insert (clock_timestamp), so a reader can leave out the last seconds: a transaction that took its number but has not
 -- committed yet must not be skipped for good (the reader hands out a cursor that is a few seconds behind; what it reads twice, calendar writes twice).
 create table plan_change (
   seq      bigint generated always as identity primary key,
@@ -32,7 +32,7 @@ declare
   s bigint;
 begin
   insert into plan_change (item_id, reset) values (item, forced) returning seq into s;
-  if s % 200 = 0 then delete from plan_change where seq <= s - 10000; end if;
+  if s % 200 = 0 then delete from plan_change where seq <= s - 20000; end if;
 end $$;
 
 create function plan_item_changed() returns trigger language plpgsql as $$
