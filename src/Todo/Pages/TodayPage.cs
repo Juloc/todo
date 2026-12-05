@@ -45,6 +45,7 @@ public sealed class TodayPage(ReadToday read) : Page
     public override void Define(PageBody page)
     {
         page.Title(_view.Day == _view.Today ? "today.title" : "today.day_title").Layout("narrow stack");
+        if (_canWrite && _view.Day == _view.Today) page.Add(new CaptureBar(Form, "/"));
         page.Add(new El(Tag.Div, new T("today.week")).Class("section-label"));
         page.Add(new WeekStrip("today.week_label", Week(_view.Strip)));
         if (_view.Day == _view.Today) page.Add(new El(Tag.Div, new Say("today.due", ("n", _view.Open.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("section-label"));

@@ -94,7 +94,7 @@ public sealed class TickRows(TodayRow[] rows, string next, Guid me = default) : 
         }
         else
         {
-            if (r.LateDays > 0) h.Plural("row.late", r.LateDays); else Bits.Rule(ref h, item.Rule);
+            if (r.LateDays > 0) h.Plural("row.late", r.LateDays); else if (item.Under is { } project) h.T("row.step_of", "title", project); else Bits.Rule(ref h, item.Rule);
             if (item.AreaName is { } area) { h.Text(" · "); h.Text(area); }
             h.Text(" · "); h.T(Bits.Whose(item.Household));
             if (r.ForName is { } who) { h.Text(" · "); if (r.ForId == me) h.T("row.your_turn"); else h.T("row.for", "name", who); }

@@ -34,6 +34,14 @@ public sealed class ItemPage(ReadItem read) : Page
         if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
         page.Add(new Head(_v));
         page.Add(new Values(_v));
+        if (item.Holds is { } holds)
+        {
+            var add = new Form(_here + "/lines",
+                new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).Required().Hints("off"),
+                new HiddenField("do", "add"), new HiddenField("next", _here),
+                new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "line-form", Layout = "capture-form" };
+            page.Add(new Card(holds == "project" ? "lines.steps" : "lines.checklist", _canWrite ? [new Lines(_v, _canWrite, _here), add] : [new Lines(_v, _canWrite, _here)]));
+        }
         page.Add(new Card("item.who", new WhoRows(_v)));
         if (item.Rule is not null || _v.Total > 0)
             page.Add(new El(Tag.Section, new El(Tag.H2, new T("year.title")).Class("section-title"), new El(Tag.P, new T("year.text")).Class("muted").Class("small"),
@@ -54,7 +62,8 @@ public sealed class ItemPage(ReadItem read) : Page
             var i = v.Item;
             h.Open(Tag.Div); h.Class("item-head"u8);
             h.Open(Tag.P); h.Class("muted small"u8);
-            h.T(i.Rule is null ? "item.kind.task" : "item.kind.chore");
+            h.T(i.Holds == "project" ? "item.kind.project" : i.Rule is null ? "item.kind.task" : "item.kind.chore");
+            if (i.Holds == "checklist") { h.Text(" · "); h.T("item.kind.checklist"); }
             if (i.AreaName is { } area) { h.Text(" · "); h.Text(area); }
             h.Text(" · "); h.T(Bits.Whose(i.Household));
             h.Close(Tag.P);

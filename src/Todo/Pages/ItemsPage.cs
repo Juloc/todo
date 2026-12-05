@@ -43,6 +43,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas) : Page
     public override void Define(PageBody page)
     {
         page.Title("items.title").Layout("narrow stack");
+        if (_canWrite) page.Add(new CaptureBar(Form, "/items"));
         page.Add(new Capsule("items.filter.kind",
             new NavLink(Address(null, _area, null), "items.filter.all", Current: _kind is null),
             new NavLink(Address("chores", _area, null), "items.filter.chores", Current: _kind == "chores"),
