@@ -240,6 +240,6 @@ public sealed class ItemDeletePage(ReadItem read, DeleteItem delete) : Page
     {
         var version = int.TryParse(form.Get("version"), out var v) ? v : 0;
         var result = await c.Run(delete, new ItemVersion(c.RouteGuid("id") ?? Guid.Empty, version));
-        return result.Ok ? PageResult.Redirect("/items", "hint.deleted") : PageResult.Again(result.Error!);
+        return result.Ok ? PageResult.Redirect("/items", "hint.deleted") : PageResult.From(result.Error!);
     }
 }
