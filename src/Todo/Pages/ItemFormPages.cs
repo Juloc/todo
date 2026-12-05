@@ -107,7 +107,8 @@ internal static class ItemForm
         static int? Int(string s) => int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
         var comes = form.Get("comes") is { Length: > 0 } k ? k : "after";
         return new ItemInput(id, version, form.Get("title"), form.Get("note"), form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var a) ? a : null,
-            comes, Int(form.Get("n")), form.Get("unit"), days, Days.Parse(form.Get("starts")), Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes));
+            comes, Int(form.Get("n")), form.Get("unit"), days, Days.Parse(form.Get("starts")), Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes),
+            KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")));      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
     }
 
     /// <summary>

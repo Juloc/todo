@@ -178,6 +178,29 @@ public class FamilyTests
     }
 
     [Fact]
+    public async Task A_shared_person_saves_an_edit_from_the_dialog_that_has_no_whose_and_no_area()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, w.Ben.Id);
+        await ShareAsync(k, item, w.Cleo.Id);
+        var area = Guid.CreateVersion7();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Ben only')", area, w.Ben.Id);
+        await k.SqlAsync("update item set area_id = $2 where id = $1", item, area);
+        // the dialog of a shared person leaves out "whose", the area and the sharing
+        var posted = Form("Scrub the bathroom", "mine", 1).Where(f => f.Item1 is not ("whose" or "area")).ToArray();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Cleo.Token, posted)).StatusCode);
+        Assert.Equal("Scrub the bathroom", await k.SqlAsync("select title from item where id = $1", item));
+        Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
+        Assert.Equal(area, await k.SqlAsync("select area_id from item where id = $1", item));
+        // the same absent field from the owner keeps a household item the household's
+        var household = await ItemAsync(k, null, "Water the plants");
+        var again = Form("Water the plants well", "household", 1).Where(f => f.Item1 is not ("whose" or "area")).ToArray();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{household}/edit", w.Ben.Token, again)).StatusCode);
+        Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", household));
+    }
+
+    [Fact]
     public async Task A_private_item_is_given_only_to_its_owner_or_a_person_it_is_shared_with()
     {
         await using var w = await StartAsync();

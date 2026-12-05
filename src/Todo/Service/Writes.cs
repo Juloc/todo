@@ -15,11 +15,11 @@ public sealed record ItemWho(Guid[]? Share, Guid? Assignee, Guid[] Rotation);
 
 /// <summary>
 /// An item as the form sends it. <see cref="Id"/> null makes a new one; <see cref="Comes"/> is "after", "every", "weekdays" or "once". The input checks itself (FORM-02): every
-/// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular).
+/// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular). <see cref="KeepWhose"/> (a change only): the form did not ask whose it is or in which area, so both stay as they are (a person a private item is shared with gets no such fields).
 /// </summary>
 public sealed record ItemInput(
     Guid? Id, int Version, string Title, string Note, bool Household, Guid? AreaId,
-    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null)
+    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false)
 {
     public static readonly string[] Kinds = ["after", "every", "weekdays", "once"];
 
@@ -71,10 +71,12 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
         if (found is null) return Error.NotFound();
         var foreign = found.Owner is { } o && o != c.UserId;          // a private item of another person that is shared with the writer
-        if (foreign && i.Household) return Error.Forbidden("item.owner_only", "Only the owner makes a private item the household's.");
-        if (!foreign && await Items.AreaProblemAsync(c, i) is { } problem) return problem;
+        if (foreign && i.Household && !i.KeepWhose) return Error.Forbidden("item.owner_only", "Only the owner makes a private item the household's.");
+        var keep = foreign || i.KeepWhose;                             // whose and which area stay as they are
+        var household = keep ? found.Owner is null : i.Household;
+        if (!keep && await Items.AreaProblemAsync(c, i) is { } problem) return problem;
         var rule = i.Rule;
-        object? owner = i.Household ? null : c.UserId;
+        object? owner = household ? null : c.UserId;
         var title = i.Title.Trim();
         var note = (i.Note ?? "").Trim();
         var changed = await c.Tx.ExecAsync($"""
@@ -82,11 +84,11 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
                    rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, foreign);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep);
         if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
-        if (!foreign) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
+        if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
         if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
-        if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, foreign ? found.Owner : (i.Household ? null : c.UserId), i.Household, rule is not null, who, c.Ct) is { } problem2) return problem2;
+        if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
         return id;
     }
 }
