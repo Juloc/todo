@@ -13,6 +13,12 @@ public static class Visible
         "(case when i.parent_id is null then (i.owner_id is null or i.owner_id = $1 or exists (select 1 from item_share s where s.item_id = i.id and s.user_id = $1)) "
         + "else exists (select 1 from item pv where pv.id = i.parent_id and (pv.owner_id is null or pv.owner_id = $1 or exists (select 1 from item_share s where s.item_id = pv.id and s.user_id = $1))) end)";
 
+    /// <summary>
+    /// The same condition for the person that a column names (<c>pp.id</c>) instead of <c>$1</c>: for a statement that reads for several people at once (the door of calendar, one statement for every person who plans with it).
+    /// It is the one fragment above with the person replaced, never a second rule.
+    /// </summary>
+    public static string ItemFor(string person) => Item.Replace("$1", person, StringComparison.Ordinal);
+
     /// <summary>The condition on an area of the alias <c>a</c>: the household's areas and the person's own.</summary>
     public const string Area = "(a.owner_id is null or a.owner_id = $1)";
 }
