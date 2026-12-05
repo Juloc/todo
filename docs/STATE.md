@@ -44,3 +44,23 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 - `base-dev-outside` (todo on base dev 1.4.0+, Google on the base's outside accounts, stopgap removed, review fixes) and `family` (sharing, giving, rotation, away, per-person numbers, review fixes) are merged into `dev`. Full check green on `family` with slice 1 in it (walkthrough skipped: no Chromium on this PC; pages not looked at).
 - On the owner's budget order (2026-12-05) nothing new starts now. Next, when he says go: slice 3 (checklists, projects, quick capture, push stopgap), 4 (calendar door and import page), 5 (other apps deliver), 6 (AI with the kept history).
 - Open: base's check.sh fixes for Windows (df, walkthrough with Chrome/Edge, CR in MANIFEST) come with the next sync; then drop the df wrapper and look at the pictures.
+## Handover, 2026-12-05 (PC → Debian; the owner may switch back and forth)
+
+**In `dev` (76070ad and earlier):** slice 1 (todo on base dev, Google on the base's outside accounts), slice 2 (family: share, give, rotation, away, per-person numbers), slice 3 (checklists, projects, quick capture). Each reviewed, fixed and tested (full suite green); the walkthrough never ran on the PC (base's `bash` was WSL's), so **no page has been looked at in a browser since slice 1**.
+
+**`calendar-door` (3fe3dbb, pushed, not merged): slice 4, the plannable door for calendar.**
+- Built: migration `007_calendar.sql` (priority, part size, splittable, not before, `imported_from`, the change log and cursor, the person switch `person_plan`), `GET /api/v1/plannable`, `PUT /api/v1/items/{id}/{occurrence|-}/progress`, scope `plan`, `/settings/calendar` (the switch) and the admin import `/settings/calendar/import` (pure `CalendarFile`, staged, step-up, idempotent).
+- Review (no auth hole, no leak) and all its fixes are in (165b490, 8f29253).
+- Base synced to base dev 8fff168 = 2.0.0-dev.1 (16f62e3), plus two commits of icons on buttons (KIT-03).
+- **Not done: the full check after the sync** (the builder was stopped while starting the tests). Next step: run the full check with the walkthrough (see Windows notes), fix what is red, look at the pictures, merge into `dev`, then tell the calendar chat, which builds its side on it. The shape is agreed with calendar (docs/ARCHITECTURE.md section 9 on the branch).
+
+**Next slices after that:** 5 other apps deliver (notes, renovate, receipts, pantry "buy X"; life reads counts; Shopping opens pantry), 6 the AI (all actions as tools, with a kept history, undo/restore, archive instead of delete, a notice to the owner; stopgap for the base's "AI changes" part), push through the hub's notify (stopgap in the shape of the base's coming `HubNotify`). The base's new `/settings/outside` (base dev edeceaa) may replace todo's own Google client page at the next sync; todo keeps its remove-client and revoke-on-change until the base has them.
+
+**Open for the owner:** none blocking. He sees the pages live once they are walked; the look follows the base's kit.
+
+**Windows notes (the owner's PC):**
+- Shell: PowerShell; `.sh` scripts with `"C:\Program Files\Git\bin\bash.exe" -lc "..."` (plain `bash` is WSL's).
+- Every build or test through `E:/git/agent-rules/tools/heavy.sh <cmd>` (at most two heavy jobs, CPU under 70 %); no `devq`/`nice` rule otherwise. Stop a builder's test runs when stopping the builder.
+- Walkthrough: `export WALK_CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'` (base dev also finds Chrome by itself).
+- Git: the global e-mail is private there; the repo config uses `25334456+Juloc@users.noreply.github.com`. `.gitattributes` keeps LF. `.gitignore` names `/data/`, `secret.key`, `install.json`, not `data/` (on Windows that matched `src/Todo/Data/`).
+- Before base 2.0.0-dev.1 the check needed a `df` wrapper on Windows; the synced base no longer does.
