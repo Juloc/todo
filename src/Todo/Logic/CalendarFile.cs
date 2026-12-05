@@ -150,15 +150,18 @@ public static class CalendarFile
     private static bool Bool(JsonElement o, string name, string at) =>
         !o.TryGetProperty(name, out var p) || p.ValueKind == JsonValueKind.Null ? false : p.ValueKind is JsonValueKind.True or JsonValueKind.False ? p.GetBoolean() : throw Shape($"{at}.{name} is not true or false");
 
+    /// <summary>A day or a time outside these years is a mistake of the file (a zero date, a far future), refused with the field named, never left to the database.</summary>
+    private const int MinYear = 2000, MaxYear = 2100;
+
     private static DateOnly? Day(JsonElement o, string name, string at)
     {
         if (!o.TryGetProperty(name, out var p) || p.ValueKind == JsonValueKind.Null) return null;
-        return p.ValueKind == JsonValueKind.String && DateOnly.TryParseExact(p.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : throw Shape($"{at}.{name} is not a day");
+        return p.ValueKind == JsonValueKind.String && DateOnly.TryParseExact(p.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? (d.Year is >= MinYear and <= MaxYear ? d : throw Shape($"{at}.{name} is out of range")) : throw Shape($"{at}.{name} is not a day");
     }
 
     private static DateTimeOffset? Time(JsonElement o, string name, string at, bool required)
     {
         if (!o.TryGetProperty(name, out var p) || p.ValueKind == JsonValueKind.Null) return required ? throw Shape($"{at}.{name} is missing") : null;
-        return p.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(p.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.ToUniversalTime() : throw Shape($"{at}.{name} is not a time");
+        return p.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(p.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? (t.UtcDateTime.Year is >= MinYear and <= MaxYear ? t.ToUniversalTime() : throw Shape($"{at}.{name} is out of range")) : throw Shape($"{at}.{name} is not a time");
     }
 }

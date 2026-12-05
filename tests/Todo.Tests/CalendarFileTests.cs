@@ -170,4 +170,19 @@ public class CalendarFileTests
         var text = "﻿" + Valid().Replace("\"hue\": 120", "\"hue\": 120, \"colour\": \"green\"");
         Assert.True(CalendarFile.Parse(text).Ok);
     }
+
+    [Theory]
+    [InlineData("createdAt", "1999-12-31T23:59:59Z")]
+    [InlineData("updatedAt", "0001-01-01T00:00:00Z")]
+    [InlineData("updatedAt", "2101-01-01T00:00:00Z")]
+    [InlineData("doneAt", "9999-12-31T23:59:59Z")]
+    [InlineData("dueOn", "0001-01-01")]
+    [InlineData("notBefore", "2101-01-01")]
+    public void A_time_or_day_outside_2000_to_2100_refuses_the_file_with_the_field_named(string field, string value)
+    {
+        var r = CalendarFile.Parse(Valid(More("00000000-0000-7000-8000-00000000e005", ("state", "done"), (field, value))));
+        Assert.False(r.Ok);
+        Assert.Equal("calendar.file_shape", r.Error!.Code);
+        Assert.Contains(field, r.Error.Message);
+    }
 }
