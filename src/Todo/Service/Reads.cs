@@ -12,16 +12,26 @@ internal static class ItemSql
     /// <summary>The columns of <see cref="Read"/>, for an item of the alias <c>i</c> with its area <c>a</c> (left join) and its history <c>h</c> (lateral).</summary>
     public const string Columns = """
         i.id, i.title, i.owner_id is null, a.name, a.icon, i.rule_kind, i.rule_n, i.rule_unit, i.rule_days, i.starts_on, i.due_on, i.minutes, i.state, i.paused, i.version,
-        h.last_done, h.last_due, i.assignee_id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id)
+        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id)
         """;
 
     /// <summary>How many columns <see cref="Columns"/> has: a statement that reads more columns after them starts at this index.</summary>
     public const int Width = 20;
 
-    /// <summary>The joins of <see cref="Columns"/>.</summary>
+    /// <summary>The joins of <see cref="Columns"/>, for the code that reads an item by its id without a caller (the Google sync, the lock of a tick): the area as it is.</summary>
     public const string Joins = """
         left join area a on a.id = i.area_id
-        left join users au on au.id = i.assignee_id
+        left join users au on au.id = i.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+        left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
+        """;
+
+    /// <summary>
+    /// The joins of <see cref="Columns"/> for a read by a person (<c>$1</c> is the caller): the area shows only when it is the household's or the caller's own, so a person an item is shared with never
+    /// sees the owner's private area name or icon (docs/DECISIONS.md). An assignee who is not a person of the household (see <c>Family.Person</c>) is nobody.
+    /// </summary>
+    public const string CallerJoins = """
+        left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
+        left join users au on au.id = i.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
         left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         """;
 
@@ -65,7 +75,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
         var monday = ItemStats.Monday(day);
         var batch = c.Sql.Batch();
         var open = batch.Add($"""
-            select {ItemSql.Columns} from item i {ItemSql.Joins}
+            select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2)
             order by i.id limit $3
             """, ItemSql.Read, c.UserId, monday.AddDays(6), Cap + 1);
@@ -76,7 +86,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
         var seats = batch.Add($"""
             select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
             from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused
+            where {Visible.Item} and {Family.Person} and i.parent_id is null and i.state = 'open' and not i.paused
             order by r.item_id, r.sort limit {RotationCap}
             """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), c.UserId);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
@@ -119,7 +129,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
         if (Cursor.TryDecode(c.In.After, 2, out var parts) && Guid.TryParse(parts[1], out var id)) { afterTitle = parts[0]; afterId = id; }
         var kind = c.In.Kind is "chores" or "tasks" ? c.In.Kind : null;
         var rows = await c.Sql.QueryAsync($"""
-            select {ItemSql.Columns} from item i {ItemSql.Joins}
+            select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open'
               and ($2::uuid is null or i.area_id = $2)
               and ($3::text is null or ($3 = 'chores') = (i.rule_kind is not null))
@@ -148,8 +158,8 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
         var yearStart = ItemStats.Monday(today).AddDays(-7 * (ItemStats.Weeks - 1));
         var batch = c.Sql.Batch();
         var head = batch.Add($"""
-            select {ItemSql.Columns}, i.note, i.area_id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id)
-            from item i {ItemSql.Joins} where {Visible.Item} and i.id = $2
+            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id)
+            from item i {ItemSql.CallerJoins} where {Visible.Item} and i.id = $2
             """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3)), c.UserId, c.In);
         var year = batch.Add($"""
             select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
@@ -161,12 +171,12 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             """, r => r.GetFieldValue<DateOnly>(0), c.UserId, c.In, today.AddDays(-365 * ItemStats.GapYears));
         var shared = batch.Add($"""
             select u.id, u.name from item_share s join item i on i.id = s.item_id join users u on u.id = s.user_id
-            where {Visible.Item} and i.id = $2 order by lower(u.name), u.id
+            where {Visible.Item} and {Family.Person} and i.id = $2 order by lower(u.name), u.id
             """, r => new PersonRow(r.GetGuid(0), r.GetString(1)), c.UserId, c.In);
         var seats = batch.Add($"""
             select r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
             from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
-            where {Visible.Item} and i.id = $2 order by r.sort
+            where {Visible.Item} and {Family.Person} and i.id = $2 order by r.sort
             """, r => new Seat(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3)), c.UserId, c.In);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $1",
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today);

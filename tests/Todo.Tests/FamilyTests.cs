@@ -201,6 +201,52 @@ public class FamilyTests
     }
 
     [Fact]
+    public async Task A_person_who_is_deactivated_or_loses_the_role_is_no_seat_no_share_and_no_assignee()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, w.Ben.Id);
+        await ShareAsync(k, item, w.Cleo.Id);
+        await ShareAsync(k, item, w.Anna.Id);
+        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Ben.Token, new AssignmentInput(item, await VersionAsync(k, item), null, [w.Ben.Id, w.Cleo.Id, w.Anna.Id]))).Ok);
+        var seen = (await RunAsync<Guid, ItemView, ReadItem>(w, w.Ben.Token, item)).Value;
+        Assert.Equal(3, seen.Rota.Length);
+        Assert.Equal(2, seen.Shared.Length);
+
+        await k.SqlAsync("update users set state = 'blocked' where id = $1", w.Cleo.Id);            // deactivated
+        await k.SqlAsync("update users set roles = array['viewer']::text[] where id = $1", w.Anna.Id);   // lost todo's role
+        seen = (await RunAsync<Guid, ItemView, ReadItem>(w, w.Ben.Token, item)).Value;
+        Assert.Equal([w.Ben.Id], seen.Rota.Select(r => r.User));
+        Assert.Empty(seen.Shared);
+
+        // an assignee who is not a person any more is nobody
+        await k.SqlAsync("update users set state = 'active' where id = $1", w.Cleo.Id);
+        await k.SqlAsync("delete from item_rotation where item_id = $1", item);
+        await k.SqlAsync("update item set assignee_id = $2 where id = $1", item, w.Cleo.Id);
+        Assert.Equal(w.Cleo.Id, (await RunAsync<Guid, ItemView, ReadItem>(w, w.Ben.Token, item)).Value.Item.AssigneeId);
+        await k.SqlAsync("update users set state = 'blocked' where id = $1", w.Cleo.Id);
+        Assert.Null((await RunAsync<Guid, ItemView, ReadItem>(w, w.Ben.Token, item)).Value.Item.AssigneeId);
+    }
+
+    [Fact]
+    public async Task A_shared_person_does_not_see_the_name_of_the_owners_private_area()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, w.Ben.Id);
+        await ShareAsync(k, item, w.Cleo.Id);
+        var area = Guid.CreateVersion7();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Ben only')", area, w.Ben.Id);
+        await k.SqlAsync("update item set area_id = $2 where id = $1", item, area);
+        Assert.Equal("Ben only", (await RunAsync<Guid, ItemView, ReadItem>(w, w.Ben.Token, item)).Value.Item.AreaName);
+        var theirs = (await RunAsync<Guid, ItemView, ReadItem>(w, w.Cleo.Token, item)).Value;
+        Assert.Null(theirs.Item.AreaName);
+        Assert.Null(theirs.AreaId);
+        var list = (await RunAsync<ItemsQuery, ItemList, ListItems>(w, w.Cleo.Token, new ItemsQuery())).Value;
+        Assert.All(list.Items.Items, i => Assert.Null(i.AreaName));
+    }
+
+    [Fact]
     public async Task A_private_item_is_given_only_to_its_owner_or_a_person_it_is_shared_with()
     {
         await using var w = await StartAsync();
