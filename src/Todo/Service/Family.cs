@@ -18,10 +18,10 @@ public sealed class ListPeople : Service<None, PersonRow[]>
 }
 
 /// <param name="UserIds">Everybody the item is shared with after this call (the owner is never in it); the people not named any more lose the item.</param>
-public sealed record SharingInput(Guid ItemId, Guid[] UserIds);
+public sealed record SharingInput(Guid ItemId, int Version, Guid[] UserIds);
 
 /// <summary>
-/// Sets who a private item is shared with. Only its owner (a person it is shared with gets 403, another person 404, a household item 400); the people must be persons of the household.
+/// Sets who a private item is shared with. Only its owner (a person it is shared with gets 403, another person 404, a household item 400); the people must be persons of the household. The version is the one the writer read: another one is 409 (item.changed).
 /// Whoever loses the item also loses it as assignee and from its rotation (never their completions). The item's version grows.
 /// </summary>
 [NoTool("sharing is the owner's decision on the page; the owner's answer on writes through the AI is pending")]
@@ -44,6 +44,7 @@ public sealed class SaveSharing : Service<SharingInput, None>
         if (found is null) return Error.NotFound();
         if (found.Owner is null) return Error.Invalid("sharing.household", "A household item is everybody's already; only a private item has a sharing.");
         if (found.Owner != c.UserId) return Error.Forbidden("sharing.owner_only", "Only the owner changes who a private item is shared with.");
+        if (found.Version != c.In.Version) return Family.Changed;
         if (await Family.ApplySharingAsync(c.Tx, c.UserId, c.In.ItemId, c.In.UserIds, c.Ct) is { } problem) return problem;
         await c.Tx.ExecAsync("update item set version = version + 1, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
         return new None();
@@ -52,11 +53,11 @@ public sealed class SaveSharing : Service<SharingInput, None>
 
 /// <param name="AssigneeId">The one person it is given to, or null.</param>
 /// <param name="Rotation">The people of the rotation in their fixed order (at least two), or empty; not together with an assignee.</param>
-public sealed record AssignmentInput(Guid ItemId, Guid? AssigneeId, Guid[] Rotation);
+public sealed record AssignmentInput(Guid ItemId, int Version, Guid? AssigneeId, Guid[] Rotation);
 
 /// <summary>
 /// Gives an item to one person, or makes it a rotating chore among people (their order is the order given), or gives it to nobody in particular. Anybody who sees the item may do it. A private
-/// item can be given only to its owner and the people it is shared with; a rotation needs a chore. The item's version grows.
+/// item can be given only to its owner and the people it is shared with; a rotation needs a chore. The version is the one the writer read: another one is 409 (item.changed). The item's version grows.
 /// </summary>
 [NoTool("giving an item to a person is a decision on the page; the owner's answer on writes through the AI is pending")]
 public sealed class SaveAssignment : Service<AssignmentInput, None>
@@ -75,6 +76,7 @@ public sealed class SaveAssignment : Service<AssignmentInput, None>
     {
         var found = await Family.LockAsync(c.Tx, c.UserId, c.In.ItemId, c.Ct);
         if (found is null) return Error.NotFound();
+        if (found.Version != c.In.Version) return Family.Changed;
         if (await Family.ApplyAssignmentAsync(c.Tx, c.In.ItemId, found.Owner, found.Chore, c.In.AssigneeId, c.In.Rotation, c.Ct) is { } problem) return problem;
         await c.Tx.ExecAsync("update item set version = version + 1, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
         return new None();
@@ -149,13 +151,15 @@ internal static class Family
     /// <summary>A person of the household, for the alias <c>u</c>: active, and holding todo's role admin or member.</summary>
     public const string Person = "u.state = 'active' and u.roles && array['admin', 'member']::text[]";
 
-    /// <summary>A visible item locked for an assignment or a sharing: who owns it (null: the household's) and whether it is a chore.</summary>
-    public sealed record Found(Guid? Owner, bool Chore);
+    /// <summary>A visible item locked for an assignment or a sharing: who owns it (null: the household's), whether it is a chore, and its version.</summary>
+    public sealed record Found(Guid? Owner, bool Chore, int Version);
+
+    public static Error Changed => Error.Conflict("item.changed", "The item changed meanwhile.");
 
     public static async ValueTask<Found?> LockAsync(SqlTx tx, Guid me, Guid id, CancellationToken ct)
     {
-        var rows = await tx.QueryAsync($"select i.owner_id, i.rule_kind is not null from item i where {Visible.Item} and i.id = $2 for update",
-            r => new Found(r.IsDBNull(0) ? null : r.GetGuid(0), r.GetBoolean(1)), ct, me, id);
+        var rows = await tx.QueryAsync($"select i.owner_id, i.rule_kind is not null, i.version from item i where {Visible.Item} and i.id = $2 for update",
+            r => new Found(r.IsDBNull(0) ? null : r.GetGuid(0), r.GetBoolean(1), r.GetInt32(2)), ct, me, id);
         return rows.Count == 0 ? null : rows[0];
     }
 

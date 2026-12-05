@@ -161,8 +161,8 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | Service | Op | What |
 |---|---|---|
 | `ListPeople` | read, `[Tool]` | the persons of the household: active accounts with todo's role `admin` or `member` |
-| `SaveSharing(item, people)` | write, `[NoTool]` | the same rule on its own (`Family.ApplySharingAsync`, which `SaveItem` also uses): sets who a private item is shared with. Owner only (a shared person 403, another person 404, a household item 400); the people must be persons; whoever loses the item loses it as assignee and from its rotation |
-| `SaveAssignment(item, assignee, rotation)` | write, `[NoTool]` | the same on its own (`Family.ApplyAssignmentAsync`): gives the item to one person, or makes it rotate among two or more (their order is the order given; a chore only), or to nobody. Anybody who sees the item; a private item only to its owner and its shared people (400 `invalid` with the field `assignee` or `rota` otherwise) |
+| `SaveSharing(item, version, people)` | write, `[NoTool]` | the same rule on its own (`Family.ApplySharingAsync`, which `SaveItem` also uses): sets who a private item is shared with. Owner only (a shared person 403, another person 404, a household item 400; a stale version 409 `item.changed`); the people must be persons; whoever loses the item loses it as assignee and from its rotation |
+| `SaveAssignment(item, version, assignee, rotation)` | write, `[NoTool]` | the same on its own (`Family.ApplyAssignmentAsync`): gives the item to one person, or makes it rotate among two or more (their order is the order given; a chore only), or to nobody; a stale version is 409 `item.changed`. Anybody who sees the item; a private item only to its owner and its shared people (400 `invalid` with the field `assignee` or `rota` otherwise) |
 | `ListAway` | read, `[Tool]` | the spans that have not ended, with names, and the caller's today |
 | `SaveAway(person, from, to)` | write, `[NoTool]` | any adult marks any person away; the span has not ended and is at most a year |
 | `DeleteAway(id)` | write, `[NoTool]` | any adult takes a span back |

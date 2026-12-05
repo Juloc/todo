@@ -36,6 +36,8 @@ public class FamilyTests
 
     private static Task ShareAsync(AppKit kit, Guid item, Guid person) => kit.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", item, person);
 
+    private static async Task<int> VersionAsync(AppKit kit, Guid item) => (int)(await kit.SqlAsync("select version from item where id = $1", item))!;
+
     private static async Task<long> CountAsync(AppKit kit, string sql, params object?[] args) => (long)(await kit.SqlAsync(sql, args))!;
 
     private static (string, string)[] Tick(Guid cid) => [("cid", cid.ToString()), ("next", "/")];
@@ -320,29 +322,35 @@ public class FamilyTests
         var item = await ItemAsync(k, w.Ben.Id);
         var household = await ItemAsync(k, null, "Water the plants");
 
-        Assert.Equal(404, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Anna.Token, new SharingInput(item, [w.Cleo.Id]))).Error!.Status);          // the administrator is no owner
-        Assert.Equal(404, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Cleo.Token, new SharingInput(item, [w.Cleo.Id]))).Error!.Status);          // not shared yet
-        Assert.Equal(404, (await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Anna.Token, new AssignmentInput(item, w.Ben.Id, []))).Error!.Status);
-        Assert.Equal(400, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(household, [w.Cleo.Id]))).Error!.Status);    // a household item has no sharing
+        Assert.Equal(404, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Anna.Token, new SharingInput(item, await VersionAsync(k, item), [w.Cleo.Id]))).Error!.Status);          // the administrator is no owner
+        Assert.Equal(404, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Cleo.Token, new SharingInput(item, await VersionAsync(k, item), [w.Cleo.Id]))).Error!.Status);          // not shared yet
+        Assert.Equal(404, (await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Anna.Token, new AssignmentInput(item, await VersionAsync(k, item), w.Ben.Id, []))).Error!.Status);
+        Assert.Equal(400, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(household, await VersionAsync(k, household), [w.Cleo.Id]))).Error!.Status);    // a household item has no sharing
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share"));
 
-        Assert.True((await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, [w.Cleo.Id, w.Anna.Id, w.Ben.Id]))).Ok);       // the owner in the list is dropped
+        Assert.True((await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, await VersionAsync(k, item), [w.Cleo.Id, w.Anna.Id, w.Ben.Id]))).Ok);       // the owner in the list is dropped
         Assert.Equal(2L, await CountAsync(k, "select count(*) from item_share where item_id = $1", item));
-        Assert.Equal(403, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Cleo.Token, new SharingInput(item, []))).Error!.Status);                  // shared people do not change the sharing
+        Assert.Equal(403, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Cleo.Token, new SharingInput(item, await VersionAsync(k, item), []))).Error!.Status);                  // shared people do not change the sharing
         Assert.Equal(2L, await CountAsync(k, "select count(*) from item_share where item_id = $1", item));
         // a shared person may give it: to themselves, to the owner; not to someone it is not shared with
-        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Cleo.Token, new AssignmentInput(item, w.Cleo.Id, []))).Ok);
-        Assert.Equal(400, (await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Cleo.Token, new AssignmentInput(item, (await k.AddPersonAsync("dana", "member")).Id, []))).Error!.Status);
+        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Cleo.Token, new AssignmentInput(item, await VersionAsync(k, item), w.Cleo.Id, []))).Ok);
+        Assert.Equal(400, (await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Cleo.Token, new AssignmentInput(item, await VersionAsync(k, item), (await k.AddPersonAsync("dana", "member")).Id, []))).Error!.Status);
         Assert.Equal(w.Cleo.Id, await k.SqlAsync("select assignee_id from item where id = $1", item));
         // a rotation of the owner, Cleo and Anna; then Cleo and Anna lose the item: the rotation and the assignment go with them
-        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Ben.Token, new AssignmentInput(item, null, [w.Ben.Id, w.Cleo.Id, w.Anna.Id]))).Ok);
+        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Ben.Token, new AssignmentInput(item, await VersionAsync(k, item), null, [w.Ben.Id, w.Cleo.Id, w.Anna.Id]))).Ok);
         Assert.Equal(3L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1", item));
-        Assert.True((await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, [w.Anna.Id]))).Ok);
+        Assert.True((await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, await VersionAsync(k, item), [w.Anna.Id]))).Ok);
         Assert.Equal(2L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1", item));                                           // cleo is out, ben and anna stay
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1 and user_id = $2", item, w.Cleo.Id));
-        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Ben.Token, new AssignmentInput(item, w.Anna.Id, []))).Ok);
-        Assert.True((await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, []))).Ok);
+        Assert.True((await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Ben.Token, new AssignmentInput(item, await VersionAsync(k, item), w.Anna.Id, []))).Ok);
+        Assert.True((await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, await VersionAsync(k, item), []))).Ok);
         Assert.IsType<DBNull>(await k.SqlAsync("select assignee_id from item where id = $1", item));                                                       // anna was the assignee
+        // a stale version is refused (409) and changes nothing
+        var stale = await VersionAsync(k, item);
+        Assert.Equal(409, (await RunAsync<SharingInput, None, SaveSharing>(w, w.Ben.Token, new SharingInput(item, stale - 1, [w.Cleo.Id]))).Error!.Status);
+        Assert.Equal(409, (await RunAsync<AssignmentInput, None, SaveAssignment>(w, w.Ben.Token, new AssignmentInput(item, stale - 1, w.Ben.Id, []))).Error!.Status);
+        Assert.Equal(stale, await VersionAsync(k, item));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share where item_id = $1", item));
         // people: the active adults only
         var blocked = await k.AddPersonAsync("erin", "member");
         await k.SqlAsync("update users set state = 'blocked' where id = $1", blocked.Id);
