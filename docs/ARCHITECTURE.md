@@ -27,6 +27,7 @@ The person's time zone and "today" come from base 1.0; todo keeps no zone settin
 - **One installation is one household.** Every person with a role in todo (`admin` or `member`) belongs to it. Only adults (scope).
 - **An item is the household's or private.** `item.owner_id` is null for a household item and the person's id for a private one.
 - **Who sees an item:** a household item, every person of the household; a private item, its owner and the people it is shared with (`item_share`, milestone 2, the explicit share of DATA-03). The condition is **one SQL fragment in one place** (`Logic/Visible.Item`), used by every read and every write: `SaveItem`, `DeleteItem`, `Complete`, `RemoveCompletion`, `RestoreCompletion` too. A statement that writes a private item also names its owner (DATA-03). Another person's private item is 404 for a read and for every write by a guessed id, and stays unchanged (owner tests in both directions).
+- **A line of a checklist and a step of a project is a child** (`item.parent_id`, milestone 3): it has its parent's `owner_id`, no area, and **is seen exactly by who sees its PARENT** (`Visible.Item` asks the parent for a child, never the child's own owner or shares), so a guessed id of a child of another person's private item is "not found" for every read and write. `SaveItem` copies a changed owner to the children. Test: `ListsTests`.
 - **Cross-links:** `SaveItem` checks that the area is visible to the writer, and a household item may only sit in a household area (a private area's name must not show to everyone).
 - **Who counts as a person** (2026-12-05): a rotation seat, "next", a sharing list and an assignee count only for a person of the household (`Family.Person`: active, role admin or member); the rows of anybody else stay but are not read. An area shows to a person it is not shared with neither by name nor icon: the item reads join the area only when it is the household's or the reader's own.
 - **Household ↔ private** (owner, 2026-12-01): any adult may make a household item private (it then belongs to them and disappears for the others); only the owner may make a private item the household's. **Any adult may delete a household item** with its history, after a confirmation that says how many completions go with it.
@@ -100,7 +101,10 @@ create table completion_trash (                              -- a removed comple
 - **The due day is derived**, never stored on the item: from the rule, `starts_on` and the newest completion (section 4). Nothing goes stale; time alone never changes a row.
 - **A one-off item** is done when ticked (`state = 'done'`, one completion); undo opens it again.
 - **Who did it** is on every completion from the start, so the year squares can colour by person in milestone 1 already.
-- `holds`, `parent_id` and `position` are there from the start but unused before milestone 3, so the model does not change later.
+- `holds`, `parent_id` and `position` were there from the start, so the model does not change in milestone 3 (no migration): `holds` is `checklist`, `project` or null; a child has `parent_id` and, for a project, `position` (1, 2, 3 …, written again on every move).
+- **Checklist:** its lines have no order or dates; a line's tick is its `state` (`open`/`done`), never a completion; ticking the parent writes the completion. A chore may hold a checklist: when the chore is done its lines open again (`Items.ChoreDoneAsync`).
+- **Project:** a task (no rhythm) whose steps are items with their own completions; the project's next step is its first open step by `position` and stands on Today under the project's title (the project is not ticked there); the project is `done` while it has steps and none is open (`Items.ProjectChangedAsync`, no completion of its own), or by hand like any task. Deleting an item deletes its children (FK cascade).
+- **Google gets a parent as one task and never its children:** a child made here has no area, and only an item with an area linked to a Google list is eligible (`google_item_changed`). A step that comes from Google (it has a parent there) still comes in as a line.
 
 ### Milestone 2, the family (`005_family.sql`, adds only)
 
@@ -157,6 +161,18 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | `RestoreCompletion(id)` | write | the same row back, for the person who removed it, within 10 minutes |
 | `ListAreas`, `SaveArea`, `DeleteArea` | read/write | household areas (any person) and one's own |
 
+**Milestone 3 (`Service/Lists.cs`, `items.write`, all `[NoTool]`; the reads gain lines, no new read):**
+
+| Service | Op | What |
+|---|---|---|
+| `AddLine(parent, title)` | write | a line at the end of a checklist or a step at the end of a project; the parent must be visible and hold something; at most 200; a new step opens a done project |
+| `TickLine(line, done)` | write | a line of a checklist ticked or opened (state only); a step is ticked with `Complete` |
+| `DeleteLine(line)` | write | a line or a step (with its completions) |
+| `MoveStep(line, dir)` | write | one place up (-1) or down (1) among the project's steps; the positions are written again |
+| `CaptureItem(text)` | write | one line of quick capture (`Logic/Capture`, pure): `#area`, `@person`, a day word; the rest is the title of a task. With `@` the item is the household's and given to that person (only a household area counts); without it, private. No day: no due day (it is under All) |
+
+`ReadToday` gains a fifth statement (the next open step of each visible open project, with the project's title and day, or today when the project has none); `ReadItem` gains a seventh (its lines or steps, at most 200). `SaveItem` takes `holds` (a project needs no rhythm; an item that still has lines cannot stop holding). Pages: the lines or steps card on an item (`Pages/LinePages.cs`, one post address `/items/{id}/lines` with `do`), the capture field on Today and All (`/capture`).
+
 **Milestone 2 (`Service/Family.cs`, all `items.read` or `items.write`):**
 
 | Service | Op | What |
@@ -193,7 +209,7 @@ Colours only from tokens and the accent (COLOR-01); the person tones differ in l
 ## 8. Later milestones (sketch)
 
 - **2, the family:** built, see sections 2, 3 (tables and rules), 6 (services) and 7 (pages). Roles per app come from the hub (the base sends the app's roles, `admin` and `member`).
-- **3, checklists and projects:** `holds` and `parent_id` in use; a project's next step is its first open step by `position`; quick capture. Push reminders only when the hub offers notify to apps; until then the calendar block.
+- **3, checklists and projects:** built (sections 2, 3 and 6); quick capture is built, the pushes are not. Push reminders only when the hub offers notify to apps; until then the calendar block.
 - **4, calendar:** the door below. It needs app keys, which base 1.0 does not have: tell the base chief when milestone 4 starts, and base builds them (calendar needs them too). `[ServiceEndpoint]` with the Door area exists.
 - **5, the AI:** through base 1.0's AI client and the hub; all changes as proposals; a daily limit per person.
 - **6, everything comes in:** the door `/api/v1/items` for other apps with `app_key` (`can`: `deliver`); Google Tasks both ways (`tasks`), each person's own connection ([GOOGLE-SYNC.md](GOOGLE-SYNC.md); the tables are in `Migrations/002_google.sql`, the code in `Integrations/`, `Workers/` and `Service/Google/`); pantry owns the shopping list (a menu entry that opens pantry; pantry may deliver "buy X"); life reads counts of what was done per area and day, no titles unless allowed.
