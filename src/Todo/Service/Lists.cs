@@ -29,19 +29,26 @@ public sealed class AddLine : Service<LineInput, Guid>
 
     protected override Error? Validate(LineInput input) => input.Check();
 
-    protected override async ValueTask<Result<Guid>> Run(Call<LineInput> c)
+    protected override async ValueTask<Result<Guid>> Run(Call<LineInput> c) => await Lines.AddAsync(c.Tx, c.UserId, c.In.Parent, c.In.Title, null, c.Ct);
+}
+
+/// <summary>The one insert of a line or a step (the page's field and the steps the AI proposed and the person took over come here).</summary>
+internal static class Lines
+{
+    /// <summary>Adds a line or a step at the end of a checklist or project the person sees (404 otherwise): the checks of <see cref="AddLine"/>. <paramref name="minutes"/> is the size of a step, or null.</summary>
+    public static async ValueTask<Result<Guid>> AddAsync(SqlTx tx, Guid user, Guid parent, string title, int? minutes, CancellationToken ct)
     {
-        var held = await c.Tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
-            r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), c.Ct, c.UserId, c.In.Parent);
+        var held = await tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
+            r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), ct, user, parent);
         if (held.Count == 0) return Error.NotFound();
         if (held[0].Holds is null) return new Error(ErrorKind.Invalid, "invalid", "The item holds no lines.", new Dictionary<string, string> { ["holds"] = Validator.NotValid });
         if (held[0].Count >= ReadItem.LineCap) return new Error(ErrorKind.Invalid, "invalid", "The item holds as many lines as it may.", new Dictionary<string, string> { ["title"] = Validator.OutOfRange });
         var made = Ids.New();
-        await c.Tx.ExecAsync("""
-            insert into item (id, owner_id, parent_id, title, position, created_by)
-            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4 from item p where p.id = $2
-            """, c.Ct, made, c.In.Parent, c.In.Title.Trim(), c.UserId);
-        await Items.ProjectChangedAsync(c.Tx, made, c.Ct, added: true);
+        await tx.ExecAsync("""
+            insert into item (id, owner_id, parent_id, title, position, created_by, minutes)
+            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4, $5 from item p where p.id = $2
+            """, ct, made, parent, title.Trim(), user, (short?)minutes);
+        await Items.ProjectChangedAsync(tx, made, ct, added: true);
         return made;
     }
 }
