@@ -29,7 +29,7 @@ public static class TodoHost
         Description = new Localized("Chores and tasks of the household: what is due today, ticked off in one tap, and when and how often each was done.",
             "Aufgaben und Hausarbeit des Haushalts: was heute dran ist, in einem Tipp abgehakt, und wann und wie oft es erledigt wurde."),
         Icon = "check",
-        AccentColor = "#2b6cdf",          // the same as --accent-color in Assets/app.css (COLOR-01)
+        AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
         // the menu (B2): Today, all items, the areas at the foot
         Places =

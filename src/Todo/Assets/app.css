@@ -1,6 +1,10 @@
 /* The app's own styles. The look comes from the base (tokens.css, kit.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-color, the same as AccentColor in TodoHost.cs. Every other colour is a token. */
-:root { --accent-color: #2b6cdf; }
+:root { --accent-color: #1f1f1f; }
+/* graphite on light, near white on dark, like Caddy (the owner's choice of 2026-12-08), set per scheme because a relative colour cannot read through light-dark() */
+@media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
+:root[data-scheme="dark"] { --accent-color: #e8e8e8; }
+:root[data-scheme="light"] { --accent-color: #1f1f1f; }
 
 /* the small labels over a block (every block labelled) */
 .section-label { font-size: var(--text-label, var(--text-xs)); font-weight: 600; color: var(--text-2); letter-spacing: .05em; text-transform: uppercase; padding-inline: var(--s1); }
