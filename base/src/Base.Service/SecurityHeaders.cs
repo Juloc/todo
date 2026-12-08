@@ -4,7 +4,7 @@ namespace Base.Service;
 
 /// <summary>
 /// The security headers of every answer (SEC-01), for the 0.x API and for the pages and files of 1.0 alike (it lives here so both layers reach it). The content policy allows only what the app itself serves: no inline script, no inline style,
-/// no foreign origin, no framing except by the connected hub when the app allows it (SEC-02). That is why the look has no build step and no CDN: everything comes from this server.
+/// no foreign origin, no framing except by the connected hub when the app allows it, and no frames in a page except the windows of a desktop, which frame exactly the origins its host knows (SEC-02). That is why the look has no build step and no CDN: everything comes from this server.
 /// </summary>
 public static class SecurityHeaders
 {
@@ -13,6 +13,29 @@ public static class SecurityHeaders
 
     /// <summary>The policy when the app may be shown in a window of the connected hub: only that origin may frame it (an origin from <c>HubUrl.Normalize</c> in Base.Web, so it holds no space or semicolon).</summary>
     public static string CspFramedBy(string origin) => Csp.Replace("frame-ancestors 'none'", "frame-ancestors " + origin, StringComparison.Ordinal);
+
+    /// <summary>Where a page that shows windows of other apps (a Desktop workspace, SEC-02) leaves the <c>frame-src</c> list for the rest of the request: a value only the server's own code writes, never a request.</summary>
+    public const string FrameSrcKey = "base.frame-src";
+
+    /// <summary>The policy of a Desktop page: the origins its host knows, and no others, may be framed (none: nothing). Every origin was checked by <c>DeskFrames.Normalize</c>, so it holds no space or semicolon.</summary>
+    public static string CspFraming(string csp, IReadOnlyList<string> origins, bool self = false) =>
+        csp + "; frame-src " + (self ? "'self'" + (origins.Count == 0 ? "" : " ") : origins.Count == 0 ? "'none'" : "") + string.Join(' ', origins);
+
+    /// <summary>Set by server code only (decision 402), never from a request: a Desktop page that frames a widget of its own server gets <c>frame-src 'self'</c>.</summary>
+    public const string FrameSelfKey = "base.frame-self";
+
+    /// <summary>Marks the answer of a widget page (server code only): its own origin may frame it (<c>frame-ancestors 'self'</c>, next to the hub's when the app allows it), nobody else.</summary>
+    public const string WidgetPageKey = "base.widget-page";
+
+    /// <summary>
+    /// Where a page that declared <c>StyleNonce</c> leaves its nonce for the rest of the request (SEC-02, decision 420): a value only the server's own code writes (128 random bits, new for each answer), never a request.
+    /// It opens <c>style-src-elem</c> (the &lt;style&gt; elements a script makes) for that nonce and nothing else: <c>script-src</c> and the style attributes (<c>style-src-attr</c>, from <c>style-src 'self'</c>) stay as they are.
+    /// </summary>
+    public const string StyleNonceKey = "base.style-nonce";
+
+    public static string NewStyleNonce() => Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+
+    private static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public const string Permissions = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
@@ -27,8 +50,14 @@ public static class SecurityHeaders
         var h = ctx.Response.Headers;
         h["X-Content-Type-Options"] = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
-        if (frameAncestor is null) h["X-Frame-Options"] = "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
-        h["Content-Security-Policy"] = frameAncestor is null ? Csp : CspFramedBy(frameAncestor);
+        var widget = ctx.Items.ContainsKey(WidgetPageKey);
+        if (frameAncestor is null) h["X-Frame-Options"] = widget ? "SAMEORIGIN" : "DENY";       // with an allowed ancestor only frame-ancestors speaks (X-Frame-Options cannot name one)
+        var csp = frameAncestor is null ? Csp : CspFramedBy(frameAncestor);
+        // a widget page may be framed by this origin too (the desk of an app that shows its own widgets)
+        if (widget) csp = csp.Replace("frame-ancestors 'none'", "frame-ancestors 'self'", StringComparison.Ordinal).Replace("frame-ancestors " + frameAncestor, "frame-ancestors 'self' " + frameAncestor, StringComparison.Ordinal);
+        if (ctx.Items.TryGetValue(FrameSrcKey, out var frames) && frames is IReadOnlyList<string> origins) csp = CspFraming(csp, origins, ctx.Items.ContainsKey(FrameSelfKey));
+        if (ctx.Items.TryGetValue(StyleNonceKey, out var nonce) && nonce is string n) csp = csp.Replace("style-src 'self';", "style-src 'self'; style-src-elem 'self' 'nonce-" + n + "';", StringComparison.Ordinal);
+        h["Content-Security-Policy"] = csp;
         h["Permissions-Policy"] = Permissions;
         h["Cross-Origin-Opener-Policy"] = "same-origin";
         h["Cross-Origin-Resource-Policy"] = "same-origin";
