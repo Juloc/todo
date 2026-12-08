@@ -5,6 +5,12 @@
 - Live: **0.6.1** (tag `v0.6.1`, `main`). `dev` holds the 1.0 decisions on top (see the 2026-12-04 block in [DECISIONS.md](DECISIONS.md)).
 - Way of working (owner, 2026-12-04): no mini releases; every feature of [SCOPE.md](SCOPE.md) is built on `dev` up to **1.0**; one release at 1.0 with the owner's yes. todo builds on the base's `dev` (base makes one release, 2.0.0).
 
+## Update 2026-12-08 (build agent)
+
+- Base copy synced to **2.0.0-dev.34** (base `dev` head 9db5a68, `base/COMMIT`); `Directory.Packages.props` takes the base's pins (Fido2, NetVips, transitive pinning). No change in `src/Todo` was needed to build.
+- Slice 4 (calendar door) merged from `calendar-door`: migration 007, `/api/v1/plannable`, progress PUT, scope `plan`, `/settings/calendar`. The branch's older base copy was dropped in favour of dev.34.
+- Tests against a throwaway PostgreSQL 16 (`BASE_TEST_DB`): 262 passed, 0 failed. Not run: `base/tools/check.sh` walkthrough and browser checks (no Docker here).
+
 ## Branches
 
 | Branch | What | State |
