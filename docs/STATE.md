@@ -21,6 +21,11 @@
 - Milestone 5 built: sentence to item, steps, area and size, weekly card (ARCHITECTURE section 13, DECISIONS 2026-12-08, migration 009). 317 tests green against PostgreSQL 16 (47 new, with a fake hub).
 - Not checked: browser/Docker (375 px, dark, no script), `base/tools/check.sh` walkthrough, a real hub answering (only the fake), what a real model answers to the prompts. Markup is plain; the look follows the new UI rulebook.
 
+## Update 2026-12-08 (build agent, UI rulebook)
+
+- Base synced to **2.0.0-dev.35** (head bd30676). Every page follows UI-01 to UI-29: `/settings` with the areas in the menu, the pill for every save, "All" as an explorer table with search, order and panel (`/items/{id}/panel`), areas and away as tables, the item's actions in one pill. 320 tests green (3 new: `ListViewTests`).
+- Not checked: `base/tools/check.sh` (no Docker), the walkthrough's overhang check, the page without script in a browser, Google and AI pages with a real hub; the item form's "Holds" row was changed but looked at only once.
+
 ## Branches
 
 | Branch | What | State |

@@ -173,7 +173,7 @@ internal static class ItemForm
             new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays"),
             new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: start).Hint("form.starts_hint")).Class("when-rule"),
             new El(Tag.Div, new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : "").Hint("form.due_hint")).Class("when-once"),
-            new FormSegmented("holds", "form.holds", state, Holds, i?.Holds ?? "none"),
+            new El(Tag.Div, new FormSegmented("holds", "form.holds", state, Holds, i?.Holds ?? "none")).Class("holds-choice"),
             new El(Tag.Details,
                 new El(Tag.Summary, new T("form.more")),
                 new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),

@@ -50,8 +50,6 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         if (item.Rule is not null || _v.Total > 0)
             page.Add(new El(Tag.Section, new El(Tag.H2, new T("year.title")).Class("section-title"), new El(Tag.P, new T("year.text")).Class("muted").Class("small"),
                 new WeekSquares(_v.Weeks, _v.Legend)).Class("stack").Class("s"));
-        if (_canWrite && item.State == "open")
-            page.Add(new El(Tag.Div, new PostButton("/items/" + item.Id.ToString("D") + "/done", "item.done_today") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] }, new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Outline) { IconName = Ic.Clock }).Class("item-actions"));
         if (_ai)
         {
             var helps = new List<IComponent>(2);
@@ -61,8 +59,15 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         }
         if (_v.People.Length > 0) page.Add(new Card("item.who_did", new PerPerson(_v.People)));
         page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here)));
-        // only the owner deletes a private item (the service says so too); a household item any adult
-        if (_canWrite && (item.Household || _v.Mine)) page.Add(new El(Tag.Div, new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }).Class("cluster"));
+        // the actions of the item are one pill at the bottom (UI-25): done today, done earlier, and delete (only the owner deletes a private item, the service says so too; a household item any adult)
+        List<IComponent> pill = [];
+        if (_canWrite && item.State == "open")
+        {
+            pill.Add(new PostButton(_here + "/done", "item.done_today") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+            pill.Add(new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Quiet) { IconName = Ic.Clock, IconOnly = true });
+        }
+        if (_canWrite && (item.Household || _v.Mine)) pill.Add(new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, IconOnly = true });
+        if (pill.Count > 0) page.Add(new ActionBar(null, null, [.. pill]) { Pill = true });
     }
 
     /// <summary>"Chore · Bathroom · household", how it comes back, and whether it is late or when it is due.</summary>
