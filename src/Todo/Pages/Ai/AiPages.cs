@@ -260,9 +260,10 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save) : Page
         if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off")));
         page.Add(new Card("aiset.card", new Form("/settings/ai-todo",
             new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest, "aiset.suggest_hint"),
-            new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly, "aiset.weekly_hint"),
-            new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
+            new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly, "aiset.weekly_hint")) { Id = "aiset-form" }));
         page.Add(new El(Tag.P, new LinkButton("/settings/ai", "aiset.base", ButtonKind.Quiet)));
+        // one save per area, in the pill (UI-26)
+        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "aiset-form", IconName = Ic.Check }) { Pill = true });
     }
 }
 

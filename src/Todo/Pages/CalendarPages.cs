@@ -38,11 +38,11 @@ public sealed class CalendarPage(ReadPlanSwitch read, SavePlanSwitch save) : Pag
         page.Title("calendar.title").Sub("calendar.sub").Layout("narrow stack");
         page.Add(_switch.Connected ? new Notice("ok", new T("calendar.connected")) : new Notice("", new T("calendar.not_connected")));
         if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub")));
-        page.Add(new Card("calendar.switch_title", new Form("/settings/calendar",
-            new FormSwitch("on", "calendar.switch", Form, _switch.On, "calendar.switch_hint"),
-            new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
+        page.Add(new Card("calendar.switch_title", new Form("/settings/calendar", new FormSwitch("on", "calendar.switch", Form, _switch.On, "calendar.switch_hint")) { Id = "calendar-form" }));
         if (_admin)
             page.Add(new Card("calendar.import_title", new El(Tag.P, new T("calendar.import_text")).Class("muted"), new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Quiet)));
+        // one save per area, in the pill (UI-26)
+        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "calendar-form", IconName = Ic.Check }) { Pill = true });
     }
 }
 

@@ -34,22 +34,19 @@ public static class TodoHost
         Icon = "check",
         AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
-        // the menu (B2): Today, all items, the areas at the foot
+        // the menu (UI-10, UI-12 to UI-16): Today and all items; the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
+        // in the group "Todo", so the side menu switches to them under every settings page and a phone lists them (the base adds System and Me after them)
         Places =
         [
             new("/", "nav.today", "clock", "items.read"),
             new("/items", "nav.all", "list", "items.read"),
-            new("/settings/areas", "nav.areas", "home", "items.read", Foot: true),
-            // Google Tasks stands in the person menu only (Settings), like the mockup: not a place to work in
-            new("/settings/google", "nav.google", "cloud", "items.read", Foot: true, MenuOnly: true),
-            // who is away stands in the person menu too: any adult marks any adult away, and the chores that take turns skip them
-            new("/settings/away", "nav.away", "plane", "items.read", Foot: true, MenuOnly: true),
-            // whether calendar plans a person's items, and (for an administrator) the import of calendar's tasks
-            new("/settings/calendar", "nav.calendar", "calendar", "items.read", Foot: true, MenuOnly: true),
-            // the person's reminders through the hub (on or off, and the time of day)
-            new("/settings/reminders", "nav.reminders", "bell", "items.read", Foot: true, MenuOnly: true),
-            // which of todo's AI helps the person uses (the proposal for a new item, the weekly card); the AI itself and its limit are the base's card and the hub's
-            new("/settings/ai-todo", "nav.ai", "star", "items.read", Foot: true, MenuOnly: true),
+            new("/settings", "settings.title", "sliders", "items.read", Foot: true),
+            new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),
+            new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
+            new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.away"),
+            new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
+            new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),
+            new("/settings/ai-todo", "nav.ai", "star", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.tai"),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
