@@ -28,6 +28,12 @@
 /settings/calendar/import?stage=00000000-0000-7000-8000-000000000151
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
+# the list as an explorer table (UI-17 to UI-22): ordered by a header, with a search, and with the panel of a row written on the page
+/items?sort=due&dir=desc
+/items?q=clean
+/items?panel=00000000-0000-7000-8000-000000000111
+/settings
+/settings/areas
 /completions/{{select id from completion order by id limit 1}}/take-back?next=%2F
 /completions/00000000-0000-7000-8000-0000000000b1/put-back?next=%2F
 /base/catalog

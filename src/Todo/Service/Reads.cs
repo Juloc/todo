@@ -143,30 +143,85 @@ internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, 
 /// <param name="After">The cursor (the lower-case title and the id of the last row), or null for the first page.</param>
 /// <param name="Area">Only items of this area, or null.</param>
 /// <param name="Kind">"chores", "tasks", or null for both.</param>
-public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null);
+/// <param name="Search">Words in the title, or null.</param>
+/// <param name="Sort">One of <see cref="ListItems.Sorts"/>; anything else is the title. The title is ordered by the database and paged by cursor; the other keys depend on the next due day (a rule, not a column), so they order up to <see cref="ListItems.SortCap"/> rows in memory, with no next page.</param>
+public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Search = null, string? Sort = null, bool Ascending = true);
 
-public sealed record ItemList(Page<ItemRow> Items, DateOnly Today);
+public sealed record ItemList(Page<ItemRow> Items, DateOnly Today, bool Capped = false);
 
 /// <summary>Every visible open item by title, one bounded page by cursor (LIST-01), with the area and history that the next due day needs. One statement, no count.</summary>
 [Tool(Main = true)]
 public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQuery, ItemList>
 {
+    /// <summary>The keys the list sorts by (the page's columns).</summary>
+    public static readonly string[] Sorts = ["title", "area", "due", "state"];
+
+    /// <summary>How many rows a sort other than the title reads (the household's open items; more are said to be cut).</summary>
+    public const int SortCap = 300;
+
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
     protected override async ValueTask<Result<ItemList>> Run(Call<ItemsQuery> c)
     {
+        var sort = Array.IndexOf(Sorts, c.In.Sort) > 0 ? c.In.Sort! : "title";
+        var byTitle = sort == "title" && c.In.Ascending;       // the cursor walks up the titles; every other order is read whole (SortCap) and ordered in memory
         string? afterTitle = null; Guid? afterId = null;
-        if (Cursor.TryDecode(c.In.After, 2, out var parts) && Guid.TryParse(parts[1], out var id)) { afterTitle = parts[0]; afterId = id; }
+        if (byTitle && Cursor.TryDecode(c.In.After, 2, out var parts) && Guid.TryParse(parts[1], out var id)) { afterTitle = parts[0]; afterId = id; }
         var kind = c.In.Kind is "chores" or "tasks" ? c.In.Kind : null;
+        var search = string.IsNullOrWhiteSpace(c.In.Search) ? null : "%" + c.In.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        var take = byTitle ? c.In.Limit + 1 : SortCap + 1;
         var rows = await c.Sql.QueryAsync($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open'
               and ($2::uuid is null or i.area_id = $2)
               and ($3::text is null or ($3 = 'chores') = (i.rule_kind is not null))
               and ($4::text is null or (lower(i.title), i.id) > ($4, $5::uuid))
+              and ($7::text is null or i.title ilike $7)
             order by lower(i.title), i.id limit $6
-            """, ItemSql.Read, c.Ct, c.UserId, c.In.Area, kind, afterTitle, afterId, c.In.Limit + 1);
-        return new ItemList(Page<ItemRow>.From(rows, c.In.Limit, r => Cursor.Encode(r.Title.ToLowerInvariant(), r.Id.ToString("N"))), Days.Today(zones, c.Caller, time));
+            """, ItemSql.Read, c.Ct, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search);
+        var today = Days.Today(zones, c.Caller, time);
+        if (byTitle) return new ItemList(Page<ItemRow>.From(rows, c.In.Limit, r => Cursor.Encode(r.Title.ToLowerInvariant(), r.Id.ToString("N"))), today);
+        var capped = rows.Count > SortCap;
+        if (capped) rows.RemoveAt(rows.Count - 1);
+        var key = sort;
+        rows.Sort((x, y) =>
+        {
+            var d = key switch
+            {
+                "title" => string.Compare(x.Title, y.Title, StringComparison.CurrentCultureIgnoreCase),
+                "area" => string.Compare(x.AreaName ?? "\uffff", y.AreaName ?? "\uffff", StringComparison.CurrentCultureIgnoreCase),
+                "state" => Rank(x, today).CompareTo(Rank(y, today)),
+                _ => (TodayPlan.Due(x) ?? DateOnly.MaxValue).CompareTo(TodayPlan.Due(y) ?? DateOnly.MaxValue),
+            };
+            if (d == 0) d = string.Compare(x.Title, y.Title, StringComparison.CurrentCultureIgnoreCase);
+            return c.In.Ascending ? d : -d;
+        });
+        return new ItemList(new Page<ItemRow>(rows, null), today, capped);
+    }
+
+    /// <summary>How urgent an item is: late, due today, planned, no day, paused.</summary>
+    public static int Rank(ItemRow r, DateOnly today)
+    {
+        if (r.Paused) return 4;
+        if (TodayPlan.Due(r) is not { } due) return 3;
+        if (due < today) return 0;
+        return due == today ? 1 : 2;
+    }
+}
+
+/// <summary>One visible open item as the list's row, for its panel: the same columns and the same visibility as the list (DATA-03), another person's private item is not found.</summary>
+public sealed class ReadItemRow(Zones zones, TimeProvider time) : Service<Guid, ItemList>
+{
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<ItemList>> Run(Call<Guid> c)
+    {
+        var rows = await c.Sql.QueryAsync($"""
+            select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
+            where {Visible.Item} and i.id = $2 and i.state = 'open'
+            """, ItemSql.Read, c.Ct, c.UserId, c.In);
+        if (rows.Count == 0) return Error.NotFound("item", "No such item.");
+        return new ItemList(new Page<ItemRow>(rows, null), Days.Today(zones, c.Caller, time));
     }
 }
 
