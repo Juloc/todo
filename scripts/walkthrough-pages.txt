@@ -52,3 +52,4 @@
 /settings/ai
 # the Google Tasks page of Settings (not connected: the connect card, and for the administrator the set-up card)
 /settings/google
+/settings/reminders

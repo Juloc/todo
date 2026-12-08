@@ -1,0 +1,132 @@
+using Base.Ui;
+using Microsoft.Extensions.DependencyInjection;
+using Todo.Data;
+using Todo.Logic;
+using Todo.Reminders;
+using Todo.Services;
+
+namespace Todo.Tests;
+
+/// <summary>Who is reminded of what and when (docs/ARCHITECTURE.md, section 10): the pure rule, and against a real PostgreSQL that a message is queued once per item, occurrence and person, whatever happens to the process.</summary>
+public class ReminderTests
+{
+    private static readonly Guid Anna = Guid.Parse("00000000-0000-7000-8000-0000000000b1"), Ben = Guid.Parse("00000000-0000-7000-8000-0000000000b2");
+    private static readonly DateOnly Today = new(2026, 12, 8);
+
+    private static ItemRow Item(string title, DateOnly? due, bool rotates = false, DateOnly? lastDone = null, Guid? assignee = null) =>
+        new(Guid.NewGuid(), title, true, null, null, rotates ? new Rule("every", 7, "day", 0) : null, rotates ? Today.AddDays(-7) : null, rotates ? null : due, null, "open", false, 1, lastDone, lastDone, assignee, null, rotates);
+
+    private static IReadOnlyList<ReminderPick> Pick(IReadOnlyList<ItemRow> items, Guid me, bool timeHasCome, ISet<Guid>? silent = null, ISet<Guid>? turned = null, RotationBook? book = null)
+    {
+        book ??= RotationBook.Empty;
+        var view = TodayPlan.Plan(items, [], Today, Today, false, me, book);
+        return ReminderRules.Pick(items, view, book, me, Today, timeHasCome, silent ?? new HashSet<Guid>(), turned ?? new HashSet<Guid>());
+    }
+
+    [Fact]
+    public void An_item_due_today_is_picked_from_the_reminder_time_on_and_not_before()
+    {
+        var items = new[] { Item("Water the plants", Today) };
+        Assert.Empty(Pick(items, Anna, timeHasCome: false));
+        var p = Assert.Single(Pick(items, Anna, timeHasCome: true));
+        Assert.Equal((ReminderRules.Due, Today), (p.Kind, p.Occurrence));
+    }
+
+    [Fact]
+    public void A_late_item_a_later_item_one_for_another_person_and_one_that_wants_no_reminder_are_not_picked()
+    {
+        var late = Item("Late", Today.AddDays(-2));
+        var later = Item("Later", Today.AddDays(1));
+        var others = Item("Ben's", Today, assignee: Ben);
+        var mine = Item("Mine", Today, assignee: Anna);
+        var silent = Item("Silent", Today);
+        var picks = Pick([late, later, others, mine, silent], Anna, true, silent: new HashSet<Guid> { silent.Id });
+        Assert.Equal([mine.Id], picks.Select(p => p.Item.Id));
+    }
+
+    [Fact]
+    public void A_rotating_chore_that_somebody_else_just_ticked_is_a_turn_for_the_next_person_once_per_tick_and_needs_no_reminder_time()
+    {
+        var chore = Item("Vacuum", null, rotates: true, lastDone: Today.AddDays(-1));
+        var book = new RotationBook(new Dictionary<Guid, List<Seat>> { [chore.Id] = [new Seat(Anna, "anna", 0, 3), new Seat(Ben, "ben", 1, 2)] }, []);     // Ben did it the fewest times: his turn
+        var turned = new HashSet<Guid> { chore.Id };
+        var p = Assert.Single(Pick([chore], Ben, timeHasCome: false, turned: turned, book: book));
+        Assert.Equal((ReminderRules.Turn, Today.AddDays(-1)), (p.Kind, p.Occurrence));
+        Assert.Empty(Pick([chore], Anna, false, turned: turned, book: book));                 // not Anna's turn
+        Assert.Empty(Pick([chore], Ben, false, book: book));                                  // nobody else ticked it lately
+        Assert.Empty(Pick([chore], Ben, false, silent: new HashSet<Guid> { chore.Id }, turned: turned, book: book));
+    }
+
+    [Fact]
+    public void The_minute_of_the_day_is_read_in_the_zone_and_a_choice_is_written_as_hours_and_minutes()
+    {
+        var berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+        Assert.Equal((new DateOnly(2026, 12, 9), 30), ReminderRules.Local(new DateTimeOffset(2026, 12, 8, 23, 30, 0, TimeSpan.Zero), berlin));
+        Assert.Equal(450, ReminderInput.Minute("07:30"));
+        Assert.Null(ReminderInput.Minute("24:00"));
+        Assert.Null(ReminderInput.Minute("7:30"));
+        Assert.Equal("07:30", new ReminderChoice(true, 450, true).AtText);
+    }
+
+    private static async Task<int> MessagesAsync(AppKit kit, string where = "true") => Convert.ToInt32(await kit.SqlAsync($"select count(*) from hub_messages where {where}"));
+
+    [Fact]
+    public async Task A_reminder_is_queued_once_whatever_the_number_of_rounds_and_restarts_and_the_persons_choice_is_kept()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");            // no hub sub: a local account gets nothing
+        await kit.SqlAsync("update users set hub_sub = 'sub-anna' where id = $1", anna.Id);
+        var due = Guid.NewGuid();
+        await kit.SqlAsync("insert into item (id, title, due_on) values ($1, 'Water the plants', date '2026-12-08'), ($2, 'Quiet one', date '2026-12-08'), ($3, 'Tomorrow', date '2026-12-09')", due, Guid.NewGuid(), Guid.NewGuid());
+        await kit.SqlAsync("update item set no_reminder = true where title = 'Quiet one'");
+        var round = kit.App.Services.GetRequiredService<ReminderRound>();
+        var early = new DateTimeOffset(2026, 12, 8, 6, 0, 0, TimeSpan.Zero);
+        var late = new DateTimeOffset(2026, 12, 8, 8, 0, 0, TimeSpan.Zero);
+
+        await round.RunAsync(early, TestContext.Current.CancellationToken);
+        Assert.Equal(0, await MessagesAsync(kit));                                           // before 07:30
+        await round.RunAsync(late, TestContext.Current.CancellationToken);
+        await round.RunAsync(late.AddMinutes(1), TestContext.Current.CancellationToken);
+        await kit.App.Services.GetRequiredService<ReminderRound>().RunAsync(late.AddHours(5), TestContext.Current.CancellationToken);
+        Assert.Equal(1, await MessagesAsync(kit));
+        Assert.Equal("sub-anna", await kit.SqlAsync("select audience_person from hub_messages"));
+        Assert.Equal("/items/" + due.ToString("D"), await kit.SqlAsync("select href from hub_messages"));
+        Assert.Equal(1, Convert.ToInt32(await kit.SqlAsync("select count(*) from reminder_sent where user_id = $1 and kind = 'due'", anna.Id)));
+
+        // the next day it is sent again (a new occurrence); a person who switched it off, or moved the time later, is not reminded
+        await kit.SqlAsync("update item set due_on = date '2026-12-09' where id = $1", due);
+        await kit.SqlAsync("insert into person_reminder (user_id, enabled, at_minute) values ($1, true, 600)", anna.Id);
+        await round.RunAsync(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
+        Assert.Equal(1, await MessagesAsync(kit));                                           // 09:00 is before 10:00
+        await round.RunAsync(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
+        Assert.Equal(3, await MessagesAsync(kit));                                           // Water the plants and Tomorrow, due on the 9th
+        await kit.SqlAsync("update person_reminder set enabled = false where user_id = $1", anna.Id);
+        await kit.SqlAsync("update item set due_on = date '2026-12-10' where due_on = date '2026-12-09'");
+        await round.RunAsync(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
+        Assert.Equal(3, await MessagesAsync(kit));
+        Assert.Equal(0, Convert.ToInt32(await kit.SqlAsync("select count(*) from reminder_sent where user_id = $1", ben.Id)));
+    }
+
+    [Fact]
+    public async Task The_choice_is_saved_for_the_person_only_and_a_wrong_time_is_refused()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var good = await kit.PostAsync("/settings/reminders", anna.Token, ("at", "06:15"));          // the switch is off when it is not posted
+        Assert.Equal(System.Net.HttpStatusCode.SeeOther, good.StatusCode);
+        Assert.Equal((false, (short)375), (await ReadAsync(kit, anna.Id)).Value);
+        Assert.Null((await ReadAsync(kit, ben.Id)).Row);                                              // Ben's choice is untouched: no row, so the defaults
+        var bad = await kit.PostAsync("/settings/reminders", anna.Token, ("enabled", "1"), ("at", "25:99"));
+        Assert.NotEqual(System.Net.HttpStatusCode.SeeOther, bad.StatusCode);
+        Assert.Equal((false, (short)375), (await ReadAsync(kit, anna.Id)).Value);
+    }
+
+    private static async Task<((bool, short) Value, object? Row)> ReadAsync(AppKit kit, Guid user)
+    {
+        var row = await kit.SqlAsync("select 1 from person_reminder where user_id = $1", user);
+        if (row is null) return (default, null);
+        return (((bool)(await kit.SqlAsync("select enabled from person_reminder where user_id = $1", user))!, (short)(await kit.SqlAsync("select at_minute from person_reminder where user_id = $1", user))!), row);
+    }
+}

@@ -1,0 +1,40 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using Todo.Logic;
+using Todo.Services;
+
+namespace Todo.Pages;
+
+/// <summary>
+/// Settings, Reminders (docs/ARCHITECTURE.md, section 10): the person's own choice, on or off and at what time of day the reminder "due today" comes (07:30 until they choose another), and the plain fact that reminders reach only a person who signs in
+/// through the hub. Quiet hours and limits are the hub's. One service call. An item can also say "no reminder" in its own form.
+/// </summary>
+[Page("/settings/reminders", "items.read", MaxBody = 4096)]
+public sealed class ReminderPage(ReadReminderChoice read, SaveReminderChoice save) : Page
+{
+    private ReminderChoice _choice = new(true, Logic.ReminderRules.DefaultMinute, false);
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var r = await c.Run(read, new None());
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _choice = r.Value;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(save, new ReminderInput(form.Get("enabled") == "1", form.Get("at") ?? ""));
+        return result.Ok ? PageResult.Redirect("/settings/reminders", "hint.reminders_saved") : PageResult.From(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("reminders.title").Sub("reminders.sub").Layout("narrow stack");
+        if (!_choice.Hub) page.Add(new Notice("warn", new T("reminders.no_hub")));
+        page.Add(new Card("reminders.card", new Form("/settings/reminders",
+            new FormSwitch("enabled", "reminders.enabled", Form, _choice.Enabled, "reminders.enabled_hint"),
+            new FormControl("at", "reminders.at", Form, ControlKind.Time, start: _choice.AtText).Required().Hint("reminders.at_hint"),
+            new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
+    }
+}

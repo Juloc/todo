@@ -112,3 +112,8 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-05: **A `done` report whose day is not today is settled like the page's entry afterwards (`later`); a step is reported only while it is the next one of an open, unpaused project.** Reason: one rule for a tick whoever sends it; what the read calls `waiting` cannot be done.
 - 2026-12-05: **The file of the import refuses times and days outside 2000..2100 with the field named.** Reason: a zero or far date would reach the database and be a 500.
 - 2026-12-05: **Expired staged files are deleted when staging and after a run, not when previewing** (a preview is a read and writes nothing). Reason: the preview ignores them anyway (a day), so the clean-up has no hurry.
+- 2026-12-08: **Reminders use the base's `HubMessages` (no stopgap `HubNotify`); the "sent" row is written in the transaction that queues the message.** Reason: the base has the part now, and one transaction makes "once" true across restarts.
+- 2026-12-08: **A reminder is the item's title plus a fixed line, in the default language, to the person's hub `sub`; a person without a `sub` gets none; todo keeps no quiet hours and no limit.** Reason: the hub has one text per message and owns limits and choice (decision of 2026-12-04).
+- 2026-12-08: **The day and the minute of a reminder are the installation's zone (`Zones.Default`), not the person's own.** Reason: a worker has no caller; the person's zone is in the session. Revisit if the household spans zones.
+- 2026-12-08: **No installation-wide setting for reminders.** Reason: the master gate is the hub connection with scope `notify`; the person's choice is a row of the person, so there is no `SettingRule` to add (OPS-03).
+

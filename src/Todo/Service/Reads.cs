@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Npgsql;
 using Todo.Data;
@@ -72,13 +73,28 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
     {
         var today = Days.Today(zones, c.Caller, time);
         var day = c.In.Day is { } d && Math.Abs(d.DayNumber - today.DayNumber) <= 366 ? d : today;
+        return await ReadAsync(c.Sql, c.UserId, today, day, c.Ct);
+    }
+
+    /// <summary>
+    /// The four statements and the plan for one person on one day: the same rule for the page, the widget and the reminders' worker (which has no request, so it brings its own scope and the person's day).
+    /// </summary>
+    internal static async Task<TodayView> ReadAsync(SqlScope sql, Guid userId, DateOnly today, DateOnly day, CancellationToken ct)
+    {
+        var d = await LoadAsync(sql, userId, today, day, ct);
+        return TodayPlan.Plan(d.Items, d.Done, today, day, d.Capped, userId, d.Book);
+    }
+
+    /// <summary>What <see cref="ReadAsync"/> plans from: the open items due by the end of the day's week, the week's completions and the rotation book (the reminders look at the items themselves for a turn that moved).</summary>
+    internal static async Task<TodayData> LoadAsync(SqlScope sql, Guid userId, DateOnly today, DateOnly day, CancellationToken ct)
+    {
         var monday = ItemStats.Monday(day);
-        var batch = c.Sql.Batch();
+        var batch = sql.Batch();
         var open = batch.Add($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
             order by i.id limit $3
-            """, ItemSql.Read, c.UserId, monday.AddDays(6), Cap + 1);
+            """, ItemSql.Read, userId, monday.AddDays(6), Cap + 1);
         // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
         var steps = batch.Add($"""
             select {ItemSql.Columns}, p.title, p.due_on from item i join item p on p.id = i.parent_id
@@ -88,20 +104,20 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2)
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3
-            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today }, c.UserId, monday.AddDays(6), Cap + 1);
+            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today }, userId, monday.AddDays(6), Cap + 1);
         var done = batch.Add($"""
             select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.done_on between $2 and $3 order by k.done_at
-            """, ItemSql.ReadCompletion, c.UserId, monday, monday.AddDays(6));
+            """, ItemSql.ReadCompletion, userId, monday, monday.AddDays(6));
         var seats = batch.Add($"""
             select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
             from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
             where {Visible.Item} and {Family.Person} and i.parent_id is null and i.state = 'open' and not i.paused
             order by r.item_id, r.sort limit {RotationCap}
-            """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), c.UserId);
+            """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), userId);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today, monday.AddDays(6));
-        await batch.RunAsync(c.Ct);
+        await batch.RunAsync(ct);
         var items = open.Items;
         var capped = items.Count > Cap;
         if (capped) items.RemoveAt(items.Count - 1);
@@ -118,9 +134,11 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             }
             book = new RotationBook(bySeat, away.Items);
         }
-        return TodayPlan.Plan(items, done.Items, today, day, capped, c.UserId, book);
+        return new TodayData(items, done.Items, book, capped);
     }
 }
+
+internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, RotationBook Book, bool Capped);
 
 /// <param name="After">The cursor (the lower-case title and the id of the last row), or null for the first page.</param>
 /// <param name="Area">Only items of this area, or null.</param>
@@ -173,10 +191,10 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
         var yearStart = ItemStats.Monday(today).AddDays(-7 * (ItemStats.Weeks - 1));
         var batch = c.Sql.Batch();
         var head = batch.Add($"""
-            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id), i.priority, i.min_part_minutes, i.splittable, i.not_before
+            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id), i.priority, i.min_part_minutes, i.splittable, i.not_before, i.no_reminder
             from item i {ItemSql.CallerJoins} where {Visible.Item} and i.id = $2
             """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3),
-                new ItemPlanning(r.GetInt16(ItemSql.Width + 4), r.IsDBNull(ItemSql.Width + 5) ? null : r.GetInt16(ItemSql.Width + 5), r.GetBoolean(ItemSql.Width + 6), r.IsDBNull(ItemSql.Width + 7) ? null : r.GetFieldValue<DateOnly>(ItemSql.Width + 7))), c.UserId, c.In);
+                new ItemPlanning(r.GetInt16(ItemSql.Width + 4), r.IsDBNull(ItemSql.Width + 5) ? null : r.GetInt16(ItemSql.Width + 5), r.GetBoolean(ItemSql.Width + 6), r.IsDBNull(ItemSql.Width + 7) ? null : r.GetFieldValue<DateOnly>(ItemSql.Width + 7), r.GetBoolean(ItemSql.Width + 8))), c.UserId, c.In);
         var year = batch.Add($"""
             select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.item_id = $2 and k.done_on >= $3 order by k.done_on desc, k.done_at desc limit 2000

@@ -66,7 +66,7 @@ public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);
 public sealed record LegendEntry(int Tone, string? Name, int Times, bool Others = false);
 
 /// <summary>What calendar plans an item with (milestone 4): 1 first, 2 normal, 3 last; the smallest piece it may be cut into; whether it may be cut; the earliest day it may be planned.</summary>
-public sealed record ItemPlanning(int Priority, int? MinPart, bool Splittable, DateOnly? NotBefore)
+public sealed record ItemPlanning(int Priority, int? MinPart, bool Splittable, DateOnly? NotBefore, bool NoReminder = false)
 {
     public static readonly ItemPlanning Default = new(2, null, false, null);
 }

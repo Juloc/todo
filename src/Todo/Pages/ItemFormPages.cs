@@ -112,7 +112,7 @@ internal static class ItemForm
             comes, Int(form.Get("n")), form.Get("unit"), days, Days.Parse(form.Get("starts")), Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes),
             KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")),
             Holds: form.Get("holds") is { Length: > 0 } hold && hold != "none" ? hold : null,
-            Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")));      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
+            Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")), NoReminder: form.Get("no_reminder") == "1");      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
     }
 
     /// <summary>
@@ -174,6 +174,7 @@ internal static class ItemForm
                 new FormControl("min_part", "form.min_part", state, ControlKind.Number, start: v?.Planning?.MinPart?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600").Hint("form.min_part_hint"),
                 new FormSwitch("splittable", "form.splittable", state, v?.Planning?.Splittable ?? false, "form.splittable_hint"),
                 new FormControl("not_before", "form.not_before", state, ControlKind.Date, start: v?.Planning?.NotBefore is { } early ? Days.Text(early) : "").Hint("form.not_before_hint"),
+                new FormSwitch("no_reminder", "form.no_reminder", state, v?.Planning?.NoReminder ?? false, "form.no_reminder_hint"),
                 new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? "")).Class("form-more").Class("stack"),
         ]);
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
