@@ -1,0 +1,58 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Todo.Tests;
+
+/// <summary>The widget "Due today" (SHELL-04): told in /api/about without its permission, shows only what the person sees (the one visibility condition), per size, and its tick settles like a tick on Today.</summary>
+public class WidgetTests
+{
+    private static async Task<string> WidgetAsync(AppKit kit, string token, string size)
+    {
+        var request = kit.Get("/widgets/today?size=" + size, token);
+        request.Headers.Add("Accept", "text/html");
+        var response = await kit.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    [Fact]
+    public async Task The_widget_is_listed_in_about_with_its_sizes_and_path_and_without_a_permission()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var about = JsonDocument.Parse(await kit.Client.GetStringAsync("/api/about")).RootElement;
+        var w = Assert.Single(about.GetProperty("widgets").EnumerateArray());
+        Assert.Equal("today", w.GetProperty("id").GetString());
+        Assert.Equal("/widgets/today", w.GetProperty("path").GetString());
+        Assert.Equal(["1x1", "2x1", "2x2"], w.GetProperty("sizes").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal("Heute fällig", w.GetProperty("name").GetProperty("de").GetString());
+        Assert.False(w.TryGetProperty("permission", out _));
+    }
+
+    [Fact]
+    public async Task The_widget_shows_what_is_due_for_the_person_only_per_size_and_a_tick_in_it_completes_the_item()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var mine = Guid.NewGuid();
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, 'Water the plants', current_date), ($2, $3, 'Secret of Ben', current_date), ($4, null, 'Sweep one', current_date - 2), ($5, null, 'Sweep two', current_date), ($6, null, 'Sweep three', current_date), ($7, null, 'Sweep four', current_date)",
+            mine, Guid.NewGuid(), ben.Id, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        var small = await WidgetAsync(kit, anna.Token, "1x1");
+        Assert.Contains("wg-s-1x1", small);
+        Assert.DoesNotContain("Secret of Ben", small);
+        Assert.Contains("<b>5</b>", small);                                                      // five due for Anna, not Ben's private one
+        var wide = await WidgetAsync(kit, anna.Token, "2x1");
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(wide, "class=\"tick-row[ \"]").Count);
+        var large = await WidgetAsync(kit, anna.Token, "2x2");
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(large, "class=\"tick-row[ \"]").Count);
+        Assert.Contains("1 überfällig", large);
+        Assert.Contains("/items/" + mine.ToString("D") + "/done", large);
+        Assert.Contains("Secret of Ben", await WidgetAsync(kit, ben.Token, "2x2"));
+
+        var done = await kit.PostAsync("/items/" + mine.ToString("D") + "/done", anna.Token, ("cid", Guid.NewGuid().ToString("D")), ("next", "/widgets/today?size=2x1"));
+        Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
+        Assert.StartsWith("/widgets/today?size=2x1", done.Headers.Location!.OriginalString);
+        Assert.Equal(1, Convert.ToInt32(await kit.SqlAsync("select count(*) from completion where item_id = $1 and done_by = $2", mine, anna.Id)));
+    }
+}

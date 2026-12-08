@@ -54,6 +54,8 @@ public static class TodoHost
         Doors = [PlanDoor.Door],
         // reminders go through the base's outbox to the hub (CONTRACT-04, docs/ARCHITECTURE.md section 10); the hub keeps quiet hours, limits and each person's choice
         SendsHubMessages = true,
+        // the widget "Due today" for the desk and a phone's home (SHELL-04): a part of the app at /widgets/today (Pages/TodayWidget.cs)
+        Widgets = [new("today", new Localized("Due today", "Heute fällig"), [WidgetSize.Small, WidgetSize.Wide, WidgetSize.Large], Pages.TodayWidget.Address, "items.read")],
         // Google Tasks: the base connects a person's Google account (the doors /outside/google/connect and /callback, the sealed tokens, the revoke queue); the sync keeps only its own columns (docs/GOOGLE-SYNC.md)
         Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         Roles =

@@ -11,6 +11,11 @@
 - Slice 4 (calendar door) merged from `calendar-door`: migration 007, `/api/v1/plannable`, progress PUT, scope `plan`, `/settings/calendar`. The branch's older base copy was dropped in favour of dev.34.
 - Tests against a throwaway PostgreSQL 16 (`BASE_TEST_DB`): 262 passed, 0 failed. Not run: `base/tools/check.sh` walkthrough and browser checks (no Docker here).
 
+## Update 2026-12-08 (build agent, reminders and widget)
+
+- Reminders through the hub (migration 008, `Workers/Reminders`, `/settings/reminders`, item switch "No reminder") and the widget "Due today" (`/widgets/today`): see ARCHITECTURE sections 11 and 12 and DECISIONS 2026-12-08. Tests: 270 green against PostgreSQL 16.
+- Not checked: browser/Docker (375 px, dark, the frame inside a real desk), `base/tools/check.sh` walkthrough, a real hub receiving a message (only the outbox row is tested).
+
 ## Branches
 
 | Branch | What | State |

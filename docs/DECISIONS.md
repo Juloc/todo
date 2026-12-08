@@ -116,4 +116,5 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-08: **A reminder is the item's title plus a fixed line, in the default language, to the person's hub `sub`; a person without a `sub` gets none; todo keeps no quiet hours and no limit.** Reason: the hub has one text per message and owns limits and choice (decision of 2026-12-04).
 - 2026-12-08: **The day and the minute of a reminder are the installation's zone (`Zones.Default`), not the person's own.** Reason: a worker has no caller; the person's zone is in the session. Revisit if the household spans zones.
 - 2026-12-08: **No installation-wide setting for reminders.** Reason: the master gate is the hub connection with scope `notify`; the person's choice is a row of the person, so there is no `SettingRule` to add (OPS-03).
+- 2026-12-08: **The widget "Due today" reads through `ReadToday` and ticks through the page's own `/items/<id>/done`; it adds no service and no write path.** Reason: one rule for what a person sees and how a tick settles (PERF-01: one call), and it works without script inside the desk's frame.
 
