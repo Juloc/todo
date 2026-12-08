@@ -19,6 +19,17 @@ The owner's stack repository takes `deploy/stack/docker-compose.yml`; the image 
 6. **Backups.** Both volumes, `data` and `db`. Without the key file in `data`, nobody can sign in with the stored authenticator secrets.
 7. **Update.** Raise the tag in the stack file, sync, deploy. The database is brought up to date at the start (DATA-02).
 
+## The switch day (todo 1.0 and calendar 1.0)
+
+Calendar's tasks move into todo once. The order is agreed with the calendar chat; the rehearsal does the same on copies of both databases first, and the real export is the owner's data and runs only on his go.
+
+1. **Back up both databases** (todo's `db` and calendar's).
+2. **Stop calendar 0.2.0**, volumes kept.
+3. **Run calendar's export** (`scripts/export-tasks.sql`): one JSON file, version 1.
+4. **Deploy todo 1.0 and import.** An administrator opens *Settings, Calendar, Import*, uploads the file, checks the counts, chooses the todo person for each calendar person, and confirms (the page asks for a fresh confirmation). A second import of the same file changes nothing, so a half-done day can be repeated.
+5. **Deploy calendar 1.0 and connect it to todo** with the scope `plan` (*Settings, Connect to another app*, on calendar's side; todo's consent text names what it may do).
+6. **Each person turns on "Plan my items in the calendar"** (*Settings, Calendar*), connects Google again and sets their routines again.
+
 ## What the caddy chat does
 
 Nothing in its code: the route of step 3 is a normal proxy route the owner adds in the app. Todo needs no WebSockets, no path rewrite and no gate in front (it has its own sign-in).

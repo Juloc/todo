@@ -1,0 +1,270 @@
+using System.Security.Cryptography;
+using System.Text;
+using Base.Accounts;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Web;
+using Todo.Data;
+using Todo.Logic;
+
+namespace Todo.Services;
+
+/// <summary>
+/// The door calendar plans through (docs/ARCHITECTURE.md, section 9; SEC-07): <c>/api/v1</c>, open only to an app connected through the base's connect that holds the scope <see cref="Scope"/> ("plan"). The key is the base's own
+/// (<see cref="ConnectedApps"/>: wrong keys counted per address, a taken-back key stops at once), and the scope is declared once in <see cref="TodoHost"/> with its text for the consent page. The person is never the key's: every call
+/// names the hub's <c>sub</c> of the person it is about, and todo answers only for a person who signs in through the hub, is a person of the household and has switched "Plan my items in the calendar" on.
+/// A later app that delivers items through this door holds another scope and checks it in its own services; this door's check is the scope of calendar.
+/// </summary>
+public static class PlanDoor
+{
+    public const string Scope = "plan";
+    public const string Prefix = "/api/v1";
+
+    /// <summary>The scope calendar asks for, with the text of the consent page (<c>connect.scope.plan</c> in the app's texts).</summary>
+    public static ConnectScope ConnectScope { get; } = new(Scope, "connect.scope.plan");
+
+    /// <summary>The door: a bearer key of a connected app with the scope. 16 KB is far more than any of its calls.</summary>
+    public static ApiDoor Door { get; } = new(Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, Scope), 16 * 1024);
+
+    /// <summary>The person a call is about: an active person of the household who signs in through the hub as <paramref name="sub"/> and has the switch on. Null: none of those (a local account, an unknown sub, a switch that is off).</summary>
+    internal const string PlannerSql = "select u.id from users u join person_plan pl on pl.user_id = u.id where u.hub_sub = $1 and " + Family.Person;
+}
+
+/// <param name="Since">The cursor of the last read, or none for a full read.</param>
+public sealed record PlannableQuery(string? Since = null);
+
+/// <summary>
+/// An item to plan. <see cref="Occurrence"/> is the due day of the one open occurrence of a chore (<c>2026-12-07</c>), or <c>-</c> for a task and for a step: together with the id it is what progress is reported against.
+/// <see cref="State"/> is <c>open</c> (plan it), and in a read since a cursor also <c>done</c>, <c>dropped</c>, <c>paused</c> or <c>waiting</c> (a step that is not the project's next, or whose project is closed): anything but <c>open</c> means stop planning it.
+/// <see cref="Project"/> is the title of the project a step belongs to. <see cref="Minutes"/> and <see cref="MinPartMinutes"/> are left out when the person gave none. Never a note.
+/// </summary>
+public sealed record PlanItem(
+    Guid Id, string Occurrence, int Version, string Title, string? Project, string? Area, int? Minutes, int? MinPartMinutes, bool Splittable,
+    DateOnly? DueOn, DateOnly? NotBefore, int Priority, string State);
+
+/// <summary>One person who plans with calendar, by the hub's <c>sub</c>, and what they see.</summary>
+public sealed record PlanPerson(string Sub, PlanItem[] Items);
+
+/// <summary>
+/// The answer of <c>GET /api/v1/plannable</c>. <see cref="Full"/>: this is everything, drop what is not listed. Otherwise only what changed since the cursor: the items per person, and <see cref="Gone"/>, the ids that no longer exist.
+/// <see cref="Cursor"/> is opaque and is sent back as <c>since</c>.
+/// </summary>
+public sealed record Plannable(string Cursor, bool Full, PlanPerson[] People, Guid[] Gone);
+
+/// <summary>
+/// What calendar plans: for each person who signs in through the hub here and has the switch on, their open items they see (the household's, their own private ones and the ones shared with them), the next open step of each open
+/// project, never a note and never an item of another person's. <c>GET /api/v1/plannable?since=&lt;cursor&gt;</c>. Without <c>since</c> it is a full read; with a cursor only what changed. <c>410 cursor_expired</c> says read all: the cursor is too old, or
+/// the people who plan have changed (the cursor holds a short fingerprint of them), or a sharing or an owner changed meanwhile (an item may have left a person without a row of its own). A change reads again at most 2000 items,
+/// else the answer is a full read. The cursor trails the newest change by five seconds, so a transaction that had not committed yet is never skipped (what is read twice, calendar writes twice).
+/// </summary>
+[ServiceEndpoint("GET", PlanDoor.Prefix + "/plannable")]
+public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
+{
+    public const int Retained = 10_000;
+    public const int MaxChanged = 2000;
+    public const int MaxRows = 20_000;
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(5);
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Read);
+
+    internal static readonly Error TooMany = new(ErrorKind.TooLarge, "plan.too_many", "There are too many items to hand over in one read.");
+
+    internal static readonly Error Expired = new((ErrorKind)410, "cursor_expired", "The cursor is too old or the people who plan have changed: read everything again.");
+
+    private static readonly string Joins = ItemSql.CallerJoins.Replace("$1", "u.id", StringComparison.Ordinal);
+
+    // a step is waiting while its project is closed or paused, or an earlier step of it is open
+    private const string Waiting = "(p.state <> 'open' or p.paused or exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id)))";
+
+    private static readonly string TopSql = $"""
+        select {ItemSql.Columns}, i.min_part_minutes, i.splittable, i.not_before, i.priority, null::text, null::date, false, u.hub_sub
+        from users u join person_plan pl on pl.user_id = u.id
+        join item i on {Visible.ItemFor("u.id")} and i.parent_id is null and i.holds is distinct from 'project'
+        {Joins}
+        where u.hub_sub is not null and {Family.Person}
+          and (($1::uuid[] is null and i.state = 'open' and not i.paused) or i.id = any($1::uuid[]))
+        order by u.hub_sub, i.id limit {MaxRows + 1}
+        """;
+
+    private static readonly string StepSql = $"""
+        select {ItemSql.Columns}, i.min_part_minutes, i.splittable, coalesce(i.not_before, p.not_before), p.priority, p.title, p.due_on, {Waiting}, u.hub_sub
+        from users u join person_plan pl on pl.user_id = u.id
+        join item i on {Visible.ItemFor("u.id")} and i.parent_id is not null
+        join item p on p.id = i.parent_id and p.holds = 'project'
+        left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = u.id)
+        left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+        left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
+        where u.hub_sub is not null and {Family.Person}
+          and (($1::uuid[] is null and i.state = 'open' and not {Waiting}) or i.id = any($1::uuid[]) or i.parent_id = any($1::uuid[]))
+        order by u.hub_sub, i.id limit {MaxRows + 1}
+        """;
+
+    /// <summary>A short fingerprint of who plans: the cursor of a read is only good while the same people plan.</summary>
+    internal static string Epoch(IEnumerable<string> subs) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', subs))))[..12];
+
+    protected override Error? Validate(PlannableQuery input) => input.Since is { Length: > 200 } ? Error.Invalid("invalid", "The cursor is not one of ours.") : null;
+
+    protected override async ValueTask<Result<Plannable>> Run(Call<PlannableQuery> c)
+    {
+        long? since = null;
+        string? epochSeen = null;
+        if (!string.IsNullOrEmpty(c.In.Since))
+        {
+            if (!Cursor.TryDecode(c.In.Since, 3, out var parts) || parts[0] != "p1" || !long.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seq))
+                return Error.Invalid("invalid", "The cursor is not one of ours.");
+            since = seq;
+            epochSeen = parts[2];
+        }
+
+        var first = c.Sql.Batch();
+        var people = first.Add($"select u.id, u.hub_sub from users u join person_plan pl on pl.user_id = u.id where u.hub_sub is not null and {Family.Person} order by u.hub_sub",
+            r => (Id: r.GetGuid(0), Sub: r.GetString(1)));
+        var bounds = first.Add("select coalesce(max(seq), 0), coalesce(max(seq) filter (where at < least(clock_timestamp() - $1::interval, coalesce((select min(xact_start) from pg_stat_activity where backend_xid is not null and pid <> pg_backend_pid() and datname = current_database()), 'infinity'))), 0) from plan_change", r => (Newest: r.GetInt64(0), Settled: r.GetInt64(1)), Settle);
+        var log = since is null ? null : first.Add("select item_id, reset from plan_change where seq > $1 order by seq limit " + (MaxChanged + 1), r => (Item: r.GetGuid(0), Reset: r.GetBoolean(1)), since.Value);
+        await first.RunAsync(c.Ct);
+
+        var epoch = Epoch(people.Items.Select(p => p.Sub));
+        var (newest, settled) = bounds.Items[0];
+        Guid[]? ids = null;
+        if (since is { } s)
+        {
+            if (epochSeen != epoch || s > newest || s < newest - Retained || log!.Items.Any(l => l.Reset)) return Expired;
+            if (log.Items.Count <= MaxChanged) ids = [.. log.Items.Select(l => l.Item).Distinct()];
+        }
+        var cursor = Cursor.Encode("p1", Math.Max(since ?? 0, settled).ToString(System.Globalization.CultureInfo.InvariantCulture), epoch);
+
+        var byPerson = new Dictionary<string, List<PlanItem>>(StringComparer.Ordinal);
+        foreach (var p in people.Items) byPerson[p.Sub] = [];
+        if (people.Items.Count == 0) return new Plannable(cursor, ids is null, [], ids is null ? Array.Empty<Guid>() : await Missing(c, ids));
+
+        var second = c.Sql.Batch();
+        var top = second.Add(TopSql, r => Item(r, step: false), (object?)ids);
+        var steps = second.Add(StepSql, r => Item(r, step: true), (object?)ids);
+        var gone = ids is null ? null : second.Add("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x)", r => r.GetGuid(0), ids);
+        await second.RunAsync(c.Ct);
+        // more than the cap is never cut silently: a read that says "everything" must be everything
+        if (top.Items.Count > MaxRows || steps.Items.Count > MaxRows) return TooMany;
+        foreach (var (sub, item) in top.Items.Concat(steps.Items))
+            if (byPerson.TryGetValue(sub, out var list)) list.Add(item);
+        return new Plannable(cursor, ids is null, [.. people.Items.Select(p => new PlanPerson(p.Sub, [.. byPerson[p.Sub]]))], gone is null ? [] : [.. gone.Items]);
+    }
+
+    private static async Task<Guid[]> Missing(Call<PlannableQuery> c, Guid[] ids) =>
+        [.. await c.Sql.QueryAsync("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x)", r => r.GetGuid(0), c.Ct, ids)];
+
+    private static (string Sub, PlanItem Item) Item(Npgsql.NpgsqlDataReader r, bool step)
+    {
+        var w = ItemSql.Width;
+        var row = ItemSql.Read(r);
+        var project = r.IsDBNull(w + 4) ? null : r.GetString(w + 4);
+        if (step) row = row with { DueOn = r.IsDBNull(w + 5) ? null : r.GetFieldValue<DateOnly>(w + 5) };
+        var waiting = r.GetBoolean(w + 6);
+        var due = TodayPlan.Due(row);
+        var state = row.State != "open" ? row.State : row.Paused ? "paused" : waiting ? "waiting" : "open";
+        var item = new PlanItem(row.Id, row.Rule is not null && due is { } day ? Days.Text(day) : "-", row.Version, row.Title, project, row.AreaName, row.Minutes,
+            r.IsDBNull(w) ? null : r.GetInt16(w), r.GetBoolean(w + 1), due, r.IsDBNull(w + 2) ? null : r.GetFieldValue<DateOnly>(w + 2), r.GetInt16(w + 3), state);
+        return (r.GetString(w + 7), item);
+    }
+}
+
+/// <param name="Id">The item (from the address).</param>
+/// <param name="Occurrence">The due day of the chore's open occurrence, or <c>-</c> (from the address).</param>
+/// <param name="Sub">The hub's <c>sub</c> of the person the report is about.</param>
+/// <param name="State"><c>planned</c>, <c>done</c> or <c>skipped</c>.</param>
+/// <param name="At">When it was done (done only; none means now). Not in the future, not more than a year back.</param>
+public sealed record ProgressInput(Guid Id, string Occurrence, string Sub, string State, DateTimeOffset? At = null);
+
+/// <param name="State">What todo holds now: <c>done</c> for a done report, else what was reported.</param>
+/// <param name="Changed">False when nothing was written: <c>planned</c> and <c>skipped</c> (todo keeps only what it shows), and a <c>done</c> that was already done (the first app to tick wins).</param>
+public sealed record ProgressAnswer(string State, bool Changed);
+
+/// <summary>
+/// Calendar reports progress of an item for a person: <c>PUT /api/v1/items/{id}/{occurrence|-}/progress</c> with <c>{sub, state, at}</c>. The person is found by their hub <c>sub</c> and must have the switch on (403 <c>plan.off</c> otherwise: a
+/// local account, an unknown sub and a switch that is off say the same). The item is found as that person sees it, so an item of another person's is "not found" however it was guessed. <c>done</c> writes a completion with the source
+/// <c>calendar</c> through the same rules as <see cref="Complete"/> (<see cref="Items.AddCompletionAsync"/>), done by that person; it is idempotent: a task that is done, or a chore whose occurrence was settled already (the next due day is later), answers
+/// <c>changed: false</c> and writes nothing, so the first app to tick it off wins and a report sent twice makes one completion. A chore's occurrence must be the one that is open now (an earlier one is settled, a later one is 400
+/// <c>occurrence.unknown</c>). <c>planned</c> and <c>skipped</c> are checked and acknowledged and change nothing: calendar owns the planning.
+/// </summary>
+[ServiceEndpoint("PUT", PlanDoor.Prefix + "/items/{id}/{occurrence}/progress")]
+public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<ProgressInput, ProgressAnswer>
+{
+    public static readonly string[] States = ["planned", "done", "skipped"];
+
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    private static readonly Error Off = Error.Forbidden("plan.off", "That person does not plan with the calendar here.");
+
+    protected override Error? Validate(ProgressInput input)
+    {
+        var v = new Validator();
+        if (input.Id == Guid.Empty) v.Fail("id", Validator.Required);
+        if (input.Occurrence != "-" && Days.Parse(input.Occurrence) is null) v.Fail("occurrence", Validator.NotValid);
+        v.Text("sub", input.Sub, 200);
+        v.OneOf("state", input.State, States);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<ProgressAnswer>> Run(Call<ProgressInput> c)
+    {
+        var who = await c.Tx.QueryAsync(PlanDoor.PlannerSql, r => r.GetGuid(0), c.Ct, c.In.Sub);
+        if (who.Count == 0) return Off;
+        var person = who[0];
+
+        if (c.In.State != "done")
+        {
+            // planned and skipped change nothing here, but the item must be one the person sees (a guessed id is "not found")
+            var seen = await c.Tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), c.Ct, person, c.In.Id);
+            return seen.Count == 0 ? Error.NotFound() : new ProgressAnswer(c.In.State, false);
+        }
+
+        var now = time.GetUtcNow();
+        var at = c.In.At ?? now;
+        if (at > now.AddMinutes(5)) return Wrong("at", Validator.OutOfRange);
+        if (at > now) at = now;
+        var zone = await Items.ZoneOfAsync(c.Tx, zones, person, c.Ct);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        var doneOn = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        if (doneOn.DayNumber < today.DayNumber - 365) return Wrong("at", Validator.OutOfRange);
+
+        // a report for a day before today is an entry afterwards: settled as the history stood before that day, like the page's own (Complete)
+        var later = doneOn != today;
+        var item = await Items.LockAsync(c.Tx, person, c.In.Id, doneOn, later, c.Ct);
+        if (item is null) return Error.NotFound();
+        var (row, before) = item.Value;
+        if (row.Holds == "project") return Error.Invalid("item.not_plannable", "A project is planned through its steps.");
+        if (row.State == "dropped") return Error.Conflict("item.closed", "The item was dropped.");
+
+        DateOnly? settles;
+        if (row.Rule is { } rule && row.StartsOn is { } starts)
+        {
+            if (c.In.Occurrence == "-" || Days.Parse(c.In.Occurrence) is not { } occurrence) return Wrong("occurrence", Validator.Required);
+            if (row.Paused) return Error.Conflict("item.paused", "The item is paused.");
+            var current = Recurrence.Next(rule, starts, row.LastDoneOn, row.LastDueOn);
+            if (occurrence < current) return new ProgressAnswer("done", false);          // settled already: the first app to tick wins
+            if (occurrence > current) return Error.Invalid("occurrence.unknown", "That occurrence is not the open one.");
+            settles = later ? (doneOn < starts ? null : Recurrence.Next(rule, starts, before.Done, before.Due)) : current;
+        }
+        else
+        {
+            if (c.In.Occurrence != "-") return Wrong("occurrence", Validator.NotValid);
+            if (row.State == "done") return new ProgressAnswer("done", false);
+            settles = row.DueOn;
+        }
+        // a step is reported only while it is the one to do: its project open and not paused, and no earlier step open (what the read calls "waiting")
+        var project = await c.Tx.QueryAsync("""
+            select p.state, p.paused, exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
+            from item i join item p on p.id = i.parent_id and p.holds = 'project' where i.id = $1
+            """, r => (State: r.GetString(0), Paused: r.GetBoolean(1), Earlier: r.GetBoolean(2)), c.Ct, c.In.Id);
+        if (project.Count > 0)
+        {
+            if (project[0].State != "open") return Error.Conflict("item.closed", "The project is closed.");
+            if (project[0].Paused) return Error.Conflict("item.paused", "The project is paused.");
+            if (project[0].Earlier) return Error.Conflict("item.waiting", "An earlier step of the project is still open.");
+        }
+        if (await Items.AddCompletionAsync(c.Tx, person, c.In.Id, Ids.New(), doneOn, at, now, settles, "calendar", c.Ct) is { } refused) return refused;
+        return new ProgressAnswer("done", true);
+    }
+
+    private static Error Wrong(string field, string code) => new(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { [field] = code });
+}

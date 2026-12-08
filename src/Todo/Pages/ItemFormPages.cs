@@ -76,6 +76,7 @@ internal static class ItemForm
     private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays"), new("once", "form.comes.once")];
     private static readonly Choice[] Holds = [new("none", "form.holds.none"), new("checklist", "form.holds.checklist"), new("project", "form.holds.project")];
+    private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>
@@ -110,7 +111,8 @@ internal static class ItemForm
         return new ItemInput(id, version, form.Get("title"), form.Get("note"), form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var a) ? a : null,
             comes, Int(form.Get("n")), form.Get("unit"), days, Days.Parse(form.Get("starts")), Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes),
             KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")),
-            Holds: form.Get("holds") is { Length: > 0 } hold && hold != "none" ? hold : null);      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
+            Holds: form.Get("holds") is { Length: > 0 } hold && hold != "none" ? hold : null,
+            Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")));      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
     }
 
     /// <summary>
@@ -168,10 +170,14 @@ internal static class ItemForm
             new El(Tag.Details,
                 new El(Tag.Summary, new T("form.more")),
                 new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),
+                new FormSelect("priority", "form.priority", state, Priorities, (v?.Planning?.Priority ?? 2).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new FormControl("min_part", "form.min_part", state, ControlKind.Number, start: v?.Planning?.MinPart?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600").Hint("form.min_part_hint"),
+                new FormSwitch("splittable", "form.splittable", state, v?.Planning?.Splittable ?? false, "form.splittable_hint"),
+                new FormControl("not_before", "form.not_before", state, ControlKind.Date, start: v?.Planning?.NotBefore is { } early ? Days.Text(early) : "").Hint("form.not_before_hint"),
                 new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? "")).Class("form-more").Class("stack"),
         ]);
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return new DialogCard(titleKey, closeHref, [new Form(action, [.. fields]) { Id = id, Layout = "stack item-form" }], [],
-            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet), new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id }]);
+            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
     }
 }
