@@ -1,5 +1,6 @@
 using Base.Core;
 using Base.Ui;
+using Todo.Ai;
 using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
@@ -12,11 +13,12 @@ namespace Todo.Pages;
 /// explanation and a legend per person; the history with a removal per row; "Done today" and "Done earlier". One service call (one batch of three statements).
 /// </summary>
 [Page("/items/{id:guid}", "items.read")]
-public sealed class ItemPage(ReadItem read) : Page
+public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
 {
     private ItemView _v = default!;
     private bool _canWrite;
     private string _here = "/";
+    private bool _ai;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -25,6 +27,8 @@ public sealed class ItemPage(ReadItem read) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
         _here = "/items/" + _v.Item.Id.ToString("D");
+        // milestone 5: the AI's helps on this page show only when the AI can be used (a failure to ask is no failure of the page)
+        if (_canWrite && _v.Item.State == "open" && await c.Run(aiChoice, new Base.Service.None()) is { Ok: true } ai) _ai = ai.Value.Available;
     }
 
     public override void Define(PageBody page)
@@ -48,6 +52,13 @@ public sealed class ItemPage(ReadItem read) : Page
                 new WeekSquares(_v.Weeks, _v.Legend)).Class("stack").Class("s"));
         if (_canWrite && item.State == "open")
             page.Add(new El(Tag.Div, new PostButton("/items/" + item.Id.ToString("D") + "/done", "item.done_today") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] }, new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Outline) { IconName = Ic.Clock }).Class("item-actions"));
+        if (_ai)
+        {
+            var helps = new List<IComponent>(2);
+            if (item.Rule is null && item.Holds != "checklist") helps.Add(new LinkButton(_here + "/steps-ai", "tai.steps.link", ButtonKind.Tonal) { IconName = Ic.Star });
+            if (item.AreaName is null || item.Minutes is null) helps.Add(new LinkButton(_here + "/fill-ai", "tai.fill.link", ButtonKind.Tonal) { IconName = Ic.Star });
+            if (helps.Count > 0) page.Add(new El(Tag.Div, [.. helps]).Class("item-actions"));
+        }
         if (_v.People.Length > 0) page.Add(new Card("item.who_did", new PerPerson(_v.People)));
         page.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v.History, _canWrite, _here)));
         // only the owner deletes a private item (the service says so too); a household item any adult

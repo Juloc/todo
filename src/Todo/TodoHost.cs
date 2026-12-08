@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using Todo.Ai;
 using Todo.Google;
 using Todo.Reminders;
 using Todo.Services;
@@ -47,6 +48,8 @@ public static class TodoHost
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Foot: true, MenuOnly: true),
             // the person's reminders through the hub (on or off, and the time of day)
             new("/settings/reminders", "nav.reminders", "bell", "items.read", Foot: true, MenuOnly: true),
+            // which of todo's AI helps the person uses (the proposal for a new item, the weekly card); the AI itself and its limit are the base's card and the hub's
+            new("/settings/ai-todo", "nav.ai", "star", "items.read", Foot: true, MenuOnly: true),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
@@ -75,6 +78,7 @@ public static class TodoHost
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
         builder.AddReminders();         // docs/ARCHITECTURE.md, section 10: the round that queues reminders for the hub, and its worker
+        builder.AddAi();                // docs/ARCHITECTURE.md, section 13: the door to the base's HubAi, the weekly card's round and its worker
         builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the Tasks client, the sync and its worker (the connect doors are the base's: BaseAppOptions.Outside)
         var app = builder.Build();
         app.UseBase();

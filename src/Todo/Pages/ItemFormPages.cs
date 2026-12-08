@@ -1,4 +1,6 @@
+using Base.Service;
 using Base.Ui;
+using Todo.Ai;
 using Todo.Data;
 using Todo.Logic;
 using Todo.Services;
@@ -7,7 +9,7 @@ namespace Todo.Pages;
 
 /// <summary>A new item: the one short form (B2), as a dialog of its own address (DIALOG-01). Its "Who" part (shared with, given to, rotation) is saved with the item.</summary>
 [Page("/items/new", "items.write")]
-public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem save) : Page
+public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem save, ReadAiChoice aiChoice) : Page
 {
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
@@ -27,7 +29,12 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem sav
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(save, ItemForm.Read(form, null, 0));
-        return result.Ok ? PageResult.Redirect("/items/" + result.Value.ToString("D"), "hint.saved") : PageResult.From(result.Error!);
+        if (!result.Ok) return PageResult.From(result.Error!);
+        var at = "/items/" + result.Value.ToString("D");
+        // milestone 5: an item saved without an area or without a size gets both proposed, when the person's switch is on and the AI can be used (never an error: the page there says what it can)
+        if (string.IsNullOrEmpty(form.Get("area")) || string.IsNullOrEmpty(form.Get("minutes")))
+            if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Redirect(at + "/fill-ai?auto=1", "hint.saved");
+        return PageResult.Redirect(at, "hint.saved");
     }
 
     public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/", Form, _areas, null, _people, _me));

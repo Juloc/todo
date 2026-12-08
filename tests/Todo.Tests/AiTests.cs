@@ -1,0 +1,307 @@
+using System.Net;
+using Base.Core;
+using Base.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Todo.Ai;
+
+namespace Todo.Tests;
+
+/// <summary>A stand-in for the hub: answers what the test queued, records what it was asked (purpose and text) so a test can look at what the AI was shown.</summary>
+internal sealed class FakeAi : IAiClient
+{
+    public bool Available = true;
+    public readonly Queue<Result<string>> Answers = new();
+    public readonly List<(string Purpose, string System, string Text)> Asked = [];
+
+    public Task<bool> AvailableAsync(Guid user, CancellationToken ct) => Task.FromResult(Available);
+
+    public Task<Result<string>> AskAsync(Guid user, string purpose, string system, string text, int maxTokens, CancellationToken ct)
+    {
+        Asked.Add((purpose, system, text));
+        return Task.FromResult(Answers.Count > 0 ? Answers.Dequeue() : AiCodes.OffError());
+    }
+
+    public string AllText => string.Join('\n', Asked.Select(a => a.Text));
+}
+
+/// <summary>
+/// The AI against a real PostgreSQL and the app in memory, with a fake hub (docs/ARCHITECTURE.md, section 13): a proposal saves nothing, the confirmation saves exactly what was shown, the AI is shown only what the asking person may see, the weekly card is made once
+/// per person and week, and a wrong answer leaves everything as it was.
+/// </summary>
+public class AiTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private sealed class World : IAsyncDisposable
+    {
+        public AppKit Kit = null!;
+        public FakeAi Ai = null!;
+        public (Guid Id, string Token) Anna, Ben;
+        public ValueTask DisposeAsync() => Kit.DisposeAsync();
+    }
+
+    private static async Task<World> StartAsync()
+    {
+        var w = new World { Ai = new FakeAi() };
+        w.Kit = await AppKit.StartAsync(background: false, more: b => b.Services.AddSingleton<IAiClient>(w.Ai));
+        w.Anna = await w.Kit.AddPersonAsync("anna", "admin");
+        w.Ben = await w.Kit.AddPersonAsync("ben", "member");
+        return w;
+    }
+
+    private static async Task<string> BodyAsync(HttpResponseMessage r) => await r.Content.ReadAsStringAsync(Ct);
+
+    private static async Task<long> CountAsync(AppKit k, string sql, params object?[] args) => Convert.ToInt64(await k.SqlAsync(sql, args));
+
+    private static Task<object?> ItemAsync(AppKit k, Guid id, Guid? owner, string title, string extra = "") =>
+        k.SqlAsync($"insert into item (id, owner_id, title {(extra.Length > 0 ? ", " + extra.Split('=')[0] : "")}) values ($1, $2, $3 {(extra.Length > 0 ? ", " + extra.Split('=')[1] : "")})", id, owner, title);
+
+    [Fact]
+    public async Task Asking_for_a_proposal_saves_nothing_and_the_ai_is_shown_only_the_areas_of_the_asking_person()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Bathroom'), ($2, $3, 'Annas corner'), ($4, $5, 'Bens secret area')", Guid.NewGuid(), Guid.NewGuid(), w.Anna.Id, Guid.NewGuid(), w.Ben.Id);
+        w.Ai.Answers.Enqueue("""{"title":"Clean the bathroom","area":"Bathroom","minutes":30,"kind":"chore","rhythm":{"type":"weekdays","days":["sat"]}}""");
+        var r = await k.PostAsync("/ai/new", w.Anna.Token, ("step", "ask"), ("text", "Clean the bathroom every Saturday, 30 minutes"));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var page = await BodyAsync(r);
+        Assert.Contains("Clean the bathroom", page);
+        Assert.Contains("Gespeichert wird erst", page);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item"));
+        var asked = Assert.Single(w.Ai.Asked);
+        Assert.Equal("todo.item", asked.Purpose);
+        Assert.Contains("Bathroom", asked.Text);
+        Assert.Contains("Annas corner", asked.Text);
+        Assert.DoesNotContain("Bens secret area", asked.Text);
+    }
+
+    [Fact]
+    public async Task A_wrong_answer_gives_a_short_message_and_saves_nothing()
+    {
+        await using var w = await StartAsync();
+        w.Ai.Answers.Enqueue("Sure, I made an item for you!");
+        var r = await w.Kit.PostAsync("/ai/new", w.Anna.Token, ("step", "ask"), ("text", "Water the plants"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+        var body = await BodyAsync(r);
+        Assert.Contains("nicht zu gebrauchen", body);
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from item"));
+    }
+
+    [Fact]
+    public async Task Taking_over_saves_exactly_what_the_person_kept_and_changed()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var area = Guid.NewGuid();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Bathroom')", area);
+        // the person changed the proposal's title and size before taking it over; what is posted is what is saved
+        var r = await k.PostAsync("/ai/new", w.Anna.Token, ("step", "take"), ("title", "Clean the bathroom thoroughly"), ("whose", "household"), ("area", area.ToString()),
+            ("comes", "weekdays"), ("n", "1"), ("unit", "week"), ("d6", "1"), ("minutes", "45"));
+        Assert.Equal(HttpStatusCode.SeeOther, r.StatusCode);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = 'Clean the bathroom thoroughly' and area_id = $1 and minutes = 45 and rule_kind = 'weekdays' and rule_days = 32 and owner_id is null", area));
+        Assert.Empty(w.Ai.Asked);
+        // a wrong field is named and nothing is saved
+        var bad = await k.PostAsync("/ai/new", w.Anna.Token, ("step", "take"), ("title", ""), ("whose", "household"), ("comes", "once"), ("minutes", "45"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.StatusCode);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item"));
+    }
+
+    [Fact]
+    public async Task Steps_are_proposed_for_what_the_person_sees_and_only_the_kept_ones_are_taken_over_in_order_with_their_sizes()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var job = Guid.NewGuid();
+        await ItemAsync(k, job, null, "Paint the hall");
+        w.Ai.Answers.Enqueue("""{"steps":[{"title":"Buy paint","minutes":20},{"title":"Tape the edges","minutes":30},{"title":"Paint","minutes":120}]}""");
+        var ask = await k.PostAsync($"/items/{job}/steps-ai", w.Anna.Token, ("step", "ask"));
+        Assert.Equal(HttpStatusCode.OK, ask.StatusCode);
+        Assert.Contains("Tape the edges", await BodyAsync(ask));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where parent_id is not null"));
+        Assert.Contains("Paint the hall", w.Ai.AllText);
+
+        var take = await k.PostAsync($"/items/{job}/steps-ai", w.Anna.Token, ("step", "take"), ("k1", "1"), ("t1", "Buy paint"), ("m1", "20"), ("t2", "Tape the edges"), ("m2", "30"), ("k3", "1"), ("t3", "Paint the hall, two coats"), ("m3", "150"));
+        Assert.Equal(HttpStatusCode.SeeOther, take.StatusCode);
+        Assert.Equal(["Buy paint:20:1", "Paint the hall, two coats:150:2"], await Rows(k, "select title || ':' || minutes || ':' || position from item where parent_id = $1 order by position", job));
+        Assert.Equal("project", await k.SqlAsync("select holds from item where id = $1", job));
+    }
+
+    private static async Task<string[]> Rows(AppKit k, string sql, params object?[] args)
+    {
+        await using var c = await k.OpenAsync();
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var a in args) cmd.Parameters.Add(new Npgsql.NpgsqlParameter { Value = a });
+        var rows = new List<string>();
+        await using var r = await cmd.ExecuteReaderAsync(Ct);
+        while (await r.ReadAsync(Ct)) rows.Add(r.GetString(0));
+        return [.. rows];
+    }
+
+    [Fact]
+    public async Task Another_persons_private_item_is_not_found_and_the_ai_is_not_asked()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var bens = Guid.NewGuid();
+        await ItemAsync(k, bens, w.Ben.Id, "Surprise present for Anna");
+        w.Ai.Answers.Enqueue("""{"steps":[{"title":"x"}]}""");
+        w.Ai.Answers.Enqueue("""{"area":null,"minutes":10}""");
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{bens}/steps-ai", w.Anna.Token, ("step", "ask"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{bens}/fill-ai", w.Anna.Token, ("step", "ask"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{bens}/steps-ai", w.Anna.Token, ("step", "take"), ("k1", "1"), ("t1", "Hijack"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{bens}/fill-ai", w.Anna.Token, ("step", "take"), ("minutes", "5"))).StatusCode);
+        Assert.Empty(w.Ai.Asked);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where parent_id is not null"));
+        Assert.Equal(DBNull.Value, await k.SqlAsync("select minutes from item where id = $1", bens));
+    }
+
+    [Fact]
+    public async Task A_chore_and_a_checklist_take_no_steps()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var chore = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'Vacuum', 'every', 1, 'week', current_date)", chore);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{chore}/steps-ai", w.Anna.Token, ("step", "ask"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{chore}/steps-ai", w.Anna.Token, ("step", "take"), ("k1", "1"), ("t1", "Hose"))).StatusCode);
+        Assert.Empty(w.Ai.Asked);
+    }
+
+    [Fact]
+    public async Task The_fill_proposal_writes_only_what_is_still_missing_and_never_over_a_value()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var area = Guid.NewGuid();
+        var item = Guid.NewGuid();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        await k.SqlAsync("insert into item (id, title, minutes) values ($1, 'Mow the lawn', 30)", item);
+        w.Ai.Answers.Enqueue("""{"area":"Garden","minutes":99}""");
+        var ask = await k.PostAsync($"/items/{item}/fill-ai", w.Anna.Token, ("step", "ask"));
+        Assert.Equal(HttpStatusCode.OK, ask.StatusCode);
+        Assert.Equal(DBNull.Value, await k.SqlAsync("select area_id from item where id = $1", item));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/fill-ai", w.Anna.Token, ("step", "take"), ("area", area.ToString()), ("minutes", "99"))).StatusCode);
+        Assert.Equal(area, await k.SqlAsync("select area_id from item where id = $1", item));
+        Assert.Equal((short)30, await k.SqlAsync("select minutes from item where id = $1", item));          // the size was there: it stays
+        // an item that lacks nothing is not asked about
+        var before = w.Ai.Asked.Count;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{item}/fill-ai", w.Anna.Token, ("step", "ask"))).StatusCode);
+        Assert.Equal(before, w.Ai.Asked.Count);
+        // a household item is never put into somebody's private area
+        var mine = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Annas private')", mine, w.Anna.Id);
+        await k.SqlAsync("insert into item (id, title) values ($1, 'Household thing')", other);
+        await k.PostAsync($"/items/{other}/fill-ai", w.Anna.Token, ("step", "take"), ("area", mine.ToString()));
+        Assert.Equal(DBNull.Value, await k.SqlAsync("select area_id from item where id = $1", other));
+    }
+
+    [Fact]
+    public async Task The_weekly_card_is_made_once_per_person_and_week_from_what_the_person_sees_and_the_ai_sees_no_other_persons_private_item()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var late = Guid.NewGuid();
+        var bens = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title, due_on) values ($1, 'Fix the shelf', current_date - 30)", late);
+        await k.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Private matter of Ben', current_date - 40)", bens, w.Ben.Id);
+        await k.SqlAsync("insert into item (id, title, due_on) values ($1, 'Not yet late', current_date - 3)", Guid.NewGuid());
+        w.Ai.Answers.Enqueue("""{"hints":[{"id":1,"hint":"Start with one screw."}]}""");          // for Ben, who has two entries: asked first (the order of ids is by person)
+        w.Ai.Answers.Enqueue("""{"hints":[{"id":1,"hint":"Start with one screw."}]}""");
+        var round = k.App.Services.GetRequiredService<WeekCardRound>();
+        await round.RunAsync(DateTimeOffset.UtcNow, Ct);
+        await round.RunAsync(DateTimeOffset.UtcNow, Ct);
+        await round.RunAsync(DateTimeOffset.UtcNow.AddHours(5), Ct);
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from ai_week_card"));
+        Assert.Equal(2, w.Ai.Asked.Count);                                                          // once per person, however many rounds
+        var annas = w.Ai.Asked.Single(a => !a.Text.Contains("Private matter of Ben"));
+        Assert.Contains("Fix the shelf", annas.Text);
+        Assert.DoesNotContain("Private matter", annas.Text);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1", w.Anna.Id));
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1", w.Ben.Id));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, bens));
+        Assert.Equal("Start with one screw.", await k.SqlAsync("select hint from ai_week_entry where user_id = $1", w.Anna.Id));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1 and hint is not null", w.Ben.Id));       // the answer named number 1 only
+    }
+
+    private static async Task<(World W, Guid Item, Guid Entry)> CardAsync()
+    {
+        var w = await StartAsync();
+        var item = Guid.NewGuid();
+        await w.Kit.SqlAsync("insert into item (id, title, due_on) values ($1, 'Fix the shelf', current_date - 30)", item);
+        w.Ai.Answers.Enqueue("""{"hints":[{"id":1,"hint":"Start with one screw."}]}""");
+        await w.Kit.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        var entry = (Guid)(await w.Kit.SqlAsync("select id from ai_week_entry where user_id = $1", w.Anna.Id))!;
+        return (w, item, entry);
+    }
+
+    [Fact]
+    public async Task Today_shows_the_card_of_the_person_and_the_three_buttons_edit_the_item_and_archive_can_be_put_back()
+    {
+        var (w, item, entry) = await CardAsync();
+        await using var _ = w;
+        var k = w.Kit;
+        var today = await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token)));
+        Assert.Contains("Liegen geblieben", today);
+        Assert.Contains("Fix the shelf", today);
+        Assert.Contains("Start with one screw.", today);
+        Assert.DoesNotContain("/ai/new", today);                                      // no hub in this installation: no entry point, no error
+        Assert.DoesNotContain("Liegen geblieben", await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Ben.Token))));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/ai/week/{entry}", w.Ben.Token, ("act", "drop"), ("next", "/"))).StatusCode);          // not Ben's line
+        Assert.Equal("open", await k.SqlAsync("select state from item where id = $1", item));
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "drop"), ("next", "/"))).StatusCode);
+        Assert.Equal("dropped", await k.SqlAsync("select state from item where id = $1", item));
+        var archived = await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token)));
+        Assert.Contains("archiviert", archived);
+        Assert.Contains("Zurückholen", archived);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "restore"), ("next", "/"))).StatusCode);
+        Assert.Equal("open", await k.SqlAsync("select state from item where id = $1", item));
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "later"), ("next", "/"))).StatusCode);
+        Assert.True((int)(await k.SqlAsync("select due_on - current_date from item where id = $1", item))! >= 6);
+        Assert.Equal("later", await k.SqlAsync("select state from ai_week_entry where id = $1", entry));
+        Assert.DoesNotContain("Liegen geblieben", await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token))));                         // nothing open on the card is left
+        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "today"), ("next", "/"))).StatusCode);          // done with this line already
+    }
+
+    [Fact]
+    public async Task A_person_who_switched_the_card_off_gets_none_and_the_switches_are_their_own()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        await k.SqlAsync("insert into item (id, title, due_on) values ($1, 'Fix the shelf', current_date - 30)", Guid.NewGuid());
+        var off = await k.PostAsync("/settings/ai-todo", w.Anna.Token, ("suggest", "1"));                       // weekly is not posted: off
+        Assert.Equal(HttpStatusCode.SeeOther, off.StatusCode);
+        Assert.Null(await k.SqlAsync("select 1 from person_ai where user_id = $1", w.Ben.Id));
+        w.Ai.Answers.Enqueue("""{"hints":[]}""");
+        await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from ai_week_card where user_id = $1", w.Anna.Id));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_card where user_id = $1", w.Ben.Id));
+    }
+
+    [Fact]
+    public async Task Without_the_ai_the_round_makes_no_card_and_a_failed_call_still_makes_one_without_sentences_but_a_limit_waits()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        await k.SqlAsync("insert into item (id, title, due_on) values ($1, 'Fix the shelf', current_date - 30)", Guid.NewGuid());
+        var round = k.App.Services.GetRequiredService<WeekCardRound>();
+        w.Ai.Available = false;
+        await round.RunAsync(DateTimeOffset.UtcNow, Ct);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from ai_week_card"));
+        Assert.Empty(w.Ai.Asked);
+        w.Ai.Available = true;
+        w.Ai.Answers.Enqueue(AiCodes.LimitError());                                                  // Anna: the limit is reached, nothing went to the hub
+        w.Ai.Answers.Enqueue(AiCodes.UnavailableError());                                            // Ben: the hub is away
+        await round.RunAsync(DateTimeOffset.UtcNow, Ct);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_card"));                  // only Ben's: the card is there, its line without a sentence
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_entry where hint is null"));
+        w.Ai.Answers.Enqueue("""{"hints":[{"id":1,"hint":"Small first step."}]}""");
+        await round.RunAsync(DateTimeOffset.UtcNow, Ct);
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from ai_week_card"));
+    }
+}

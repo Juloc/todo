@@ -54,3 +54,8 @@
 /settings/google
 /settings/reminders
 /widgets/today
+# milestone 5, the AI: the sentence page, the steps and the area-and-size pages of a task, the person's two switches (without a hub they show the note that the AI is not there)
+/ai/new
+/items/00000000-0000-7000-8000-000000000111/steps-ai
+/items/00000000-0000-7000-8000-000000000111/fill-ai
+/settings/ai-todo

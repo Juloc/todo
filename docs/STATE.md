@@ -16,6 +16,11 @@
 - Reminders through the hub (migration 008, `Workers/Reminders`, `/settings/reminders`, item switch "No reminder") and the widget "Due today" (`/widgets/today`): see ARCHITECTURE sections 11 and 12 and DECISIONS 2026-12-08. Tests: 270 green against PostgreSQL 16.
 - Not checked: browser/Docker (375 px, dark, the frame inside a real desk), `base/tools/check.sh` walkthrough, a real hub receiving a message (only the outbox row is tested).
 
+## Update 2026-12-08 (build agent, the AI)
+
+- Milestone 5 built: sentence to item, steps, area and size, weekly card (ARCHITECTURE section 13, DECISIONS 2026-12-08, migration 009). 317 tests green against PostgreSQL 16 (47 new, with a fake hub).
+- Not checked: browser/Docker (375 px, dark, no script), `base/tools/check.sh` walkthrough, a real hub answering (only the fake), what a real model answers to the prompts. Markup is plain; the look follows the new UI rulebook.
+
 ## Branches
 
 | Branch | What | State |

@@ -1,5 +1,6 @@
 using Base.Service;
 using Base.Ui;
+using Todo.Ai;
 using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
@@ -13,12 +14,13 @@ namespace Todo.Pages;
 /// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); no script on this page.
 /// </summary>
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
     private Guid _me;
     private string _next = "/";
+    private AiToday _ai = new(false, null);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -28,6 +30,8 @@ public sealed class TodayPage(ReadToday read) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
+        // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
+        if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
     }
 
     /// <summary>The week as the base's <c>WeekStrip</c> wants it: each day a link to that day (<c>/?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
@@ -46,6 +50,8 @@ public sealed class TodayPage(ReadToday read) : Page
     {
         page.Title(_view.Day == _view.Today ? "today.title" : "today.day_title").Layout("narrow stack");
         if (_canWrite && _view.Day == _view.Today) page.Add(new CaptureBar(Form, "/"));
+        if (_canWrite && _ai.Available && _view.Day == _view.Today) page.Add(new El(Tag.P, new LinkButton("/ai/new", "tai.entry", ButtonKind.Quiet) { IconName = Ic.Star }));
+        if (_canWrite && _ai.Card is { } card) page.Add(new WeekCardPart(card, "/"));
         page.Add(new El(Tag.Div, new T("today.week")).Class("section-label"));
         page.Add(new WeekStrip("today.week_label", Week(_view.Strip)));
         if (_view.Day == _view.Today) page.Add(new El(Tag.Div, new Say("today.due", ("n", _view.Open.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("section-label"));
