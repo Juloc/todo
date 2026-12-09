@@ -5,8 +5,7 @@ using Todo.Logic;
 
 namespace Todo.Components;
 
-// STOPGAP for the base (CODE-07, docs/ARCHITECTURE.md section 7): WeekSquares is written like a base part (a struct or record per entry, text keys, no LINQ and no string built per row on the write path, no style attribute), so handing it over is a move,
-// not a rewrite. The base has YearGrid (five shades of one colour, no legend); WeekSquares paints the tone of WHO did it most that week and names each person, so it stays until the base grows tones. Its styles stand in Assets/app.css, marked the same way.
+// STOPGAP for the base (CODE-07): MonthSquares is written like a base part (text keys, no style attribute), so handing it over is a move, not a rewrite. Its styles stand in Assets/app.css, marked the same way.
 // The week strip is the base's WeekStrip now (TodayPage); TickRows and the short date were stopgaps too, and todo switched to TickButton and h.ShortDate with base 1.0.2.
 
 /// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
@@ -68,49 +67,8 @@ internal static class Bits
 }
 
 /// <summary>
-/// The last 52 weeks as squares (B2): one square per week, the oldest first, filled in the tone of who did it most that week; the months under them; a legend per person; for a
-/// screen reader a sentence and a hidden table of the weeks it was done. Tones come from tokens and differ in lightness, not only in hue (app.css).
-/// </summary>
-public sealed class WeekSquares(WeekSquare[] weeks, LegendEntry[] legend) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        var done = 0;
-        foreach (var w in weeks) if (w.Tone > 0) done++;
-        h.Open(Tag.Div); h.Class("week-squares"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "year.label", ("n", done), ("of", weeks.Length));
-        foreach (var w in weeks)
-        {
-            h.Open(Tag.Span); h.Class("wk"u8);
-            h.Class(w.Tone switch { 1 => "t1", 2 => "t2", 3 => "t3", _ => "t0" });
-            h.Close(Tag.Span);
-        }
-        h.Close(Tag.Div);
-
-        h.Open(Tag.Div); h.Class("week-months"u8); h.Set(Attr.AriaHidden, "true");
-        for (var q = 0; q < 4; q++) { h.Open(Tag.Span); h.T(Bits.MonthKeys[weeks[q * 13].Monday.Month - 1]); h.Close(Tag.Span); }
-        h.Open(Tag.Span); h.T("year.now"); h.Close(Tag.Span);
-        h.Close(Tag.Div);
-
-        h.Open(Tag.Ul); h.Class("week-legend"u8);
-        foreach (var p in legend)
-        {
-            h.Open(Tag.Li);
-            h.Open(Tag.Span); h.Class("wk"u8); h.Class(p.Tone switch { 1 => "t1", 2 => "t2", _ => "t3" }); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
-            if (p.Others) h.T("year.others"); else if (p.Name is { } name) h.Text(name); else h.T("year.gone");
-            h.Text(" · "); h.Plural("year.times", p.Times);
-            h.Close(Tag.Li);
-        }
-        h.Open(Tag.Li); h.Class("muted"u8);
-        h.Open(Tag.Span); h.Class("wk"u8); h.Class("t0"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span);
-        h.T("year.not_done");
-        h.Close(Tag.Li);
-        h.Close(Tag.Ul);
-    }
-}
-
-/// <summary>
 /// The twelve months of a chore as squares (the owner's mockup, 2026-12-09): one square per month, the oldest first; a month it was done in is graphite with the first letter of who did it most, a month it was not is a light square.
-/// No colour for a person (UI rule A1): the initial says who. The months are named under the squares; for a screen reader a sentence. Styles in Assets/app.css, marked for the base like <see cref="WeekSquares"/>.
+/// No colour for a person (UI rule A1): the initial says who. The months are named under the squares; for a screen reader a sentence. Styles in Assets/app.css, marked for the base.
 /// </summary>
 public sealed class MonthSquares(MonthSquare[] months) : IComponent
 {

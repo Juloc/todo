@@ -17,6 +17,27 @@ public sealed class ListPeople : Service<None, PersonRow[]>
             r => new PersonRow(r.GetGuid(0), r.GetString(1)), c.Ct)).ToArray();
 }
 
+/// <summary>A person of the household with what the family page shows: the role, and how many items they ticked off since the first of this month (only items the reader sees, DATA-03).</summary>
+public sealed record FamilyRow(Guid Id, string Name, bool Admin, int DoneThisMonth);
+
+/// <summary>The people of the household with their role and what they did this month (the family page); the month is the reader's own.</summary>
+[NoTool("the family page shows it; an agent reads the people through ListPeople")]
+public sealed class ListFamily(Zones zones, TimeProvider time) : Service<None, FamilyRow[]>
+{
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<FamilyRow[]>> Run(Call<None> c)
+    {
+        var today = Days.Today(zones, c.Caller, time);
+        var first = new DateOnly(today.Year, today.Month, 1);
+        return (await c.Sql.QueryAsync($"""
+            select u.id, u.name, 'admin' = any(u.roles),
+                   (select count(*)::int from completion k join item i on i.id = k.item_id where k.done_by = u.id and k.done_on >= $2 and {Visible.Item})
+            from users u where {Family.Person} order by lower(u.name), u.id
+            """, r => new FamilyRow(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.GetInt32(3)), c.Ct, c.UserId, first)).ToArray();
+    }
+}
+
 /// <param name="UserIds">Everybody the item is shared with after this call (the owner is never in it); the people not named any more lose the item.</param>
 public sealed record SharingInput(Guid ItemId, int Version, Guid[] UserIds);
 

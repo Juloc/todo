@@ -11,10 +11,10 @@ namespace Todo.Pages;
 /// back (one household, trust between adults); a chore that takes turns skips the person on those days. Two service calls.
 /// </summary>
 [Page("/settings/away", "items.read")]
-public sealed class AwayPage(ListAway list, ListPeople people, SaveAway save) : Page
+public sealed class AwayPage(ListAway list, ListFamily family, SaveAway save) : Page
 {
     private AwayList _away = new([], default);
-    private PersonRow[] _people = [];
+    private FamilyRow[] _people = [];
     private bool _canWrite;
     private Guid _me;
     private string? _sortKey, _sortDir;
@@ -27,7 +27,7 @@ public sealed class AwayPage(ListAway list, ListPeople people, SaveAway save) : 
         var a = await c.Run(list, new Base.Service.None());
         if (!a.Ok) { c.Fail(a.Error!); return; }
         _away = a.Value;
-        var p = await c.Run(people, new Base.Service.None());
+        var p = await c.Run(family, new Base.Service.None());
         if (!p.Ok) { c.Fail(p.Error!); return; }
         _people = p.Value;
     }
@@ -51,14 +51,43 @@ public sealed class AwayPage(ListAway list, ListPeople people, SaveAway save) : 
     private static Column<AwayRow>[] Columns(DateOnly today) =>
     [
         new("away.col.who", static (ref Html h, AwayRow a) => h.Text(a.UserName)) { SortKey = "who" },
-        new("away.col.from", static (ref Html h, AwayRow a) => h.Text(Days.Text(a.From))) { SortKey = "from" },
-        new("away.col.to", static (ref Html h, AwayRow a) => h.Text(Days.Text(a.To))) { SortKey = "to" },
+        new("away.col.from", static (ref Html h, AwayRow a) => h.ShortDate(a.From)) { SortKey = "from" },
+        new("away.col.to", static (ref Html h, AwayRow a) => h.ShortDate(a.To)) { SortKey = "to" },
         new("away.col.state", (ref Html h, AwayRow a) => { if (a.From <= today) StateTag.Write(ref h, "ok", "away.state.now"); else StateTag.Write(ref h, "waiting", "away.state.ahead"); }),
     ];
 
+    private Column<FamilyRow>[] FamilyColumns()
+    {
+        var total = Math.Max(1, _people.Sum(x => x.DoneThisMonth));
+        var spans = _away.Spans;
+        var today = _away.Today;
+        return
+        [
+            new("family.col.name", static (ref Html h, FamilyRow r) => { h.Open(Tag.Span); h.Class("cell-icon"u8); new Avatar(r.Name).Write(ref h); h.Open(Tag.Span); h.Text(r.Name); h.Close(Tag.Span); h.Close(Tag.Span); }),
+            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true },
+            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            new("family.col.share", (ref Html h, FamilyRow r) =>
+            {
+                new Meter(r.DoneThisMonth, total) { Bare = true, LabelKey = "family.col.share", Text = "" }.Write(ref h);
+                h.Open(Tag.Span); h.Class("muted small"u8); h.Text(" " + (100 * r.DoneThisMonth / total).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %"); h.Close(Tag.Span);
+            }) { PhoneHide = true },
+            new("family.col.away", (ref Html h, FamilyRow r) =>
+            {
+                var span = spans.Where(x => x.UserId == r.Id).OrderBy(x => x.From).FirstOrDefault();
+                if (span is null) { h.Text("–"); return; }
+                h.ShortDate(span.From); h.Text("–"); h.ShortDate(span.To);
+            }) { PhoneHide = true },
+            new("family.col.state", (ref Html h, FamilyRow r) =>
+            {
+                if (spans.Any(x => x.UserId == r.Id && x.From <= today)) StateTag.Write(ref h, "waiting", "family.state.away"); else StateTag.Write(ref h, "ok", "family.state.active");
+            }),
+        ];
+    }
+
     public override void Define(PageBody page)
     {
-        page.Title("away.title").Sub("away.sub").Layout("narrow stack");
+        page.Title("family.title").Sub("family.sub").Layout("stack");
+        page.Add(new Table<FamilyRow>(_people, FamilyColumns(), "family.title") { LabelKey = "family.card", Explorer = true, Key = "family" });
         var sort = TableSort.Parse(_sortKey, _sortDir, Sorts, "from", false);
         var rows = (AwayRow[])_away.Spans.Clone();
         Array.Sort(rows, (x, y) =>

@@ -43,6 +43,7 @@
   .tick-under { display: inline; }
   .tick-origin { display: inline-flex; flex: none; margin-left: var(--s2); }
   .tick-state { display: none; }
+  .today-group .kind-detail { display: none; }
   .tick-origin .icon { display: none; }
   .today-group .table.rich { table-layout: fixed; }
   .today-group .table-panel.t-explorer .table.rich th.c-title { width: auto; }
@@ -56,17 +57,6 @@
   .t-explorer .tick-button::before { width: 20px; height: 20px; }
   .t-explorer .tick-button .icon { width: 14px; height: 14px; }
 }
-
-/* ---------- STOPGAP for the base (CODE-07): WeekSquares, the last 52 weeks (person tones differ in lightness, not only in hue) ---------- */
-.week-squares { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: var(--s1); max-width: 520px; }
-.wk { display: inline-block; aspect-ratio: 1; border-radius: var(--r-xs); background: var(--surface-3); }
-.wk.t1 { background: var(--accent); }
-.wk.t2 { background: var(--warn); }
-.wk.t3 { background: var(--cat-6); }
-.week-months { display: flex; justify-content: space-between; max-width: 520px; font-size: var(--text-xs); color: var(--text-2); }
-.week-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
-.week-legend li { display: flex; align-items: center; gap: var(--s2); }
-.week-legend .wk { width: 10px; height: 10px; }
 
 /* one item: its head, the three labelled values, the two buttons, the history */
 .item-head p { margin: 0; }

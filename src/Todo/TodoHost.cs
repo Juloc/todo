@@ -43,10 +43,11 @@ public static class TodoHost
             new("/settings", "settings.title", "sliders", "items.read", Foot: true),
             new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),
             new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
-            new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.away"),
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
             new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),
             new("/settings/ai-todo", "nav.ai", "star", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.tai"),
+            new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.family", SubKey: "settings.sub.people"),
+            new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.family", SubKey: "settings.sub.away"),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
