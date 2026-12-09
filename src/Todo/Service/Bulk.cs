@@ -1,0 +1,141 @@
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Todo.Data;
+using Todo.Logic;
+
+namespace Todo.Services;
+
+/// <summary>The items a bulk act names (at most <see cref="Max"/>), and what the act needs: the person or the area (null: nobody, no area), or the day.</summary>
+/// <param name="Ids">The chosen items. Only the ones the person sees are touched: every statement names the visibility condition (DATA-03), the rest are counted as skipped.</param>
+public sealed record BulkInput(Guid[] Ids, Guid? Target = null, DateOnly? Day = null)
+{
+    public const int Max = 200;
+
+    public Error? Check()
+    {
+        var v = new Validator();
+        if (Ids is null || Ids.Length == 0) v.Fail("ids", Validator.Required);
+        else if (Ids.Length > Max) v.Fail("ids", Validator.OutOfRange);
+        return v.Error;
+    }
+}
+
+/// <param name="Changed">How many items the act changed.</param>
+/// <param name="Skipped">How many it left alone: not seen by the person, already done, or not allowed (a private item of another person that is only shared with them).</param>
+public sealed record BulkResult(int Changed, int Skipped);
+
+/// <summary>Ticks the chosen items off for today (the page's bar of the list, "Done"). An item done today already, and a line of a checklist, is left alone.</summary>
+[NoTool("the list's bar acts on what the person chose on the page")]
+public sealed class BulkComplete(Zones zones, TimeProvider time) : Service<BulkInput, BulkResult>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(BulkInput input) => input.Check();
+
+    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    {
+        var today = Days.Today(zones, c.Caller, time);
+        var zone = zones.For(c.Caller);
+        var now = time.GetUtcNow();
+        int changed = 0, skipped = 0;
+        foreach (var id in c.In.Ids.Distinct())
+        {
+            var rows = await c.Tx.QueryAsync($"select {ItemSql.Columns} from item i {ItemSql.CallerJoins} where {Visible.Item} and i.parent_id is null and i.id = $2", ItemSql.Read, c.Ct, c.UserId, id);
+            if (rows.Count == 0 || ListItems.IsDone(rows[0], today) || rows[0].Paused) { skipped++; continue; }
+            if (await Items.TickAsync(c.Tx, c.UserId, zone, today, now, id, Ids.New(), null, c.Ct) is not null) skipped++; else changed++;
+        }
+        return new BulkResult(changed, skipped);
+    }
+}
+
+/// <summary>Moves the chosen items to a day: a task's due day, a chore's first day (the same as the weekly card's "later"). A private item only its owner or a person it is shared with moves, as for a change of the item.</summary>
+[NoTool("the list's bar acts on what the person chose on the page")]
+public sealed class BulkMove(Zones zones, TimeProvider time) : Service<BulkInput, BulkResult>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(BulkInput input)
+    {
+        if (input.Check() is { } wrong) return wrong;
+        var v = new Validator();
+        if (input.Day is null) v.Fail("day", Validator.Required);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    {
+        var day = c.In.Day!.Value;
+        var today = Days.Today(zones, c.Caller, time);
+        if (day < today.AddDays(-1) || day > today.AddDays(730)) return new Error(ErrorKind.Invalid, "invalid", "The day is out of range.", new Dictionary<string, string> { ["day"] = Validator.OutOfRange });
+        var changed = await c.Tx.ExecAsync($"""
+            update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end, version = i.version + 1, updated_at = now()
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.id = any($2)
+            """, c.Ct, c.UserId, c.In.Ids.Distinct().ToArray(), day);
+        return new BulkResult(changed, c.In.Ids.Distinct().Count() - changed);
+    }
+}
+
+/// <summary>Puts the chosen items into an area (or into none). The area must be one the person may use, and an item of the household only sits in a household area, as in the item's form.</summary>
+[NoTool("the list's bar acts on what the person chose on the page")]
+public sealed class BulkArea : Service<BulkInput, BulkResult>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(BulkInput input) => input.Check();
+
+    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    {
+        var ids = c.In.Ids.Distinct().ToArray();
+        if (c.In.Target is { } area)
+        {
+            var ok = await c.Tx.QueryAsync($"select a.owner_id is null from area a where {Visible.Area} and a.id = $2", r => r.GetBoolean(0), c.Ct, c.UserId, area);
+            if (ok.Count == 0) return new Error(ErrorKind.Invalid, "invalid", "The area is not one this person may use.", new Dictionary<string, string> { ["area"] = Validator.NotValid });
+            var n = await c.Tx.ExecAsync($"""
+                update item i set area_id = $3, version = i.version + 1, updated_at = now()
+                where {Visible.Item} and i.parent_id is null and i.id = any($2) and (i.owner_id is not null or $4)
+                """, c.Ct, c.UserId, ids, area, ok[0]);
+            return new BulkResult(n, ids.Length - n);
+        }
+        var cleared = await c.Tx.ExecAsync($"update item i set area_id = null, version = i.version + 1, updated_at = now() where {Visible.Item} and i.parent_id is null and i.id = any($2)", c.Ct, c.UserId, ids);
+        return new BulkResult(cleared, ids.Length - cleared);
+    }
+}
+
+/// <summary>Gives the chosen items to a person (or to nobody in particular). The person is checked as in the item's form (a person of the household; for a private item its owner or a person it is shared with); an item that cannot be given to them is skipped.</summary>
+[NoTool("the list's bar acts on what the person chose on the page")]
+public sealed class BulkAssign : Service<BulkInput, BulkResult>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(BulkInput input) => input.Check();
+
+    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    {
+        int changed = 0, skipped = 0;
+        foreach (var id in c.In.Ids.Distinct())
+        {
+            var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
+            if (found is null || await Family.ApplyAssignmentAsync(c.Tx, id, found.Owner, found.Chore, c.In.Target, [], c.Ct) is not null) { skipped++; continue; }
+            await c.Tx.ExecAsync("update item set version = version + 1, updated_at = now() where id = $1", c.Ct, id);
+            changed++;
+        }
+        return new BulkResult(changed, skipped);
+    }
+}
+
+/// <summary>Deletes the chosen items with their history (asked first on the page). A household item any adult may delete; a private item only its owner, so one that is only shared with the person is skipped, like <see cref="DeleteItem"/>.</summary>
+[NoTool("an agent never deletes an item with its history; the person does that on the page")]
+public sealed class BulkDelete : Service<BulkInput, BulkResult>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(BulkInput input) => input.Check();
+
+    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    {
+        var ids = c.In.Ids.Distinct().ToArray();
+        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.parent_id is null and i.id = any($2) and (i.owner_id is null or i.owner_id = $1)", c.Ct, c.UserId, ids);
+        return new BulkResult(gone, ids.Length - gone);
+    }
+}

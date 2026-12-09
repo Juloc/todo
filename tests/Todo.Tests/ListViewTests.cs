@@ -16,7 +16,7 @@ public class ListViewTests
     }
 
     [Fact]
-    public async Task The_list_searches_the_title_and_orders_by_a_header_and_a_wrong_key_is_the_title()
+    public async Task The_list_searches_the_title_and_orders_by_a_header_and_a_wrong_key_is_the_due_day()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var ben = await kit.AddPersonAsync("ben", "member");
@@ -28,7 +28,9 @@ public class ListViewTests
         Assert.True(byDue.IndexOf("Zebra crossing", StringComparison.Ordinal) < byDue.IndexOf("Apple tree", StringComparison.Ordinal));
         var byDueDesc = await PageAsync(kit, "/items?sort=due&dir=desc", ben.Token);
         Assert.True(byDueDesc.IndexOf("Apple tree", StringComparison.Ordinal) < byDueDesc.IndexOf("Mop the floor", StringComparison.Ordinal));
-        var byTitle = await PageAsync(kit, "/items?sort=%27%3B+drop+table+item%3B--", ben.Token);       // a key the list does not offer is the title, never SQL
+        var byKey = await PageAsync(kit, "/items?sort=%27%3B+drop+table+item%3B--", ben.Token);       // a key the list does not offer is the due day (the list's own order), never SQL
+        Assert.True(byKey.IndexOf("Mop the floor", StringComparison.Ordinal) < byKey.IndexOf("Zebra crossing", StringComparison.Ordinal));
+        var byTitle = await PageAsync(kit, "/items?sort=title&dir=asc", ben.Token);
         Assert.True(byTitle.IndexOf("Apple tree", StringComparison.Ordinal) < byTitle.IndexOf("Zebra crossing", StringComparison.Ordinal));
 
         var found = await PageAsync(kit, "/items?q=mop", ben.Token);

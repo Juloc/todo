@@ -11,24 +11,24 @@ insert into users (id, name, password_hash, totp_secret, totp_confirmed, roles, 
   ('00000000-0000-7000-8000-0000000000a4', 'jo', '', '', true, array['member'], 'active');
 
 insert into area (id, owner_id, name, icon) values
-  ('00000000-0000-7000-8000-000000000101', null, 'Bathroom', 'drop'),
-  ('00000000-0000-7000-8000-000000000102', null, 'Kitchen', 'coffee'),
-  ('00000000-0000-7000-8000-000000000103', null, 'Living room', 'home'),
-  ('00000000-0000-7000-8000-000000000104', null, 'Garden', 'sun'),
-  ('00000000-0000-7000-8000-000000000105', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), 'Papers', 'folder');
+  ('00000000-0000-7000-8000-000000000101', null, 'Bad', 'drop'),
+  ('00000000-0000-7000-8000-000000000102', null, 'Küche', 'coffee'),
+  ('00000000-0000-7000-8000-000000000103', null, 'Wohnzimmer', 'home'),
+  ('00000000-0000-7000-8000-000000000104', null, 'Garten', 'sun'),
+  ('00000000-0000-7000-8000-000000000105', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), 'Papiere', 'folder');
 
 -- the items: chores of the household (one late), a weekday chore, a monthly one, two one-off tasks (one private), a paused chore
 insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes) values
-  ('00000000-0000-7000-8000-000000000111', null, '00000000-0000-7000-8000-000000000101', 'Clean the bathroom', 'Sink, shower, mirror and the floor.', 'after', 7, 'day', 0, current_date - 400, null, 45),
-  ('00000000-0000-7000-8000-000000000112', null, '00000000-0000-7000-8000-000000000103', 'Water the plants', '', 'every', 3, 'day', 0, current_date - 300, null, 10),
-  ('00000000-0000-7000-8000-000000000113', null, '00000000-0000-7000-8000-000000000102', 'Take out the bins', '', 'weekdays', 1, 'week', 1 | 8, current_date - 200, null, 5),
-  ('00000000-0000-7000-8000-000000000114', null, '00000000-0000-7000-8000-000000000102', 'Descale the kettle', '', 'after', 1, 'month', 0, current_date - 365, null, 15),
-  ('00000000-0000-7000-8000-000000000115', null, '00000000-0000-7000-8000-000000000104', 'Mow the lawn', '', 'after', 2, 'week', 0, current_date - 200, null, 60),
-  ('00000000-0000-7000-8000-000000000116', null, '00000000-0000-7000-8000-000000000103', 'Change the bed sheets in every room, including the guest room and the children''s rooms', '', 'after', 2, 'week', 0, current_date - 30, null, 40),
+  ('00000000-0000-7000-8000-000000000111', null, '00000000-0000-7000-8000-000000000101', 'Bad putzen', 'Waschbecken, Dusche, Spiegel und Boden.', 'after', 7, 'day', 0, current_date - 400, null, 45),
+  ('00000000-0000-7000-8000-000000000112', null, '00000000-0000-7000-8000-000000000103', 'Blumen gießen', '', 'every', 3, 'day', 0, current_date - 300, null, 10),
+  ('00000000-0000-7000-8000-000000000113', null, '00000000-0000-7000-8000-000000000102', 'Tonnen rausstellen', '', 'weekdays', 1, 'week', 1 | 8, current_date - 200, null, 5),
+  ('00000000-0000-7000-8000-000000000114', null, '00000000-0000-7000-8000-000000000102', 'Wasserkocher entkalken', '', 'after', 1, 'month', 0, current_date - 365, null, 15),
+  ('00000000-0000-7000-8000-000000000115', null, '00000000-0000-7000-8000-000000000104', 'Rasen mähen', '', 'after', 2, 'week', 0, current_date - 200, null, 60),
+  ('00000000-0000-7000-8000-000000000116', null, '00000000-0000-7000-8000-000000000103', 'Betten in allen Zimmern neu beziehen, auch im Gästezimmer und in den Kinderzimmern', '', 'after', 2, 'week', 0, current_date - 30, null, 40),
   ('00000000-0000-7000-8000-000000000117', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1),
-       '00000000-0000-7000-8000-000000000105', 'Call the tax office', 'Ask about the form for last year.', null, null, null, null, null, current_date, 20),
-  ('00000000-0000-7000-8000-000000000118', null, '00000000-0000-7000-8000-000000000104', 'Order seeds for spring', '', null, null, null, null, null, current_date + 3, null),
-  ('00000000-0000-7000-8000-000000000119', null, '00000000-0000-7000-8000-000000000104', 'Clean the gutters', '', 'after', 6, 'month', 0, current_date - 300, null, 90);
+       '00000000-0000-7000-8000-000000000105', 'Finanzamt anrufen', 'Nach dem Formular für das letzte Jahr fragen.', null, null, null, null, null, current_date, 20),
+  ('00000000-0000-7000-8000-000000000118', null, '00000000-0000-7000-8000-000000000104', 'Samen für das Frühjahr bestellen', '', null, null, null, null, null, current_date + 3, null),
+  ('00000000-0000-7000-8000-000000000119', null, '00000000-0000-7000-8000-000000000104', 'Dachrinnen reinigen', '', 'after', 6, 'month', 0, current_date - 300, null, 90);
 update item set paused = true where id = '00000000-0000-7000-8000-000000000119';
 
 -- a year of history: the bathroom every 7 to 9 days (the last one 8 days ago: 1 day late), by turns; the plants every 3 days; the bins twice a week; the kettle monthly; the lawn in summer
@@ -58,10 +58,10 @@ from generate_series(0, 12) g;
 -- account; a chore that takes turns among the three, done by each in a different number of times (the fewest is next); and jo away this week, so the rotation skips jo
 insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, assignee_id) values
   ('00000000-0000-7000-8000-000000000121', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1),
-       '00000000-0000-7000-8000-000000000105', 'Plan the summer trip', 'Dates, the route and who brings what.', null, null, null, null, null, current_date + 2, 30, '00000000-0000-7000-8000-0000000000a1'),
-  ('00000000-0000-7000-8000-000000000122', null, '00000000-0000-7000-8000-000000000103', 'Vacuum the stairs', '', 'every', 1, 'week', 0, current_date - 90, null, 20, null),
-  ('00000000-0000-7000-8000-000000000123', null, '00000000-0000-7000-8000-000000000102', 'Pay the water bill', '', null, null, null, null, null, current_date, 10, '00000000-0000-7000-8000-0000000000a1'),
-  ('00000000-0000-7000-8000-000000000124', null, '00000000-0000-7000-8000-000000000103', 'Renew the car insurance', '', null, null, null, null, null, current_date, 15,
+       '00000000-0000-7000-8000-000000000105', 'Sommerreise planen', 'Termine, Route und wer was mitbringt.', null, null, null, null, null, current_date + 2, 30, '00000000-0000-7000-8000-0000000000a1'),
+  ('00000000-0000-7000-8000-000000000122', null, '00000000-0000-7000-8000-000000000103', 'Treppe saugen', '', 'every', 1, 'week', 0, current_date - 90, null, 20, null),
+  ('00000000-0000-7000-8000-000000000123', null, '00000000-0000-7000-8000-000000000102', 'Wasserrechnung bezahlen', '', null, null, null, null, null, current_date, 10, '00000000-0000-7000-8000-0000000000a1'),
+  ('00000000-0000-7000-8000-000000000124', null, '00000000-0000-7000-8000-000000000103', 'Autoversicherung erneuern', '', null, null, null, null, null, current_date, 15,
        (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1));
 insert into item_share (item_id, user_id) values
   ('00000000-0000-7000-8000-000000000121', '00000000-0000-7000-8000-0000000000a1'),
@@ -82,16 +82,16 @@ insert into person_away (id, user_id, from_on, to_on) values
 
 -- milestone 3: a household checklist (one line ticked) and a household project (steps in order, the first one done, so Today shows the second)
 insert into item (id, owner_id, area_id, title, holds, due_on) values
-  ('00000000-0000-7000-8000-000000000131', null, null, 'Pack for the weekend away', 'checklist', current_date + 2),
-  ('00000000-0000-7000-8000-000000000132', null, '00000000-0000-7000-8000-000000000103', 'Repaint the living room', 'project', null);
+  ('00000000-0000-7000-8000-000000000131', null, null, 'Packliste Wochenendreise', 'checklist', current_date + 2),
+  ('00000000-0000-7000-8000-000000000132', null, '00000000-0000-7000-8000-000000000103', 'Wohnzimmer streichen', 'project', null);
 insert into item (id, owner_id, parent_id, title, position, state) values
-  ('00000000-0000-7000-8000-000000000133', null, '00000000-0000-7000-8000-000000000131', 'Chargers', null, 'done'),
-  ('00000000-0000-7000-8000-000000000134', null, '00000000-0000-7000-8000-000000000131', 'Toothbrushes', null, 'open'),
-  ('00000000-0000-7000-8000-000000000135', null, '00000000-0000-7000-8000-000000000131', 'Rain jackets', null, 'open'),
-  ('00000000-0000-7000-8000-000000000136', null, '00000000-0000-7000-8000-000000000132', 'Choose the colour', 1, 'done'),
-  ('00000000-0000-7000-8000-000000000137', null, '00000000-0000-7000-8000-000000000132', 'Cover the floor and the furniture', 2, 'open'),
-  ('00000000-0000-7000-8000-000000000138', null, '00000000-0000-7000-8000-000000000132', 'Paint the walls', 3, 'open'),
-  ('00000000-0000-7000-8000-000000000139', null, '00000000-0000-7000-8000-000000000132', 'Put everything back', 4, 'open');
+  ('00000000-0000-7000-8000-000000000133', null, '00000000-0000-7000-8000-000000000131', 'Ladekabel', null, 'done'),
+  ('00000000-0000-7000-8000-000000000134', null, '00000000-0000-7000-8000-000000000131', 'Zahnbürsten', null, 'open'),
+  ('00000000-0000-7000-8000-000000000135', null, '00000000-0000-7000-8000-000000000131', 'Regenjacken', null, 'open'),
+  ('00000000-0000-7000-8000-000000000136', null, '00000000-0000-7000-8000-000000000132', 'Farbe aussuchen', 1, 'done'),
+  ('00000000-0000-7000-8000-000000000137', null, '00000000-0000-7000-8000-000000000132', 'Boden und Möbel abdecken', 2, 'open'),
+  ('00000000-0000-7000-8000-000000000138', null, '00000000-0000-7000-8000-000000000132', 'Wände streichen', 3, 'open'),
+  ('00000000-0000-7000-8000-000000000139', null, '00000000-0000-7000-8000-000000000132', 'Alles zurückräumen', 4, 'open');
 insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source)
 select gen_random_uuid(), '00000000-0000-7000-8000-000000000136', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1),
        current_date - 2, (current_date - 2) + time '10:00', (current_date - 2) + time '10:00', null, 'tap';
@@ -99,7 +99,7 @@ select gen_random_uuid(), '00000000-0000-7000-8000-000000000136', (select id fro
 -- milestone 4: a private item with the planning fields (an urgent one that may be split into parts), the switch of the first person turned on
 insert into item (id, owner_id, area_id, title, due_on, minutes, min_part_minutes, splittable, not_before, priority) values
   ('00000000-0000-7000-8000-000000000141', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), null,
-   'Sort the winter clothes', current_date + 9, 120, 30, true, current_date + 2, 1);
+   'Winterkleidung aussortieren', current_date + 9, 120, 30, true, current_date + 2, 1);
 insert into person_plan (user_id) select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1;
 
 -- the file of calendar's export staged by the first person (the administrator of the walkthrough), so the preview of the import is walked with a calendar person in it

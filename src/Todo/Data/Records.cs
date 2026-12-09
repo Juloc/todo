@@ -19,13 +19,17 @@ public sealed record ItemRow(
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
     DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
     string? Holds = null, string? Under = null, TimeOnly? Time = null,
-    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false);
+    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false)
+{
+    /// <summary>The kind in one word: "list" (a checklist), "project", "chore" (it comes back) or "task". What the item holds wins over its rule.</summary>
+    public string Kind => Holds == "checklist" ? "list" : Holds == "project" ? "project" : Rule is not null ? "chore" : "task";
+}
 
 /// <summary>
 /// A line of a checklist or a step of a project, as the item's page shows it (<see cref="State"/> open or done). A line's tick is its state alone; a step has its own completions, so
 /// <see cref="CompletionId"/> is its newest one (to take it back), null for a line and for an open step.
 /// </summary>
-public sealed record LineRow(Guid Id, string Title, string State, int Version, Guid? CompletionId);
+public sealed record LineRow(Guid Id, string Title, string State, int Version, Guid? CompletionId, int? Minutes = null, DateOnly? DoneOn = null);
 
 /// <summary>An account that may be given an item or share one: active, with todo's role <c>admin</c> or <c>member</c> (both are adults).</summary>
 public sealed record PersonRow(Guid Id, string Name);
@@ -76,4 +80,7 @@ public sealed record ItemPlanning(int Priority, int? MinPart, bool Splittable, D
 public sealed record ItemView(
     ItemRow Item, string Note, Guid? AreaId, DateOnly Today, DateOnly? Due, int LateDays,
     CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine,
-    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null);
+    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null, MonthSquare[]? Months = null);
+
+/// <summary>One of the last twelve months of an item's year: how often it was done in it and the first letters of who did it most (null: not done).</summary>
+public readonly record struct MonthSquare(DateOnly Month, int Times, string? Who);

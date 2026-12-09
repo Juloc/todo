@@ -92,4 +92,23 @@ public static class ItemStats
         list.Sort((a, b) => a.Year != b.Year ? b.Year.CompareTo(a.Year) : string.CompareOrdinal(a.Name, b.Name));
         return list.ToArray();
     }
+
+    /// <summary>
+    /// The last twelve months as squares, the oldest first and this month last: how often it was done in each and who did it most (on a tie the first by name). Pure.
+    /// </summary>
+    public static MonthSquare[] Months(IReadOnlyList<(DateOnly DoneOn, Guid? By, string? Name)> done, DateOnly today)
+    {
+        var months = new MonthSquare[12];
+        var thisMonth = new DateOnly(today.Year, today.Month, 1);
+        for (var k = 0; k < 12; k++)
+        {
+            var month = thisMonth.AddMonths(k - 11);
+            var next = month.AddMonths(1);
+            var of = done.Where(d => d.DoneOn >= month && d.DoneOn < next).ToList();
+            if (of.Count == 0) { months[k] = new MonthSquare(month, 0, null); continue; }
+            var top = of.GroupBy(d => d.By).OrderByDescending(g => g.Count()).ThenBy(g => g.First().Name, StringComparer.Ordinal).First();
+            months[k] = new MonthSquare(month, of.Count, top.First().Name);
+        }
+        return months;
+    }
 }

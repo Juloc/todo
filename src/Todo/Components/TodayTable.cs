@@ -67,7 +67,7 @@ internal static class TodayTable
         h.Close(Tag.Span);
     }
 
-    private static string KindKey(ItemRow i) => i.Holds == "checklist" ? "kind.list" : i.Holds == "project" || i.StepOf > 0 ? "kind.project" : i.Rule is not null ? "kind.chore" : "kind.task";
+    private static string KindKey(ItemRow i) => i.StepOf > 0 && i.Holds is null ? "kind.project" : ItemCells.KindKey(i);
 
     /// <summary>The kind in words: task, chore (with its rhythm), checklist (with "3/7"), project (with "step 2 of 5"). Words and an icon, never an icon alone (C2).</summary>
     private static void Kind(ref Html h, TodayRow r)

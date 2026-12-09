@@ -171,21 +171,10 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
 
     protected override async ValueTask<Result<Guid>> Run(Call<CompleteInput> c)
     {
-        var zone = zones.For(c.Caller);
-        var now = time.GetUtcNow();
         var today = Days.Today(zones, c.Caller, time);
         if (c.In.On is { } on && (on > today || on.DayNumber < today.DayNumber - 365))
             return new Error(ErrorKind.Invalid, "invalid", "The day is in the future or more than a year back.", new Dictionary<string, string> { ["on"] = Validator.OutOfRange });
-        var later = c.In.On is { } past && past != today;
-        var doneOn = c.In.On ?? today;
-        var item = await Items.LockAsync(c.Tx, c.UserId, c.In.ItemId, doneOn, later, c.Ct);
-        if (item is null) return Error.NotFound();
-        var (row, before) = item.Value;
-        // the due day it settles: for a tick the day it is due now; for a day before, the day it was due as the history stood before that day; nothing before the first day
-        DateOnly? settles = row.Rule is { } r && row.StartsOn is { } s
-            ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
-            : row.DueOn;
-        if (await Items.AddCompletionAsync(c.Tx, c.UserId, c.In.ItemId, c.In.CompletionId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap", c.Ct) is { } refused) return refused;
+        if (await Items.TickAsync(c.Tx, c.UserId, zones.For(c.Caller), today, time.GetUtcNow(), c.In.ItemId, c.In.CompletionId, c.In.On, c.Ct) is { } refused) return refused;
         return c.In.CompletionId;
     }
 }
@@ -281,6 +270,24 @@ public sealed class DeleteArea : Service<Guid, None>
 /// <summary>The write rules of items that are more than one statement (SVC-01: logic takes the transaction).</summary>
 internal static class Items
 {
+    /// <summary>
+    /// One tick of an item the person sees: today, or an earlier day already checked by the caller (<paramref name="on"/>). The item is found through the visibility condition and locked; the due day it settles is worked out as the history stood.
+    /// Null: written; else the error (<c>not found</c> for an item that is not the person's to see). The page's tick, the entry afterwards and the bulk "Done" all come here.
+    /// </summary>
+    public static async ValueTask<Error?> TickAsync(SqlTx tx, Guid user, TimeZoneInfo zone, DateOnly today, DateTimeOffset now, Guid itemId, Guid completionId, DateOnly? on, CancellationToken ct)
+    {
+        var later = on is { } past && past != today;
+        var doneOn = on ?? today;
+        var item = await LockAsync(tx, user, itemId, doneOn, later, ct);
+        if (item is null) return Error.NotFound();
+        var (row, before) = item.Value;
+        // the due day it settles: for a tick the day it is due now; for a day before, the day it was due as the history stood before that day; nothing before the first day
+        DateOnly? settles = row.Rule is { } r && row.StartsOn is { } s
+            ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
+            : row.DueOn;
+        return await AddCompletionAsync(tx, user, itemId, completionId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap", ct);
+    }
+
     /// <summary>The area must be one the writer sees, and a household item only sits in a household area (a private area's name must not show to everyone).</summary>
     public static async ValueTask<Error?> AreaProblemAsync<T>(Call<T> c, ItemInput i)
     {

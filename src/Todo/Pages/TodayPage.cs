@@ -16,13 +16,13 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A10 and C7), so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow readOne) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
     private string _next = "/";
     private AiToday _ai = new(false, null);
-    private ItemRow? _open;
+    private ItemView? _open;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -34,7 +34,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
         if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
         // the panel the address asks for (a click on a row, written by the page itself without script, PAGE-01): the same service and permission as the panel's own part
-        if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value.Items.Items[0];
+        if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
     }
 
     /// <summary>The week as the base's <c>WeekStrip</c> wants it: each day a link to that day (<c>/?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
@@ -70,7 +70,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         if (_canWrite && isToday) main.Add(new CaptureBar(Form, "/"));
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<IComponent>();
-        var openId = _open?.Id;
+        var openId = _open?.Item.Id;
         void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, openId, groups.Count == 0)); }
         Add("today.g.late", late);
         Add(isToday ? "today.g.today" : "today.g.day", due);
@@ -93,6 +93,6 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
             new TrioItem(new Text(N(_view.WeekDone)), new T("today.n.week")))));
 
         page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side")).Class("today-grid")).Class("today-wrap"));
-        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _view.Today, _canWrite, _next, _next + (_next.Contains('?') ? "&" : "?") + "panel=" + entry.Id.ToString("D")));
+        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _canWrite, _next, _next + (_next.Contains('?') ? "&" : "?") + "panel=" + entry.Item.Id.ToString("D")));
     }
 }

@@ -1,0 +1,123 @@
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Base.Ui;
+using Todo.Data;
+using Todo.Logic;
+using Todo.Services;
+
+namespace Todo.Pages;
+
+/// <summary>The ids of the items an act names: the check boxes of the list post <c>id</c> once for each, the question's address carries them as <c>?id=a&amp;id=b</c> (read back as "a,b"). Anything that is no id is dropped; at most <see cref="BulkInput.Max"/>.</summary>
+internal static class BulkIds
+{
+    public static Guid[] Read(IEnumerable<string?> values)
+    {
+        var ids = new List<Guid>();
+        foreach (var value in values)
+            foreach (var part in (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (Guid.TryParse(part, out var id) && !ids.Contains(id) && ids.Count < BulkInput.Max) ids.Add(id);
+        return [.. ids];
+    }
+}
+
+/// <summary>
+/// Where the bar of the list posts (the check boxes and the pill's buttons): <c>do=done</c> ticks the chosen items off at once; "move, area, person, delete" need an answer first, so the post leads to the question as a dialog page
+/// (<see cref="BulkPage"/>) with the ids in its address. No page of its own (a get answers 405). Only items the person sees are touched; the services say so.
+/// </summary>
+[Page("/items/bulk", "items.write", PostOnly = true, MaxBody = 16384)]
+public sealed class BulkEntryPage(BulkComplete complete) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var ids = BulkIds.Read(form.GetAll("id"));
+        if (ids.Length == 0) return PageResult.Redirect("/items", "hint.bulk_none");
+        var act = form.Get("do");
+        if (act == "done")
+        {
+            var result = await c.Run(complete, new BulkInput(ids));
+            return result.Ok ? PageResult.Redirect("/items", "hint.done") : PageResult.From(result.Error!);
+        }
+        if (act is not ("move" or "area" or "person" or "delete")) return PageResult.Redirect("/items");
+        return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))));
+    }
+}
+
+/// <summary>
+/// The question of a bulk act that needs one (move to a day, put into an area, give to a person, delete): a small dialog over the list. It stands at its own address, so a single item's menu opens it too (<c>?id=</c> with one id).
+/// The post names the ids again, so the dialog and the list never differ. Another person's private item is never touched (every service names the visibility, DATA-03).
+/// </summary>
+[Page("/items/bulk/{act}", "items.write")]
+public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, BulkDelete delete) : Page
+{
+    private string _act = "";
+    private Guid[] _ids = [];
+    private AreaRow[] _areas = [];
+    private PersonRow[] _people = [];
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _act = c.Route("act") ?? "";
+        if (_act is not ("move" or "area" or "person" or "delete")) { c.Fail(Error.NotFound()); return; }
+        _ids = BulkIds.Read([c.Query("id")]);
+        if (_act == "area") { var a = await c.Run(areas, new Base.Service.None()); if (!a.Ok) { c.Fail(a.Error!); return; } _areas = a.Value; }
+        if (_act == "person") { var p = await c.Run(people, new Base.Service.None()); if (!p.Ok) { c.Fail(p.Error!); return; } _people = p.Value; }
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var act = c.Route("act") ?? "";
+        var ids = BulkIds.Read(form.GetAll("id"));
+        switch (act)
+        {
+            case "move":
+                if (Days.Parse(form.Get("day")) is not { } day) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Choose a day.", new Dictionary<string, string> { ["day"] = Validator.Required }));
+                return Done(await c.Run(move, new BulkInput(ids, null, day)));
+            case "area": return Done(await c.Run(area, new BulkInput(ids, Guid.TryParse(form.Get("area"), out var a) ? a : null)));
+            case "person": return Done(await c.Run(assign, new BulkInput(ids, Guid.TryParse(form.Get("person"), out var p) ? p : null)));
+            case "delete": return Done(await c.Run(delete, new BulkInput(ids)), "hint.deleted");
+            default: return PageResult.From(Error.NotFound());
+        }
+    }
+
+    private static PageResult Done<T>(Result<T> result, string hint = "hint.saved") => result.Ok ? PageResult.Redirect("/items", hint) : PageResult.From(result.Error!);
+
+    public override void Define(PageBody page)
+    {
+        const string id = "bulk-form";
+        var fields = new List<IComponent>();
+        foreach (var i in _ids) fields.Add(new HiddenField("id", i.ToString("D")));
+        var count = _ids.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string save = "common.save";
+        ButtonKind kind = ButtonKind.Primary;
+        string icon = Ic.Check;
+        switch (_act)
+        {
+            case "move":
+                fields.Insert(0, new FormControl("day", "bulk.day", Form, ControlKind.Date, start: "").Required());
+                break;
+            case "area":
+                var areaChoices = new List<Choice> { new("", "form.no_area") };
+                foreach (var a in _areas) areaChoices.Add(new Choice(a.Id.ToString("D"), "form.area_name", a.Icon, a.Name));
+                fields.Insert(0, new FormSelect("area", "form.area", Form, [.. areaChoices], ""));
+                break;
+            case "person":
+                var personChoices = new List<Choice> { new("", "form.assignee.nobody") };
+                foreach (var p in _people) personChoices.Add(new Choice(p.Id.ToString("D"), "form.person_name", null, p.Name));
+                fields.Insert(0, new FormSelect("person", "form.assignee", Form, [.. personChoices], ""));
+                break;
+            default:
+                fields.Insert(0, new El(Tag.P, new Say("bulk.delete_text", ("n", count))));
+                save = "common.delete"; kind = ButtonKind.Danger; icon = Ic.Trash;
+                break;
+        }
+        var title = "bulk." + _act + "_title";
+        page.Title(title).AddDialog(new DialogCard(title, "/items",
+            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act, [.. fields]) { Id = id, Layout = "stack" }],
+            [], [new LinkButton("/items", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
+    }
+}

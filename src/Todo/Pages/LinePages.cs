@@ -50,7 +50,7 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
                 if (k > 0) PostButton.Write(ref h, action, "lines.up", ButtonKind.Quiet, "up", true, ("do", "up"), ("line", line.Id.ToString("D")), ("next", here));
                 if (k < v.Lines.Length - 1) PostButton.Write(ref h, action, "lines.down", ButtonKind.Quiet, "down", true, ("do", "down"), ("line", line.Id.ToString("D")), ("next", here));
             }
-            PostButton.Write(ref h, action, "lines.remove", ButtonKind.QuietDanger, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
+            PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);

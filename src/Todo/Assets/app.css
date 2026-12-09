@@ -31,6 +31,7 @@
 .tick-title.done { color: var(--text-2); font-weight: 500; text-decoration: line-through; }
 .tick-under { display: none; }
 .tick-origin { display: none; }
+.tick-state { flex: none; margin-left: var(--s2); }
 .tick-under, .kind-detail { color: var(--text-2); font-weight: 400; }
 .kind-detail { margin-left: var(--s2); font-size: var(--text-xs); }
 .who { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
@@ -41,6 +42,7 @@
   .tick-sub { display: none; }
   .tick-under { display: inline; }
   .tick-origin { display: inline-flex; flex: none; margin-left: var(--s2); }
+  .tick-state { display: none; }
   .tick-origin .icon { display: none; }
   .today-group .table.rich { table-layout: fixed; }
   .today-group .table-panel.t-explorer .table.rich th.c-title { width: auto; }
@@ -50,9 +52,9 @@
   .today-group .table.rich th:nth-child(5) { width: 128px; }
   .today-group .table.rich th:nth-child(6) { width: 104px; }
   .today-group .table.rich th:nth-child(7) { width: 120px; }
-  .today-group .tick-button { width: 32px; height: 32px; }
-  .today-group .tick-button::before { width: 20px; height: 20px; }
-  .today-group .tick-button .icon { width: 14px; height: 14px; }
+  .t-explorer .tick-button { width: 32px; height: 32px; }
+  .t-explorer .tick-button::before { width: 20px; height: 20px; }
+  .t-explorer .tick-button .icon { width: 14px; height: 14px; }
 }
 
 /* ---------- STOPGAP for the base (CODE-07): WeekSquares, the last 52 weeks (person tones differ in lightness, not only in hue) ---------- */
@@ -127,3 +129,64 @@
   .today-group .table.rich th:nth-child(5) { width: 120px; }
   .today-group .table.rich th:nth-child(7) { width: 112px; }
 }
+
+/* ---------- All (the Explorer): the bar with its chips and numbers, a tick that is only a mark, the panel and the twelve months ---------- */
+.table-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
+.count-chips { align-items: center; }
+.chips-label { font-size: var(--text-xs); color: var(--text-2); padding: 0 var(--s1); flex: none; }
+.chip-count { margin-left: var(--s2); color: var(--text-2); font-size: var(--text-xs); }
+.chip.on .chip-count { color: inherit; opacity: .8; }
+.tick-button.static { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.tick-button.static:not(.done) .icon { visibility: hidden; }
+.panel-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.panel-foot { flex-wrap: wrap; justify-content: space-between; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 0; }
+.facts dt, .facts dd { margin: 0; padding: var(--s2) var(--s3); min-height: 32px; display: flex; align-items: center; }
+.facts dt { color: var(--text-2); font-size: var(--text-s); }
+.facts dt:nth-of-type(odd), .facts dt:nth-of-type(odd) + dd { background: var(--surface-1); }
+.facts dt:first-of-type { border-radius: var(--r-field) 0 0 var(--r-field); }
+.facts dd { font-weight: 600; }
+.panel-history li { padding: 0 var(--s3); }
+.panel-history .history-main { flex-direction: row; align-items: center; gap: var(--s2); }
+
+/* ---------- STOPGAP for the base (CODE-07): MonthSquares, the last twelve months of a chore, graphite with the initial of who did it, no colour for a person ---------- */
+.month-squares { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s1); max-width: 520px; }
+.ms { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: var(--r-xs); background: var(--surface-1); color: var(--text-2); font-size: var(--text-xs); font-weight: 700; }
+.ms.on { background: var(--accent); color: var(--on-accent, #fff); }
+.mn { text-align: center; font-size: var(--text-xs); color: var(--text-2); }
+/* the list's row menu opens by a right click (no "..." button): its column keeps no room, so the title and the columns in words get it */
+b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px; padding: 0; }
+
+/* ---------- one item: two columns on a computer (A10), one on a phone; the steps and the history as tables ---------- */
+.item-wrap { container: item / inline-size; }
+.item-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.item-left, .item-right { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+@container item (min-width: 900px) { .item-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s5); } }
+.lines-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.lines-table th { padding: var(--s2) var(--s3); text-align: left; font-size: var(--text-xs); font-weight: 650; color: var(--text-2); white-space: nowrap; }
+.lines-table td { padding: 0 var(--s3); height: 36px; vertical-align: middle; }
+.lines-table tbody tr:nth-child(even) > td { background: var(--surface-1); }
+.lines-table tbody tr > td:first-child { border-radius: var(--r-field) 0 0 var(--r-field); }
+.lines-table tbody tr > td:last-child { border-radius: 0 var(--r-field) var(--r-field) 0; }
+.lines-table .num { width: 3rem; color: var(--text-2); }
+.lines-table .row-btns { text-align: right; white-space: nowrap; }
+.lines-table .row-btns > * { display: inline-flex; }
+.lines-table .step-title .tick-cell { display: inline-flex; max-width: 100%; }
+.lines-table .step-done .line-title { color: var(--text-2); text-decoration: line-through; }
+.lines-table .step-later { color: var(--text-2); }
+.lines-table .step-next .line-title { font-weight: 600; }
+.lines-table .tick-button { width: 32px; height: 32px; }
+@media (max-width: 599px) { .steps-table :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5)) { display: none; } .history-table :is(th, td):nth-child(2) { display: none; } .lines-table .line-title { white-space: normal; } }
+.person-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.person-row { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-field); }
+.person-row:nth-child(even) { background: var(--surface-1); }
+.person-row .person-name { font-weight: 600; flex: 1 1 auto; }
+.facts .bar, .facts .meter { min-width: 120px; flex: 1 1 auto; }
+.lines-table td:not(.step-title) { white-space: nowrap; }
+.lines-table td.row-btns > form { display: inline-block; margin: 0; vertical-align: middle; }
+.lines-table .row-btns .btn { min-height: 32px; height: 32px; min-width: 32px; }
+.lines-table .row-btns .btn:hover { color: var(--danger); }
+/* more buttons in the pill than the base's 560 px hold: a wide screen lets it grow to one row (the owner's mockups show one row) */
+@media (min-width: 900px) { .action-pill { max-width: min(900px, calc(100vw - var(--side-w) - var(--s6))); } }
+.lines-table .step-title { width: 99%; }
+.lines-table .row-btns .btn:hover, .line-list .btn:hover { color: var(--danger); }
