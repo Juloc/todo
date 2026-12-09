@@ -91,24 +91,29 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
         var monday = ItemStats.Monday(day);
         var batch = sql.Batch();
         var open = batch.Add($"""
-            select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
+            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id), (select count(*)::int from item l where l.parent_id = i.id and l.state = 'done'),
+              exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
+            from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
             order by i.id limit $3
-            """, ItemSql.Read, userId, monday.AddDays(6), Cap + 1);
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), Google = r.GetBoolean(ItemSql.Width + 2) }, userId, monday.AddDays(6), Cap + 1);
         // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
         var steps = batch.Add($"""
-            select {ItemSql.Columns}, p.title, p.due_on from item i join item p on p.id = i.parent_id
+            select {ItemSql.Columns}, p.title, p.due_on, (select count(*)::int from item e where e.parent_id = i.parent_id and (e.position, e.id) <= (i.position, i.id)),
+              (select count(*)::int from item e where e.parent_id = i.parent_id), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
+            from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
             left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
             where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2)
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3
-            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today }, userId, monday.AddDays(6), Cap + 1);
+            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today,
+                StepNo = r.GetInt32(ItemSql.Width + 2), StepOf = r.GetInt32(ItemSql.Width + 3), Google = r.GetBoolean(ItemSql.Width + 4) }, userId, monday.AddDays(6), Cap + 1);
         var done = batch.Add($"""
-            select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
+            select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.done_on between $2 and $3 order by k.done_at
-            """, ItemSql.ReadCompletion, userId, monday, monday.AddDays(6));
+            """, r => ItemSql.ReadCompletion(r) with { Holds = r.IsDBNull(9) ? null : r.GetString(9), Repeats = r.GetBoolean(10), IsStep = r.GetBoolean(11) }, userId, monday, monday.AddDays(6));
         var seats = batch.Add($"""
             select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
             from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id

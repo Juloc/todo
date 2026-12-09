@@ -18,7 +18,8 @@ public sealed record ItemRow(
     Guid Id, string Title, bool Household, string? AreaName, string? AreaIcon,
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
     DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
-    string? Holds = null, string? Under = null, TimeOnly? Time = null);
+    string? Holds = null, string? Under = null, TimeOnly? Time = null,
+    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false);
 
 /// <summary>
 /// A line of a checklist or a step of a project, as the item's page shows it (<see cref="State"/> open or done). A line's tick is its state alone; a step has its own completions, so
@@ -42,7 +43,7 @@ public sealed record AwayRow(Guid Id, Guid UserId, string UserName, DateOnly Fro
 public sealed record PersonCount(Guid? UserId, string? Name, int Last30, int Year);
 
 /// <summary>One completion as a page shows it: when, by whom (null when that account is gone), and how it was entered.</summary>
-public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source);
+public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source, string? Holds = null, bool Repeats = false, bool IsStep = false);
 
 /// <summary>What one day of the week strip says: the day, how many things are due on it, whether it is today and whether it is the day shown.</summary>
 public readonly record struct PlanDay(DateOnly Day, int Due, bool IsToday, bool IsShown);
@@ -57,7 +58,7 @@ public sealed record TodayRow(ItemRow Item, DateOnly Due, int LateDays, Completi
 /// Today: the person's today, the day shown, the seven days of its week, the rows of the day (late first, then due, then done) and, folded, the rows that are another person's turn
 /// (<see cref="Others"/>; <see cref="OthersOpen"/> counts them all, <see cref="Rows"/> and the strip are the person's own and everybody's).
 /// </summary>
-public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen);
+public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen, int WeekDone = 0);
 
 /// <summary>One square of the year: the week starting on <see cref="Monday"/>, and the tone of who did it most that week (0: not done, 1 to 3: a person of the legend).</summary>
 public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);

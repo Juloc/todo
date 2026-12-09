@@ -9,18 +9,51 @@
 /* the small labels over a block (every block labelled) */
 .section-label { font-size: var(--text-label, var(--text-xs)); font-weight: 600; color: var(--text-2); letter-spacing: .05em; text-transform: uppercase; }
 
-/* ---------- a row of Today: the base's TickButton, the title, the second line (the rows of the page are todo's own; the tick is the base's) ---------- */
-.tick-rows { display: flex; flex-direction: column; gap: var(--s1); }
-.tick-row { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2) var(--s1) var(--s1); border-radius: var(--r-field); scroll-margin-top: calc(var(--head-h) + var(--s4)); }
-.tick-row:target { background: var(--accent-soft); }
-.tick-row.late { background: color-mix(in oklab, var(--danger-soft) 55%, transparent); }       /* a faint tint, the red in the ring and the words */
-.tick-row.late .tick-button::before { box-shadow: inset 0 0 0 1.75px var(--danger); }
-.tick-row.late .tick-sub { color: var(--danger); }
-.tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: var(--s2) 0; color: inherit; text-decoration: none; }
-.tick-main:hover .tick-title { text-decoration: underline; }
-.tick-title { font-size: var(--text-m); font-weight: 600; overflow-wrap: break-word; }
+/* ---------- Today (UI rule A10): the whole content area, left the main column, right the side column; on a phone they stand under each other ---------- */
+.today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.today-main, .today-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.day-line { margin: 0; }
+/* by the width of the content, not of the window: with the item panel open the content is narrower and the side column goes under the table */
+.today-wrap { container: today / inline-size; }
+@container today (min-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); } }
+
+/* the groups are ONE card: a head per group (name and count), and under it the group's table; the later tables keep their column heads only for the widths (the base's group title is no text key, see Components/TodayTable.cs) */
+.today-groups { display: flex; flex-direction: column; padding: var(--s2) 0; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--sh); }
+.today-group .table-panel.t-explorer { border-radius: 0; background: none; box-shadow: none; }
+.today-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s3) var(--s4) var(--s1); font-size: var(--text-xs); font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.today-group.later .table.rich thead th { height: 0; padding-block: 0; font-size: 0; line-height: 0; overflow: hidden; }
+.tick-cell { display: flex; align-items: center; gap: var(--s1); min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
+.tick-cell:target { background: var(--accent-soft); border-radius: var(--r-field); }
+.tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: var(--s1) 0; color: inherit; text-decoration: none; }
 .tick-sub { font-size: var(--text-s); color: var(--text-2); }
-.tick-row.done .tick-title { color: var(--text-2); font-weight: 500; text-decoration: line-through; }
+.tick-main:hover .tick-title { text-decoration: underline; }
+.tick-title { font-weight: 600; }
+.tick-title.done { color: var(--text-2); font-weight: 500; text-decoration: line-through; }
+.tick-under { display: none; }
+.tick-origin { display: none; }
+.tick-under, .kind-detail { color: var(--text-2); font-weight: 400; }
+.kind-detail { margin-left: var(--s2); font-size: var(--text-xs); }
+.who { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
+.who .avatar { width: 24px; height: 24px; font-size: var(--text-xs); }
+.late-text { color: var(--danger); font-weight: 600; }
+@container t-table (min-width: 640px) {
+  .tick-main { display: block; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tick-sub { display: none; }
+  .tick-under { display: inline; }
+  .tick-origin { display: inline-flex; flex: none; margin-left: var(--s2); }
+  .tick-origin .icon { display: none; }
+  .today-group .table.rich { table-layout: fixed; }
+  .today-group .table-panel.t-explorer .table.rich th.c-title { width: auto; }
+  .today-group .table.rich th:nth-child(2) { width: 184px; }
+  .today-group .table.rich th:nth-child(3) { width: 96px; }
+  .today-group .table.rich th:nth-child(4) { width: 136px; }
+  .today-group .table.rich th:nth-child(5) { width: 128px; }
+  .today-group .table.rich th:nth-child(6) { width: 104px; }
+  .today-group .table.rich th:nth-child(7) { width: 120px; }
+  .today-group .tick-button { width: 32px; height: 32px; }
+  .today-group .tick-button::before { width: 20px; height: 20px; }
+  .today-group .tick-button .icon { width: 14px; height: 14px; }
+}
 
 /* ---------- STOPGAP for the base (CODE-07): WeekSquares, the last 52 weeks (person tones differ in lightness, not only in hue) ---------- */
 .week-squares { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: var(--s1); max-width: 520px; }
@@ -36,7 +69,6 @@
 /* one item: its head, the three labelled values, the two buttons, the history */
 .item-head p { margin: 0; }
 .item-head p + p { margin-top: var(--s1); }
-.late-text { color: var(--danger); font-weight: 600; }
 .item-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin: 0; }
 .item-values dt { font-size: var(--text-xs); color: var(--text-2); }
 .item-values dd { margin: var(--s1) 0 0; font-size: var(--text-m); font-weight: 600; }
@@ -94,3 +126,12 @@
 /* an icon and a name in one table cell, side by side (the explorer's cell is block-level) */
 .cell-icon { display: inline-flex; align-items: center; gap: var(--s2); }
 .cell-icon .icon { width: 16px; height: 16px; flex: none; }
+@container t-table (min-width: 1000px) { .tick-origin { display: none; } .today-group .table.rich th:nth-child(2) { width: 272px; } }
+/* a table narrowed by the open item panel (640 to 759 px): the kind without its rhythm, so the title keeps its room */
+@container t-table (min-width: 640px) and (max-width: 759px) {
+  .today-group .kind-detail { display: none; }
+  .today-group .table.rich th:nth-child(2) { width: 128px; }
+  .today-group .table.rich th:nth-child(4) { width: 128px; }
+  .today-group .table.rich th:nth-child(5) { width: 120px; }
+  .today-group .table.rich th:nth-child(7) { width: 112px; }
+}

@@ -90,3 +90,8 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 - Walkthrough: `export WALK_CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'` (base dev also finds Chrome by itself).
 - Git: the global e-mail is private there; the repo config uses `25334456+Juloc@users.noreply.github.com`. `.gitattributes` keeps LF. `.gitignore` names `/data/`, `secret.key`, `install.json`, not `data/` (on Windows that matched `src/Todo/Data/`).
 - Before base 2.0.0-dev.1 the check needed a `df` wrapper on Windows; the synced base no longer does.
+
+## Update 2026-12-09 (build agent, Today on a computer)
+
+- Today rebuilt for a computer (A10, C2, C6): grouped table with kind, area, for, time, origin and state in words, side column with week, weekly card and numbers; the row opens the item panel. 374 tests green; screenshots 1440, 1920 light and 375 dark in `design/bilder/todo-ui-rules/`.
+- Not built: calendar chip and "planned in calendar" number (no data in todo); Bereich and Herkunft columns show from a table width of 1000 px (Google mark stands after the title below that). Not checked: `base/tools/check.sh` walkthrough, no-script browser pass, light phone.

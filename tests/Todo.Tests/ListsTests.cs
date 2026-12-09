@@ -166,7 +166,7 @@ public class ListsTests
         var today = await PageAsync(w, "/", w.Ben.Token);
         Assert.Contains("Sand the walls", today);
         Assert.DoesNotContain("Prime the walls", today);
-        Assert.Contains("Nächster Schritt von Paint the shed", today);
+        Assert.Contains("Schritt 1 von 3", today);
         Assert.DoesNotContain($"/items/{project}/done", today);
         Assert.Contains($"/items/{steps[0]}/done", today);
 
@@ -184,7 +184,7 @@ public class ListsTests
         await k.PostAsync($"/items/{steps[1]}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
         Assert.Equal("done", await StateAsync(k, project));          // the last step done: the project is done
         Assert.Equal(0L, await CountAsync(k, "select count(*) from completion where item_id = $1", project));
-        Assert.DoesNotContain("Nächster Schritt von Paint the shed", await PageAsync(w, "/", w.Ben.Token));
+        Assert.DoesNotContain("Paint the shed", await PageAsync(w, "/", w.Ben.Token));
 
         // taking a step back opens the project again
         var cid = await k.SqlAsync("select id from completion where item_id = $1", steps[1]);

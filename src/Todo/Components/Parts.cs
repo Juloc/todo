@@ -68,54 +68,6 @@ internal static class Bits
 }
 
 /// <summary>
-/// One row of Today: the base's <c>TickButton</c> at the left (a post that makes a completion with an id the page made, then leads back here to <c>#item-&lt;id&gt;</c>), the title (a link to the
-/// item), and a second line (late, or how it comes back, the area, household or mine, and whose turn it is when it is given to a person or rotates). A done row is greyed, its tick filled; pressing it takes that completion back.
-/// </summary>
-public sealed class TickRows(TodayRow[] rows, string next, Guid me = default) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("tick-rows"u8);
-        foreach (var r in rows) Row(ref h, r, next, me);
-        h.Close(Tag.Div);
-    }
-
-    public static void Row(ref Html h, TodayRow r, string next, Guid me = default)
-    {
-        var item = r.Item;
-        h.Open(Tag.Div); h.Class("tick-row"u8);
-        if (r.Done is not null) h.Class("done"u8); else if (r.LateDays > 0) h.Class("late"u8);
-        Bits.RowId(ref h, item.Id);
-
-        // base 1.0.2's TickButton: the label names the row, a done row posts to its own remove (the filled box); cid and next travel with the post
-        (string Name, string Value)[] title = [("title", item.Title)];
-        if (r.Done is { } done) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + done.Id.ToString("D") + "/remove", title, [("next", next)]);
-        else TickButton.Write(ref h, "/items/" + item.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)]);
-
-        h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", item.Id);
-        h.Open(Tag.Span); h.Class("tick-title"u8); h.Text(item.Title); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("tick-sub"u8);
-        if (r.Done is { } d)
-        {
-            if (d.DoneByName is { } name) h.T("row.done_by", "name", name); else h.T("row.done_gone");
-            if (d.Source == "tap") { h.Text(" · "); h.Clock(d.DoneAt); }
-            else { h.Text(" · "); h.T("row.entered"); }
-        }
-        else
-        {
-            if (item.Time is { } at) { Bits.Time(ref h, at); h.Text(" · "); }
-            if (r.LateDays > 0) h.Plural("row.late", r.LateDays); else if (item.Under is { } project) h.T("row.step_of", "title", project); else Bits.Rule(ref h, item.Rule);
-            if (item.AreaName is { } area) { h.Text(" · "); h.Text(area); }
-            h.Text(" · "); h.T(Bits.Whose(item.Household));
-            if (r.ForName is { } who) { h.Text(" · "); if (r.ForId == me) h.T("row.your_turn"); else h.T("row.for", "name", who); }
-        }
-        h.Close(Tag.Span);
-        h.Close(Tag.A);
-        h.Close(Tag.Div);
-    }
-}
-
-/// <summary>
 /// The last 52 weeks as squares (B2): one square per week, the oldest first, filled in the tone of who did it most that week; the months under them; a legend per person; for a
 /// screen reader a sentence and a hidden table of the weeks it was done. Tones come from tokens and differ in lightness, not only in hue (app.css).
 /// </summary>
