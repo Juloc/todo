@@ -22,7 +22,7 @@ public sealed record ItemWho(Guid[]? Share, Guid? Assignee, Guid[] Rotation);
 public sealed record ItemInput(
     Guid? Id, int Version, string Title, string Note, bool Household, Guid? AreaId,
     string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false, string? Holds = null,
-    int Priority = 2, int? MinPart = null, bool Splittable = false, DateOnly? NotBefore = null, bool NoReminder = false, TimeOnly? DueTime = null)
+    int Priority = 2, int? MinPart = null, bool Splittable = false, DateOnly? NotBefore = null, bool NoReminder = false, TimeOnly? DueTime = null, string[]? NewLines = null)
 {
     public static readonly string[] HoldKinds = ["checklist", "project"];
 
@@ -44,6 +44,7 @@ public sealed record ItemInput(
         if (Priority is < 1 or > 3) v.Fail("priority", Validator.OutOfRange);
         if (MinPart is { } part && (part < 1 || part > 600 || (Minutes is { } size && part > size) || Minutes is null)) v.Fail("min_part", Validator.OutOfRange);
         if (NotBefore is { } early && comes == "once" && DueOn is { } late && early > late) v.Fail("not_before", Validator.OutOfRange);
+        if (NewLines is { Length: > 0 } lines && (Holds is null || lines.Length > ReadItem.LineCap || lines.Any(l => l.Length > 200))) v.Fail(Holds == "project" ? "steps" : "lines", Validator.OutOfRange);
         if (Holds is not null && Array.IndexOf(HoldKinds, Holds) < 0) v.Fail("holds", Validator.NotValid);
         else if (Holds == "project" && comes != "once") v.Fail("holds", Validator.NotValid);          // a project is done once; a chore holds a checklist at most
         if (ForWhom is { } who)
@@ -76,7 +77,11 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
     protected override async ValueTask<Result<Guid>> Run(Call<ItemInput> c)
     {
         var i = c.In;
-        if (i.Id is null) return await Items.CreateAsync(c, i, zones, time);
+        if (i.Id is null)
+        {
+            var made = await Items.CreateAsync(c, i, zones, time);
+            return made.Ok ? await AddLinesAsync(c, made.Value, i) : made;
+        }
         var id = i.Id.Value;
         var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
         if (found is null) return Error.NotFound();
@@ -110,6 +115,14 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
         if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
         if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
+        return await AddLinesAsync(c, id, i);
+    }
+
+    /// <summary>The lines or steps typed in the form's kind switcher: each is one child through the one insert of a line.</summary>
+    static async ValueTask<Result<Guid>> AddLinesAsync(Call<ItemInput> c, Guid id, ItemInput i)
+    {
+        foreach (var t in i.NewLines ?? [])
+            if (await Lines.AddAsync(c.Tx, c.UserId, id, t, null, c.Ct) is { Ok: false } failed) return failed.Error!;
         return id;
     }
 }

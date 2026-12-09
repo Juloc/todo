@@ -109,6 +109,19 @@
 .link-form:has(input[name="mode"][value="new"]:checked) .when-mine,
 .link-form:has(input[name="mode"][value="mine"]:checked) .when-new { display: none; }
 
+/* the kind switcher of the item form: only the fields of the chosen kind show (no script; without :has every field shows and works) */
+.kind-choice .mini { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kind-choice .mini > label > span { padding: 0 var(--s2); white-space: nowrap; }
+.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore,
+.item-form:has(input[name="kind"]:not([value="list"]):checked) .when-list,
+.item-form:has(input[name="kind"]:not([value="project"]):checked) .when-project,
+.item-form:has(input[name="kind"][value="chore"]:checked) .when-notchore,
+.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore-only { display: none; }
+.form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.form-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+@media (max-width: 599px) { .form-pair, .form-trio { grid-template-columns: minmax(0, 1fr); } }
+.with-tip { position: relative; }
+
 /* the "Who" part of the item form: sharing is only for a private item (no script; without :has it shows and the service ignores it for a household item) */
 .item-form:has(input[name="whose"][value="household"]:checked) .when-private { display: none; }
 
