@@ -110,14 +110,6 @@
 /* the "Who" part of the item form: sharing is only for a private item (no script; without :has it shows and the service ignores it for a household item) */
 .item-form:has(input[name="whose"][value="household"]:checked) .when-private { display: none; }
 
-/* quick capture and the add-a-line form: field, help and button on ONE line, one height (UI rulebook D7); the field takes the space */
-.capture-form { display: flex; gap: var(--s2); align-items: stretch; }
-.capture-form > .field { flex: 1 1 auto; min-width: 0; }
-.capture-form > .field > .input { flex: 1 1 auto; }          /* the field is as high as the button beside it: top and bottom on one line */
-
-/* ---------- STOPGAP for the base (CODE-07): InfoTip, the (i) beside a field and its popover, placed under the button, right edges together ---------- */
-.info-tip-btn { anchor-name: --info-tip; }
-.info-tip { position-anchor: --info-tip; inset: auto; top: anchor(bottom); right: anchor(right); margin: var(--s2) 0 0; max-width: min(360px, calc(100vw - var(--s6))); padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--text-s); line-height: 1.45; }
 .line-list .row.done .line-title { color: var(--text-2); text-decoration: line-through; }
 
 /* the overview under /settings is for a wide screen; a phone has the list of areas the frame writes (UI-12) */

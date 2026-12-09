@@ -107,21 +107,3 @@ public sealed class WeekSquares(WeekSquare[] weeks, LegendEntry[] legend) : ICom
         h.Close(Tag.Ul);
     }
 }
-
-/// <summary>
-/// STOPGAP for the base (CODE-07): a help tooltip behind an (i) button, for what a field would otherwise explain in a line of its own (UI rulebook D7). A popover of the platform: it opens on a press (also without script),
-/// closes on a press elsewhere or Esc, and is placed under the button (styles in Assets/app.css). Told to the base chief chat as a missing part.
-/// </summary>
-internal sealed class InfoTip(string id, string textKey) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("info-tip-btn"u8); h.Set(Attr.Type, "button");
-        h.Set(Attr.PopoverTarget, id); h.AttrT(Attr.AriaLabel, "tip.label"); h.AttrT(Attr.Title, "tip.label");
-        Icon.Write(ref h, Ic.Info);
-        h.Close(Tag.Button);
-        h.Open(Tag.Div); h.Class("info-tip"u8); h.Set(Attr.Id, id); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "tooltip");
-        h.T(textKey);
-        h.Close(Tag.Div);
-    }
-}

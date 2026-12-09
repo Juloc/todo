@@ -43,7 +43,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
             var add = new Form(_here + "/lines",
                 new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).Required().Hints("off"),
                 new HiddenField("do", "add"), new HiddenField("next", _here),
-                new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "line-form", Layout = "capture-form" };
+                new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "line-form", Layout = "line" };
             page.Add(new Card(holds == "project" ? "lines.steps" : "lines.checklist", _canWrite ? [new Lines(_v, _canWrite, _here), add] : [new Lines(_v, _canWrite, _here)]));
         }
         page.Add(new Card("item.who", new WhoRows(_v)));

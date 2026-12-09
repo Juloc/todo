@@ -114,7 +114,7 @@ internal sealed class CaptureBar(FormState state, string next) : IComponent
             new FormControl("text", "capture.label", state, maxLength: 400).LabelHidden("capture.placeholder").Hints("off"),
             new InfoTip("capture-tip", "capture.hint"),
             new HiddenField("next", next),
-            new Button("capture.add", ButtonKind.Primary)) { Id = "capture-form", Layout = "capture-form" }.Write(ref h);
+            new Button("capture.add", ButtonKind.Primary)) { Id = "capture-form", Layout = "line" }.Write(ref h);
 }
 
 /// <summary>Makes an item from one captured line and leads back to <c>next</c> (a local path) with a hint; an empty line asks for words.</summary>

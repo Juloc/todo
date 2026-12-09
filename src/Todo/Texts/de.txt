@@ -48,7 +48,6 @@ row.mine = meins
 
 rule.once = Einmal
 rule.each = Jeden
-tip.label = Hilfe
 form.time = Uhrzeit (leer: ohne)
 rule.after.day.one = 1 Tag nach dem letzten Mal
 rule.after.day.other = {n} Tage nach dem letzten Mal
