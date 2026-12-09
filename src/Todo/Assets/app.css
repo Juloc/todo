@@ -142,7 +142,7 @@
 .tick-button.static { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .tick-button.static:not(.done) .icon { visibility: hidden; }
 .panel-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.panel-foot { flex-wrap: wrap; justify-content: space-between; }
+.cluster.panel-foot { flex-wrap: wrap; justify-content: flex-start; gap: var(--s2); }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 0; }
 .facts dt, .facts dd { margin: 0; padding: var(--s2) var(--s3); min-height: 32px; display: flex; align-items: center; }
 .facts dt { color: var(--text-2); font-size: var(--text-s); }

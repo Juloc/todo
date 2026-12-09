@@ -95,3 +95,8 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 
 - Today rebuilt for a computer (A10, C2, C6): grouped table with kind, area, for, time, origin and state in words, side column with week, weekly card and numbers; the row opens the item panel. 374 tests green; screenshots 1440, 1920 light and 375 dark in `design/bilder/todo-ui-rules/`.
 - Not built: calendar chip and "planned in calendar" number (no data in todo); Bereich and Herkunft columns show from a table width of 1000 px (Google mark stands after the title below that). Not checked: `base/tools/check.sh` walkthrough, no-script browser pass, light phone.
+
+## Update 2026-12-09 (build agent, todo v2 mockups)
+
+- Built to the owner's mockups: Alle as explorer with bulk pill and panel, Eintrag in two columns, Neu with the kind switcher, settings group Familie (Personen table), German dates. Base **2.0.0-dev.47**; 377 tests green; pictures in `design/bilder/todo-v2-gebaut/`.
+- Open: Neu is not a dialog over the list (own page behind), the date field shows the browser's format, the Reihum card of the Personen page, help lines under fields on the Google, calendar, reminder and AI pages, `base/tools/check.sh` (no Docker here), page without script.

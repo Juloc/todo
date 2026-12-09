@@ -65,3 +65,13 @@
 /items/00000000-0000-7000-8000-000000000111/steps-ai
 /items/00000000-0000-7000-8000-000000000111/fill-ai
 /settings/ai-todo
+# todo v2 (owner's mockups, 2026-12-09): the form per kind, the bulk questions, the list with its panel open, the people table of the family
+/items/new?kind=chore
+/items/new?kind=list
+/items/new?kind=project
+/items/bulk/move?id=00000000-0000-7000-8000-000000000111
+/items/bulk/area?id=00000000-0000-7000-8000-000000000111
+/items/bulk/person?id=00000000-0000-7000-8000-000000000111
+/items/bulk/delete?id=00000000-0000-7000-8000-000000000111
+/items?panel=00000000-0000-7000-8000-000000000111
+/people
