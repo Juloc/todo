@@ -64,6 +64,5 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi) : Page
         // what is another person's turn stays on the page but folded: nothing of the household is hidden (owner, 2026-12-04)
         if (_view.Others.Length > 0)
             page.Add(new FoldCard("today.others", new TickRows(_view.Others, _next, _me)) { SubText = _view.OthersOpen.ToString(System.Globalization.CultureInfo.InvariantCulture) });
-        if (_canWrite && _view.Rows.Length > 0) page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus }));
     }
 }

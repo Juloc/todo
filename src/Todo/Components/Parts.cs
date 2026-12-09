@@ -21,13 +21,14 @@ internal static class Bits
         h.Set(Attr.Id, buf[..(5 + n)]);
     }
 
-    /// <summary>How an item comes back, in words: "every 3 days", "7 days after the last time", "Mon, Thu", or "once".</summary>
+    /// <summary>How an item comes back, in words: "every 3 days", "7 days after the last time", "Every Mon, Thu", or "once".</summary>
     public static void Rule(ref Html h, Rule? rule)
     {
         if (rule is null) { h.T("rule.once"); return; }
         if (rule.Kind == "weekdays")
         {
             var first = true;
+            if (rule.N <= 1) { h.T("rule.each"); h.Text(" "); }
             for (var d = 0; d < 7; d++)
             {
                 if ((rule.Days & (1 << d)) == 0) continue;
@@ -53,6 +54,14 @@ internal static class Bits
         (_, "month") => "rule.every.month",
         _ => "rule.every.day",
     };
+
+    /// <summary>The time of day as 24-hour words ("18:00"): the same in both languages.</summary>
+    public static void Time(ref Html h, TimeOnly time)
+    {
+        Span<char> buf = stackalloc char[5];
+        time.TryFormat(buf, out var n, "HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        h.Text(buf[..n]);
+    }
 
     /// <summary>"household" or "mine", the last words of a row's second line.</summary>
     public static string Whose(bool household) { if (household) return "row.household"; return "row.mine"; }
@@ -94,6 +103,7 @@ public sealed class TickRows(TodayRow[] rows, string next, Guid me = default) : 
         }
         else
         {
+            if (item.Time is { } at) { Bits.Time(ref h, at); h.Text(" · "); }
             if (r.LateDays > 0) h.Plural("row.late", r.LateDays); else if (item.Under is { } project) h.T("row.step_of", "title", project); else Bits.Rule(ref h, item.Rule);
             if (item.AreaName is { } area) { h.Text(" · "); h.Text(area); }
             h.Text(" · "); h.T(Bits.Whose(item.Household));
@@ -143,5 +153,23 @@ public sealed class WeekSquares(WeekSquare[] weeks, LegendEntry[] legend) : ICom
         h.T("year.not_done");
         h.Close(Tag.Li);
         h.Close(Tag.Ul);
+    }
+}
+
+/// <summary>
+/// STOPGAP for the base (CODE-07): a help tooltip behind an (i) button, for what a field would otherwise explain in a line of its own (UI rulebook D7). A popover of the platform: it opens on a press (also without script),
+/// closes on a press elsewhere or Esc, and is placed under the button (styles in Assets/app.css). Told to the base chief chat as a missing part.
+/// </summary>
+internal sealed class InfoTip(string id, string textKey) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("info-tip-btn"u8); h.Set(Attr.Type, "button");
+        h.Set(Attr.PopoverTarget, id); h.AttrT(Attr.AriaLabel, "tip.label"); h.AttrT(Attr.Title, "tip.label");
+        Icon.Write(ref h, Ic.Info);
+        h.Close(Tag.Button);
+        h.Open(Tag.Div); h.Class("info-tip"u8); h.Set(Attr.Id, id); h.Set(Attr.Popover, ""); h.Set(Attr.Role, "tooltip");
+        h.T(textKey);
+        h.Close(Tag.Div);
     }
 }

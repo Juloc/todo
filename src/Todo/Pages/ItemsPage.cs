@@ -29,7 +29,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItemRow readO
 
     private static Column<ItemRow>[] Columns(DateOnly today) =>
     [
-        new("items.col.title", static (ref Html h, ItemRow r) => h.Text(r.Title)) { Link = static (ref Html h, ItemRow r) => h.SetUrl(Attr.Href, "/items/", r.Id), SortKey = "title", Wrap = true },
+        new("items.col.title", static (ref Html h, ItemRow r) => { h.Text(r.Title); if (r.Time is { } at) { h.Text(" · "); Bits.Time(ref h, at); } }) { Link = static (ref Html h, ItemRow r) => h.SetUrl(Attr.Href, "/items/", r.Id), SortKey = "title", Wrap = true },
         new("items.col.repeats", static (ref Html h, ItemRow r) => Bits.Rule(ref h, r.Rule)) { From = ColumnFrom.M, PhoneHide = true },
         new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.M, PhoneHide = true, SortKey = "area" },
         new("items.col.whose", static (ref Html h, ItemRow r) => h.T(Bits.Whose(r.Household))) { From = ColumnFrom.L, PhoneHide = true },
@@ -149,7 +149,7 @@ internal static class ItemPanel
             h.Open(Tag.Dd); ItemsPage.State(ref h, item, today); h.Close(Tag.Dd);
             h.Open(Tag.Dt); h.T("items.col.repeats"); h.Close(Tag.Dt);
             h.Open(Tag.Dd); Bits.Rule(ref h, item.Rule); h.Close(Tag.Dd);
-            if (TodayPlan.Due(item) is { } due) { h.Open(Tag.Dt); h.T("items.col.due"); h.Close(Tag.Dt); h.Open(Tag.Dd); h.ShortDate(due); h.Close(Tag.Dd); }
+            if (TodayPlan.Due(item) is { } due) { h.Open(Tag.Dt); h.T("items.col.due"); h.Close(Tag.Dt); h.Open(Tag.Dd); h.ShortDate(due); if (item.Time is { } at) { h.Text(" "); Bits.Time(ref h, at); } h.Close(Tag.Dd); }
             if (item.AreaName is { } area) { h.Open(Tag.Dt); h.T("items.col.area"); h.Close(Tag.Dt); h.Open(Tag.Dd); h.Text(area); h.Close(Tag.Dd); }
             h.Open(Tag.Dt); h.T("items.col.whose"); h.Close(Tag.Dt);
             h.Open(Tag.Dd); h.T(Bits.Whose(item.Household)); h.Close(Tag.Dd);

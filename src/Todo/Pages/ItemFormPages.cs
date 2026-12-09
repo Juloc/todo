@@ -119,7 +119,8 @@ internal static class ItemForm
             comes, Int(form.Get("n")), form.Get("unit"), days, Days.Parse(form.Get("starts")), Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes),
             KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")),
             Holds: form.Get("holds") is { Length: > 0 } hold && hold != "none" ? hold : null,
-            Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")), NoReminder: form.Get("no_reminder") == "1");      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
+            Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")), NoReminder: form.Get("no_reminder") == "1",
+            DueTime: TimeOnly.TryParseExact(form.Get("time"), ["HH:mm", "H:mm", "HH:mm:ss"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null);      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
     }
 
     /// <summary>
@@ -173,6 +174,7 @@ internal static class ItemForm
             new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays"),
             new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: start).Hint("form.starts_hint")).Class("when-rule"),
             new El(Tag.Div, new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : "").Hint("form.due_hint")).Class("when-once"),
+            new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
             new El(Tag.Div, new FormSegmented("holds", "form.holds", state, Holds, i?.Holds ?? "none")).Class("holds-choice"),
             new El(Tag.Details,
                 new El(Tag.Summary, new T("form.more")),

@@ -89,6 +89,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
             if (v.LateDays > 0) { h.Text(" · "); h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", v.LateDays); h.Close(Tag.Span); }
             else if (v.Due is { } d && d == v.Today) { h.Text(" · "); h.T("item.due_today"); }
             else if (v.Due is { } d2) { h.Text(" · "); h.T("item.due_on"); h.Text(" "); h.ShortDate(d2); }
+            if (i.Time is { } at) { h.Text(" · "); h.Open(Tag.Strong); Bits.Time(ref h, at); h.Close(Tag.Strong); }
             if (i.Paused) { h.Text(" · "); h.T("item.paused"); }
             h.Close(Tag.P);
             h.Close(Tag.Div);
