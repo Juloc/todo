@@ -37,11 +37,11 @@ public sealed record PlannableQuery(string? Since = null);
 /// <summary>
 /// An item to plan. <see cref="Occurrence"/> is the due day of the one open occurrence of a chore (<c>2026-12-07</c>), or <c>-</c> for a task and for a step: together with the id it is what progress is reported against.
 /// <see cref="State"/> is <c>open</c> (plan it), and in a read since a cursor also <c>done</c>, <c>dropped</c>, <c>paused</c> or <c>waiting</c> (a step that is not the project's next, or whose project is closed): anything but <c>open</c> means stop planning it.
-/// <see cref="Project"/> is the title of the project a step belongs to. <see cref="Minutes"/> and <see cref="MinPartMinutes"/> are left out when the person gave none. Never a note.
+/// <see cref="DueTime"/> (<c>HH:mm</c>, an optional additive field, left out when none) is the time of day the person gave. <see cref="Project"/> is the title of the project a step belongs to. <see cref="Minutes"/> and <see cref="MinPartMinutes"/> are left out when the person gave none. Never a note.
 /// </summary>
 public sealed record PlanItem(
     Guid Id, string Occurrence, int Version, string Title, string? Project, string? Area, int? Minutes, int? MinPartMinutes, bool Splittable,
-    DateOnly? DueOn, DateOnly? NotBefore, int Priority, string State);
+    DateOnly? DueOn, DateOnly? NotBefore, int Priority, string State, string? DueTime = null);
 
 /// <summary>One person who plans with calendar, by the hub's <c>sub</c>, and what they see.</summary>
 public sealed record PlanPerson(string Sub, PlanItem[] Items);
@@ -163,7 +163,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         var due = TodayPlan.Due(row);
         var state = row.State != "open" ? row.State : row.Paused ? "paused" : waiting ? "waiting" : "open";
         var item = new PlanItem(row.Id, row.Rule is not null && due is { } day ? Days.Text(day) : "-", row.Version, row.Title, project, row.AreaName, row.Minutes,
-            r.IsDBNull(w) ? null : r.GetInt16(w), r.GetBoolean(w + 1), due, r.IsDBNull(w + 2) ? null : r.GetFieldValue<DateOnly>(w + 2), r.GetInt16(w + 3), state);
+            r.IsDBNull(w) ? null : r.GetInt16(w), r.GetBoolean(w + 1), due, r.IsDBNull(w + 2) ? null : r.GetFieldValue<DateOnly>(w + 2), r.GetInt16(w + 3), state, row.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         return (r.GetString(w + 7), item);
     }
 }

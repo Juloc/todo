@@ -12,13 +12,13 @@ public sealed record AreaRow(Guid Id, string Name, string Icon, bool Household, 
 
 /// <summary>
 /// An open item as Today and the list need it: its rule (or its one-off day), its area, and what its history says (the newest day done, the newest due day a completion settled).
-/// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today.
+/// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today. <see cref="Time"/> is the optional time of day (null: some time on its day).
 /// </summary>
 public sealed record ItemRow(
     Guid Id, string Title, bool Household, string? AreaName, string? AreaIcon,
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
     DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
-    string? Holds = null, string? Under = null);
+    string? Holds = null, string? Under = null, TimeOnly? Time = null);
 
 /// <summary>
 /// A line of a checklist or a step of a project, as the item's page shows it (<see cref="State"/> open or done). A line's tick is its state alone; a step has its own completions, so

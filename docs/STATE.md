@@ -26,6 +26,11 @@
 - Base synced to **2.0.0-dev.35** (head bd30676). Every page follows UI-01 to UI-29: `/settings` with the areas in the menu, the pill for every save, "All" as an explorer table with search, order and panel (`/items/{id}/panel`), areas and away as tables, the item's actions in one pill. 320 tests green (3 new: `ListViewTests`).
 - Not checked: `base/tools/check.sh` (no Docker), the walkthrough's overhang check, the page without script in a browser, Google and AI pages with a real hub; the item form's "Holds" row was changed but looked at only once.
 
+## Update 2026-12-09 (build agent, Today, owner's points)
+
+- Capture row on one line with the syntax in a tooltip, no floating "+", labels on the page's left edge; time of day (migration 010, form, rows, list, door `dueTime`) and repeats/time in the capture line (DE+EN); 374 tests green against PostgreSQL 16. Not checked: `base/tools/check.sh` (no Docker), no-script and light/dark of every page, a real browser's anchor positioning of the tooltip other than Chromium.
+- Open for the base: button 52 px vs field 44 px (kit.css 2511 vs 2628); no tooltip part; the explorer table cuts cells with "..." (time is therefore after the title).
+
 ## Branches
 
 | Branch | What | State |

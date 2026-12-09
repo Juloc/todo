@@ -98,4 +98,127 @@ public class CaptureTests
         Assert.Equal("", P("").Title);
         Assert.Equal("", Capture.Parse(null, Today, [], []).Title);
     }
+
+    // ----- time of day and repeats -----
+
+    [Theory]
+    [InlineData("Call 18:00", 18, 0)]
+    [InlineData("Call 18 Uhr", 18, 0)]
+    [InlineData("Call 18:30 Uhr", 18, 30)]
+    [InlineData("Call um 18:30", 18, 30)]
+    [InlineData("Call um 7 Uhr", 7, 0)]
+    [InlineData("Call 6pm", 18, 0)]
+    [InlineData("Call at 6:30pm", 18, 30)]
+    [InlineData("Call 6 pm", 18, 0)]
+    [InlineData("Call 12am", 0, 0)]
+    [InlineData("Call 12pm", 12, 0)]
+    [InlineData("Call 7:05", 7, 5)]
+    public void A_time_of_day_is_understood_and_leaves_the_title_alone(string line, int hour, int minute)
+    {
+        var c = P(line);
+        Assert.Equal(new TimeOnly(hour, minute), c.Time);
+        Assert.Equal("Call", c.Title);
+    }
+
+    [Theory]
+    [InlineData("Buy 18 eggs")]
+    [InlineData("Room 24:00")]
+    [InlineData("Call 18:75")]
+    [InlineData("Call 13pm")]
+    [InlineData("Call 0am")]
+    [InlineData("Version 2.10")]
+    [InlineData("Call um den Block")]
+    [InlineData("Call 6:3")]
+    public void Something_that_is_not_a_time_stays_in_the_title(string line)
+    {
+        var c = P(line);
+        Assert.Null(c.Time);
+        Assert.Equal(line, c.Title);
+    }
+
+    [Fact]
+    public void A_time_alone_means_today_and_with_a_day_it_goes_with_that_day()
+    {
+        Assert.Equal(Today, P("Call 18:00").Day);
+        Assert.Equal(Today.AddDays(4), P("Call friday 18:00").Day);
+        Assert.Equal(new TimeOnly(18, 0), P("Call friday 18:00").Time);
+        Assert.Null(P("Water täglich 18:00").Day);          // a repeat has its own first day
+    }
+
+    [Theory]
+    [InlineData("Water täglich", "every", 1, "day")]
+    [InlineData("Water daily", "every", 1, "day")]
+    [InlineData("Water jeden Tag", "every", 1, "day")]
+    [InlineData("Water every day", "every", 1, "day")]
+    [InlineData("Water wöchentlich", "every", 1, "week")]
+    [InlineData("Water weekly", "every", 1, "week")]
+    [InlineData("Water jede Woche", "every", 1, "week")]
+    [InlineData("Water every week", "every", 1, "week")]
+    [InlineData("Water monatlich", "every", 1, "month")]
+    [InlineData("Water monthly", "every", 1, "month")]
+    [InlineData("Water jeden Monat", "every", 1, "month")]
+    [InlineData("Water alle 3 Tage", "every", 3, "day")]
+    [InlineData("Water every 3 days", "every", 3, "day")]
+    [InlineData("Water alle 2 Wochen", "every", 2, "week")]
+    [InlineData("Water every 2 weeks", "every", 2, "week")]
+    [InlineData("Water alle 6 Monate", "every", 6, "month")]
+    [InlineData("Water every 6 months", "every", 6, "month")]
+    public void A_repeat_in_german_or_english_makes_a_rhythm_and_leaves_the_title_alone(string line, string comes, int n, string unit)
+    {
+        var c = P(line);
+        Assert.Equal(new CaptureRepeat(comes, n, unit, 0), c.Repeat);
+        Assert.Equal("Water", c.Title);
+        Assert.Null(c.Day);
+    }
+
+    [Theory]
+    [InlineData("Bins jeden Montag", 1)]
+    [InlineData("Bins every monday", 1)]
+    [InlineData("Bins jeden Mo und Do", 1 | 8)]
+    [InlineData("Bins every mon and thu", 1 | 8)]
+    [InlineData("Bins jeden Mo, Mi und Fr", 1 | 4 | 16)]
+    [InlineData("Bins every Sat & Sun", 32 | 64)]
+    [InlineData("Bins jeden Dienstag, Donnerstag", 2 | 8)]
+    public void A_repeat_on_weekdays_makes_a_weekday_rule(string line, int bits)
+    {
+        var c = P(line);
+        Assert.Equal(new CaptureRepeat("weekdays", 1, "week", bits), c.Repeat);
+        Assert.Equal("Bins", c.Title);
+        Assert.Null(c.Day);          // the weekday names of the repeat are not a day word
+    }
+
+    [Theory]
+    [InlineData("Every time I forget")]
+    [InlineData("jeden Abend Kaffee")]
+    [InlineData("alle Tage")]
+    [InlineData("alle 3 Autos")]
+    [InlineData("every 0 days")]
+    [InlineData("every 400 days")]
+    [InlineData("jeden und")]
+    public void A_word_that_only_looks_like_a_repeat_stays_in_the_title(string line)
+    {
+        var c = P(line);
+        Assert.Null(c.Repeat);
+        Assert.Equal(line, c.Title);
+    }
+
+    [Fact]
+    public void All_marks_together_leave_only_the_title_and_a_stray_connector_stays()
+    {
+        var c = P("Mow the lawn #garden jeden Mo und Do um 18:30");
+        Assert.Equal("Mow the lawn", c.Title);
+        Assert.Equal(Mine, c.AreaId);
+        Assert.Equal(new CaptureRepeat("weekdays", 1, "week", 1 | 8), c.Repeat);
+        Assert.Equal(new TimeOnly(18, 30), c.Time);
+        Assert.Equal("Salz und Pfeffer und", P("Salz und Pfeffer jeden Mo und").Title);          // a connector with no weekday after it is not part of the repeat
+        Assert.Equal("Tee und", P("Tee und jeden Montag").Title);
+    }
+
+    [Fact]
+    public void A_repeat_and_a_day_word_both_count()
+    {
+        var c = P("Water every 3 days tomorrow");
+        Assert.Equal(new CaptureRepeat("every", 3, "day", 0), c.Repeat);
+        Assert.Equal(Today.AddDays(1), c.Day);
+    }
 }

@@ -136,7 +136,7 @@ public sealed record CaptureInput(string Text);
 
 /// <summary>
 /// Makes an item from one line of quick capture: <see cref="Capture.Parse"/> reads <c>#area</c> (an area the person may use), <c>@person</c> (the item is then the household's and given to that person)
-/// and a day word; the rest is the title of a task. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
+/// and a day word, a time of day and a repeat (a repeat makes a chore); the rest is the title. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
 /// </summary>
 [NoTool("the capture field of Today and All; a tool makes an item with add_item")]
 public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<CaptureInput, Guid>
@@ -155,8 +155,10 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
         var areas = await c.Tx.QueryAsync($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.Ct, c.UserId);
         var people = await c.Tx.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), c.Ct);
         var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), areas, people);
-        var item = new ItemInput(null, 0, got.Title, "", got.PersonId is not null, got.AreaId, "once", null, null, 0, null, got.Day, null,
-            got.PersonId is { } who ? new ItemWho(null, who, []) : null);
+        var rep = got.Repeat;
+        // a repeat makes the item a chore (its first day is the day named, else today); else a task due on the day named
+        var item = new ItemInput(null, 0, got.Title, "", got.PersonId is not null, got.AreaId, rep?.Comes ?? "once", rep?.N, rep?.Unit, rep?.Days ?? 0, rep is null ? null : got.Day, rep is null ? got.Day : null, null,
+            got.PersonId is { } who ? new ItemWho(null, who, []) : null, DueTime: got.Time);
         if (item.Check() is { } wrong) return wrong;
         return await Items.CreateAsync(c, item, zones, time);
     }

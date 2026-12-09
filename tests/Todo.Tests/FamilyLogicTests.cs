@@ -123,4 +123,12 @@ public class FamilyLogicTests
         Assert.False(Who.MayHave(Sam, [Alex], Robin));
         Assert.True(Who.MayHave(null, [], Robin));                                            // a household item: anybody
     }
+
+    [Fact]
+    public void Within_a_day_the_timed_rows_come_first_by_time_and_the_rest_by_title()
+    {
+        ItemRow At(string title, string? time) => Chore(Guid.NewGuid()) with { Title = title, Time = time is null ? null : TimeOnly.Parse(time, System.Globalization.CultureInfo.InvariantCulture) };
+        var view = TodayPlan.Plan([At("Alpha", null), At("Zulu", "07:30"), At("Mike", "18:00"), At("Bravo", null)], [], Day, Day, false);
+        Assert.Equal(["Zulu", "Mike", "Alpha", "Bravo"], view.Rows.Select(r => r.Item.Title));
+    }
 }

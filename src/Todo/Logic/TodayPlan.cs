@@ -93,6 +93,7 @@ public static class TodayPlan
             if (ga != gb) return ga.CompareTo(gb);
             if (ga == 0 && a.LateDays != b.LateDays) return b.LateDays.CompareTo(a.LateDays);
             if (ga == 2) return a.Done!.DoneAt.CompareTo(b.Done!.DoneAt);
+            if (a.Item.Time != b.Item.Time) return a.Item.Time is null ? 1 : b.Item.Time is null ? -1 : a.Item.Time.Value.CompareTo(b.Item.Time.Value);   // timed first, by the time; the rest by title
             return string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase);
         });
         return new TodayView(today, day, strip, rows.ToArray(), open_, capped, otherRows.ToArray(), othersOpen);
