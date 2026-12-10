@@ -245,6 +245,7 @@ public static class BaseApp
         app.Services.GetRequiredService<Zones>().Apply(instance.GetValueOrDefault(Zones.Key));       // the installation's time zone, the one people on "as this device" see until their device has told
         app.Services.GetRequiredService<PasskeySite>().Apply(instance.GetValueOrDefault(PasskeySite.SettingKey));      // the address passkeys are bound to; none, no passkeys (AUTH-17)
         app.Services.GetRequiredService<RegistrationPolicy>().Apply(instance.GetValueOrDefault(RegistrationPolicy.SettingKey));      // how people come in; mode 1 until an administrator chose (decision 401)
+        await app.Services.GetRequiredService<Base.Accounts.PushStore>().SealOldAsync();      // the push secrets stored before decision 449 are sealed once
         await app.Services.GetRequiredService<HubSettingsStore>().RefreshAsync();      // the origin the security headers name while the hub is connected
         if (proxies.Unset)
             log.LogInformation("Trusted proxies are not set: X-Forwarded-* is believed from every private network. Behind a reverse proxy, restrict it in the app (Installation).");

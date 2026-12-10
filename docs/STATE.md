@@ -108,4 +108,4 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 
 ## Update 2026-12-10 (base dev.51)
 
-- Base copy synced to **2.0.0-dev.54** (dev.51 decision 439; dev.54 pins Microsoft.Bcl.Cryptography 10.0.16, base decision 443, also in our Directory.Packages.props): `DialogCard.Over`, `NotInSettingsMenu`, `AiTab`/`AiTabs.Bar`, `Chip(Count)` with `Chips.ShowLabel`, `MonthSquares`, and shift-click range and right-click menu of a selection in the base's `Table.js`. `OverSheet`, `NumberChips`, `MonthSquares` and `ItemsPage.js` are removed; no stopgap of this list is left.
+- Base copy synced to **2.0.0-dev.63** (dev.63 decision 463: an app linked through install.json asks no setup code and sends /sign-in to JulOS; dev.51 decision 439; dev.54 pins Microsoft.Bcl.Cryptography 10.0.16, base decision 443, also in our Directory.Packages.props): `DialogCard.Over`, `NotInSettingsMenu`, `AiTab`/`AiTabs.Bar`, `Chip(Count)` with `Chips.ShowLabel`, `MonthSquares`, and shift-click range and right-click menu of a selection in the base's `Table.js`. `OverSheet`, `NumberChips`, `MonthSquares` and `ItemsPage.js` are removed; no stopgap of this list is left.
