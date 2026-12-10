@@ -36,21 +36,19 @@ public static class TodoHost
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
         // the menu (UI-10, UI-12 to UI-16): Today and all items; the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
         // in the group "Todo", so the side menu switches to them under every settings page and a phone lists them (the base adds System and Me after them)
+        // ONE entry "KI": todo's switches are the first tab of the base's AI area (decision 439)
+        AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.Star),
         Places =
         [
             new("/", "nav.today", "clock", "items.read"),
             new("/items", "nav.all", "list", "items.read"),
-            new("/settings", "settings.title", "sliders", "items.read", Foot: true),
+            new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
             new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),
             new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
             new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),
-            // ONE entry "KI": todo's switches are its first tab, the base's three pages (tools, activity, tokens) the others (the owner's mockup "Settings"). The base would add its own "KI" in the group "Me" unless a place
-            // holds its address, so the second place below only holds it (MenuOnly: it stays out of the settings menu). Base gap: no slot for an app's tab in the base's AI pages (AiTabs) and no way to say "my area covers the base's".
-            new("/settings/ai-todo", "nav.ai", "star", "items.read", Also: ["/settings/ai-tools", "/settings/ai-activity", "/settings/access-tokens", "/settings/ai"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.tai"),
             new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.family", SubKey: "settings.sub.people"),
             new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.family", SubKey: "settings.sub.away"),
-            new("/settings/ai-tools", "nav.ai", "star", Permissions.Session, MenuOnly: true),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)

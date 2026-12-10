@@ -160,14 +160,14 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
         if (_kind is not null) keep.Add(("kind", _kind));
         if (_area is { } ar) keep.Add(("area", ar.ToString("D")));
         if (!_sort.Equals(("due", false))) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var kinds = new List<NumberChip>(4);
-        foreach (var k in ListItems.Kinds) kinds.Add(new NumberChip(Address(_kind == k ? null : k, _area, null), "items.kind." + k, _kind == k, _list.Counts.Of(k)));
-        var places = new List<NumberChip>(_areas.Length);
-        foreach (var a in _areas) places.Add(new NumberChip(Address(_kind, _area == a.Id ? null : a.Id, null), null, _area == a.Id, a.Items, Text: a.Name));
+        var kinds = new List<Chip>(4);
+        foreach (var k in ListItems.Kinds) kinds.Add(new Chip(Address(_kind == k ? null : k, _area, null), "items.kind." + k, _kind == k, Count: _list.Counts.Of(k)));
+        var places = new List<Chip>(_areas.Length);
+        foreach (var a in _areas) places.Add(new Chip(Address(_kind, _area == a.Id ? null : a.Id, null), null, _area == a.Id, Text: a.Name, Count: a.Items));
         var head = new El(Tag.Div,
             new Toolbar("items.search", "/items") { SearchValue = _query, SearchPlaceholderKey = "items.search", Keep = keep },
-            new NumberChips("items.filter.kind", [.. kinds]),
-            new NumberChips("items.filter.area", [.. places])).Class("table-bar-head");
+            new Chips("items.filter.kind", [.. kinds]) { ShowLabel = true },
+            new Chips("items.filter.area", [.. places]) { ShowLabel = true }).Class("table-bar-head");
         var shown = new El(Tag.Div,
             new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");

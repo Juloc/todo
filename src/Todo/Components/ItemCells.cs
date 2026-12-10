@@ -43,28 +43,3 @@ internal static class ItemCells
         h.Close(Tag.Span);
     }
 }
-
-/// <summary>
-/// STOPGAP for the base (CODE-07): filter chips with the number of entries behind each (the base FilterChips has a count but takes a text key, so no area name, and has no label), and a small label in front of the group ("Kind", "Area"). Same markup and classes as <c>Chips</c>,
-/// so the same styles draw it. Told to the base chief chat as a missing part.
-/// </summary>
-internal sealed class NumberChips(string labelKey, NumberChip[] items, bool showLabel = true) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("chips"u8); h.Class("swipe"u8); h.Class("count-chips"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey);
-        if (showLabel) { h.Open(Tag.Span); h.Class("chips-label"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span); }
-        foreach (var c in items)
-        {
-            h.Open(Tag.A); h.Class("chip"u8); if (c.On) h.Class("on"u8);
-            h.Set(Attr.Href, c.Href); if (c.On) h.Set(Attr.AriaCurrent, "true");
-            if (c.Icon is not null) Icon.Write(ref h, c.Icon);
-            if (c.Key is not null) h.T(c.Key); else h.Text(c.Text ?? "");
-            if (c.Count is { } n) { h.Open(Tag.Span); h.Class("chip-count"u8); h.Number(n); h.Close(Tag.Span); }
-            h.Close(Tag.A);
-        }
-        h.Close(Tag.Div);
-    }
-}
-
-internal readonly record struct NumberChip(string Href, string? Key, bool On, int? Count = null, string? Text = null, string? Icon = null);

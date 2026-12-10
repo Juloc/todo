@@ -1,3 +1,5 @@
+using Base.Ui;
+
 namespace Todo.Data;
 
 /// <summary>How an item comes back (docs/ARCHITECTURE.md, section 4). Kind: after, every, weekdays. Days: weekdays as bits, Monday = 1 … Sunday = 64.</summary>
@@ -83,4 +85,3 @@ public sealed record ItemView(
     PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null, MonthSquare[]? Months = null);
 
 /// <summary>One of the last twelve months of an item's year: how often it was done in it and the first letters of who did it most (null: not done).</summary>
-public readonly record struct MonthSquare(DateOnly Month, int Times, string? Who);

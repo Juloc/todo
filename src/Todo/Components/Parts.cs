@@ -5,7 +5,6 @@ using Todo.Logic;
 
 namespace Todo.Components;
 
-// STOPGAP for the base (CODE-07): MonthSquares is written like a base part (text keys, no style attribute), so handing it over is a move, not a rewrite. Its styles stand in Assets/app.css, marked the same way.
 // The week strip is the base's WeekStrip now (TodayPage); TickRows and the short date were stopgaps too, and todo switched to TickButton and h.ShortDate with base 1.0.2.
 
 /// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
@@ -64,30 +63,6 @@ internal static class Bits
 
     /// <summary>"household" or "mine", the last words of a row's second line.</summary>
     public static string Whose(bool household) { if (household) return "row.household"; return "row.mine"; }
-}
-
-/// <summary>
-/// The twelve months of a chore as squares (the owner's mockup, 2026-12-09): one square per month, the oldest first; a month it was done in is graphite with the first letter of who did it most, a month it was not is a light square.
-/// No colour for a person (UI rule A1): the initial says who. The months are named under the squares; for a screen reader a sentence. Styles in Assets/app.css, marked for the base.
-/// </summary>
-public sealed class MonthSquares(MonthSquare[] months) : IComponent
-{
-    private static readonly string[] Letters = ["year.m1", "year.m2", "year.m3", "year.m4", "year.m5", "year.m6", "year.m7", "year.m8", "year.m9", "year.m10", "year.m11", "year.m12"];
-
-    public void Write(ref Html h)
-    {
-        var done = 0;
-        foreach (var m in months) if (m.Times > 0) done++;
-        h.Open(Tag.Div); h.Class("month-squares"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, "year.months_label", ("n", done));
-        foreach (var m in months)
-        {
-            h.Open(Tag.Span); h.Class("ms"u8); if (m.Times > 0) h.Class("on"u8);
-            if (m.Who is { Length: > 0 } who) h.Text(char.ToUpperInvariant(who[0]).ToString());
-            h.Close(Tag.Span);
-        }
-        foreach (var m in months) { h.Open(Tag.Span); h.Class("mn"u8); h.Set(Attr.AriaHidden, "true"); h.T(Letters[m.Month.Month - 1]); h.Close(Tag.Span); }
-        h.Close(Tag.Div);
-    }
 }
 
 /// <summary>The line under a rotating chore on the family page: whose turn it is, who is skipped for being away, who did it last and how long ago (docs/ARCHITECTURE.md, section 3).</summary>

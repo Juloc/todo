@@ -103,5 +103,9 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 
 ## Update 2026-12-10 (build agent, gaps of the v2 mockups)
 
-- Neu/Edit are the base's own `.sheet` over the list (`/items?new=<kind>`, `/items?edit=<id>`: server-written, no script needed, close = link back; the stopgap `OverSheet`); the pages `/items/new` and `/{id}/edit` stay (Today, errors). Dates: the page is `lang="de"`; the native date field follows the browser, so pictures are shot with `--lang=de-DE`. D7: tips (i) instead of help lines on Google, Calendar, Reminders, AI. One "KI" area (todo's switches plus the base's three pages as tabs). "Reihum: wer ist dran" card on the Personen page. Right click on a chosen row with 2+ chosen opens the bulk menu. 378 tests green.
+- Neu/Edit are the base's own `.sheet` over the list (`/items?new=<kind>`, `/items?edit=<id>`: server-written, no script needed, close = link back; `DialogCard { Over = true }`); the pages `/items/new` and `/{id}/edit` stay (Today, errors). Dates: the page is `lang="de"`; the native date field follows the browser, so pictures are shot with `--lang=de-DE`. D7: tips (i) instead of help lines on Google, Calendar, Reminders, AI. One "KI" area (todo's switches plus the base's three pages as tabs). "Reihum: wer ist dran" card on the Personen page. Right click on a chosen row with 2+ chosen opens the bulk menu. 378 tests green.
 - Base gaps told here: no dialog-over-page option in `DialogCard`; the settings menu always lists the foot place ("Einstellungen") as an entry; `AiTabs` has no slot for an app's tab and the base's place "AI" cannot be merged into an app area (todo holds its address with a menu-only place); no bulk menu in `Table`.
+
+## Update 2026-12-10 (base dev.51)
+
+- Base copy synced to **2.0.0-dev.51** (decision 439): `DialogCard.Over`, `NotInSettingsMenu`, `AiTab`/`AiTabs.Bar`, `Chip(Count)` with `Chips.ShowLabel`, `MonthSquares`, and shift-click range and right-click menu of a selection in the base's `Table.js`. `OverSheet`, `NumberChips`, `MonthSquares` and `ItemsPage.js` are removed; no stopgap of this list is left.

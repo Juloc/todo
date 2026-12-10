@@ -134,10 +134,6 @@
 
 /* ---------- All (the Explorer): the bar with its chips and numbers, a tick that is only a mark, the panel and the twelve months ---------- */
 .table-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
-.count-chips { align-items: center; }
-.chips-label { font-size: var(--text-xs); color: var(--text-2); padding: 0 var(--s1); flex: none; }
-.chip-count { margin-left: var(--s2); color: var(--text-2); font-size: var(--text-xs); }
-.chip.on .chip-count { color: inherit; opacity: .8; }
 .tick-button.static { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .tick-button.static:not(.done) .icon { visibility: hidden; }
 .panel-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -151,11 +147,6 @@
 .panel-history li { padding: 0 var(--s3); }
 .panel-history .history-main { flex-direction: row; align-items: center; gap: var(--s2); }
 
-/* ---------- STOPGAP for the base (CODE-07): MonthSquares, the last twelve months of a chore, graphite with the initial of who did it, no colour for a person ---------- */
-.month-squares { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s1); max-width: 520px; }
-.ms { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: var(--r-xs); background: var(--surface-1); color: var(--text-2); font-size: var(--text-xs); font-weight: 700; }
-.ms.on { background: var(--accent); color: var(--on-accent, #fff); }
-.mn { text-align: center; font-size: var(--text-xs); color: var(--text-2); }
 /* the list's row menu opens by a right click (no "..." button): its column keeps no room, so the title and the columns in words get it */
 b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px; padding: 0; }
 

@@ -2,6 +2,8 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
+using Base.Web.Pages;
 using Todo.Components;
 using Todo.Logic;
 using Todo.Pages;
@@ -237,7 +239,7 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
 
 /// <summary>Settings, AI in todo: the two switches of the person (the proposal for a new item, the weekly card). Whether the AI works at all, and the daily limit, are the base's card and the hub's.</summary>
 [Page("/settings/ai-todo", "items.read", MaxBody = 4096)]
-public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save) : Page
+public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseAppOptions options) : Page
 {
     private AiChoice _choice = new(false, true, true);
 
@@ -257,9 +259,7 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save) : Page
     public override void Define(PageBody page)
     {
         page.Title("aiset.title").Sub("aiset.sub").Layout("narrow stack");
-        // one "KI" area: todo's switches are the first tab, the base's pages the others (base gap: its own tab bar has no slot for an app's tab)
-        page.Add(new Tabs("aimenu.title", new NavLink("/settings/ai-todo", "aiset.tab", true, Ic.Star), new NavLink("/settings/ai-tools", "aimenu.tools", false, Ic.Bolt),
-            new NavLink("/settings/ai-activity", "aimenu.activity", false, Ic.Activity), new NavLink("/settings/access-tokens", "aimenu.tokens", false, Ic.Key)));
+        page.Add(AiTabs.Bar(options, "/settings/ai-todo"));
         if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off")));
         page.Add(new Card("aiset.card", new Form("/settings/ai-todo",
             Tip.Beside(new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest), "suggest-tip", "aiset.suggest_hint"),

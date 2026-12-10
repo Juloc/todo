@@ -160,11 +160,11 @@ internal static class ItemForm
         return new DialogCard(titleKey, closeHref, [form], [], end, 'l');
     }
 
-    /// <summary>The same dialog over the list (the owner's mockup "New"): the form and the foot are the same parts, only the frame differs (<see cref="OverSheet"/>).</summary>
-    public static OverSheet Over(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
+    /// <summary>The same dialog over the list (the owner's mockup "New"): the form and the foot are the same parts, only the frame differs (<see cref="DialogCard.Over"/>).</summary>
+    public static DialogCard Over(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
     {
         var (form, end) = Parts(action, closeHref, state, areas, v, people, me, kindAsked);
-        return new OverSheet(titleKey, closeHref, [form], end);
+        return new DialogCard(titleKey, closeHref, [form], [], end, 'l') { Over = true };
     }
 
     private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
