@@ -29,6 +29,7 @@ public static class TodoHost
     public static BaseAppOptions OptionsFor(GoogleUrls google) => new(AppIdValue, "Todo", typeof(TodoHost).Assembly)
     {
         Migrations = [Migrations],
+        Embeddable = true,                // JulOS shows Todo as a window of its desktop and its widget in a tile (SHELL-04): frame-ancestors only the linked hub
         Description = new Localized("Chores and tasks of the household: what is due today, ticked off in one tap, and when and how often each was done.",
             "Aufgaben und Hausarbeit des Haushalts: was heute dran ist, in einem Tipp abgehakt, und wann und wie oft es erledigt wurde."),
         Icon = "check",
