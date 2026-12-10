@@ -73,4 +73,27 @@ public class BulkAndKindTests
         await kit.PostAsync($"/items/bulk/delete?id={secret}", anna.Token, ("id", secret.ToString()));
         Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1", secret));
     }
+
+    [Fact]
+    public async Task The_planning_fields_of_the_dialog_are_saved_and_an_edit_changes_them()
+    {
+        var (kit, anna, _) = await StartAsync();
+        await using var _ = kit;
+        var made = await kit.PostAsync("/items/new", anna.Token, ("kind", "task"), ("title", "Prune roses"), ("whose", "household"), ("minutes", "90"), ("priority", "1"), ("min_part", "30"), ("splittable", "1"), ("not_before", "2030-05-01"), ("no_reminder", "1"));
+        Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
+        const string row = "select priority::text || '/' || coalesce(min_part_minutes::text, '-') || '/' || splittable::text || '/' || coalesce(not_before::text, '-') || '/' || no_reminder::text from item where title = 'Prune roses'";
+        Assert.Equal("1/30/true/2030-05-01/true", await kit.SqlAsync(row));
+        var id = (Guid)(await kit.SqlAsync("select id from item where title = 'Prune roses'"))!;
+
+        // the edit dialog shows the values (visible fields, no fold), and a save that sends them back keeps them
+        var html = await (await kit.Client.SendAsync(kit.Get($"/items?edit={id}", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("name=\"min_part\"", html);
+        Assert.Contains("value=\"2030-05-01\"", html);
+        Assert.DoesNotContain("form-more", html);
+
+        // an edit that changes them: priority last, no piece size, not cut, no date, reminders on
+        var edit = await kit.PostAsync($"/items/{id}/edit", anna.Token, ("title", "Prune roses"), ("whose", "household"), ("minutes", "90"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("priority", "3"));
+        Assert.Equal(HttpStatusCode.SeeOther, edit.StatusCode);
+        Assert.Equal("3/-/false/-/false", await kit.SqlAsync(row));
+    }
 }

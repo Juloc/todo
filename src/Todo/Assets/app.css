@@ -202,3 +202,8 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
   .item-form .when-list > .field, .item-form .when-project > .field { flex: 1 1 auto; display: flex; flex-direction: column; }
   .item-form .when-list .textarea, .item-form .when-project .textarea { flex: 1 1 auto; min-height: 8rem; resize: none; }
 }
+
+/* the planning group of the item dialog: three small controls in a row, the two switches under them (each with its tip); on a phone it scrolls with the body */
+.plan-group { gap: var(--s2); }
+.plan-switches { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+.plan-group .form-trio { align-items: end; }
