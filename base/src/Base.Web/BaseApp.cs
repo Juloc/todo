@@ -180,6 +180,11 @@ public static class BaseApp
         if (own.All(p => p.Path != AiToolsPage.Address)) places.Add(options.AiTab is { } aiTab
             ? new Place(aiTab.Path, "aimenu.title", Ic.Bolt, Permissions.Session, Also: [AiToolsPage.Address, AiActivityPage.Address, AccessTokensPage.Address, AiCard.Address], MenuOnly: true, SettingsGroup: Person, SubKey: "settings.sub.ai")
             : new Place(AiToolsPage.Address, "aimenu.title", Ic.Bolt, Permissions.Session, Also: [AiActivityPage.Address, AccessTokensPage.Address, AiCard.Address], MenuOnly: true, SettingsGroup: Person, SubKey: "settings.sub.ai"));
+        // decision 441: an app that marks its admin areas has the base's admin areas marked the same way
+        if (options.TagAdminAreas)
+            for (var k = 0; k < places.Count; k++)
+                if (places[k].IsArea && places[k].TagKey is null && !own.Contains(places[k]) && (places[k].Permission == BasePermissions.Settings || places[k].Permission == BasePermissions.People))
+                    places[k] = places[k] with { TagKey = "shell.tag_admin" };
         return places;
     }
 
