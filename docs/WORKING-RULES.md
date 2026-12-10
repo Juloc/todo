@@ -32,6 +32,7 @@ Built on the shared base of the app family. base version: **2.0.0-dev.3** (the c
 | `src/Todo/Service/` | One class per operation (area, operation, permission): `Reads.cs` (Today, the list, one item, areas), `Writes.cs` (save, delete, complete, remove, restore, areas). |
 | `src/Todo/Pages/` | One class per page (`ItemsPage.cs`, with `ItemsPage.css` or `.js` beside it when it needs them). |
 | `src/Todo/Components/` | `DayStrip`, `WeekSquares`, `TickRows`: stopgaps until the base has them (CODE-07); their styles in `Assets/app.css`. |
+| `src/Todo/Logic/Ai/`, `Service/Ai/`, `Workers/Ai/`, `Integrations/Ai/`, `Pages/Ai/` | Milestone 5, the AI (ARCHITECTURE 13): `AiPrompts`, `AiAnswers` (strict reading) and `WeekCandidates` (pure); `IAiClient` is the seam over the base's `HubAi`; services propose (`ProposeItem`, `ProposeSteps`, `ProposeFill`) and take over what the person confirmed (`TakeOverSteps`, `ApplyFill`, `WeekCardAct`); `WeekCardRound` makes the weekly card once per person and Monday. |
 | `src/Todo/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/Todo/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
 | `src/Todo/Assets/` | `app.css`: the accent and what is special to this app. |

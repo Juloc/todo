@@ -166,7 +166,7 @@ public class ListsTests
         var today = await PageAsync(w, "/", w.Ben.Token);
         Assert.Contains("Sand the walls", today);
         Assert.DoesNotContain("Prime the walls", today);
-        Assert.Contains("Nächster Schritt von Paint the shed", today);
+        Assert.Contains("Schritt 1 von 3", today);
         Assert.DoesNotContain($"/items/{project}/done", today);
         Assert.Contains($"/items/{steps[0]}/done", today);
 
@@ -184,7 +184,7 @@ public class ListsTests
         await k.PostAsync($"/items/{steps[1]}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
         Assert.Equal("done", await StateAsync(k, project));          // the last step done: the project is done
         Assert.Equal(0L, await CountAsync(k, "select count(*) from completion where item_id = $1", project));
-        Assert.DoesNotContain("Nächster Schritt von Paint the shed", await PageAsync(w, "/", w.Ben.Token));
+        Assert.DoesNotContain("Paint the shed", await PageAsync(w, "/", w.Ben.Token));
 
         // taking a step back opens the project again
         var cid = await k.SqlAsync("select id from completion where item_id = $1", steps[1]);
@@ -252,6 +252,20 @@ public class ListsTests
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Water the plants #GARDEN #nowhere"), ("next", "/items"))).StatusCode);
         Assert.Equal(mine, await k.SqlAsync("select area_id from item where title = 'Water the plants #nowhere'"));
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where title = 'Water the plants #nowhere'"));          // without @ it is private
+
+        // a time and a repeat: a chore with that rule and that time; a time alone is a task due today at that time
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Bins #garden jeden Mo und Do um 18:30"), ("next", "/"))).StatusCode);
+        Assert.Equal("weekdays", await k.SqlAsync("select rule_kind from item where title = 'Bins'"));
+        Assert.Equal((short)9, await k.SqlAsync("select rule_days from item where title = 'Bins'"));
+        Assert.Equal(new TimeOnly(18, 30), (TimeOnly)(await k.SqlAsync("select due_time from item where title = 'Bins'"))!);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Pay rent alle 3 Tage"), ("next", "/"))).StatusCode);
+        Assert.Equal("every", await k.SqlAsync("select rule_kind from item where title = 'Pay rent'"));
+        Assert.Equal((short)3, await k.SqlAsync("select rule_n from item where title = 'Pay rent'"));
+        Assert.Equal(DBNull.Value, await k.SqlAsync("select due_time from item where title = 'Pay rent'"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Call mum 6pm"), ("next", "/"))).StatusCode);
+        Assert.Equal(DBNull.Value, await k.SqlAsync("select rule_kind from item where title = 'Call mum'"));
+        Assert.Equal(new TimeOnly(18, 0), (TimeOnly)(await k.SqlAsync("select due_time from item where title = 'Call mum'"))!);
+        Assert.NotEqual(DBNull.Value, await k.SqlAsync("select due_on from item where title = 'Call mum'"));
 
         var before = await CountAsync(k, "select count(*) from item");
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "  #home "), ("next", "/"))).StatusCode);          // no title: nothing is made

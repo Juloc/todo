@@ -33,7 +33,10 @@ internal static class GBits
 
     public static IComponent Cluster(params IComponent[] buttons) => new El(Tag.Div, buttons).Class("cluster");
 
-    public static IComponent Hint(string key) => new El(Tag.P, new T(key)).Class("field-hint");
+    /// <summary>A sentence that says the list is empty (not a help line: it stands where the rows would).</summary>
+    public static IComponent Empty(string key) => new El(Tag.P, new T(key)).Class("muted");
+
+    public static IComponent Tip(string id, string key) => Todo.Components.Tip.Alone(id, key);
 
     public static IComponent Post(string action, string labelKey, ButtonKind kind, string icon, params (string, string)[] fields) =>
         new PostButton(Page, labelKey) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", action), .. fields] };
@@ -68,9 +71,7 @@ internal sealed class Connection(GoogleCard card) : IComponent
         else if (card.Status == "none" && !card.FlowWaiting) new Notice("accent", new El(Tag.B, new T("google.none.title")), new Text(" "), new T("google.none.text"), ConnectCluster("google.connect")).Write(ref h);
         else if (card.Status == "needs_reconnect") new Notice("warn", new El(Tag.B, new T("google.again.title")), new Text(" "), new T("google.again.text"), ConnectCluster("google.again.go")).Write(ref h);
         else if (card.Status == "connected") Connected(ref h);
-        h.Open(Tag.P); h.Class("field-hint"u8); h.T("google.conn.hint"); h.Text(" ");
-        h.Open(Tag.A); h.Set(Attr.Href, "/privacy"); h.T("google.privacy"); h.Close(Tag.A);
-        h.Close(Tag.P);
+        Todo.Components.Tip.Alone("conn-tip", "google.conn.hint", new LinkButton("/privacy", "google.privacy", ButtonKind.Quiet)).Write(ref h);
         h.Close(Tag.Section);
     }
 
@@ -151,13 +152,13 @@ internal sealed class Lists(GoogleCard card) : IComponent
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
-        if (!any) GBits.Hint("google.lists.empty").Write(ref h);
+        if (!any) GBits.Empty("google.lists.empty").Write(ref h);
         foreach (var l in card.Lists)
         {
             if (l.State == "catching_up" && l.Chosen) new Notice("warn", new El(Tag.B, new Say("google.big.title", ("title", l.Title))), new Text(" "), new T("google.big.text")).Write(ref h);
             else if (l.State == "gone" && l.Chosen) new Notice("warn", new El(Tag.B, new Say("google.gone.title", ("title", l.Title))), new Text(" "), new T("google.gone.text")).Write(ref h);
         }
-        GBits.Hint("google.lists.hint").Write(ref h);
+        GBits.Tip("lists-tip", "google.lists.hint").Write(ref h);
         GBits.Cluster(GBits.Post("refresh", "google.refresh", ButtonKind.Tonal, Ic.Refresh)).Write(ref h);
         h.Close(Tag.Section);
     }
@@ -249,7 +250,7 @@ internal sealed class Events(SyncLine[] lines) : IComponent
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
-        GBits.Hint("google.events.hint").Write(ref h);
+        GBits.Tip("events-tip", "google.events.hint").Write(ref h);
         h.Close(Tag.Section);
     }
 }

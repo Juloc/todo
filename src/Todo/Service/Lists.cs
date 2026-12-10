@@ -29,19 +29,26 @@ public sealed class AddLine : Service<LineInput, Guid>
 
     protected override Error? Validate(LineInput input) => input.Check();
 
-    protected override async ValueTask<Result<Guid>> Run(Call<LineInput> c)
+    protected override async ValueTask<Result<Guid>> Run(Call<LineInput> c) => await Lines.AddAsync(c.Tx, c.UserId, c.In.Parent, c.In.Title, null, c.Ct);
+}
+
+/// <summary>The one insert of a line or a step (the page's field and the steps the AI proposed and the person took over come here).</summary>
+internal static class Lines
+{
+    /// <summary>Adds a line or a step at the end of a checklist or project the person sees (404 otherwise): the checks of <see cref="AddLine"/>. <paramref name="minutes"/> is the size of a step, or null.</summary>
+    public static async ValueTask<Result<Guid>> AddAsync(SqlTx tx, Guid user, Guid parent, string title, int? minutes, CancellationToken ct)
     {
-        var held = await c.Tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
-            r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), c.Ct, c.UserId, c.In.Parent);
+        var held = await tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
+            r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), ct, user, parent);
         if (held.Count == 0) return Error.NotFound();
         if (held[0].Holds is null) return new Error(ErrorKind.Invalid, "invalid", "The item holds no lines.", new Dictionary<string, string> { ["holds"] = Validator.NotValid });
         if (held[0].Count >= ReadItem.LineCap) return new Error(ErrorKind.Invalid, "invalid", "The item holds as many lines as it may.", new Dictionary<string, string> { ["title"] = Validator.OutOfRange });
         var made = Ids.New();
-        await c.Tx.ExecAsync("""
-            insert into item (id, owner_id, parent_id, title, position, created_by)
-            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4 from item p where p.id = $2
-            """, c.Ct, made, c.In.Parent, c.In.Title.Trim(), c.UserId);
-        await Items.ProjectChangedAsync(c.Tx, made, c.Ct, added: true);
+        await tx.ExecAsync("""
+            insert into item (id, owner_id, parent_id, title, position, created_by, minutes)
+            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4, $5 from item p where p.id = $2
+            """, ct, made, parent, title.Trim(), user, (short?)minutes);
+        await Items.ProjectChangedAsync(tx, made, ct, added: true);
         return made;
     }
 }
@@ -129,7 +136,7 @@ public sealed record CaptureInput(string Text);
 
 /// <summary>
 /// Makes an item from one line of quick capture: <see cref="Capture.Parse"/> reads <c>#area</c> (an area the person may use), <c>@person</c> (the item is then the household's and given to that person)
-/// and a day word; the rest is the title of a task. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
+/// and a day word, a time of day and a repeat (a repeat makes a chore); the rest is the title. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
 /// </summary>
 [NoTool("the capture field of Today and All; a tool makes an item with add_item")]
 public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<CaptureInput, Guid>
@@ -148,8 +155,10 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
         var areas = await c.Tx.QueryAsync($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.Ct, c.UserId);
         var people = await c.Tx.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), c.Ct);
         var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), areas, people);
-        var item = new ItemInput(null, 0, got.Title, "", got.PersonId is not null, got.AreaId, "once", null, null, 0, null, got.Day, null,
-            got.PersonId is { } who ? new ItemWho(null, who, []) : null);
+        var rep = got.Repeat;
+        // a repeat makes the item a chore (its first day is the day named, else today); else a task due on the day named
+        var item = new ItemInput(null, 0, got.Title, "", got.PersonId is not null, got.AreaId, rep?.Comes ?? "once", rep?.N, rep?.Unit, rep?.Days ?? 0, rep is null ? null : got.Day, rep is null ? got.Day : null, null,
+            got.PersonId is { } who ? new ItemWho(null, who, []) : null, DueTime: got.Time);
         if (item.Check() is { } wrong) return wrong;
         return await Items.CreateAsync(c, item, zones, time);
     }

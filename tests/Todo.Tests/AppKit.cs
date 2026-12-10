@@ -28,7 +28,7 @@ internal sealed class AppKit : IAsyncDisposable
     /// <c>AppKit.StartAsync(background: false)</c> starts the app without them, so a test of a page or a service is not disturbed by work that nobody asked for. The base's own hosted services are not
     /// background work in this sense and always run. A service registered by its class (<c>AddHostedService&lt;T&gt;()</c>) or by a factory (<c>AddHostedService(sp =&gt; new T(...))</c>, found by the type the factory returns) can be named; a factory that returns the interface (<c>Func&lt;IServiceProvider, IHostedService&gt;</c>) hides its class, so it cannot.
     /// </summary>
-    private static readonly Type[] BackgroundWork = [typeof(Todo.Google.GoogleSyncWorker)];
+    private static readonly Type[] BackgroundWork = [typeof(Todo.Google.GoogleSyncWorker), typeof(Todo.Reminders.ReminderWorker), typeof(Todo.Ai.WeekCardWorker)];
 
     private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private const string Ip = "192.0.2.7";
@@ -110,6 +110,9 @@ internal sealed class AppKit : IAsyncDisposable
         foreach (var a in args) cmd.Parameters.Add(new NpgsqlParameter { Value = a ?? DBNull.Value });
         return await cmd.ExecuteScalarAsync();
     }
+
+    /// <summary>A connection of its own on the test schema (a test that holds a transaction open while the app works).</summary>
+    public ValueTask<NpgsqlConnection> OpenAsync() => _data.OpenConnectionAsync();
 
     /// <summary>A form post of a signed-in person, as the browser sends it from a page of the app (SEC-04: the own origin and the header).</summary>
     public Task<HttpResponseMessage> PostAsync(string url, string token, params (string Name, string Value)[] fields)

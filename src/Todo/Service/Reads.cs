@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Npgsql;
 using Todo.Data;
@@ -12,11 +13,11 @@ internal static class ItemSql
     /// <summary>The columns of <see cref="Read"/>, for an item of the alias <c>i</c> with its area <c>a</c> (left join) and its history <c>h</c> (lateral).</summary>
     public const string Columns = """
         i.id, i.title, i.owner_id is null, a.name, a.icon, i.rule_kind, i.rule_n, i.rule_unit, i.rule_days, i.starts_on, i.due_on, i.minutes, i.state, i.paused, i.version,
-        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id), i.holds
+        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id), i.holds, i.due_time
         """;
 
     /// <summary>How many columns <see cref="Columns"/> has: a statement that reads more columns after them starts at this index.</summary>
-    public const int Width = 21;
+    public const int Width = 22;
 
     /// <summary>The joins of <see cref="Columns"/>, for the code that reads an item by its id without a caller (the Google sync, the lock of a tick): the area as it is.</summary>
     public const string Joins = """
@@ -41,7 +42,7 @@ internal static class ItemSql
         r.IsDBNull(9) ? null : r.GetFieldValue<DateOnly>(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateOnly>(10), r.IsDBNull(11) ? null : r.GetInt16(11),
         r.GetString(12), r.GetBoolean(13), r.GetInt32(14),
         r.IsDBNull(15) ? null : r.GetFieldValue<DateOnly>(15), r.IsDBNull(16) ? null : r.GetFieldValue<DateOnly>(16),
-        r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19), r.IsDBNull(20) ? null : r.GetString(20));
+        r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19), r.IsDBNull(20) ? null : r.GetString(20), null, r.IsDBNull(21) ? null : r.GetFieldValue<TimeOnly>(21));
 
     /// <summary>A completion with its item's title and the name of who did it (null when that account is gone). Columns of <c>k</c>, <c>i</c> and <c>u</c>.</summary>
     public const string CompletionColumns = "k.id, k.item_id, i.title, k.done_on, k.done_at, k.due_on, k.done_by, u.name, k.source";
@@ -72,36 +73,56 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
     {
         var today = Days.Today(zones, c.Caller, time);
         var day = c.In.Day is { } d && Math.Abs(d.DayNumber - today.DayNumber) <= 366 ? d : today;
+        return await ReadAsync(c.Sql, c.UserId, today, day, c.Ct);
+    }
+
+    /// <summary>
+    /// The four statements and the plan for one person on one day: the same rule for the page, the widget and the reminders' worker (which has no request, so it brings its own scope and the person's day).
+    /// </summary>
+    internal static async Task<TodayView> ReadAsync(SqlScope sql, Guid userId, DateOnly today, DateOnly day, CancellationToken ct)
+    {
+        var d = await LoadAsync(sql, userId, today, day, ct);
+        return TodayPlan.Plan(d.Items, d.Done, today, day, d.Capped, userId, d.Book);
+    }
+
+    /// <summary>What <see cref="ReadAsync"/> plans from: the open items due by the end of the day's week, the week's completions and the rotation book (the reminders look at the items themselves for a turn that moved).</summary>
+    internal static async Task<TodayData> LoadAsync(SqlScope sql, Guid userId, DateOnly today, DateOnly day, CancellationToken ct)
+    {
         var monday = ItemStats.Monday(day);
-        var batch = c.Sql.Batch();
+        var batch = sql.Batch();
         var open = batch.Add($"""
-            select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
+            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id), (select count(*)::int from item l where l.parent_id = i.id and l.state = 'done'),
+              exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
+            from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
             order by i.id limit $3
-            """, ItemSql.Read, c.UserId, monday.AddDays(6), Cap + 1);
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), Google = r.GetBoolean(ItemSql.Width + 2) }, userId, monday.AddDays(6), Cap + 1);
         // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
         var steps = batch.Add($"""
-            select {ItemSql.Columns}, p.title, p.due_on from item i join item p on p.id = i.parent_id
+            select {ItemSql.Columns}, p.title, p.due_on, (select count(*)::int from item e where e.parent_id = i.parent_id and (e.position, e.id) <= (i.position, i.id)),
+              (select count(*)::int from item e where e.parent_id = i.parent_id), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
+            from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
             left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
             where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2)
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3
-            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today }, c.UserId, monday.AddDays(6), Cap + 1);
+            """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today,
+                StepNo = r.GetInt32(ItemSql.Width + 2), StepOf = r.GetInt32(ItemSql.Width + 3), Google = r.GetBoolean(ItemSql.Width + 4) }, userId, monday.AddDays(6), Cap + 1);
         var done = batch.Add($"""
-            select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
+            select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.done_on between $2 and $3 order by k.done_at
-            """, ItemSql.ReadCompletion, c.UserId, monday, monday.AddDays(6));
+            """, r => ItemSql.ReadCompletion(r) with { Holds = r.IsDBNull(9) ? null : r.GetString(9), Repeats = r.GetBoolean(10), IsStep = r.GetBoolean(11) }, userId, monday, monday.AddDays(6));
         var seats = batch.Add($"""
             select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
             from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
             where {Visible.Item} and {Family.Person} and i.parent_id is null and i.state = 'open' and not i.paused
             order by r.item_id, r.sort limit {RotationCap}
-            """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), c.UserId);
+            """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), userId);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today, monday.AddDays(6));
-        await batch.RunAsync(c.Ct);
+        await batch.RunAsync(ct);
         var items = open.Items;
         var capped = items.Count > Cap;
         if (capped) items.RemoveAt(items.Count - 1);
@@ -118,37 +139,130 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             }
             book = new RotationBook(bySeat, away.Items);
         }
-        return TodayPlan.Plan(items, done.Items, today, day, capped, c.UserId, book);
+        return new TodayData(items, done.Items, book, capped);
     }
 }
 
+internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, RotationBook Book, bool Capped);
+
 /// <param name="After">The cursor (the lower-case title and the id of the last row), or null for the first page.</param>
 /// <param name="Area">Only items of this area, or null.</param>
-/// <param name="Kind">"chores", "tasks", or null for both.</param>
-public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null);
+/// <param name="Kind">"tasks", "chores", "lists", "projects", or null for all (see <see cref="ItemRow.Kind"/>).</param>
+/// <param name="Search">Words in the title, or null.</param>
+/// <param name="Sort">One of <see cref="ListItems.Sorts"/>; anything else is the due day. The title is ordered by the database and paged by cursor; the other keys depend on the next due day (a rule, not a column), so they order up to <see cref="ListItems.SortCap"/> rows in memory, with no next page.</param>
+public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Search = null, string? Sort = null, bool Ascending = true);
 
-public sealed record ItemList(Page<ItemRow> Items, DateOnly Today);
+/// <summary>How many items of each kind the list holds (before a kind is chosen): the numbers on the chips.</summary>
+public readonly record struct KindCounts(int Tasks, int Chores, int Lists, int Projects)
+{
+    public int Of(string? kind) => kind switch { "tasks" => Tasks, "chores" => Chores, "lists" => Lists, "projects" => Projects, _ => Tasks + Chores + Lists + Projects };
+}
 
-/// <summary>Every visible open item by title, one bounded page by cursor (LIST-01), with the area and history that the next due day needs. One statement, no count.</summary>
+public sealed record ItemList(Page<ItemRow> Items, DateOnly Today, bool Capped = false, KindCounts Counts = default);
+
+/// <summary>
+/// Every visible item that is open, or was done today, one bounded page by cursor (LIST-01) with the area, the history and the lines that the next due day, the kind and the progress need. Two statements in one batch:
+/// the rows, and how many there are of each kind. A row that was done today stays, with its state "done", so the list says what has been done as well (the owner's mockups, 2026-12-09).
+/// </summary>
 [Tool(Main = true)]
 public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQuery, ItemList>
 {
+    /// <summary>The keys the list sorts by (the page's columns).</summary>
+    public static readonly string[] Sorts = ["due", "title", "kind", "area", "who", "state"];
+
+    /// <summary>The kinds the list filters by.</summary>
+    public static readonly string[] Kinds = ["tasks", "chores", "lists", "projects"];
+
+    /// <summary>How many rows a sort other than the title reads (the household's open items; more are said to be cut).</summary>
+    public const int SortCap = 300;
+
     public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    /// <summary>The condition of a kind (<c>$n</c> is its word): what an item holds wins over its rule.</summary>
+    private const string KindIs = "case $3 when 'tasks' then i.holds is null and i.rule_kind is null when 'chores' then i.holds is null and i.rule_kind is not null when 'lists' then i.holds = 'checklist' when 'projects' then i.holds = 'project' end";
 
     protected override async ValueTask<Result<ItemList>> Run(Call<ItemsQuery> c)
     {
+        var today = Days.Today(zones, c.Caller, time);
+        var sort = Array.IndexOf(Sorts, c.In.Sort) >= 0 ? c.In.Sort! : "due";
+        var byTitle = sort == "title" && c.In.Ascending;       // the cursor walks up the titles; every other order is read whole (SortCap) and ordered in memory
         string? afterTitle = null; Guid? afterId = null;
-        if (Cursor.TryDecode(c.In.After, 2, out var parts) && Guid.TryParse(parts[1], out var id)) { afterTitle = parts[0]; afterId = id; }
-        var kind = c.In.Kind is "chores" or "tasks" ? c.In.Kind : null;
+        if (byTitle && Cursor.TryDecode(c.In.After, 2, out var parts) && Guid.TryParse(parts[1], out var id)) { afterTitle = parts[0]; afterId = id; }
+        var kind = Array.IndexOf(Kinds, c.In.Kind) >= 0 ? c.In.Kind : null;
+        var search = string.IsNullOrWhiteSpace(c.In.Search) ? null : "%" + c.In.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        var take = byTitle ? c.In.Limit + 1 : SortCap + 1;
+        const string shown = "i.parent_id is null and (i.state = 'open' or (i.state = 'done' and exists (select 1 from completion k where k.item_id = i.id and k.done_on = $8)))";
+        var batch = c.Sql.Batch();
+        var rows = batch.Add($"""
+            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id), (select count(*)::int from item l where l.parent_id = i.id and l.state = 'done')
+            from item i {ItemSql.CallerJoins}
+            where {Visible.Item} and {shown}
+              and ($2::uuid is null or i.area_id = $2)
+              and ($3::text is null or {KindIs})
+              and ($4::text is null or (lower(i.title), i.id) > ($4, $5::uuid))
+              and ($7::text is null or i.title ilike $7)
+            order by lower(i.title), i.id limit $6
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today);
+        var counts = batch.Add($"""
+            select count(*) filter (where i.holds is null and i.rule_kind is null)::int, count(*) filter (where i.holds is null and i.rule_kind is not null)::int,
+                   count(*) filter (where i.holds = 'checklist')::int, count(*) filter (where i.holds = 'project')::int
+            from item i where {Visible.Item} and {shown.Replace("$8", "$2")}
+            """, r => new KindCounts(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)), c.UserId, today);
+        await batch.RunAsync(c.Ct);
+        var kinds = counts.Items.Count > 0 ? counts.Items[0] : default;
+        var list = rows.Items;
+        if (byTitle) return new ItemList(Page<ItemRow>.From(list, c.In.Limit, r => Cursor.Encode(r.Title.ToLowerInvariant(), r.Id.ToString("N"))), today, Counts: kinds);
+        var capped = list.Count > SortCap;
+        if (capped) list.RemoveAt(list.Count - 1);
+        var offset = int.TryParse(c.In.After, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var skip) && skip < SortCap ? skip : 0;
+        var key = sort;
+        list.Sort((x, y) =>
+        {
+            var d = key switch
+            {
+                "title" => string.Compare(x.Title, y.Title, StringComparison.CurrentCultureIgnoreCase),
+                "kind" => string.Compare(x.Kind, y.Kind, StringComparison.Ordinal),
+                "area" => string.Compare(x.AreaName ?? "\uffff", y.AreaName ?? "\uffff", StringComparison.CurrentCultureIgnoreCase),
+                "who" => string.Compare(x.AssigneeName ?? "\uffff", y.AssigneeName ?? "\uffff", StringComparison.CurrentCultureIgnoreCase),
+                "state" => Rank(x, today).CompareTo(Rank(y, today)),
+                _ => (IsDone(x, today) ? today : TodayPlan.Due(x) ?? DateOnly.MaxValue).CompareTo(IsDone(y, today) ? today : TodayPlan.Due(y) ?? DateOnly.MaxValue),
+            };
+            if (d == 0) d = string.Compare(x.Title, y.Title, StringComparison.CurrentCultureIgnoreCase);
+            return c.In.Ascending ? d : -d;
+        });
+        // the order is made in memory, so its pages are too: the offset is the cursor of every order but the title's
+        var more = list.Count > offset + c.In.Limit;
+        var pageRows = list.GetRange(offset, Math.Min(c.In.Limit, list.Count - offset));
+        return new ItemList(new Page<ItemRow>(pageRows, more ? (offset + c.In.Limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null), today, capped, kinds);
+    }
+
+    /// <summary>Whether the row was done today: a one-off item that is done, or a chore whose newest completion is today.</summary>
+    public static bool IsDone(ItemRow r, DateOnly today) => r.State == "done" || (r.Rule is not null && r.LastDoneOn == today);
+
+    /// <summary>How urgent an item is: late, due today, planned, no day, paused, done today.</summary>
+    public static int Rank(ItemRow r, DateOnly today)
+    {
+        if (IsDone(r, today)) return 5;
+        if (r.Paused) return 4;
+        if (TodayPlan.Due(r) is not { } due) return 3;
+        if (due < today) return 0;
+        return due == today ? 1 : 2;
+    }
+}
+
+/// <summary>One visible open item as the list's row, for its panel: the same columns and the same visibility as the list (DATA-03), another person's private item is not found.</summary>
+public sealed class ReadItemRow(Zones zones, TimeProvider time) : Service<Guid, ItemList>
+{
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<ItemList>> Run(Call<Guid> c)
+    {
         var rows = await c.Sql.QueryAsync($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
-            where {Visible.Item} and i.parent_id is null and i.state = 'open'
-              and ($2::uuid is null or i.area_id = $2)
-              and ($3::text is null or ($3 = 'chores') = (i.rule_kind is not null))
-              and ($4::text is null or (lower(i.title), i.id) > ($4, $5::uuid))
-            order by lower(i.title), i.id limit $6
-            """, ItemSql.Read, c.Ct, c.UserId, c.In.Area, kind, afterTitle, afterId, c.In.Limit + 1);
-        return new ItemList(Page<ItemRow>.From(rows, c.In.Limit, r => Cursor.Encode(r.Title.ToLowerInvariant(), r.Id.ToString("N"))), Days.Today(zones, c.Caller, time));
+            where {Visible.Item} and i.id = $2 and i.state = 'open'
+            """, ItemSql.Read, c.Ct, c.UserId, c.In);
+        if (rows.Count == 0) return Error.NotFound("item", "No such item.");
+        return new ItemList(new Page<ItemRow>(rows, null), Days.Today(zones, c.Caller, time));
     }
 }
 
@@ -165,20 +279,23 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
 
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    private sealed record Head(ItemRow Item, string Note, Guid? AreaId, bool Mine, int Total);
+    private sealed record Head(ItemRow Item, string Note, Guid? AreaId, bool Mine, int Total, ItemPlanning Planning);
 
     protected override async ValueTask<Result<ItemView>> Run(Call<Guid> c)
     {
         var today = Days.Today(zones, c.Caller, time);
         var yearStart = ItemStats.Monday(today).AddDays(-7 * (ItemStats.Weeks - 1));
+        var monthStart = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);
+        if (monthStart < yearStart) yearStart = monthStart;       // the twelve month squares reach back to the first of the month a year ago
         var batch = c.Sql.Batch();
         var head = batch.Add($"""
-            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id)
+            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id), i.priority, i.min_part_minutes, i.splittable, i.not_before, i.no_reminder
             from item i {ItemSql.CallerJoins} where {Visible.Item} and i.id = $2
-            """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3)), c.UserId, c.In);
+            """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3),
+                new ItemPlanning(r.GetInt16(ItemSql.Width + 4), r.IsDBNull(ItemSql.Width + 5) ? null : r.GetInt16(ItemSql.Width + 5), r.GetBoolean(ItemSql.Width + 6), r.IsDBNull(ItemSql.Width + 7) ? null : r.GetFieldValue<DateOnly>(ItemSql.Width + 7), r.GetBoolean(ItemSql.Width + 8))), c.UserId, c.In);
         var year = batch.Add($"""
             select {ItemSql.CompletionColumns} from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
-            where {Visible.Item} and k.item_id = $2 and k.done_on >= $3 order by k.done_on desc, k.done_at desc limit 2000
+            where {Visible.Item} and (k.item_id = $2 or i.parent_id = $2) and k.done_on >= $3 order by k.done_on desc, k.done_at desc limit 2000
             """, ItemSql.ReadCompletion, c.UserId, c.In, yearStart);
         var gaps = batch.Add($"""
             select distinct k.done_on from completion k join item i on i.id = k.item_id
@@ -197,9 +314,9 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today);
         // the lines of a checklist or the steps of a project: seen exactly by who sees the parent (Visible.Item on a child asks for the parent)
         var lines = batch.Add($"""
-            select i.id, i.title, i.state, i.version, (select k.id from completion k where k.item_id = i.id order by k.done_at desc limit 1)
+            select i.id, i.title, i.state, i.version, (select k.id from completion k where k.item_id = i.id order by k.done_at desc limit 1), i.minutes, (select max(k.done_on) from completion k where k.item_id = i.id)
             from item i where i.parent_id = $2 and {Visible.Item} order by i.position nulls last, lower(i.title), i.id limit {LineCap}
-            """, r => new LineRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetGuid(4)), c.UserId, c.In);
+            """, r => new LineRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetInt16(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6)), c.UserId, c.In);
         await batch.RunAsync(c.Ct);
         if (head.Items.Count == 0) return Error.NotFound();
         var h = head.Items[0];
@@ -212,7 +329,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             done.Count > 20 ? done.GetRange(0, 20).ToArray() : done.ToArray(), h.Mine,
             ItemStats.PerPerson(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), shared.Items.ToArray(), seats.Items.ToArray(),
             h.Item.Rotates ? Rotation.Next(seats.Items, away.Items, today) : null,
-            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray());
+            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray(), h.Planning, ItemStats.Months(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today));
     }
 }
 

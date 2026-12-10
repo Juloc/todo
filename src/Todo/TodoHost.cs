@@ -5,7 +5,10 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using Todo.Ai;
 using Todo.Google;
+using Todo.Reminders;
+using Todo.Services;
 
 namespace Todo;
 
@@ -31,19 +34,30 @@ public static class TodoHost
         Icon = "check",
         AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
-        // the menu (B2): Today, all items, the areas at the foot
+        // the menu (UI-10, UI-12 to UI-16): Today and all items; the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
+        // in the group "Todo", so the side menu switches to them under every settings page and a phone lists them (the base adds System and Me after them)
+        // ONE entry "KI": todo's switches are the first tab of the base's AI area (decision 439)
+        AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.Star),
         Places =
         [
             new("/", "nav.today", "clock", "items.read"),
             new("/items", "nav.all", "list", "items.read"),
-            new("/settings/areas", "nav.areas", "home", "items.read", Foot: true),
-            // Google Tasks stands in the person menu only (Settings), like the mockup: not a place to work in
-            new("/settings/google", "nav.google", "cloud", "items.read", Foot: true, MenuOnly: true),
-            // who is away stands in the person menu too: any adult marks any adult away, and the chores that take turns skip them
-            new("/settings/away", "nav.away", "plane", "items.read", Foot: true, MenuOnly: true),
+            new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
+            new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),
+            new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
+            new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
+            new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),
+            new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.family", SubKey: "settings.sub.people"),
+            new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.family", SubKey: "settings.sub.away"),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
-        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools] },
+        // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
+        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools, PlanDoor.ConnectScope] },
+        Doors = [PlanDoor.Door],
+        // reminders go through the base's outbox to the hub (CONTRACT-04, docs/ARCHITECTURE.md section 10); the hub keeps quiet hours, limits and each person's choice
+        SendsHubMessages = true,
+        // the widget "Due today" for the desk and a phone's home (SHELL-04): a part of the app at /widgets/today (Pages/TodayWidget.cs)
+        Widgets = [new("today", new Localized("Due today", "Heute fällig"), [WidgetSize.Small, WidgetSize.Wide, WidgetSize.Large], Pages.TodayWidget.Address, "items.read")],
         // Google Tasks: the base connects a person's Google account (the doors /outside/google/connect and /callback, the sealed tokens, the revoke queue); the sync keeps only its own columns (docs/GOOGLE-SYNC.md)
         Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         Roles =
@@ -62,6 +76,8 @@ public static class TodoHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
+        builder.AddReminders();         // docs/ARCHITECTURE.md, section 10: the round that queues reminders for the hub, and its worker
+        builder.AddAi();                // docs/ARCHITECTURE.md, section 13: the door to the base's HubAi, the weekly card's round and its worker
         builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the Tasks client, the sync and its worker (the connect doors are the base's: BaseAppOptions.Outside)
         var app = builder.Build();
         app.UseBase();

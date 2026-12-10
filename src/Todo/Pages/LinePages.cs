@@ -50,7 +50,7 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
                 if (k > 0) PostButton.Write(ref h, action, "lines.up", ButtonKind.Quiet, "up", true, ("do", "up"), ("line", line.Id.ToString("D")), ("next", here));
                 if (k < v.Lines.Length - 1) PostButton.Write(ref h, action, "lines.down", ButtonKind.Quiet, "down", true, ("do", "down"), ("line", line.Id.ToString("D")), ("next", here));
             }
-            PostButton.Write(ref h, action, "lines.remove", ButtonKind.QuietDanger, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
+            PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
@@ -105,15 +105,16 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
 }
 
 /// <summary>
-/// The one field of quick capture (docs/DECISIONS.md, 2026-12-04) on Today and All: a line with <c>#area</c>, <c>@person</c> and a day word; the rest is the title. Posts to <c>/capture</c> and leads back.
+/// The one field of quick capture (docs/DECISIONS.md, 2026-12-04) on Today and All: a line with <c>#area</c>, <c>@person</c>, a day word, a time and a repeat; the rest is the title. The field and its button stand on one line; the syntax is in a tooltip, not under the field (UI rulebook D7). Posts to <c>/capture</c> and leads back.
 /// </summary>
 internal sealed class CaptureBar(FormState state, string next) : IComponent
 {
     public void Write(ref Html h) =>
         new Form("/capture",
-            new FormControl("text", "capture.label", state, maxLength: 400).LabelHidden("capture.placeholder").Hints("off").Hint("capture.hint"),
+            new FormControl("text", "capture.label", state, maxLength: 400).LabelHidden("capture.placeholder").Hints("off"),
+            new InfoTip("capture-tip", "capture.hint"),
             new HiddenField("next", next),
-            new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus }) { Id = "capture-form", Layout = "capture-form" }.Write(ref h);
+            new Button("capture.add", ButtonKind.Primary)) { Id = "capture-form", Layout = "line" }.Write(ref h);
 }
 
 /// <summary>Makes an item from one captured line and leads back to <c>next</c> (a local path) with a hint; an empty line asks for words.</summary>

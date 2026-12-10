@@ -20,8 +20,20 @@
 /items/00000000-0000-7000-8000-000000000131/edit
 /items/00000000-0000-7000-8000-000000000132
 /items/00000000-0000-7000-8000-000000000132/edit
+# milestone 4: an item with the planning fields (its page and its form), the calendar settings and the import page of an administrator
+/items/00000000-0000-7000-8000-000000000141
+/items/00000000-0000-7000-8000-000000000141/edit
+/settings/calendar
+/settings/calendar/import
+/settings/calendar/import?stage=00000000-0000-7000-8000-000000000151
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
+# the list as an explorer table (UI-17 to UI-22): ordered by a header, with a search, and with the panel of a row written on the page
+/items?sort=due&dir=desc
+/items?q=clean
+/items?panel=00000000-0000-7000-8000-000000000111
+/settings
+/settings/areas
 /completions/{{select id from completion order by id limit 1}}/take-back?next=%2F
 /completions/00000000-0000-7000-8000-0000000000b1/put-back?next=%2F
 /base/catalog
@@ -46,3 +58,20 @@
 /settings/ai
 # the Google Tasks page of Settings (not connected: the connect card, and for the administrator the set-up card)
 /settings/google
+/settings/reminders
+/widgets/today
+# milestone 5, the AI: the sentence page, the steps and the area-and-size pages of a task, the person's two switches (without a hub they show the note that the AI is not there)
+/ai/new
+/items/00000000-0000-7000-8000-000000000111/steps-ai
+/items/00000000-0000-7000-8000-000000000111/fill-ai
+/settings/ai-todo
+# todo v2 (owner's mockups, 2026-12-09): the form per kind, the bulk questions, the list with its panel open, the people table of the family
+/items/new?kind=chore
+/items/new?kind=list
+/items/new?kind=project
+/items/bulk/move?id=00000000-0000-7000-8000-000000000111
+/items/bulk/area?id=00000000-0000-7000-8000-000000000111
+/items/bulk/person?id=00000000-0000-7000-8000-000000000111
+/items/bulk/delete?id=00000000-0000-7000-8000-000000000111
+/items?panel=00000000-0000-7000-8000-000000000111
+/people

@@ -10,12 +10,14 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
 {
     private AreaRow[] _areas = [];
     private bool _canWrite;
+    private string? _sortKey, _sortDir;
 
     private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("areas.write");
+        _sortKey = c.Query("sort"); _sortDir = c.Query("dir");
         var a = await c.Run(areas, new Base.Service.None());
         if (!a.Ok) { c.Fail(a.Error!); return; }
         _areas = a.Value;
@@ -27,38 +29,51 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
         return result.Ok ? PageResult.Redirect("/settings/areas", "hint.saved") : PageResult.From(result.Error!);
     }
 
+    // the columns that sort (UI-17): the small list is ordered here, from the rows the service gave; the key is checked against this list
+    private static readonly string[] Sorts = ["name", "whose", "items"];
+
+    private static readonly Column<AreaRow>[] Columns =
+    [
+        new("areas.col.name", static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Text(a.Name); h.Close(Tag.Span); }) { SortKey = "name" },
+        new("areas.col.whose", static (ref Html h, AreaRow a) => h.T(Components.Bits.Whose(a.Household))) { SortKey = "whose" },
+        new("areas.col.items", static (ref Html h, AreaRow a) => h.Plural("areas.items", a.Items)) { SortKey = "items", End = true },
+    ];
+
     public override void Define(PageBody page)
     {
         page.Title("areas.title").Sub("areas.sub").Layout("narrow stack");
-        page.Add(new Card(null, _areas.Length == 0 ? new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text") : new Rows(_areas, _canWrite)));
+        var sort = TableSort.Parse(_sortKey, _sortDir, Sorts, "name", false);
+        var rows = (AreaRow[])_areas.Clone();
+        Array.Sort(rows, (x, y) =>
+        {
+            var d = sort.Key switch
+            {
+                "whose" => x.Household.CompareTo(y.Household),
+                "items" => x.Items.CompareTo(y.Items),
+                _ => string.Compare(x.Name, y.Name, StringComparison.CurrentCultureIgnoreCase),
+            };
+            if (d == 0) d = string.Compare(x.Name, y.Name, StringComparison.CurrentCultureIgnoreCase);
+            return sort.Descending ? -d : d;
+        });
+        page.Add(new Table<AreaRow>(rows, Columns, "areas.empty.title")
+        {
+            LabelKey = "areas.title",
+            Explorer = true,
+            Key = "areas",
+            Empty = new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"),
+            Sort = new TableSort(sort.Key, sort.Descending, "/settings/areas"),
+            Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            Actions = _canWrite ? static (ref Html h, AreaRow a) => RowAction.Post(ref h, "/settings/areas/", a.Id, "/delete", "areas.remove_row", Ic.Trash, RowKind.Main, "do", "1", "/settings/areas") : null,
+        });
         if (!_canWrite) return;
         var icons = new Choice[SaveArea.Icons.Length];
         for (var k = 0; k < icons.Length; k++) icons[k] = new Choice(SaveArea.Icons[k], "icon." + SaveArea.Icons[k], SaveArea.Icons[k]);
         page.Add(new Card("areas.new", new Form("/settings/areas",
             new FormControl("name", "areas.name", Form, maxLength: 60).Required().Hints("off"),
             new FormSelect("icon", "areas.icon", Form, icons, "home"),
-            new FormSegmented("whose", "form.whose", Form, Whose, "household"),
-            new Button("areas.add", ButtonKind.Primary) { IconName = Ic.Plus })));
-    }
-
-    private sealed class Rows(AreaRow[] areas, bool canWrite) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Ul); h.Class("list lines area-list"u8);
-            foreach (var a in areas)
-            {
-                h.Open(Tag.Li); h.Class("row"u8);
-                h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, a.Icon); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("g"u8);
-                h.Open(Tag.Span); h.Class("rn"u8); h.Text(a.Name); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("rm"u8); h.T(Components.Bits.Whose(a.Household)); h.Text(" · "); h.Plural("areas.items", a.Items); h.Close(Tag.Span);
-                h.Close(Tag.Span);
-                if (canWrite) PostButton.Write(ref h, "/settings/areas/", a.Id, "/delete", "areas.remove", ButtonKind.QuietDanger, Ic.Trash, true);
-                h.Close(Tag.Li);
-            }
-            h.Close(Tag.Ul);
-        }
+            new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = "area-form" }));
+        // one save per area, in the pill (UI-26)
+        page.Add(new ActionBar(null, null, new Button("areas.add", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Plus }) { Pill = true });
     }
 }
 

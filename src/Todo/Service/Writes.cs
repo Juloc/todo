@@ -16,10 +16,13 @@ public sealed record ItemWho(Guid[]? Share, Guid? Assignee, Guid[] Rotation);
 /// <summary>
 /// An item as the form sends it. <see cref="Id"/> null makes a new one; <see cref="Comes"/> is "after", "every", "weekdays" or "once". The input checks itself (FORM-02): every
 /// wrong field is named at once, before anything is asked of the database. <see cref="ForWhom"/> null leaves who it is for as it is (a tool's new item is nobody's in particular). <see cref="Holds"/> is "checklist" (lines without order or dates), "project" (ordered steps, a task) or null; an item that still has lines cannot stop holding. <see cref="KeepWhose"/> (a change only): the form did not ask whose it is or in which area, so both stay as they are (a person a private item is shared with gets no such fields).
+/// What calendar plans with (milestone 4): <see cref="Priority"/> 1 (first), 2 (normal) or 3 (last), <see cref="MinPart"/> the smallest piece in minutes it may be cut into (not more than the size), <see cref="Splittable"/> whether it may be cut at all,
+/// <see cref="NotBefore"/> the earliest day it may be planned (not after its due day).
 /// </summary>
 public sealed record ItemInput(
     Guid? Id, int Version, string Title, string Note, bool Household, Guid? AreaId,
-    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false, string? Holds = null)
+    string Comes, int? N, string? Unit, int Days, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, ItemWho? ForWhom = null, bool KeepWhose = false, string? Holds = null,
+    int Priority = 2, int? MinPart = null, bool Splittable = false, DateOnly? NotBefore = null, bool NoReminder = false, TimeOnly? DueTime = null, string[]? NewLines = null)
 {
     public static readonly string[] HoldKinds = ["checklist", "project"];
 
@@ -38,6 +41,10 @@ public sealed record ItemInput(
             else if (Days is < 1 or > 127) v.Fail("days", Validator.Required);
         }
         if (Minutes is { } m && (m < 1 || m > 600)) v.Fail("minutes", Validator.OutOfRange);
+        if (Priority is < 1 or > 3) v.Fail("priority", Validator.OutOfRange);
+        if (MinPart is { } part && (part < 1 || part > 600 || (Minutes is { } size && part > size) || Minutes is null)) v.Fail("min_part", Validator.OutOfRange);
+        if (NotBefore is { } early && comes == "once" && DueOn is { } late && early > late) v.Fail("not_before", Validator.OutOfRange);
+        if (NewLines is { Length: > 0 } lines && (Holds is null || lines.Length > ReadItem.LineCap || lines.Any(l => l.Length > 200))) v.Fail(Holds == "project" ? "steps" : "lines", Validator.OutOfRange);
         if (Holds is not null && Array.IndexOf(HoldKinds, Holds) < 0) v.Fail("holds", Validator.NotValid);
         else if (Holds == "project" && comes != "once") v.Fail("holds", Validator.NotValid);          // a project is done once; a chore holds a checklist at most
         if (ForWhom is { } who)
@@ -70,7 +77,11 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
     protected override async ValueTask<Result<Guid>> Run(Call<ItemInput> c)
     {
         var i = c.In;
-        if (i.Id is null) return await Items.CreateAsync(c, i, zones, time);
+        if (i.Id is null)
+        {
+            var made = await Items.CreateAsync(c, i, zones, time);
+            return made.Ok ? await AddLinesAsync(c, made.Value, i) : made;
+        }
         var id = i.Id.Value;
         var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
         if (found is null) return Error.NotFound();
@@ -93,15 +104,25 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         }
         var changed = await c.Tx.ExecAsync($"""
             update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
-                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, version = i.version + 1, updated_at = now()
+                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, priority = $17, min_part_minutes = $18, splittable = $19, not_before = $20, no_reminder = $21, due_time = $22,
+                   version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.parent_id is null and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds,
+            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime);
         if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
         if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
         if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
         if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
         if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
+        return await AddLinesAsync(c, id, i);
+    }
+
+    /// <summary>The lines or steps typed in the form's kind switcher: each is one child through the one insert of a line.</summary>
+    static async ValueTask<Result<Guid>> AddLinesAsync(Call<ItemInput> c, Guid id, ItemInput i)
+    {
+        foreach (var t in i.NewLines ?? [])
+            if (await Lines.AddAsync(c.Tx, c.UserId, id, t, null, c.Ct) is { Ok: false } failed) return failed.Error!;
         return id;
     }
 }
@@ -163,28 +184,10 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
 
     protected override async ValueTask<Result<Guid>> Run(Call<CompleteInput> c)
     {
-        var zone = zones.For(c.Caller);
-        var now = time.GetUtcNow();
         var today = Days.Today(zones, c.Caller, time);
         if (c.In.On is { } on && (on > today || on.DayNumber < today.DayNumber - 365))
             return new Error(ErrorKind.Invalid, "invalid", "The day is in the future or more than a year back.", new Dictionary<string, string> { ["on"] = Validator.OutOfRange });
-        var later = c.In.On is { } past && past != today;
-        var doneOn = c.In.On ?? today;
-        var item = await Items.LockAsync(c.Tx, c.UserId, c.In.ItemId, doneOn, later, c.Ct);
-        if (item is null) return Error.NotFound();
-        var (row, before) = item.Value;
-        // the due day it settles: for a tick the day it is due now; for a day before, the day it was due as the history stood before that day; nothing before the first day
-        DateOnly? settles = row.Rule is { } r && row.StartsOn is { } s
-            ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
-            : row.DueOn;
-        await c.Tx.ExecAsync("""
-            insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing
-            """, c.Ct, c.In.CompletionId, c.In.ItemId, c.UserId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap");
-        var mine = await c.Tx.QueryAsync("select item_id = $2 and done_by = $3 from completion where id = $1", r2 => r2.GetBoolean(0), c.Ct, c.In.CompletionId, c.In.ItemId, c.UserId);
-        if (mine.Count == 0 || !mine[0]) return Error.Invalid("invalid", "That completion id belongs to something else.");
-        await c.Tx.ExecAsync("update item set version = version + 1, state = case when rule_kind is null then 'done' else state end, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
-        await Items.ChoreDoneAsync(c.Tx, c.In.ItemId, doneOn, c.Ct);
-        await Items.ProjectChangedAsync(c.Tx, c.In.ItemId, c.Ct);
+        if (await Items.TickAsync(c.Tx, c.UserId, zones.For(c.Caller), today, time.GetUtcNow(), c.In.ItemId, c.In.CompletionId, c.In.On, c.Ct) is { } refused) return refused;
         return c.In.CompletionId;
     }
 }
@@ -280,6 +283,24 @@ public sealed class DeleteArea : Service<Guid, None>
 /// <summary>The write rules of items that are more than one statement (SVC-01: logic takes the transaction).</summary>
 internal static class Items
 {
+    /// <summary>
+    /// One tick of an item the person sees: today, or an earlier day already checked by the caller (<paramref name="on"/>). The item is found through the visibility condition and locked; the due day it settles is worked out as the history stood.
+    /// Null: written; else the error (<c>not found</c> for an item that is not the person's to see). The page's tick, the entry afterwards and the bulk "Done" all come here.
+    /// </summary>
+    public static async ValueTask<Error?> TickAsync(SqlTx tx, Guid user, TimeZoneInfo zone, DateOnly today, DateTimeOffset now, Guid itemId, Guid completionId, DateOnly? on, CancellationToken ct)
+    {
+        var later = on is { } past && past != today;
+        var doneOn = on ?? today;
+        var item = await LockAsync(tx, user, itemId, doneOn, later, ct);
+        if (item is null) return Error.NotFound();
+        var (row, before) = item.Value;
+        // the due day it settles: for a tick the day it is due now; for a day before, the day it was due as the history stood before that day; nothing before the first day
+        DateOnly? settles = row.Rule is { } r && row.StartsOn is { } s
+            ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
+            : row.DueOn;
+        return await AddCompletionAsync(tx, user, itemId, completionId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap", ct);
+    }
+
     /// <summary>The area must be one the writer sees, and a household item only sits in a household area (a private area's name must not show to everyone).</summary>
     public static async ValueTask<Error?> AreaProblemAsync<T>(Call<T> c, ItemInput i)
     {
@@ -295,10 +316,11 @@ internal static class Items
         var rule = i.Rule;
         var made = Ids.New();
         await c.Tx.ExecAsync("""
-            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by, holds)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by, holds, priority, min_part_minutes, splittable, not_before, no_reminder, due_time)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
             """, c.Ct, made, i.Household ? null : c.UserId, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId, i.Holds);
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId, i.Holds,
+            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime);
         if (i.ForWhom is { } who && await ApplyWhoAsync(c.Tx, c.UserId, made, i.Household ? null : c.UserId, i.Household, rule is not null, who, c.Ct) is { } whoProblem) return whoProblem;
         return made;
     }
@@ -342,6 +364,33 @@ internal static class Items
             before = b[0];
         }
         return (rows[0], before);
+    }
+
+    /// <summary>
+    /// Writes one completion of an item the caller has locked and seen, and everything that follows from it (the one place that does: a tick of a page, an entry afterwards, and a report of calendar all come here).
+    /// <c>insert … on conflict (id) do nothing</c>, then the row of that id must be of this item and this person, else <c>invalid</c>: a re-used or guessed id never says "done" for nothing and never touches another row.
+    /// Then the version grows, a one-off item is done, a chore's lines open again, a project's state follows its steps. Null: written (or already there as the same person's); else the error.
+    /// </summary>
+    public static async ValueTask<Error?> AddCompletionAsync(SqlTx tx, Guid person, Guid item, Guid completion, DateOnly doneOn, DateTimeOffset doneAt, DateTimeOffset enteredAt, DateOnly? settles, string source, CancellationToken ct)
+    {
+        await tx.ExecAsync("""
+            insert into completion (id, item_id, done_by, done_on, done_at, entered_at, due_on, source) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing
+            """, ct, completion, item, person, doneOn, doneAt, enteredAt, settles, source);
+        var mine = await tx.QueryAsync("select item_id = $2 and done_by = $3 from completion where id = $1", r2 => r2.GetBoolean(0), ct, completion, item, person);
+        if (mine.Count == 0 || !mine[0]) return Error.Invalid("invalid", "That completion id belongs to something else.");
+        await tx.ExecAsync("update item set version = version + 1, state = case when rule_kind is null then 'done' else state end, updated_at = now() where id = $1", ct, item);
+        await ChoreDoneAsync(tx, item, doneOn, ct);
+        await ProjectChangedAsync(tx, item, ct);
+        return null;
+    }
+
+    /// <summary>The time zone of a person as their sign-in would know it (their choice, else their device's, else the installation's): for work that has no session of theirs to read it from (the door of calendar, the import).</summary>
+    public static async ValueTask<TimeZoneInfo> ZoneOfAsync(SqlTx tx, Zones zones, Guid person, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("""
+            select (select value #>> '{}' from user_settings where user_id = $1 and key = 'zone'), (select value #>> '{}' from user_settings where user_id = $1 and key = 'zone_device')
+            """, r => (Choice: r.IsDBNull(0) ? null : r.GetString(0), Device: r.IsDBNull(1) ? null : r.GetString(1)), ct, person);
+        return zones.Of(rows[0].Choice, rows[0].Device);
     }
 
     /// <summary>After a removal or a restore: the version grows, and a one-off item is done exactly while it has a completion.</summary>

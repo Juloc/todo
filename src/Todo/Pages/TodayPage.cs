@@ -1,5 +1,6 @@
 using Base.Service;
 using Base.Ui;
+using Todo.Ai;
 using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
@@ -12,22 +13,28 @@ namespace Todo.Pages;
 /// then the done ones greyed with who and when; what is another person's turn is folded under "For others". One service call (one batch of two statements). A tick is a form post that leads back to <c>#item-&lt;id&gt;</c> with
 /// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); no script on this page.
 /// </summary>
+// PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
+[Budget(Kb = 160)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
-    private Guid _me;
     private string _next = "/";
+    private AiToday _ai = new(false, null);
+    private ItemView? _open;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("items.write");
-        _me = c.Caller?.UserId ?? Guid.Empty;
         var result = await c.Run(read, new TodayQuery(Days.Parse(c.Query("day"))));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
+        // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
+        if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
+        // the panel the address asks for (a click on a row, written by the page itself without script, PAGE-01): the same service and permission as the panel's own part
+        if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
     }
 
     /// <summary>The week as the base's <c>WeekStrip</c> wants it: each day a link to that day (<c>/?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
@@ -42,22 +49,50 @@ public sealed class TodayPage(ReadToday read) : Page
         return days;
     }
 
+    private static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// UI rule A11: on a computer the page uses the whole content area. Left the main column (the capture line and the items as one table with its groups), right the side column (the week, the weekly card, the numbers);
+    /// on a phone the two stand under each other and the table's rows have two lines (C7).
+    /// </summary>
     public override void Define(PageBody page)
     {
-        page.Title(_view.Day == _view.Today ? "today.title" : "today.day_title").Layout("narrow stack");
-        if (_canWrite && _view.Day == _view.Today) page.Add(new CaptureBar(Form, "/"));
-        page.Add(new El(Tag.Div, new T("today.week")).Class("section-label"));
-        page.Add(new WeekStrip("today.week_label", Week(_view.Strip)));
-        if (_view.Day == _view.Today) page.Add(new El(Tag.Div, new Say("today.due", ("n", _view.Open.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("section-label"));
-        else page.Add(new El(Tag.Div, new T("today.on_day")).Class("section-label"));
-        if (_view.Capped) page.Add(new Notice("warn", new T("today.capped")));
-        if (_view.Rows.Length == 0)
-            page.Add(new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
+        var isToday = _view.Day == _view.Today;
+        page.Title(isToday ? "today.title" : "today.day_title").Layout("stack");
+        if (_canWrite && _ai.Available && isToday) page.Action(new LinkButton("/ai/new", "tai.entry", ButtonKind.Quiet) { IconName = Ic.Star });
+        var late = _view.Rows.Where(r => r.Done is null && r.LateDays > 0).ToArray();
+        var due = _view.Rows.Where(r => r.Done is null && r.LateDays == 0).ToArray();
+        var done = _view.Rows.Where(r => r.Done is not null).ToArray();
+        var lateCount = late.Length;
+
+        var main = new List<IComponent>();
+        main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line"));
+        if (_canWrite && isToday) main.Add(new CaptureBar(Form, "/"));
+        if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
+        var groups = new List<IComponent>();
+        var openId = _open?.Item.Id;
+        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, openId, groups.Count == 0)); }
+        Add("today.g.late", late);
+        Add(isToday ? "today.g.today" : "today.g.day", due);
+        Add("today.g.done", done);
+        // what is another person's turn stays on the page as a group of the table: nothing of the household is hidden (owner, 2026-12-04)
+        Add("today.others", _view.Others);
+        if (groups.Count == 0)
+            groups.Add(new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
                 _canWrite ? "/items/new" : null, "items.new"));
-        else page.Add(new TickRows(_view.Rows, _next, _me));
-        // what is another person's turn stays on the page but folded: nothing of the household is hidden (owner, 2026-12-04)
-        if (_view.Others.Length > 0)
-            page.Add(new FoldCard("today.others", new TickRows(_view.Others, _next, _me)) { SubText = _view.OthersOpen.ToString(System.Globalization.CultureInfo.InvariantCulture) });
-        if (_canWrite && _view.Rows.Length > 0) page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus }));
+        main.Add(new El(Tag.Div, [.. groups]).Class("today-groups"));
+
+        var side = new List<IComponent>
+        {
+            new Card("today.week", new WeekStrip("today.week_label", Week(_view.Strip))),
+        };
+        if (_canWrite && _ai.Card is { } card) side.Add(new WeekCardPart(card, "/"));
+        side.Add(new Card("today.numbers", new NumberTrio(
+            new TrioItem(new Text(N(_view.Open)), new T("today.n.open")),
+            new TrioItem(new Text(N(lateCount)), new T("today.n.late")),
+            new TrioItem(new Text(N(_view.WeekDone)), new T("today.n.week")))));
+
+        page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side")).Class("today-grid")).Class("today-wrap"));
+        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _canWrite, _next, _next + (_next.Contains('?') ? "&" : "?") + "panel=" + entry.Item.Id.ToString("D")));
     }
 }

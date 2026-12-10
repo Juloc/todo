@@ -1,3 +1,5 @@
+using Base.Ui;
+
 namespace Todo.Data;
 
 /// <summary>How an item comes back (docs/ARCHITECTURE.md, section 4). Kind: after, every, weekdays. Days: weekdays as bits, Monday = 1 … Sunday = 64.</summary>
@@ -12,19 +14,24 @@ public sealed record AreaRow(Guid Id, string Name, string Icon, bool Household, 
 
 /// <summary>
 /// An open item as Today and the list need it: its rule (or its one-off day), its area, and what its history says (the newest day done, the newest due day a completion settled).
-/// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today.
+/// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today. <see cref="Time"/> is the optional time of day (null: some time on its day).
 /// </summary>
 public sealed record ItemRow(
     Guid Id, string Title, bool Household, string? AreaName, string? AreaIcon,
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
     DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
-    string? Holds = null, string? Under = null);
+    string? Holds = null, string? Under = null, TimeOnly? Time = null,
+    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false)
+{
+    /// <summary>The kind in one word: "list" (a checklist), "project", "chore" (it comes back) or "task". What the item holds wins over its rule.</summary>
+    public string Kind => Holds == "checklist" ? "list" : Holds == "project" ? "project" : Rule is not null ? "chore" : "task";
+}
 
 /// <summary>
 /// A line of a checklist or a step of a project, as the item's page shows it (<see cref="State"/> open or done). A line's tick is its state alone; a step has its own completions, so
 /// <see cref="CompletionId"/> is its newest one (to take it back), null for a line and for an open step.
 /// </summary>
-public sealed record LineRow(Guid Id, string Title, string State, int Version, Guid? CompletionId);
+public sealed record LineRow(Guid Id, string Title, string State, int Version, Guid? CompletionId, int? Minutes = null, DateOnly? DoneOn = null);
 
 /// <summary>An account that may be given an item or share one: active, with todo's role <c>admin</c> or <c>member</c> (both are adults).</summary>
 public sealed record PersonRow(Guid Id, string Name);
@@ -42,7 +49,7 @@ public sealed record AwayRow(Guid Id, Guid UserId, string UserName, DateOnly Fro
 public sealed record PersonCount(Guid? UserId, string? Name, int Last30, int Year);
 
 /// <summary>One completion as a page shows it: when, by whom (null when that account is gone), and how it was entered.</summary>
-public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source);
+public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source, string? Holds = null, bool Repeats = false, bool IsStep = false);
 
 /// <summary>What one day of the week strip says: the day, how many things are due on it, whether it is today and whether it is the day shown.</summary>
 public readonly record struct PlanDay(DateOnly Day, int Due, bool IsToday, bool IsShown);
@@ -57,7 +64,7 @@ public sealed record TodayRow(ItemRow Item, DateOnly Due, int LateDays, Completi
 /// Today: the person's today, the day shown, the seven days of its week, the rows of the day (late first, then due, then done) and, folded, the rows that are another person's turn
 /// (<see cref="Others"/>; <see cref="OthersOpen"/> counts them all, <see cref="Rows"/> and the strip are the person's own and everybody's).
 /// </summary>
-public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen);
+public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen, int WeekDone = 0);
 
 /// <summary>One square of the year: the week starting on <see cref="Monday"/>, and the tone of who did it most that week (0: not done, 1 to 3: a person of the legend).</summary>
 public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);
@@ -65,8 +72,16 @@ public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);
 /// <summary>A person of the year's legend: the tone, the name (null: an account that is gone) and how often in the year; <see cref="Others"/>: everybody after the first tones together.</summary>
 public sealed record LegendEntry(int Tone, string? Name, int Times, bool Others = false);
 
+/// <summary>What calendar plans an item with (milestone 4): 1 first, 2 normal, 3 last; the smallest piece it may be cut into; whether it may be cut; the earliest day it may be planned.</summary>
+public sealed record ItemPlanning(int Priority, int? MinPart, bool Splittable, DateOnly? NotBefore, bool NoReminder = false)
+{
+    public static readonly ItemPlanning Default = new(2, null, false, null);
+}
+
 /// <summary>One item with its numbers: the next due day, last done, the usual gap, the last 30 days, the year as 52 squares with its legend, and the newest completions.</summary>
 public sealed record ItemView(
     ItemRow Item, string Note, Guid? AreaId, DateOnly Today, DateOnly? Due, int LateDays,
     CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine,
-    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines);
+    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null, MonthSquare[]? Months = null);
+
+/// <summary>One of the last twelve months of an item's year: how often it was done in it and the first letters of who did it most (null: not done).</summary>

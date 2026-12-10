@@ -84,7 +84,7 @@ public static class TodayPlan
         if (otherRows.Count > MaxRows) { otherRows.RemoveRange(MaxRows, otherRows.Count - MaxRows); capped = true; }
         var doneShown = 0;
         foreach (var c in weekDone)
-            if (c.DoneOn == day && doneShown++ < MaxRows) rows.Add(new TodayRow(new ItemRow(c.ItemId, c.ItemTitle, true, null, null, null, null, null, null, "done", false, 0, c.DoneOn, c.DueOn), c.DoneOn, 0, c));
+            if (c.DoneOn == day && doneShown++ < MaxRows) rows.Add(new TodayRow(new ItemRow(c.ItemId, c.ItemTitle, true, null, null, c.Repeats ? new Rule("every", 1, "day", 0) : null, null, null, null, "done", false, 0, c.DoneOn, c.DueOn, Holds: c.Holds, StepOf: c.IsStep ? 1 : 0), c.DoneOn, 0, c));
         // late first (the latest the most), then due by title, then done by time
         rows.Sort((a, b) =>
         {
@@ -93,8 +93,9 @@ public static class TodayPlan
             if (ga != gb) return ga.CompareTo(gb);
             if (ga == 0 && a.LateDays != b.LateDays) return b.LateDays.CompareTo(a.LateDays);
             if (ga == 2) return a.Done!.DoneAt.CompareTo(b.Done!.DoneAt);
+            if (a.Item.Time != b.Item.Time) return a.Item.Time is null ? 1 : b.Item.Time is null ? -1 : a.Item.Time.Value.CompareTo(b.Item.Time.Value);   // timed first, by the time; the rest by title
             return string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase);
         });
-        return new TodayView(today, day, strip, rows.ToArray(), open_, capped, otherRows.ToArray(), othersOpen);
+        return new TodayView(today, day, strip, rows.ToArray(), open_, capped, otherRows.ToArray(), othersOpen, weekDone.Count);
     }
 }

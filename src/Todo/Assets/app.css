@@ -7,59 +7,81 @@
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
 
 /* the small labels over a block (every block labelled) */
-.section-label { font-size: var(--text-label, var(--text-xs)); font-weight: 600; color: var(--text-2); letter-spacing: .05em; text-transform: uppercase; padding-inline: var(--s1); }
+.section-label { font-size: var(--text-label, var(--text-xs)); font-weight: 600; color: var(--text-2); letter-spacing: .05em; text-transform: uppercase; }
 
-/* ---------- a row of Today: the base's TickButton, the title, the second line (the rows of the page are todo's own; the tick is the base's) ---------- */
-.tick-rows { display: flex; flex-direction: column; gap: 2px; }
-.tick-row { display: flex; align-items: center; gap: var(--s2); padding: 4px var(--s2) 4px 2px; border-radius: var(--r-field); scroll-margin-top: calc(var(--head-h) + var(--s4)); }
-.tick-row:target { background: var(--accent-soft); }
-.tick-row.late { background: color-mix(in oklab, var(--danger-soft) 55%, transparent); }       /* a faint tint, the red in the ring and the words */
-.tick-row.late .tick-button::before { box-shadow: inset 0 0 0 1.75px var(--danger); }
-.tick-row.late .tick-sub { color: var(--danger); }
-.tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; color: inherit; text-decoration: none; }
-.tick-main:hover .tick-title { text-decoration: underline; }
-.tick-title { font-size: var(--text-m); font-weight: 600; overflow-wrap: anywhere; }
+/* ---------- Today (UI rule A11): the whole content area, left the main column, right the side column; on a phone they stand under each other ---------- */
+.today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.today-main, .today-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.day-line { margin: 0; }
+/* by the width of the content, not of the window: with the item panel open the content is narrower and the side column goes under the table */
+.today-wrap { container: today / inline-size; }
+@container today (min-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); } }
+
+/* the groups are ONE card: a head per group (name and count), and under it the group's table; the later tables keep their column heads only for the widths (the base's group title is no text key, see Components/TodayTable.cs) */
+.today-groups { display: flex; flex-direction: column; padding: var(--s2) 0; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--sh); }
+.today-group .table-panel.t-explorer { border-radius: 0; background: none; box-shadow: none; }
+.today-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s3) var(--s4) var(--s1); font-size: var(--text-xs); font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.today-group.later .table.rich thead th { height: 0; padding-block: 0; font-size: 0; line-height: 0; overflow: hidden; }
+.tick-cell { display: flex; align-items: center; gap: var(--s1); min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
+.tick-cell:target { background: var(--accent-soft); border-radius: var(--r-field); }
+.tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: var(--s1) 0; color: inherit; text-decoration: none; }
 .tick-sub { font-size: var(--text-s); color: var(--text-2); }
-.tick-row.done .tick-title { color: var(--text-2); font-weight: 500; text-decoration: line-through; }
-
-/* ---------- STOPGAP for the base (CODE-07): WeekSquares, the last 52 weeks (person tones differ in lightness, not only in hue) ---------- */
-.week-squares { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 5px; max-width: 520px; }
-.wk { display: inline-block; aspect-ratio: 1; border-radius: var(--r-xs); background: var(--surface-3); }
-.wk.t1 { background: var(--accent); }
-.wk.t2 { background: var(--warn); }
-.wk.t3 { background: var(--cat-6); }
-.week-months { display: flex; justify-content: space-between; max-width: 520px; font-size: var(--text-xs); color: var(--text-2); }
-.week-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: 0; padding: 0; list-style: none; font-size: var(--text-s); }
-.week-legend li { display: flex; align-items: center; gap: 6px; }
-.week-legend .wk { width: 10px; height: 10px; }
+.tick-main:hover .tick-title { text-decoration: underline; }
+.tick-title { font-weight: 600; }
+.tick-title.done { color: var(--text-2); font-weight: 500; text-decoration: line-through; }
+.tick-under { display: none; }
+.tick-origin { display: none; }
+.tick-state { flex: none; margin-left: var(--s2); }
+.tick-under, .kind-detail { color: var(--text-2); font-weight: 400; }
+.kind-detail { margin-left: var(--s2); font-size: var(--text-xs); }
+.who { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
+.who .avatar { width: 24px; height: 24px; font-size: var(--text-xs); }
+.late-text { color: var(--danger); font-weight: 600; }
+@container t-table (min-width: 640px) {
+  .tick-main { display: block; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tick-sub { display: none; }
+  .tick-under { display: inline; }
+  .tick-origin { display: inline-flex; flex: none; margin-left: var(--s2); }
+  .tick-state { display: none; }
+  .today-group .kind-detail { display: none; }
+  .tick-origin .icon { display: none; }
+  .today-group .table.rich { table-layout: fixed; }
+  .today-group .table-panel.t-explorer .table.rich th.c-title { width: auto; }
+  .today-group .table.rich th:nth-child(2) { width: 184px; }
+  .today-group .table.rich th:nth-child(3) { width: 96px; }
+  .today-group .table.rich th:nth-child(4) { width: 136px; }
+  .today-group .table.rich th:nth-child(5) { width: 128px; }
+  .today-group .table.rich th:nth-child(6) { width: 104px; }
+  .today-group .table.rich th:nth-child(7) { width: 120px; }
+  .t-explorer .tick-button { width: 32px; height: 32px; }
+  .t-explorer .tick-button::before { width: 20px; height: 20px; }
+  .t-explorer .tick-button .icon { width: 14px; height: 14px; }
+}
 
 /* one item: its head, the three labelled values, the two buttons, the history */
 .item-head p { margin: 0; }
 .item-head p + p { margin-top: var(--s1); }
-.late-text { color: var(--danger); font-weight: 600; }
 .item-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); margin: 0; }
 .item-values dt { font-size: var(--text-xs); color: var(--text-2); }
-.item-values dd { margin: 2px 0 0; font-size: var(--text-m); font-weight: 600; }
+.item-values dd { margin: var(--s1) 0 0; font-size: var(--text-m); font-weight: 600; }
 .item-actions { display: flex; gap: var(--s2); }
 .item-actions .done-today { flex: 1 1 auto; display: flex; min-width: 0; }
 .item-actions > .btn { flex: none; }
 .item-actions .done-today .btn { flex: 1; justify-content: center; }
 .history { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.history li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--touch); border-top: 1px solid var(--hair); }
-.history li:first-child { border-top: 0; }
+/* no dividing lines (UI-07): every second entry is tinted */
+.history li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--touch); padding: 0 var(--s2); border-radius: var(--r-field); }
+.history li:nth-child(even) { background: var(--surface-1); }
 .history-main { display: flex; flex-direction: column; min-width: 0; }
 
 /* the list and the form */
-.area-links { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.area-links .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch); padding: 0 var(--s3); border-radius: var(--r-full); background: var(--surface-2); color: var(--text); text-decoration: none; }
-.area-links .chip[aria-current] { background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
-.area-links .icon { width: 16px; height: 16px; }
 .form-row { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: var(--s3); align-items: start; }
 .weekday-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 
 /* the form of an item: "Comes back" as a 2×2 grid on a phone, four in a row on a wide screen; the fields of the other kinds hidden by the chosen kind (no script) */
 .comes-choice .mini { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; overflow: visible; border-radius: var(--r-card); }
-.comes-choice .mini > label > span { padding: 0 var(--s2); white-space: normal; text-align: center; }
+.holds-choice .mini { display: grid; grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; overflow: visible; border-radius: var(--r-card); }
+.comes-choice .mini > label > span, .holds-choice .mini > label > span { padding: 0 var(--s2); white-space: normal; text-align: center; }
 @media (min-width: 600px) { .comes-choice .mini { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .item-form:has(input[name="comes"][value="once"]:checked) .when-rule,
 .item-form:has(input[name="comes"][value="once"]:checked) .when-weekdays,
@@ -68,19 +90,111 @@
 .item-form:has(input[name="comes"][value="weekdays"]:checked) .when-unit,
 .item-form:has(input[name="comes"]:not([value="once"]):checked) .when-once { display: none; }
 .item-form:has(input[name="comes"][value="weekdays"]:checked) .form-row { grid-template-columns: minmax(0, 7rem); }
-.form-more > summary { min-height: var(--touch); display: flex; align-items: center; font-weight: 600; cursor: pointer; color: var(--accent-ink); }
 /* the base's sliding thumb moves in one row; this choice wraps to two rows on a phone, so the chosen part carries the thumb's surface itself */
-.comes-choice .mini .thumb { display: none; }
-.comes-choice .mini > label > input:checked + span { background: var(--surface); box-shadow: var(--sh); }
+.comes-choice .mini .thumb, .holds-choice .mini .thumb { display: none; }
+.comes-choice .mini > label > input:checked + span, .holds-choice .mini > label > input:checked + span { background: var(--surface); box-shadow: var(--sh); }
 
 /* ---------- the Google page: the form "Link a list" shows the field of the chosen way only (no script; without :has both fields show and work) ---------- */
 .link-form:has(input[name="mode"][value="new"]:checked) .when-mine,
 .link-form:has(input[name="mode"][value="mine"]:checked) .when-new { display: none; }
 
+/* the kind switcher of the item form: only the fields of the chosen kind show (no script; without :has every field shows and works) */
+.kind-choice .mini { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kind-choice .mini > label > span { padding: 0 var(--s2); white-space: nowrap; }
+.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore,
+.item-form:has(input[name="kind"]:not([value="list"]):checked) .when-list,
+.item-form:has(input[name="kind"]:not([value="project"]):checked) .when-project,
+.item-form:has(input[name="kind"][value="chore"]:checked) .when-notchore,
+.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore-only { display: none; }
+.form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.form-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+@media (max-width: 599px) { .form-pair, .form-trio { grid-template-columns: minmax(0, 1fr); } }
+.with-tip { position: relative; }
+
 /* the "Who" part of the item form: sharing is only for a private item (no script; without :has it shows and the service ignores it for a household item) */
 .item-form:has(input[name="whose"][value="household"]:checked) .when-private { display: none; }
 
-/* quick capture and the add-a-line form: one field and one button on a row; the field takes the space */
-.capture-form { display: flex; gap: var(--s2); align-items: flex-start; }
-.capture-form > .field { flex: 1 1 auto; min-width: 0; }
 .line-list .row.done .line-title { color: var(--text-2); text-decoration: line-through; }
+
+/* the overview under /settings is for a wide screen; a phone has the list of areas the frame writes (UI-12) */
+@media (max-width: 899px) { .settings-wide { display: none; } }
+
+/* an icon and a name in one table cell, side by side (the explorer's cell is block-level) */
+.cell-icon { display: inline-flex; align-items: center; gap: var(--s2); }
+.cell-icon .icon { width: 16px; height: 16px; flex: none; }
+@container t-table (min-width: 1000px) { .tick-origin { display: none; } .today-group .table.rich th:nth-child(2) { width: 272px; } }
+/* a table narrowed by the open item panel (640 to 759 px): the kind without its rhythm, so the title keeps its room */
+@container t-table (min-width: 640px) and (max-width: 759px) {
+  .today-group .kind-detail { display: none; }
+  .today-group .table.rich th:nth-child(2) { width: 128px; }
+  .today-group .table.rich th:nth-child(4) { width: 128px; }
+  .today-group .table.rich th:nth-child(5) { width: 120px; }
+  .today-group .table.rich th:nth-child(7) { width: 112px; }
+}
+
+/* ---------- All (the Explorer): the bar with its chips and numbers, a tick that is only a mark, the panel and the twelve months ---------- */
+.table-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
+.tick-button.static { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.tick-button.static:not(.done) .icon { visibility: hidden; }
+.panel-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.cluster.panel-foot { flex-wrap: wrap; justify-content: flex-start; gap: var(--s2); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 0; }
+.facts dt, .facts dd { margin: 0; padding: var(--s2) var(--s3); min-height: 32px; display: flex; align-items: center; }
+.facts dt { color: var(--text-2); font-size: var(--text-s); }
+.facts dt:nth-of-type(odd), .facts dt:nth-of-type(odd) + dd { background: var(--surface-1); }
+.facts dt:first-of-type { border-radius: var(--r-field) 0 0 var(--r-field); }
+.facts dd { font-weight: 600; }
+.panel-history li { padding: 0 var(--s3); }
+.panel-history .history-main { flex-direction: row; align-items: center; gap: var(--s2); }
+
+/* the list's row menu opens by a right click (no "..." button): its column keeps no room, so the title and the columns in words get it */
+b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px; padding: 0; }
+
+/* ---------- one item: two columns on a computer (A11), one on a phone; the steps and the history as tables ---------- */
+.item-wrap { container: item / inline-size; }
+.item-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.item-left, .item-right { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+@container item (min-width: 900px) { .item-grid { grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s5); } }
+.lines-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.lines-table th { padding: var(--s2) var(--s3); text-align: left; font-size: var(--text-xs); font-weight: 650; color: var(--text-2); white-space: nowrap; }
+.lines-table td { padding: 0 var(--s3); height: 36px; vertical-align: middle; }
+.lines-table tbody tr:nth-child(even) > td { background: var(--surface-1); }
+.lines-table tbody tr > td:first-child { border-radius: var(--r-field) 0 0 var(--r-field); }
+.lines-table tbody tr > td:last-child { border-radius: 0 var(--r-field) var(--r-field) 0; }
+.lines-table .num { width: 3rem; color: var(--text-2); }
+.lines-table .row-btns { text-align: right; white-space: nowrap; }
+.lines-table .row-btns > * { display: inline-flex; }
+.lines-table .step-title .tick-cell { display: inline-flex; max-width: 100%; }
+.lines-table .step-done .line-title { color: var(--text-2); text-decoration: line-through; }
+.lines-table .step-later { color: var(--text-2); }
+.lines-table .step-next .line-title { font-weight: 600; }
+.lines-table .tick-button { width: 32px; height: 32px; }
+@media (max-width: 599px) { .steps-table :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5)) { display: none; } .history-table :is(th, td):nth-child(2) { display: none; } .lines-table .line-title { white-space: normal; } }
+.person-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.person-row { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-field); }
+.person-row:nth-child(even) { background: var(--surface-1); }
+.person-row .person-name { font-weight: 600; flex: 1 1 auto; }
+.facts .bar, .facts .meter { min-width: 120px; flex: 1 1 auto; }
+.lines-table td:not(.step-title) { white-space: nowrap; }
+.lines-table td.row-btns > form { display: inline-block; margin: 0; vertical-align: middle; }
+.lines-table .row-btns .btn { min-height: 32px; height: 32px; min-width: 32px; }
+.lines-table .row-btns .btn:hover { color: var(--danger); }
+/* more buttons in the pill than the base's 560 px hold: a wide screen lets it grow to one row (the owner's mockups show one row) */
+@media (min-width: 900px) { .action-pill { max-width: min(900px, calc(100vw - var(--side-w) - var(--s6))); } }
+.lines-table .step-title { width: 99%; }
+.lines-table .row-btns .btn:hover, .line-list .btn:hover { color: var(--danger); }
+
+/* a phone: the four kinds fit in one row by their words (the owner's mockup "New" has no icons there) */
+@media (max-width: 599px) { .kind-choice .mini .icon { display: none; } }
+
+/* the new/edit dialog on a computer: the lines or steps field fills the height of the left column (the dialog is as high as its content; on a phone the columns stand under each other and the field keeps its own height) */
+@media (min-width: 760px) {
+  .item-form .sheet-col:last-child > .when-list, .item-form .sheet-col:last-child > .when-project { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .item-form .when-list > .field, .item-form .when-project > .field { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .item-form .when-list .textarea, .item-form .when-project .textarea { flex: 1 1 auto; min-height: 8rem; resize: none; }
+}
+
+/* the planning group of the item dialog: three small controls in a row, the two switches under them (each with its tip); on a phone it scrolls with the body */
+.plan-group { gap: var(--s2); }
+.plan-switches { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+.plan-group .form-trio { align-items: end; }

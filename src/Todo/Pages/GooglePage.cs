@@ -2,6 +2,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Todo.Components;
 using Base.Web;
 using Todo.Data;
 using Todo.Google;
@@ -167,7 +168,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_own[k].Id.ToString("D"), "", Text: _own[k].Name);
             fields.Add(new El(Tag.Div, new FormSelect("area", "google.link.which", Form, choices, choices[0].Value)).Class("when-mine"));
         }
-        fields.Add(new El(Tag.P, new T("google.link.hint")).Class("field-hint"));
+        fields.Add(Tip.Alone("link-tip", "google.link.hint"));
         fields.Add(new El(Tag.Div, new Button("google.link.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton(Path, "common.cancel", ButtonKind.Quiet)).Class("cluster"));
         return new El(Tag.Section, new El(Tag.H2, new T("google.link.title")).Class("ct").Set(Attr.Id, "g-link"),
             new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack link-form" }).Class("card").Class("pad").Class("stack");
@@ -179,7 +180,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         var drop = new FileDrop(Path + "/client", "file") { Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send" };
         if (!_client.Present)
         {
-            parts.Add(new El(Tag.P, new T("google.admin.text")).Class("field-hint"));
+            parts.Add(Tip.Alone("admin-tip", "google.admin.text"));
             parts.Add(drop);
         }
         else
@@ -194,9 +195,9 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             new El(Tag.Summary, new T("google.by_hand")).Class("field-hint"),
             new Form(Path, new HiddenField("do", "client"),
                 new FormControl("client_id", "google.client_id", Form, maxLength: 200).Required().Hints("off").Raw().Placeholder("google.client_id_ph"),
-                new FormControl("client_secret", "google.client_secret", Form, ControlKind.Password, maxLength: 200).Required().Hints("off").NoEcho().Hint("google.client_secret_hint"),
+                Tip.Beside(new FormControl("client_secret", "google.client_secret", Form, ControlKind.Password, maxLength: 200).Required().Hints("off").NoEcho(), "secret-tip", "google.client_secret_hint"),
                 new El(Tag.Div, new Button("google.save", ButtonKind.Tonal) { IconName = Ic.Check }).Class("cluster")) { Id = "client-form" }).Class("stack"));
-        parts.Add(new El(Tag.P, new Say("google.callback_hint", ("address", _callback))).Class("field-hint"));
+        parts.Add(new RowList(new Base.Ui.ListRow(null, new T("google.callback"), new Text(_callback))));
         return new El(Tag.Section, [.. parts]).Class("card").Class("pad").Class("stack");
     }
 }

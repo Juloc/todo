@@ -5,6 +5,32 @@
 - Live: **0.6.1** (tag `v0.6.1`, `main`). `dev` holds the 1.0 decisions on top (see the 2026-12-04 block in [DECISIONS.md](DECISIONS.md)).
 - Way of working (owner, 2026-12-04): no mini releases; every feature of [SCOPE.md](SCOPE.md) is built on `dev` up to **1.0**; one release at 1.0 with the owner's yes. todo builds on the base's `dev` (base makes one release, 2.0.0).
 
+## Update 2026-12-08 (build agent)
+
+- Base copy synced to **2.0.0-dev.34** (base `dev` head 9db5a68, `base/COMMIT`); `Directory.Packages.props` takes the base's pins (Fido2, NetVips, transitive pinning). No change in `src/Todo` was needed to build.
+- Slice 4 (calendar door) merged from `calendar-door`: migration 007, `/api/v1/plannable`, progress PUT, scope `plan`, `/settings/calendar`. The branch's older base copy was dropped in favour of dev.34.
+- Tests against a throwaway PostgreSQL 16 (`BASE_TEST_DB`): 262 passed, 0 failed. Not run: `base/tools/check.sh` walkthrough and browser checks (no Docker here).
+
+## Update 2026-12-08 (build agent, reminders and widget)
+
+- Reminders through the hub (migration 008, `Workers/Reminders`, `/settings/reminders`, item switch "No reminder") and the widget "Due today" (`/widgets/today`): see ARCHITECTURE sections 11 and 12 and DECISIONS 2026-12-08. Tests: 270 green against PostgreSQL 16.
+- Not checked: browser/Docker (375 px, dark, the frame inside a real desk), `base/tools/check.sh` walkthrough, a real hub receiving a message (only the outbox row is tested).
+
+## Update 2026-12-08 (build agent, the AI)
+
+- Milestone 5 built: sentence to item, steps, area and size, weekly card (ARCHITECTURE section 13, DECISIONS 2026-12-08, migration 009). 317 tests green against PostgreSQL 16 (47 new, with a fake hub).
+- Not checked: browser/Docker (375 px, dark, no script), `base/tools/check.sh` walkthrough, a real hub answering (only the fake), what a real model answers to the prompts. Markup is plain; the look follows the new UI rulebook.
+
+## Update 2026-12-08 (build agent, UI rulebook)
+
+- Base synced to **2.0.0-dev.35** (head bd30676). Every page follows UI-01 to UI-29: `/settings` with the areas in the menu, the pill for every save, "All" as an explorer table with search, order and panel (`/items/{id}/panel`), areas and away as tables, the item's actions in one pill. 320 tests green (3 new: `ListViewTests`).
+- Not checked: `base/tools/check.sh` (no Docker), the walkthrough's overhang check, the page without script in a browser, Google and AI pages with a real hub; the item form's "Holds" row was changed but looked at only once.
+
+## Update 2026-12-09 (build agent, Today, owner's points)
+
+- Capture row on one line with the syntax in a tooltip, no floating "+", labels on the page's left edge; time of day (migration 010, form, rows, list, door `dueTime`) and repeats/time in the capture line (DE+EN); 374 tests green against PostgreSQL 16. Not checked: `base/tools/check.sh` (no Docker), no-script and light/dark of every page, a real browser's anchor positioning of the tooltip other than Chromium.
+- Open for the base: button 52 px vs field 44 px (kit.css 2511 vs 2628); no tooltip part; the explorer table cuts cells with "..." (time is therefore after the title).
+
 ## Branches
 
 | Branch | What | State |
@@ -64,3 +90,22 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 - Walkthrough: `export WALK_CHROME='C:\Program Files\Google\Chrome\Application\chrome.exe'` (base dev also finds Chrome by itself).
 - Git: the global e-mail is private there; the repo config uses `25334456+Juloc@users.noreply.github.com`. `.gitattributes` keeps LF. `.gitignore` names `/data/`, `secret.key`, `install.json`, not `data/` (on Windows that matched `src/Todo/Data/`).
 - Before base 2.0.0-dev.1 the check needed a `df` wrapper on Windows; the synced base no longer does.
+
+## Update 2026-12-09 (build agent, Today on a computer)
+
+- Today rebuilt for a computer (A11, C2, C6): grouped table with kind, area, for, time, origin and state in words, side column with week, weekly card and numbers; the row opens the item panel. 374 tests green; screenshots 1440, 1920 light and 375 dark in `design/bilder/todo-ui-rules/`.
+- Not built: calendar chip and "planned in calendar" number (no data in todo); Bereich and Herkunft columns show from a table width of 1000 px (Google mark stands after the title below that). Not checked: `base/tools/check.sh` walkthrough, no-script browser pass, light phone.
+
+## Update 2026-12-09 (build agent, todo v2 mockups)
+
+- Built to the owner's mockups: Alle as explorer with bulk pill and panel, Eintrag in two columns, Neu with the kind switcher, settings group Familie (Personen table), German dates. Base **2.0.0-dev.47**; 377 tests green; pictures in `design/bilder/todo-v2-gebaut/`.
+- Open: `base/tools/check.sh` (no Docker here), page without script, Heute's richer parts of the mockup (suggestion strip, calendar chips, weekly card layout).
+
+## Update 2026-12-10 (build agent, gaps of the v2 mockups)
+
+- Neu/Edit are the base's own `.sheet` over the list (`/items?new=<kind>`, `/items?edit=<id>`: server-written, no script needed, close = link back; `DialogCard { Over = true }`); the pages `/items/new` and `/{id}/edit` stay (Today, errors). Dates: the page is `lang="de"`; the native date field follows the browser, so pictures are shot with `--lang=de-DE`. D7: tips (i) instead of help lines on Google, Calendar, Reminders, AI. One "KI" area (todo's switches plus the base's three pages as tabs). "Reihum: wer ist dran" card on the Personen page. Right click on a chosen row with 2+ chosen opens the bulk menu. 378 tests green.
+- Base gaps told here: no dialog-over-page option in `DialogCard`; the settings menu always lists the foot place ("Einstellungen") as an entry; `AiTabs` has no slot for an app's tab and the base's place "AI" cannot be merged into an app area (todo holds its address with a menu-only place); no bulk menu in `Table`.
+
+## Update 2026-12-10 (base dev.51)
+
+- Base copy synced to **2.0.0-dev.51** (decision 439): `DialogCard.Over`, `NotInSettingsMenu`, `AiTab`/`AiTabs.Bar`, `Chip(Count)` with `Chips.ShowLabel`, `MonthSquares`, and shift-click range and right-click menu of a selection in the base's `Table.js`. `OverSheet`, `NumberChips`, `MonthSquares` and `ItemsPage.js` are removed; no stopgap of this list is left.
