@@ -23,6 +23,12 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// </summary>
     public bool NotInSettingsMenu { get; init; }
 
+    /// <summary>
+    /// The key of a small tag after the place's name in the settings menu and the phone's list of areas (decision 441, the Files app's approved mockup): "Admin" (<c>shell.tag_admin</c>) on an area only
+    /// administrators see. Words, no colour. Null: none.
+    /// </summary>
+    public string? TagKey { get; init; }
+
     /// <summary>Whether the person passes the place's own check (true when it has none); a check that throws says no.</summary>
     public bool Passes(Caller caller)
     {
@@ -154,11 +160,18 @@ internal static class ShellFrame
         Icon.Write(ref h, Ic.Left);
         h.Open(Tag.Span); h.Text(info.AppName); h.Close(Tag.Span);
         h.Close(Tag.A);
+        // the app's own settings (the foot place) first, without a group title, then the areas in their groups (decision 440: a foot place listed among the areas fell into a group)
+        for (var i = 0; i < info.Places.Count; i++)
+        {
+            var p = info.Places[i];
+            if (p.IsArea || !p.Foot || p.MenuOnly || p.NotInSettingsMenu || !Visible(scope, p)) continue;
+            NavItem(ref h, p, i == current, MenuBadge.None);
+        }
         string? group = null;
         for (var i = 0; i < info.Places.Count; i++)
         {
             var p = info.Places[i];
-            if (!Visible(scope, p) || !(p.IsArea || (p.Foot && !p.MenuOnly)) || (!p.IsArea && p.NotInSettingsMenu)) continue;
+            if (!p.IsArea || !Visible(scope, p)) continue;
             if (p.SettingsGroup is not null && p.SettingsGroup != group)
             {
                 group = p.SettingsGroup;
@@ -193,13 +206,16 @@ internal static class ShellFrame
     internal static void AreaList(ref Html h, ShellInfo info, RequestScope scope)
     {
         h.Open(Tag.Nav); h.Class("area-list"u8); h.AttrT(Attr.AriaLabel, "shell.settings_nav");
+        string? group = null;
         foreach (var p in info.Places)
         {
             if (!p.IsArea || !Visible(scope, p)) continue;
+            // the group's title over its areas, as the side menu has it (decision 440)
+            if (p.SettingsGroup != group) { group = p.SettingsGroup; h.Open(Tag.Div); h.Class("nav-label"u8); h.T(group!); h.Close(Tag.Div); }
             h.Open(Tag.A); h.Class("area-item"u8); h.Set(Attr.Href, p.Path);
             h.Open(Tag.Span); h.Class("area-mark"u8); Icon.Write(ref h, p.Icon); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("area-text"u8);
-            h.Open(Tag.B); h.T(p.TextKey); h.Close(Tag.B);
+            h.Open(Tag.B); h.T(p.TextKey); if (p.TagKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); } h.Close(Tag.B);
             if (p.SubKey is not null) { h.Open(Tag.Span); h.T(p.SubKey); h.Close(Tag.Span); }
             h.Close(Tag.Span);
             Icon.Write(ref h, Ic.Right);
@@ -244,6 +260,7 @@ internal static class ShellFrame
         h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
         Icon.Write(ref h, p.Icon);
         h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
+        if (p.TagKey is not null) { h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); }
         badge.Write(ref h);
         h.Close(Tag.A);
     }
@@ -317,6 +334,15 @@ internal static class ShellFrame
     /// The top bar of an app with <see cref="AppFrame.TopBar"/> (decision 438), on every width: the way back (a phone, under the settings or on a deep page), the app's name, the page's title (a phone with a way back),
     /// the page's slot, then the bell, a gear to the settings (the foot place, shown to whom may see it) and the person (a link to the account, decision 423).
     /// </summary>
+    private static void Gear(ref Html h, string href, Place foot, bool settings, ReadOnlySpan<byte> only)
+    {
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-gear"u8); if (!only.IsEmpty) h.Class(only);
+        h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, foot.TextKey); h.AttrT(Attr.Title, foot.TextKey);
+        if (settings) h.Set(Attr.AriaCurrent, "page");
+        Icon.Write(ref h, foot.Icon);
+        h.Close(Tag.A);
+    }
+
     private static void TopBar(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, bool settings, IComponent? slot)
     {
         h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (back is not null) h.Class("has-back"u8);
@@ -329,10 +355,11 @@ internal static class ShellFrame
         {
             var p = info.Places[i];
             if (!p.Foot || p.MenuOnly || p.IsArea || !Visible(scope, p)) continue;
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-gear"u8); h.Set(Attr.Href, p.Path); h.AttrT(Attr.AriaLabel, p.TextKey); h.AttrT(Attr.Title, p.TextKey);
-            if (settings) h.Set(Attr.AriaCurrent, "page");
-            Icon.Write(ref h, p.Icon);
-            h.Close(Tag.A);
+            // a phone's gear opens the list of areas (the foot place); a wide screen's opens the first area at once, its menu holds the rest (decision 440)
+            Place? first = null;
+            foreach (var a in info.Places) if (a.IsArea && Visible(scope, a)) { first = a; break; }
+            Gear(ref h, p.Path, p, settings, first is null ? null : "phone-only"u8);
+            if (first is not null) Gear(ref h, first.Path, p, settings, "wide-only"u8);
             break;
         }
         var account = PersonHref(info, scope);
