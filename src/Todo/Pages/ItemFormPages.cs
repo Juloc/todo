@@ -90,7 +90,6 @@ internal static class ItemForm
     private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
     private static readonly Choice[] Kinds = [new("task", "kind.task", Ic.CheckCircle), new("chore", "kind.chore", Ic.Refresh), new("list", "kind.list", Ic.List), new("project", "kind.project", Ic.Folder)];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
-    private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>The kind an item is, as the form names it.</summary>
@@ -207,13 +206,15 @@ internal static class ItemForm
             new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
             new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600")).Class("form-trio"));
         left.Add(new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? ""));
-        left.Add(new El(Tag.Details,
-            new El(Tag.Summary, new T("form.more"), new InfoTip("more-tip", "form.more_hint")),
-            new FormSelect("priority", "form.priority", state, Priorities, (v?.Planning?.Priority ?? 2).ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            new FormControl("min_part", "form.min_part", state, ControlKind.Number, start: v?.Planning?.MinPart?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),
-            new FormSwitch("splittable", "form.splittable", state, v?.Planning?.Splittable ?? false),
-            new FormControl("not_before", "form.not_before", state, ControlKind.Date, start: v?.Planning?.NotBefore is { } early ? Days.Text(early) : ""),
-            new FormSwitch("no_reminder", "form.no_reminder", state, v?.Planning?.NoReminder ?? false)).Class("form-more").Class("stack"));
+        // no fold any more: the planning values of an existing item travel unchanged as hidden fields, so saving never resets them
+        if (v?.Planning is { } pl)
+        {
+            left.Add(new HiddenField("priority", pl.Priority.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            if (pl.MinPart is { } mp) left.Add(new HiddenField("min_part", mp.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            if (pl.Splittable) left.Add(new HiddenField("splittable", "1"));
+            if (pl.NotBefore is { } nb) left.Add(new HiddenField("not_before", Days.Text(nb)));
+            if (pl.NoReminder) left.Add(new HiddenField("no_reminder", "1"));
+        }
 
         // the right column: what only one kind has
         var right = new List<IComponent>

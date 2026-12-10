@@ -13,7 +13,7 @@ namespace Todo.Pages;
 /// then the done ones greyed with who and when; what is another person's turn is folded under "For others". One service call (one batch of two statements). A tick is a form post that leads back to <c>#item-&lt;id&gt;</c> with
 /// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); no script on this page.
 /// </summary>
-// PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A10 and C7), so the page may write 160 kB
+// PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/", "items.read")]
 public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne) : Page
@@ -52,7 +52,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
     private static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// UI rule A10: on a computer the page uses the whole content area. Left the main column (the capture line and the items as one table with its groups), right the side column (the week, the weekly card, the numbers);
+    /// UI rule A11: on a computer the page uses the whole content area. Left the main column (the capture line and the items as one table with its groups), right the side column (the week, the weekly card, the numbers);
     /// on a phone the two stand under each other and the table's rows have two lines (C7).
     /// </summary>
     public override void Define(PageBody page)

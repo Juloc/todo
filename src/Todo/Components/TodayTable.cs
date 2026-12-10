@@ -6,7 +6,7 @@ namespace Todo.Components;
 // STOPGAP for the base (CODE-07): the base's Table has groups whose title is a plain string, so an app cannot give a group a title that is a text key (language). Today therefore writes ONE Table per group (late,
 // due, done, for others) inside one card; the later tables hide their header row and share the columns' widths (app.css, ".today-groups"), so the group heads are text keys. Told to the base chief chat: TableGroup wants a TitleKey.
 
-/// <summary>The columns of Today as an explorer table (UI rule A10, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
+/// <summary>The columns of Today as an explorer table (UI rule A11, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
 internal static class TodayTable
 {
     public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next) =>

@@ -14,7 +14,7 @@ namespace Todo.Pages;
 /// (a right click), a click on a row opens its panel beside the list (script; <c>?panel=&lt;id&gt;</c> writes it on the page without it, PAGE-01). What was done today stays, struck through. The pill at the bottom is "New", and with
 /// rows chosen "Done, Move, Area, Person, Delete" (<see cref="BulkPage"/>). By title the list is paged by cursor (LIST-01); another order reads the household's items (up to <see cref="ListItems.SortCap"/>) and orders them.
 /// </summary>
-// PERF-04: 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A10 and C7), so the page may write 140 kB
+// PERF-04: 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A11 and C7), so the page may write 140 kB
 [Budget(Kb = 140)]
 [Page("/items", "items.read")]
 public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people) : Page

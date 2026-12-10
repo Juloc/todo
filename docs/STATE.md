@@ -93,7 +93,7 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 
 ## Update 2026-12-09 (build agent, Today on a computer)
 
-- Today rebuilt for a computer (A10, C2, C6): grouped table with kind, area, for, time, origin and state in words, side column with week, weekly card and numbers; the row opens the item panel. 374 tests green; screenshots 1440, 1920 light and 375 dark in `design/bilder/todo-ui-rules/`.
+- Today rebuilt for a computer (A11, C2, C6): grouped table with kind, area, for, time, origin and state in words, side column with week, weekly card and numbers; the row opens the item panel. 374 tests green; screenshots 1440, 1920 light and 375 dark in `design/bilder/todo-ui-rules/`.
 - Not built: calendar chip and "planned in calendar" number (no data in todo); Bereich and Herkunft columns show from a table width of 1000 px (Google mark stands after the title below that). Not checked: `base/tools/check.sh` walkthrough, no-script browser pass, light phone.
 
 ## Update 2026-12-09 (build agent, todo v2 mockups)
