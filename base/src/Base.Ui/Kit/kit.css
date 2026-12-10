@@ -126,8 +126,7 @@ body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:n
 .tabs-scroll::-webkit-scrollbar { display: none; }
 .tabs-scroll > :first-child { margin-inline-start: auto; }
 .tabs-scroll > :last-child { margin-inline-end: auto; }     /* a few places stand in the middle, many scroll */
-/* the place you are in is brought to the middle when the pill is first laid out: no script in a browser that has scroll-initial-target, Dock.js in the others */
-.tab[aria-current="page"] { scroll-initial-target: nearest; }
+/* the pill of the phone always starts at its first place, on every page, so the places never jump between pages; more places are swiped (decision 444, the owner's choice of 10 Dec) */
 .tab:active { scale: 0.92; }
 .tab > span:last-child { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .icon { width: 22px; height: 22px; stroke-width: 1.7; }
@@ -599,6 +598,7 @@ body:has(.action-bar, .float-bar, .selection-bar) .toasts { bottom: calc(var(--p
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-m); text-align: center; }
+.codes.one { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }     /* one long value (a key) breaks anywhere instead of leaving the box (ShownOnceBox, decision 460) */
 .secret { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-s); word-break: break-all; }
 .qr { width: 196px; max-width: 100%; margin-inline: auto; padding: var(--s2); border-radius: var(--r-m); background: #fff; }
 .qr svg { width: 100%; height: auto; }
@@ -694,7 +694,7 @@ body:has(.selection-bar) .action-bar, body:has(.selection-bar) .float-bar { disp
 .tabbar-item .icon { width: 18px; height: 18px; }
 .tabbar-item:hover, .capsule-item:hover { color: var(--text); background: none; }
 .tabbar-item[aria-current="page"], .tabbar-item[aria-selected="true"], .capsule-item[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-.tabbar-item[aria-current="page"] { scroll-initial-target: nearest; }     /* a row of tabs that scrolls opens at the current one, with no script (as .tab) */
+.tabbar-item[aria-current="page"] { scroll-initial-target: nearest; }     /* a row of tabs that scrolls opens at the current one, with no script */
 .tabbar-item:focus-visible, .capsule-item:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .tabbar-count { min-width: 20px; padding: 2px 6px; border-radius: calc(8px * var(--r-k)); background: color-mix(in oklab, currentColor 12%, transparent); font-size: 11px; text-align: center; }
 .tabbar.s .tabbar-item { min-height: 30px; padding: 0 var(--s3); font-size: 12px; }
@@ -933,6 +933,8 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
  * shows only from 800, 1000 or 1200 px of the panel's width. */
 .table-panel { container: t-table / inline-size; }
 @container t-table (max-width: 799px) { .table.rich .t-from-m { display: none; } }
+/* a column the person hid with the header's menu, or one hidden at first (Column.Hideable / Hidden, decision 445) */
+.table.rich .t-hid { display: none; }
 @container t-table (max-width: 999px) { .table.rich .t-from-l { display: none; } }
 @container t-table (max-width: 1199px) { .table.rich .t-from-xl { display: none; } }
 @container t-table (max-width: 639px) {
@@ -1769,6 +1771,22 @@ b-drop { position: relative; }
 /* A live feed that follows a stream (LiveFeed.cs, LiveFeed.js): the look is the 0.x look (base.css .feed-*). <b-feed> is the panel itself, so it adds no box. What exists only with script (the pause button, the pulsing dot)
  * shows through (scripting: enabled) from the first paint and holds its room (SHELL-02); without script a feed is the plain list. */
 b-feed { display: block; }
+/* A live log (LiveLog.cs, LiveLog.js, decision 447): a bar over the LogView; what works only with script (search, times, pause) shows through (scripting: enabled) and holds its room; without script the bar holds the download only. */
+b-log { display: block; }
+.livelog { overflow: hidden; }
+.log-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); flex-wrap: wrap; }
+.log-title { flex: 1 1 auto; margin: 0; font: 700 var(--text-m)/1.2 var(--font); }
+.livelog .log-search { flex: 0 1 16rem; min-width: 8rem; height: 34px; min-height: 34px; }     /* as high as the small buttons beside it */
+/* on a phone: the title and the three buttons as icons on the first line, the search on a line of its own (the words stay for a screen reader) */
+@media (max-width: 640px) {
+  .livelog .log-search { order: 9; flex: 1 1 100%; }
+  .log-bar .btn.sm > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .log-bar .btn.sm { padding: 0; }
+}
+.livelog .logv { height: min(60vh, 34rem); max-height: none; border-radius: 0; }
+.livelog.no-times .ll-t { display: none; }
+.livelog.paused .live-dot { animation: none; opacity: 0.35; }
+@media (scripting: none) { b-log .live-dot, b-log .log-search, b-log .log-times, b-log .log-toggle { display: none; } }
 @media (scripting: none) { b-feed .live-dot, b-feed .feed-toggle { display: none; } }
 b-feed .feed-toggle { flex: none; }
 .feed-toggle .icon { width: 16px; height: 16px; }
@@ -4138,7 +4156,7 @@ body:has(.shell.topbar .pill-act, .shell.topbar .action-bar) .shell.topbar .shel
 /* a card without a title: its first text or form keeps the room a title's own padding gives, so it does not touch the edge (decision 442, found by the Files app) */
 .card.pad > :is(p, form, .muted):first-child { margin-top: var(--s2); }
 /* the top bar's row wraps (decision 438): the body grows from nothing, so a long line that does not wrap (a hint) cannot push it under the side menu (decision 442) */
-@media (min-width: 900px) { .shell.topbar .shell-body { flex-basis: 0; } }
+@media (min-width: 900px) { .shell.topbar .shell-body { flex-basis: 0; min-width: 50%; } }     /* from nothing (a long line does not push it under the side menu), but never on the line of the head: half the width does not fit there (decision 461, found by the Files app) */
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
