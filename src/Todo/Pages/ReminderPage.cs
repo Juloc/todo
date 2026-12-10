@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Todo.Components;
 using Todo.Logic;
 using Todo.Services;
 
@@ -33,8 +34,8 @@ public sealed class ReminderPage(ReadReminderChoice read, SaveReminderChoice sav
         page.Title("reminders.title").Sub("reminders.sub").Layout("narrow stack");
         if (!_choice.Hub) page.Add(new Notice("warn", new T("reminders.no_hub")));
         page.Add(new Card("reminders.card", new Form("/settings/reminders",
-            new FormSwitch("enabled", "reminders.enabled", Form, _choice.Enabled, "reminders.enabled_hint"),
-            new FormControl("at", "reminders.at", Form, ControlKind.Time, start: _choice.AtText).Required().Hint("reminders.at_hint")) { Id = "reminders-form" }));
+            Tip.Beside(new FormSwitch("enabled", "reminders.enabled", Form, _choice.Enabled), "enabled-tip", "reminders.enabled_hint"),
+            Tip.Beside(new FormControl("at", "reminders.at", Form, ControlKind.Time, start: _choice.AtText).Required(), "at-tip", "reminders.at_hint")) { Id = "reminders-form" }));
         // one save per area, in the pill (UI-26)
         page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "reminders-form", IconName = Ic.Check }) { Pill = true });
     }

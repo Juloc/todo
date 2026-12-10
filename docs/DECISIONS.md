@@ -136,3 +136,9 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-09: **New and Edit are one dialog with the kind switcher (Aufgabe, Hausarbeit, Checkliste, Projekt) that shows only that kind's fields by CSS `:has`; a form without `kind` is read the old way (`comes`, `holds`), so the AI page and old posts still work. Lines and steps of a new checklist or project are typed one per line and made through `Lines.AddAsync`.** Reason: the owner's mockup "Neu"; without script all fields show and the service ignores what the kind does not use.
 - 2026-12-09: **Settings group "Familie" holds Personen (the base's `/people`, placed as a settings area) and Abwesenheit (`/settings/away`, now with the family table: role, done this month, share, away).** Reason: the mockup's Personen page; the base's people page cannot take the table, so the two stay two areas. `/settings/away` shows its days in the short German form (`h.ShortDate`), never ISO.
 - 2026-12-09: **`MonthSquares` (twelve graphite squares, initials only for chores) replaces `WeekSquares`; a person has no colour anywhere (UI rule A1).** `ItemStats.Year` stays for its tests.
+
+## 2026-12-10: the v2 gaps
+
+- New and edit are written over the list by the server (`?new=`, `?edit=`) with the base's `.sheet`, not opened by script: it works without script (PAGE-01) and DIALOG-01 forbids a script that opens a modal. The own pages stay for Today and for a failed post.
+- One "KI" area: todo's page `/settings/ai-todo` carries the area, the base's AI pages are its tabs; a menu-only place holds the base's address so the base adds no second entry.
+- D7 everywhere: a field's help is an `InfoTip` beside it (`Tip.Beside`), an example is the placeholder.

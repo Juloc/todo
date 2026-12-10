@@ -10,11 +10,14 @@ namespace Todo.Pages;
 /// Who is away (docs/ARCHITECTURE.md, section 3): the spans that have not ended, and a short form that marks a person away from a day to a day. Any adult may mark any adult away and take a span
 /// back (one household, trust between adults); a chore that takes turns skips the person on those days. Two service calls.
 /// </summary>
+// PERF-04: three reads (the spans, the people, the rotating chores), one trip each, and the page chrome's own: four trips
+[Budget(Trips = 4)]
 [Page("/settings/away", "items.read")]
-public sealed class AwayPage(ListAway list, ListFamily family, SaveAway save) : Page
+public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rotations, SaveAway save) : Page
 {
     private AwayList _away = new([], default);
     private FamilyRow[] _people = [];
+    private RotationList _rota = new([], default);
     private bool _canWrite;
     private Guid _me;
     private string? _sortKey, _sortDir;
@@ -30,6 +33,9 @@ public sealed class AwayPage(ListAway list, ListFamily family, SaveAway save) : 
         var p = await c.Run(family, new Base.Service.None());
         if (!p.Ok) { c.Fail(p.Error!); return; }
         _people = p.Value;
+        var r = await c.Run(rotations, new Base.Service.None());
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _rota = r.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -105,6 +111,13 @@ public sealed class AwayPage(ListAway list, ListFamily family, SaveAway save) : 
             Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             Actions = _canWrite ? static (ref Html h, AwayRow a) => RowAction.Post(ref h, "/settings/away/", a.Id, "/delete", "areas.remove_row", Ic.Trash, RowKind.Main, "do", "1", "/settings/away") : null,
         });
+        if (_rota.Rows.Length > 0)
+        {
+            var lines = new IComponent[_rota.Rows.Length];
+            for (var k = 0; k < lines.Length; k++)
+                lines[k] = new ListRow(new Avatar(_rota.Rows[k].Next), new Text(_rota.Rows[k].Title), new Components.RotationLine(_rota.Rows[k], _rota.Today)) { Href = "/items/" + _rota.Rows[k].ItemId.ToString("D") };
+            page.Add(new Card("rota.title", new RowList(lines)));
+        }
         if (!_canWrite) return;
         var choices = new Choice[_people.Length];
         for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_people[k].Id.ToString("D"), "form.person_name", null, _people[k].Name);

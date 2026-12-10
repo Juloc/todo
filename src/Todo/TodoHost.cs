@@ -45,9 +45,12 @@ public static class TodoHost
             new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
             new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),
-            new("/settings/ai-todo", "nav.ai", "star", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.tai"),
+            // ONE entry "KI": todo's switches are its first tab, the base's three pages (tools, activity, tokens) the others (the owner's mockup "Settings"). The base would add its own "KI" in the group "Me" unless a place
+            // holds its address, so the second place below only holds it (MenuOnly: it stays out of the settings menu). Base gap: no slot for an app's tab in the base's AI pages (AiTabs) and no way to say "my area covers the base's".
+            new("/settings/ai-todo", "nav.ai", "star", "items.read", Also: ["/settings/ai-tools", "/settings/ai-activity", "/settings/access-tokens", "/settings/ai"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.tai"),
             new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.family", SubKey: "settings.sub.people"),
             new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.family", SubKey: "settings.sub.away"),
+            new("/settings/ai-tools", "nav.ai", "star", Permissions.Session, MenuOnly: true),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)

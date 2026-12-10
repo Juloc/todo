@@ -89,3 +89,31 @@ public sealed class MonthSquares(MonthSquare[] months) : IComponent
         h.Close(Tag.Div);
     }
 }
+
+/// <summary>The line under a rotating chore on the family page: whose turn it is, who is skipped for being away, who did it last and how long ago (docs/ARCHITECTURE.md, section 3).</summary>
+internal sealed class RotationLine(Todo.Services.RotationRow row, DateOnly today) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.T("rota.next", [("name", row.Next)]);
+        if (row.SkippedName is { } skipped) { h.Text(" · "); h.T("rota.away", [("name", skipped)]); }
+        if (row.LastBy is not { } by) { h.Text(" · "); h.T("rota.never"); return; }
+        h.Text(" · "); h.T("rota.last", [("name", by)]);
+        if (row.LastOn is not { } on) return;
+        h.Text(", ");
+        var ago = today.DayNumber - on.DayNumber;
+        if (ago <= 0) h.T("item.today"); else if (ago == 1) h.T("item.yesterday"); else h.Plural("item.ago", ago);
+    }
+}
+
+/// <summary>
+/// UI-RULES D7 (owner, 2026-12-09): no help line under a field. What a line would explain stands in the (i) beside the control, in the base's <see cref="InfoTip"/> (a popover, works without script). A field and its tip are one row.
+/// </summary>
+internal static class Tip
+{
+    /// <summary>The control with its tip beside it on one row; <paramref name="id"/> is unique on the page.</summary>
+    public static IComponent Beside(IComponent control, string id, string textKey) => new El(Tag.Div, new El(Tag.Div, control).Class("grow"), new InfoTip(id, textKey)).Class("cluster").Class("tip-row");
+
+    /// <summary>The tip of a card or a list alone, on a row of its own, with the links that belong to it.</summary>
+    public static IComponent Alone(string id, string textKey, params IComponent[] more) => new El(Tag.Div, [new InfoTip(id, textKey), .. more]).Class("cluster");
+}

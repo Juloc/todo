@@ -17,7 +17,7 @@ namespace Todo.Pages;
 // PERF-04: 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A10 and C7), so the page may write 140 kB
 [Budget(Kb = 140)]
 [Page("/items", "items.read")]
-public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne) : Page
+public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people) : Page
 {
     public const int Limit = 50;
     private ItemList _list = new(new Page<ItemRow>([], null), default);
@@ -29,6 +29,10 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne)
     private bool _canWrite;
     private string _here = "/items";
     private ItemView? _open;
+    private ItemView? _edit;               // ?edit=<id>: the dialog of that item over the list
+    private string? _new;                   // ?new=<kind>: the dialog of a new item over the list
+    private PersonRow[] _people = [];
+    private Guid _me;
 
     private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next) =>
     [
@@ -104,6 +108,15 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne)
         _list = result.Value;
         // the panel the address asks for: the same service and permission as the panel's own part; another person's item shows no panel and no error
         if (c.QueryGuid(TablePanel<ItemRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
+        // the dialog over the list (the owner's mockup "New"): a new item or the change of one; without script it is the same page, as the panel is
+        if (!_canWrite) return;
+        _new = c.Query("new") is "task" or "chore" or "list" or "project" ? c.Query("new") : null;
+        if (c.QueryGuid("edit") is { } editId && await c.Run(readOne, editId) is { Ok: true } edit) _edit = edit.Value;
+        if (_new is null && _edit is null) return;
+        _me = c.Caller?.UserId ?? Guid.Empty;
+        var p = await c.Run(people, new Base.Service.None());
+        if (!p.Ok) { c.Fail(p.Error!); return; }
+        _people = p.Value;
     }
 
     /// <summary>The address of the list with its filters, search and order kept; the table's own header links add the order, so a link to a header leaves <paramref name="withSort"/> off.</summary>
@@ -122,7 +135,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne)
 
     private static readonly TableMenu<ItemRow> MenuWrite = new(static r => r.Id,
         MenuItem.Link("items.open_page", "/items/" + TableMenu<ItemRow>.IdMark, Ic.Eye),
-        MenuItem.Link("common.edit", "/items/" + TableMenu<ItemRow>.IdMark + "/edit", Ic.Edit),
+        MenuItem.Link("common.edit", "/items?edit=" + TableMenu<ItemRow>.IdMark, Ic.Edit),
         MenuItem.Link("bulk.move", "/items/bulk/move?id=" + TableMenu<ItemRow>.IdMark, Ic.Calendar),
         MenuItem.Link("bulk.area", "/items/bulk/area?id=" + TableMenu<ItemRow>.IdMark, Ic.Grid),
         MenuItem.Link("bulk.person", "/items/bulk/person?id=" + TableMenu<ItemRow>.IdMark, Ic.User),
@@ -141,7 +154,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne)
         var filtered = _area is not null || _kind is not null || _query.Length > 0;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "items.none.title", "items.none.text", Address(null, null, null, withSort: false), "items.none.clear")
-            : new EmptyState(Ic.List, "items.empty.title", "items.empty.text", _canWrite ? "/items/new" : null, "items.new");
+            : new EmptyState(Ic.List, "items.empty.title", "items.empty.text", _canWrite ? "/items?new=task" : null, "items.new");
         // the ONE bar: the search keeps the filters and the order, then the kind and the area as chips with their numbers (a row that swipes on a phone)
         List<(string, string)> keep = [];
         if (_kind is not null) keep.Add(("kind", _kind));
@@ -173,9 +186,11 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne)
             RowMenu = _canWrite ? MenuWrite : MenuRead,
             Selection = _canWrite ? Choose : null,
         });
-        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _canWrite, back, _here));
+        if (_open is { } entry && _edit is null) page.Add(ItemPanel.Build(entry, _canWrite, back, _here));
+        if (_edit is { } mine) page.Add(ItemForm.Over("items.edit", "/items/" + mine.Item.Id.ToString("D") + "/edit", back, Form, _areas, mine, _people, _me, null));
+        else if (_new is not null) page.Add(ItemForm.Over("items.new", "/items/new", back, Form, _areas, null, _people, _me, _new));
         if (_canWrite && _list.Items.Items.Count > 0)
-            page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, SelectionForm = Choose.FormId, SelectionActions = Choose.PillActions() });
+            page.Add(new ActionBar(null, null, new LinkButton("/items?new=task", "items.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, SelectionForm = Choose.FormId, SelectionActions = Choose.PillActions() });
     }
 
     private void h_summary(PageBody page)

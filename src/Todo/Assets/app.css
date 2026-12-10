@@ -193,3 +193,6 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 @media (min-width: 900px) { .action-pill { max-width: min(900px, calc(100vw - var(--side-w) - var(--s6))); } }
 .lines-table .step-title { width: 99%; }
 .lines-table .row-btns .btn:hover, .line-list .btn:hover { color: var(--danger); }
+
+/* a phone: the four kinds fit in one row by their words (the owner's mockup "New" has no icons there) */
+@media (max-width: 599px) { .kind-choice .mini .icon { display: none; } }

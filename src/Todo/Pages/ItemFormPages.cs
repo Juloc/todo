@@ -1,6 +1,7 @@
 using Base.Service;
 using Base.Ui;
 using Todo.Ai;
+using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
 using Todo.Services;
@@ -155,6 +156,19 @@ internal static class ItemForm
 
     public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
     {
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, me, kindAsked);
+        return new DialogCard(titleKey, closeHref, [form], [], end, 'l');
+    }
+
+    /// <summary>The same dialog over the list (the owner's mockup "New"): the form and the foot are the same parts, only the frame differs (<see cref="OverSheet"/>).</summary>
+    public static OverSheet Over(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
+    {
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, me, kindAsked);
+        return new OverSheet(titleKey, closeHref, [form], end);
+    }
+
+    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
+    {
         const string id = "item-form";
         var i = v?.Item;
         var kind = i is not null ? KindOf(i) : kindAsked is "task" or "chore" or "list" or "project" ? kindAsked : "task";
@@ -223,7 +237,7 @@ internal static class ItemForm
             new DialogCols([.. left], [.. right]),
         };
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        return new DialogCard(titleKey, closeHref, [new Form(action, [.. fields]) { Id = id, Layout = "stack item-form" }], [],
-            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], 'l');
+        return (new Form(action, [.. fields]) { Id = id, Layout = "stack item-form" },
+            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
     }
 }

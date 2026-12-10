@@ -68,4 +68,24 @@ public class ListViewTests
         // under an area the side menu is the settings menu: the other areas stand in it, and the person's own sort and search are no part of it
         Assert.Contains("href=\"/settings/reminders\"", await PageAsync(kit, "/settings/areas", ben.Token));
     }
+
+    [Fact]
+    public async Task New_and_edit_open_as_a_dialog_over_the_list_and_another_persons_private_item_does_not()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var secret = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Private errand', current_date), ($3, null, 'Mop the floor', current_date)", secret, anna.Id, Guid.CreateVersion7());
+
+        var fresh = await PageAsync(kit, "/items?new=list", anna.Token);
+        Assert.Contains("class=\"sheet size-l\"", fresh);            // the base's own dialog (not as-page), the list is on the page behind it
+        Assert.Contains("Mop the floor", fresh);
+        Assert.Contains("action=\"/items/new\"", fresh);
+        Assert.DoesNotContain("class=\"sheet size-l\"", await PageAsync(kit, "/items", anna.Token));
+
+        var edit = await PageAsync(kit, $"/items?edit={secret}", anna.Token);
+        Assert.Contains($"action=\"/items/{secret}/edit\"", edit);
+        Assert.DoesNotContain("/edit\"", await PageAsync(kit, $"/items?edit={secret}", ben.Token));    // not his: no dialog, no error (DATA-03)
+    }
 }

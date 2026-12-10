@@ -99,4 +99,9 @@ Finish and review slice 1, then build slice 2 (a Sonnet build agent, brief from 
 ## Update 2026-12-09 (build agent, todo v2 mockups)
 
 - Built to the owner's mockups: Alle as explorer with bulk pill and panel, Eintrag in two columns, Neu with the kind switcher, settings group Familie (Personen table), German dates. Base **2.0.0-dev.47**; 377 tests green; pictures in `design/bilder/todo-v2-gebaut/`.
-- Open: Neu is not a dialog over the list (own page behind), the date field shows the browser's format, the Reihum card of the Personen page, help lines under fields on the Google, calendar, reminder and AI pages, `base/tools/check.sh` (no Docker here), page without script.
+- Open: `base/tools/check.sh` (no Docker here), page without script, Heute's richer parts of the mockup (suggestion strip, calendar chips, weekly card layout).
+
+## Update 2026-12-10 (build agent, gaps of the v2 mockups)
+
+- Neu/Edit are the base's own `.sheet` over the list (`/items?new=<kind>`, `/items?edit=<id>`: server-written, no script needed, close = link back; the stopgap `OverSheet`); the pages `/items/new` and `/{id}/edit` stay (Today, errors). Dates: the page is `lang="de"`; the native date field follows the browser, so pictures are shot with `--lang=de-DE`. D7: tips (i) instead of help lines on Google, Calendar, Reminders, AI. One "KI" area (todo's switches plus the base's three pages as tabs). "Reihum: wer ist dran" card on the Personen page. Right click on a chosen row with 2+ chosen opens the bulk menu. 378 tests green.
+- Base gaps told here: no dialog-over-page option in `DialogCard`; the settings menu always lists the foot place ("Einstellungen") as an entry; `AiTabs` has no slot for an app's tab and the base's place "AI" cannot be merged into an app area (todo holds its address with a menu-only place); no bulk menu in `Table`.

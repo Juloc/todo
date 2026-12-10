@@ -237,3 +237,50 @@ internal static class Family
 
     public static Error NotAPerson(string field) => new(ErrorKind.Invalid, "invalid", "That is not a person who may have this item.", new Dictionary<string, string> { [field] = Validator.NotValid });
 }
+
+/// <summary>One rotating chore for the family page: who is next today, who did it last and when, and who would be next if they were not away (null when nobody is skipped).</summary>
+public sealed record RotationRow(Guid ItemId, string Title, string Next, string? LastBy, DateOnly? LastOn, string? SkippedName);
+
+/// <summary>What the family page shows beside the people (the owner's mockup "People", 2026-12-09): the open rotating chores the reader sees, the person whose turn it is today and the last who did it. At most <see cref="Cap"/> chores.</summary>
+[NoTool("the family page shows it; an agent reads the rotation of an item through ReadItem")]
+public sealed class ReadRotations(Zones zones, TimeProvider time) : Service<None, RotationList>
+{
+    public const int Cap = 20;
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<RotationList>> Run(Call<None> c)
+    {
+        var today = Days.Today(zones, c.Caller, time);
+        var seats = new Dictionary<Guid, List<Seat>>();
+        var titles = new List<(Guid Id, string Title, string? LastBy, DateOnly? LastOn)>();
+        var batch = c.Sql.Batch();         // one trip: the seats with the last completion, and who is away today
+        var rows = batch.Add($"""
+            select i.id, i.title, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id),
+                   l.name, l.done_on
+            from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
+            left join lateral (select ku.name, k.done_on from completion k left join users ku on ku.id = k.done_by where k.item_id = i.id order by k.done_at desc limit 1) l on true
+            where {Visible.Item} and {Family.Person} and i.parent_id is null and i.state = 'open' and not i.paused
+            order by lower(i.title), i.id, r.sort limit {Cap * 12}
+            """, r => (Id: r.GetGuid(0), Title: r.GetString(1), Seat: new Seat(r.GetGuid(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5)),
+                LastBy: r.IsDBNull(6) ? null : r.GetString(6), LastOn: r.IsDBNull(7) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(7)), c.UserId);
+        var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $1",
+            r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today);
+        await batch.RunAsync(c.Ct);
+        foreach (var (id, title, seat, by, on) in rows.Items)
+        {
+            if (!seats.TryGetValue(id, out var list)) { seats[id] = list = []; titles.Add((id, title, by, on)); }
+            list.Add(seat);
+        }
+        var result = new List<RotationRow>(titles.Count);
+        foreach (var (id, title, by, on) in titles.Take(Cap))
+        {
+            var next = Rotation.Next(seats[id], away.Items, today);
+            var plain = Rotation.Next(seats[id], [], today);
+            if (next is null) continue;
+            result.Add(new RotationRow(id, title, next.Name ?? "", by, on, plain is not null && plain.User != next.User ? plain.Name : null));
+        }
+        return new RotationList([.. result], today);
+    }
+}
+
+public sealed record RotationList(RotationRow[] Rows, DateOnly Today);

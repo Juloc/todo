@@ -75,7 +75,7 @@ public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveIte
         if (_s is null)
         {
             page.Add(new Card("tai.card", new Form("/ai/new",
-                new FormControl("text", "tai.sentence", Form, maxLength: 400).Required().Hints("off").Hint("tai.sentence_hint"),
+                new FormControl("text", "tai.sentence", Form, maxLength: 400).Required().Hints("off").Placeholder("tai.sentence_hint"),
                 new HiddenField("step", "ask"),
                 new Button("tai.propose", ButtonKind.Primary) { IconName = Ic.Star })));
             return;
@@ -257,10 +257,13 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save) : Page
     public override void Define(PageBody page)
     {
         page.Title("aiset.title").Sub("aiset.sub").Layout("narrow stack");
+        // one "KI" area: todo's switches are the first tab, the base's pages the others (base gap: its own tab bar has no slot for an app's tab)
+        page.Add(new Tabs("aimenu.title", new NavLink("/settings/ai-todo", "aiset.tab", true, Ic.Star), new NavLink("/settings/ai-tools", "aimenu.tools", false, Ic.Bolt),
+            new NavLink("/settings/ai-activity", "aimenu.activity", false, Ic.Activity), new NavLink("/settings/access-tokens", "aimenu.tokens", false, Ic.Key)));
         if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off")));
         page.Add(new Card("aiset.card", new Form("/settings/ai-todo",
-            new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest, "aiset.suggest_hint"),
-            new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly, "aiset.weekly_hint")) { Id = "aiset-form" }));
+            Tip.Beside(new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest), "suggest-tip", "aiset.suggest_hint"),
+            Tip.Beside(new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly), "weekly-tip", "aiset.weekly_hint")) { Id = "aiset-form" }));
         page.Add(new El(Tag.P, new LinkButton("/settings/ai", "aiset.base", ButtonKind.Quiet)));
         // one save per area, in the pill (UI-26)
         page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "aiset-form", IconName = Ic.Check }) { Pill = true });
