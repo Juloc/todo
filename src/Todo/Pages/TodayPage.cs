@@ -11,18 +11,21 @@ namespace Todo.Pages;
 /// <summary>
 /// Today (B2, docs/ARCHITECTURE.md section 7): the week as a strip ("This week · dots = things due", each day a link), then the rows of the day shown: late first and marked, then due,
 /// then the done ones greyed with who and when; what is another person's turn is folded under "For others". One service call (one batch of two statements). A tick is a form post that leads back to <c>#item-&lt;id&gt;</c> with
-/// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); no script on this page.
+/// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); with script (<see cref="TickInPlace"/>) the tick and its undo update the page where it is.
 /// </summary>
 // PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne, ReadItemRow readRow) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
     private string _next = "/";
     private AiToday _ai = new(false, null);
     private ItemView? _open;
+    private ItemRow? _added;               // ?added=<id>: the item the capture line just made, for the line under the field
+    private DateOnly _addedToday;
+    private bool _addedAsked;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -35,6 +38,11 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
         if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
         // the panel the address asks for (a click on a row, written by the page itself without script, PAGE-01): the same service and permission as the panel's own part
         if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
+        if (_canWrite && c.QueryGuid("added") is { } addedId)
+        {
+            _addedAsked = true;
+            if (await c.Run(readRow, addedId) is { Ok: true } row && row.Value.Items.Items.Count > 0) { _added = row.Value.Items.Items[0]; _addedToday = row.Value.Today; }
+        }
     }
 
     /// <summary>The week as the base's <c>WeekStrip</c> wants it: each day a link to that day (<c>/?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
@@ -68,6 +76,9 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
         var main = new List<IComponent>();
         main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line"));
         if (_canWrite && isToday) main.Add(new CaptureBar(Form, "/"));
+        if (_added is { } added) main.Add(new CapturedLine(added, _addedToday));
+        else if (_addedAsked) main.Add(new Toast(new T("hint.captured")));
+        if (_canWrite) main.Add(new TickInPlace());
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<IComponent>();
         var openId = _open?.Item.Id;

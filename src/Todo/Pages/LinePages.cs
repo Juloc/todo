@@ -3,6 +3,7 @@ using Base.Service;
 using Base.Ui;
 using Todo.Components;
 using Todo.Data;
+using Todo.Logic;
 using Todo.Services;
 
 namespace Todo.Pages;
@@ -128,7 +129,37 @@ public sealed class CapturePage(CaptureItem capture) : Page
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var result = await c.Run(capture, new CaptureInput(form.Get("text")));
-        if (result.Ok) return PageResult.Redirect(Back.Path(form.Get("next")), "hint.captured");
+        if (result.Ok)
+        {
+            var to = Back.Path(form.Get("next"));
+            return PageResult.Redirect(to + (to.Contains('?') ? "&" : "?") + "added=" + result.Value.ToString("D"));
+        }
         return result.Error!.Fields is { Count: > 0 } ? PageResult.Redirect(Back.Path(form.Get("next")), "hint.capture_empty") : PageResult.From(result.Error!);
+    }
+}
+
+/// <summary>
+/// The line after a capture (in place, on Today): what was added and when it is due, with a link to the item. A hint cookie carries whole numbers only (nothing personal travels in it), so the title cannot go in it; the
+/// capture leads back with <c>?added=&lt;id&gt;</c> and the page reads the item like any other read (same permission, another person's private item shows nothing). The words come from <see cref="CaptureHint"/>.
+/// </summary>
+internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        new Toast(new What(row, today), new HintAction("/items/" + row.Id.ToString("D"), "hint.captured_view")).Write(ref h);
+    }
+
+    private sealed class What(ItemRow row, DateOnly today) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            string? day = null;
+            if (row.DueOn is { } due)
+            {
+                Span<char> b = stackalloc char[Format.BufferSize];
+                day = new string(b[..Format.ShortDate(b, due, today, h.Texts.Format)]);
+            }
+            h.T("hint.captured_what", "what", CaptureHint.What(row.Title, day, row.Time, row.AreaName));
+        }
     }
 }
