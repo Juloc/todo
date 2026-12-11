@@ -170,6 +170,7 @@ undo.take_title = Take this back?
 undo.take_text = The tick is taken back. It can be put back for ten minutes.
 undo.put_title = Put this back?
 undo.put_text = The completion comes back as it was.
+err.item = This item does not exist, or it was deleted.
 err.item.changed = This item changed meanwhile, perhaps on another device. Look again and decide once more.
 form.error.taken = This name is taken already.
 err.google.not_connected = Google is not connected.
