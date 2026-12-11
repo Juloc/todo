@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the production stack file (deploy/stack/docker-compose.yml) by the rules base's check-app.sh applies to the app's own Compose file (OPS-01, OPS-02),
 # plus what only a production file needs: no published port at all (the app sits on Caddy's external network "proxy", the database never does),
-# and an image tag equal to <Version> in Directory.Build.props.
+# and an image tag equal to <Version> in Directory.Build.props, or a dev tag (dev-<sha> of a dev image, <Version>-dev.N of a dev release); anything else is refused.
 # Usage: scripts/check-stack.sh            (CI runs it on every push; release.yml runs it before an image is built)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,7 +27,11 @@ top networks | grep -A1 -E '^  proxy:$' | grep -qE '^\s+external: true$' || bad 
 
 version="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props | head -1)"
 tag="$(sed -n 's|^\s*image: ghcr.io/juloc/todo:\(.*\)$|\1|p' "$f")"
-[ "$tag" = "$version" ] || bad OPS-05 "the stack pins todo:$tag, but Directory.Build.props says $version"
+dev_sha='^dev-[0-9a-f]{7,40}$'
+dev_n="^${version//./\\.}-dev\\.[0-9]+$"
+if [ "$tag" != "$version" ] && ! [[ "$tag" =~ $dev_sha ]] && ! [[ "$tag" =~ $dev_n ]]; then
+  bad OPS-05 "the stack pins todo:$tag, which is neither $version (Directory.Build.props), nor dev-<sha>, nor $version-dev.N"
+fi
 
-[ "$fail" = 0 ] && echo "stack file ok (todo:$version)"
+[ "$fail" = 0 ] && echo "stack file ok (todo:$tag)"
 exit "$fail"
