@@ -106,3 +106,14 @@ insert into person_plan (user_id) select id from users where name <> 'sam' and i
 insert into calendar_import (id, user_id, body) select '00000000-0000-7000-8000-000000000151', id,
   '{"version":1,"exportedAt":"2026-12-05T08:00:00Z","people":[{"id":"00000000-0000-7000-8000-00000000c001","name":"Sam"}],"areas":[],"tasks":[{"id":"00000000-0000-7000-8000-00000000e001","personId":"00000000-0000-7000-8000-00000000c001","title":"Sort the shed","note":"","minutes":30,"splittable":false,"priority":2,"state":"open","source":"hand","createdAt":"2026-11-01T10:00:00Z","updatedAt":"2026-11-01T10:00:00Z"}]}'
 from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1;
+
+-- Eingang and Demnächst (slice C): three open items without a day and without an area (the Eingang, one of them private to the test account), and one task in the next week.
+insert into item (id, owner_id, title, created_at)
+select v.id::uuid, case when v.mine then u.id else null end, v.title, now() - v.ago * interval '1 hour'
+from (values
+  ('00000000-0000-7000-8000-000000000161', false, 'Klempner anrufen', 2),
+  ('00000000-0000-7000-8000-000000000162', false, 'Geschenkideen für Oma sammeln', 26),
+  ('00000000-0000-7000-8000-000000000163', true, 'Urlaub planen', 50)) v(id, mine, title, ago)
+cross join lateral (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1) u;
+insert into item (id, owner_id, title, due_on)
+values ('00000000-0000-7000-8000-000000000164', null, 'Packliste Wochenendreise', current_date + 2);
