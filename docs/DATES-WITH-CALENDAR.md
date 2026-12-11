@@ -1,0 +1,27 @@
+# Dates shared by To-Do and Calendar (todo's view, 2026-12-11)
+
+To-Do and Calendar are one focus pair. This page is To-Do's proposal for how the two share dates; Calendar's chat writes its view beside it, and the owner decides. Nothing here is built yet beyond what section 9 of [ARCHITECTURE.md](ARCHITECTURE.md) already describes (the door `plannable` and `progress`).
+
+## The proposal: each date has one owner
+
+| Date | Means | Owned by | The other app |
+|---|---|---|---|
+| **Due** (`dueOn`, optional `dueTime`) | by when it must be done | To-Do | Calendar reads it and plans before it |
+| **Not before** (`notBefore`) | the earliest day it makes sense | To-Do | Calendar never plans earlier |
+| **Planned** (a slot, e.g. Thu 14:00 to 15:00) | when the person will do it | Calendar | To-Do shows it as a chip "im Kalender: Do. 14:00", read-only |
+| **Done** (a completion) | when it was done | whoever ticks first | the other app hears it (`progress done`, or the cursor of `plannable`) |
+
+- One source per date, so the two apps never fight over a value and nothing is copied back and forth.
+- A to-do with a time ("Klempner anrufen Freitag 18 Uhr") stays a to-do: Calendar shows it as a task at that time, not as an event of its own. Changing the time happens in To-Do (Calendar's click opens the item in To-Do's window).
+- An appointment ("Zahnarzt Do 10:00") belongs in Calendar, not in To-Do. The capture line of To-Do keeps working for tasks only; it does not create events.
+
+## What it needs
+
+- Calendar sends the planned slot with `progress planned` (`{sub, state: "planned", at, start, end}`); today `planned` is acknowledged and changes nothing. To-Do keeps the last slot per item and person (one small table) and shows the chip on Today, on the list and on the item. A new due date or a done item clears the slot.
+- Calendar shows To-Do's items by `dueOn`/`dueTime` from `plannable` and opens `/items/{id}` of To-Do on a click.
+
+## Other ways (for the owner's choice)
+
+1. **This proposal**: To-Do owns due dates, Calendar owns planned slots; each shows the other's read-only.
+2. **A to-do with a time becomes a calendar event** (Calendar owns the time once one is set). Simpler on the Calendar side, but the time then lives in two places and drifts.
+3. **Keep them apart**: Calendar reads due dates only, To-Do never shows planned slots. Least work, but the owner sees in To-Do nothing of what he planned.
