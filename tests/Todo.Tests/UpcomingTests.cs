@@ -65,6 +65,16 @@ public class UpcomingTests
     }
 
     [Fact]
+    public void The_page_never_holds_more_rows_than_its_cap_and_says_so()
+    {
+        var chores = Enumerable.Range(0, 60).Select(n => Chore("Chore " + n, new Rule("every", 1, "day", 0), "2026-12-11")).ToArray();
+        var view = UpcomingPlan.Plan(chores, Today, Today, false);
+        Assert.Equal(UpcomingPlan.MaxPageRows, view.Days.Sum(d => d.Rows.Length));
+        Assert.True(view.Capped);
+        Assert.Equal(TodayPlan.MaxRows, view.Days[0].Rows.Length);
+    }
+
+    [Fact]
     public void Ahead_counts_the_seven_days_after_today()
     {
         var plants = Chore("Water the plants", new Rule("every", 3, "day", 0), "2026-12-12");      // 12, 15, 18: three in 12..18

@@ -17,6 +17,9 @@ public static class UpcomingPlan
     /// <summary>How many days one page shows.</summary>
     public const int Span = 14;
 
+    /// <summary>At most this many rows on the whole page, the first days first (PERF-04: a row with its form costs about 1.8 kB); the page says so when it cuts.</summary>
+    public const int MaxPageRows = 80;
+
     /// <summary>The days after today that "Demnächst · n" on Today and the badge count.</summary>
     public const int AheadDays = 7;
 
@@ -56,6 +59,7 @@ public static class UpcomingPlan
         var strip = new PlanDay[7];
         for (var k = 0; k < 7; k++) strip[k] = new PlanDay(monday.AddDays(k), counts[k], monday.AddDays(k) == today, monday.AddDays(k) == start);
         var days = new UpcomingDay[Span];
+        var room = MaxPageRows;
         for (var k = 0; k < Span; k++)
         {
             var list = rows[k];
@@ -66,6 +70,8 @@ public static class UpcomingPlan
                 return string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase);
             });
             if (list.Count > TodayPlan.MaxRows) { list.RemoveRange(TodayPlan.MaxRows, list.Count - TodayPlan.MaxRows); capped = true; }
+            if (list.Count > room) { list.RemoveRange(room, list.Count - room); capped = true; }
+            room -= list.Count;
             days[k] = new UpcomingDay(start.AddDays(k), [.. list]);
         }
         return new UpcomingView(today, start, strip, days, todayOpen, Ahead(items, today), capped, inbox);
