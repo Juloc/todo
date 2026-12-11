@@ -16,11 +16,13 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem sav
     private PersonRow[] _people = [];
     private Guid _me;
     private string? _kind;
+    private DateOnly? _day;
 
     public override async ValueTask Load(PageContext c)
     {
         _me = c.Caller?.UserId ?? Guid.Empty;
         _kind = c.Query("kind");
+        _day = Days.Parse(c.Query("day"));      // ?day=2026-12-14: the due day the form starts with (the link under a day of Upcoming)
         var a = await c.Run(areas, new Base.Service.None());
         if (!a.Ok) { c.Fail(a.Error!); return; }
         _areas = a.Value;
@@ -40,7 +42,7 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem sav
         return PageResult.Redirect(at, "hint.saved");
     }
 
-    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _me, _kind));
+    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _me, _kind, _day));
 }
 
 /// <summary>Changing an item: the same form with what it holds, and the version it was read at (a change on another device meanwhile is 409).</summary>
@@ -154,9 +156,9 @@ internal static class ItemForm
     /// </summary>
     public static bool Foreign(ItemView? v) => v is not null && !v.Item.Household && !v.Mine;
 
-    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
+    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked, DateOnly? dayAsked = null)
     {
-        var (form, end) = Parts(action, closeHref, state, areas, v, people, me, kindAsked);
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, me, kindAsked, dayAsked);
         return new DialogCard(titleKey, closeHref, [form], [], end, 'l');
     }
 
@@ -167,7 +169,7 @@ internal static class ItemForm
         return new DialogCard(titleKey, closeHref, [form], [], end, 'l') { Over = true };
     }
 
-    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked)
+    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, string? kindAsked, DateOnly? dayAsked = null)
     {
         const string id = "item-form";
         var i = v?.Item;
@@ -202,8 +204,8 @@ internal static class ItemForm
         }
         else left.Add(new FormSelect("assignee", "form.assignee", state, [.. choices], i?.AssigneeId?.ToString("D") ?? ""));
         left.Add(new El(Tag.Div,
-            new El(Tag.Div, new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : "")).Class("when-notchore"),
-            new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: i?.StartsOn is { } s ? Days.Text(s) : "")).Class("when-chore"),
+            new El(Tag.Div, new FormControl("due", "form.due", state, ControlKind.Date, start: i?.DueOn is { } due ? Days.Text(due) : i is null && dayAsked is { } asked ? Days.Text(asked) : "")).Class("when-notchore"),
+            new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: i?.StartsOn is { } s ? Days.Text(s) : i is null && dayAsked is { } asked2 ? Days.Text(asked2) : "")).Class("when-chore"),
             new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
             new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600")).Class("form-trio"));
         left.Add(new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? ""));

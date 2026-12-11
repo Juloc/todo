@@ -48,7 +48,7 @@ public static class TodayPlan
     /// Today's strip and rows. An item that is another person's turn (<paramref name="me"/> is the caller) stands apart in <see cref="TodayView.Others"/> and counts neither in the strip nor in
     /// <see cref="TodayView.Open"/>; everything that is the person's own or nobody's in particular stays in <see cref="TodayView.Rows"/>.
     /// </summary>
-    public static TodayView Plan(IReadOnlyList<ItemRow> all, IReadOnlyList<CompletionRow> weekDone, DateOnly today, DateOnly day, bool capped, Guid me = default, RotationBook? book = null)
+    public static TodayView Plan(IReadOnlyList<ItemRow> all, IReadOnlyList<CompletionRow> weekDone, DateOnly today, DateOnly day, bool capped, Guid me = default, RotationBook? book = null, int inbox = 0)
     {
         book ??= RotationBook.Empty;
         var monday = ItemStats.Monday(day);
@@ -96,6 +96,6 @@ public static class TodayPlan
             if (a.Item.Time != b.Item.Time) return a.Item.Time is null ? 1 : b.Item.Time is null ? -1 : a.Item.Time.Value.CompareTo(b.Item.Time.Value);   // timed first, by the time; the rest by title
             return string.Compare(a.Item.Title, b.Item.Title, StringComparison.CurrentCultureIgnoreCase);
         });
-        return new TodayView(today, day, strip, rows.ToArray(), open_, capped, otherRows.ToArray(), othersOpen, weekDone.Count);
+        return new TodayView(today, day, strip, rows.ToArray(), open_, capped, otherRows.ToArray(), othersOpen, weekDone.Count, UpcomingPlan.Ahead(all, today), inbox);
     }
 }

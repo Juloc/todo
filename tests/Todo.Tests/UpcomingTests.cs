@@ -1,0 +1,116 @@
+using System.Net;
+using Todo.Data;
+using Todo.Logic;
+
+namespace Todo.Tests;
+
+/// <summary>Demnächst and Eingang (docs/PLAN-daily-use.md, slice C): the day groups of the 14 days, the window, the inbox rule; and, against PostgreSQL, that the inbox never shows another person's private item.</summary>
+public class UpcomingTests
+{
+    private static DateOnly D(string s) => DateOnly.Parse(s);
+    private static readonly DateOnly Today = D("2026-12-11");        // a Friday
+
+    private static ItemRow Chore(string title, Rule rule, string starts, string? lastDone = null, string? lastDue = null) =>
+        new(Guid.NewGuid(), title, true, null, null, rule, D(starts), null, null, "open", false, 1, lastDone is null ? null : D(lastDone), lastDue is null ? null : D(lastDue));
+
+    private static ItemRow Task(string title, string? due, string? area = null, bool paused = false) =>
+        new(Guid.NewGuid(), title, true, area, null, null, null, due is null ? null : D(due), null, "open", paused, 1, null, null);
+
+    private static string[] Titles(UpcomingView v, string day) => [.. v.Days.Single(d => d.Day == D(day)).Rows.Select(r => r.Item.Title)];
+
+    [Fact]
+    public void A_chores_next_occurrences_land_on_their_days_and_empty_days_stay_empty()
+    {
+        var plants = Chore("Water the plants", new Rule("every", 3, "day", 0), "2026-12-12");      // 12, 15, 18, 21, 24
+        var tax = Task("Call the tax office", "2026-12-11");
+        var photos = Task("Sort the photos", "2026-12-20");
+        var view = UpcomingPlan.Plan([plants, tax, photos], Today, Today, false);
+        Assert.Equal(14, view.Days.Length);
+        Assert.Equal(Today, view.Days[0].Day);
+        Assert.Equal(D("2026-12-24"), view.Days[13].Day);
+        Assert.Equal(["Call the tax office"], Titles(view, "2026-12-11"));
+        Assert.Equal(["Water the plants"], Titles(view, "2026-12-12"));
+        Assert.Empty(Titles(view, "2026-12-13"));
+        Assert.Equal(["Water the plants"], Titles(view, "2026-12-15"));
+        Assert.Equal(["Sort the photos"], Titles(view, "2026-12-20"));
+        Assert.Equal(["Water the plants"], Titles(view, "2026-12-24"));
+    }
+
+    [Fact]
+    public void A_late_item_stands_on_today_only_and_an_item_without_a_day_nowhere()
+    {
+        var late = Task("Pay the invoice", "2026-12-08");
+        var none = Task("Some time", null);
+        var view = UpcomingPlan.Plan([late, none], Today, Today, false);
+        Assert.Equal(["Pay the invoice"], Titles(view, "2026-12-11"));
+        Assert.Equal(3, view.Days[0].Rows[0].LateDays);
+        Assert.All(view.Days.Skip(1), d => Assert.Empty(d.Rows));
+        Assert.Equal(1, view.TodayOpen);
+        Assert.Equal(0, view.Ahead);
+    }
+
+    [Fact]
+    public void The_window_moves_with_its_start_and_never_starts_in_the_past()
+    {
+        var photos = Task("Sort the photos", "2026-12-28");
+        var later = UpcomingPlan.Plan([photos], Today, UpcomingPlan.Start(Today, D("2026-12-25")), false);
+        Assert.Equal(D("2026-12-25"), later.Days[0].Day);
+        Assert.Equal(["Sort the photos"], Titles(later, "2026-12-28"));
+        Assert.Equal(Today, UpcomingPlan.Start(Today, D("2026-12-01")));
+        Assert.Equal(Today, UpcomingPlan.Start(Today, null));
+        Assert.Equal(Today, UpcomingPlan.Start(Today, D("2030-01-01")));
+        // the strip is the week of the start (Mon 21 Dec to Sun 27 Dec) and the day shown is the start
+        Assert.Equal(D("2026-12-21"), later.Strip[0].Day);
+        Assert.True(later.Strip[4].IsShown);
+    }
+
+    [Fact]
+    public void Ahead_counts_the_seven_days_after_today()
+    {
+        var plants = Chore("Water the plants", new Rule("every", 3, "day", 0), "2026-12-12");      // 12, 15, 18: three in 12..18
+        var today = Task("Today's", "2026-12-11");
+        var edge = Task("On the eighth day", "2026-12-19");
+        var inside = Task("On the seventh day", "2026-12-18");
+        Assert.Equal(4, UpcomingPlan.Ahead([plants, today, edge, inside], Today));
+    }
+
+    [Fact]
+    public void The_inbox_holds_only_open_items_without_a_day_a_rule_an_area_or_a_pause()
+    {
+        Assert.True(Inbox.Matches(Task("Call the plumber", null)));
+        Assert.False(Inbox.Matches(Task("Has a day", "2026-12-12")));
+        Assert.False(Inbox.Matches(Task("Has an area", null, area: "Kitchen")));
+        Assert.False(Inbox.Matches(Task("Paused", null, paused: true)));
+        Assert.False(Inbox.Matches(Chore("Comes back", new Rule("every", 3, "day", 0), "2026-12-12")));
+        Assert.False(Inbox.Matches(Task("Done", null) with { State = "done" }));
+    }
+
+    [Fact]
+    public async Task The_inbox_page_lists_the_newest_first_and_never_another_persons_private_item()
+    {
+        await using var kit = await AppKit.StartAsync();
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var area = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name, icon) values ($1, null, 'Kitchen', 'home')", area);
+        async Task Add(string title, Guid? owner, Guid? inArea, string? due, int minutesAgo) =>
+            await kit.SqlAsync("insert into item (id, owner_id, area_id, title, due_on, created_at) values ($1, $2, $3, $4, $5::date, now() - $6 * interval '1 minute')", Guid.CreateVersion7(), owner, inArea, title, due, minutesAgo);
+        await Add("Old household note", null, null, null, 30);
+        await Add("New household note", null, null, null, 5);
+        await Add("Annas private note", anna.Id, null, null, 10);
+        await Add("Has an area", null, area, null, 1);
+        await Add("Has a day", null, null, "2026-12-30", 1);
+
+        var ben_ = await (await kit.Client.SendAsync(kit.Get("/inbox", ben.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("New household note", ben_);
+        Assert.Contains("Old household note", ben_);
+        Assert.DoesNotContain("Annas private note", ben_);
+        Assert.DoesNotContain("Has an area", ben_);
+        Assert.DoesNotContain("Has a day", ben_);
+        Assert.True(ben_.IndexOf("New household note", StringComparison.Ordinal) < ben_.IndexOf("Old household note", StringComparison.Ordinal));
+
+        var annas = await (await kit.Client.SendAsync(kit.Get("/inbox", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("Annas private note", annas);
+        Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/upcoming", ben.Token))).StatusCode);
+    }
+}
