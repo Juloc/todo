@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: the image is published as `ghcr.io/juloc/todo` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 - **The family.** A private item can be **shared** with chosen people of the household: they see it, tick it and edit it; only its owner deletes it, changes who it is shared with, or makes it the household's. Any item can be **given to a person**: it stands on that person's Today, and the others see it folded under "For others" (they can still tick it). A chore can **take turns**: whoever did it the fewest times, and is not away, is next; a tie goes to the first in the list. The item page shows **who did it how often** (the last 30 days and the last 12 months), who is next and who is away.
 - **Away** (person menu): any adult marks any adult away from a day to a day; chores that take turns skip them on those days.
 - Todo's migration only adds (`005_family.sql`).
