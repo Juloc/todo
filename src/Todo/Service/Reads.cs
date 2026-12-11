@@ -36,6 +36,9 @@ internal static class ItemSql
         left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         """;
 
+    /// <summary>The Eingang (inbox): open items of the top level without a day, a rule, an area or a pause (docs/PLAN-daily-use.md, "Small decisions"); the condition for an item of the alias <c>i</c>. <see cref="Inbox.Matches"/> is the same rule in memory.</summary>
+    public const string InboxWhere = "i.parent_id is null and i.state = 'open' and not i.paused and i.rule_kind is null and i.due_on is null and i.area_id is null";
+
     public static ItemRow Read(NpgsqlDataReader r) => new(
         r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
         r.IsDBNull(5) ? null : new Rule(r.GetString(5), r.GetInt16(6), r.GetString(7), r.IsDBNull(8) ? 0 : r.GetInt16(8)),
@@ -82,13 +85,14 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
     internal static async Task<TodayView> ReadAsync(SqlScope sql, Guid userId, DateOnly today, DateOnly day, CancellationToken ct)
     {
         var d = await LoadAsync(sql, userId, today, day, ct);
-        return TodayPlan.Plan(d.Items, d.Done, today, day, d.Capped, userId, d.Book);
+        return TodayPlan.Plan(d.Items, d.Done, today, day, d.Capped, userId, d.Book, d.Inbox);
     }
 
     /// <summary>What <see cref="ReadAsync"/> plans from: the open items due by the end of the day's week, the week's completions and the rotation book (the reminders look at the items themselves for a turn that moved).</summary>
     internal static async Task<TodayData> LoadAsync(SqlScope sql, Guid userId, DateOnly today, DateOnly day, CancellationToken ct)
     {
         var monday = ItemStats.Monday(day);
+        var reach = monday.AddDays(6) > today.AddDays(UpcomingPlan.AheadDays) ? monday.AddDays(6) : today.AddDays(UpcomingPlan.AheadDays);      // "Demnächst · n" on Today and the menu's badge look a week past today
         var batch = sql.Batch();
         var open = batch.Add($"""
             select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id), (select count(*)::int from item l where l.parent_id = i.id and l.state = 'done'),
@@ -96,7 +100,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
             order by i.id limit $3
-            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), Google = r.GetBoolean(ItemSql.Width + 2) }, userId, monday.AddDays(6), Cap + 1);
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), Google = r.GetBoolean(ItemSql.Width + 2) }, userId, reach, Cap + 1);
         // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
         var steps = batch.Add($"""
             select {ItemSql.Columns}, p.title, p.due_on, (select count(*)::int from item e where e.parent_id = i.parent_id and (e.position, e.id) <= (i.position, i.id)),
@@ -109,7 +113,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3
             """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today,
-                StepNo = r.GetInt32(ItemSql.Width + 2), StepOf = r.GetInt32(ItemSql.Width + 3), Google = r.GetBoolean(ItemSql.Width + 4) }, userId, monday.AddDays(6), Cap + 1);
+                StepNo = r.GetInt32(ItemSql.Width + 2), StepOf = r.GetInt32(ItemSql.Width + 3), Google = r.GetBoolean(ItemSql.Width + 4) }, userId, reach, Cap + 1);
         var done = batch.Add($"""
             select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
             where {Visible.Item} and k.done_on between $2 and $3 order by k.done_at
@@ -122,6 +126,8 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), userId);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today, monday.AddDays(6));
+        // the Eingang's count for the menu: the same rule as the page (Logic/Inbox, ReadInbox)
+        var inbox = batch.Add($"select count(*)::int from item i where {Visible.Item} and {ItemSql.InboxWhere}", r => r.GetInt32(0), userId);
         await batch.RunAsync(ct);
         var items = open.Items;
         var capped = items.Count > Cap;
@@ -139,11 +145,11 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             }
             book = new RotationBook(bySeat, away.Items);
         }
-        return new TodayData(items, done.Items, book, capped);
+        return new TodayData(items, done.Items, book, capped, inbox.Items.Count > 0 ? inbox.Items[0] : 0);
     }
 }
 
-internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, RotationBook Book, bool Capped);
+internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, RotationBook Book, bool Capped, int Inbox = 0);
 
 /// <param name="After">The cursor (the lower-case title and the id of the last row), or null for the first page.</param>
 /// <param name="Area">Only items of this area, or null.</param>

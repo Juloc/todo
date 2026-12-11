@@ -92,6 +92,9 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
             groups.Add(new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
                 _canWrite ? "/items/new" : null, "items.new"));
         main.Add(new El(Tag.Div, [.. groups]).Class("today-groups"));
+        // slice C: the next seven days folded to one line under the day's groups, a link to Demnächst; and the menu's counts from what this page read
+        if (isToday) main.Add(new El(Tag.A, new Icon(Ic.Clock), new Say("up.folded", ("n", N(_view.Ahead)))).Class("up-folded").Set(Attr.Href, "/upcoming"));
+        page.Badge("/inbox", MenuBadge.Of(_view.Inbox)).Badge("/", MenuBadge.Of(_view.Open)).Badge("/upcoming", MenuBadge.Of(_view.Ahead));
 
         var side = new List<IComponent>
         {

@@ -35,13 +35,15 @@ public static class TodoHost
         Icon = "check",
         AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
-        // the menu (UI-10, UI-12 to UI-16): Today and all items; the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
+        // the menu (UI-10, UI-12 to UI-16): Eingang, Today, Upcoming and all items (base cannot leave one place out of the phone's pill: the pill swipes); the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
         // in the group "Todo", so the side menu switches to them under every settings page and a phone lists them (the base adds System and Me after them)
         // ONE entry "KI": todo's switches are the first tab of the base's AI area (decision 439)
         AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.Star),
         Places =
         [
-            new("/", "nav.today", "clock", "items.read"),
+            new("/inbox", "nav.inbox", "inbox", "items.read"),
+            new("/", "nav.today", "check-circle", "items.read"),
+            new("/upcoming", "nav.upcoming", "clock", "items.read"),
             new("/items", "nav.all", "list", "items.read"),
             new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
             new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),

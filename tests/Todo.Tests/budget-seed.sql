@@ -21,6 +21,11 @@ with areas as (
          case when g % 4 = 0 then current_date + (g % 30) - 10 else null end
   from generate_series(1, 10000) g
   returning id
+), inbox as (
+  insert into item (id, owner_id, title)      -- no day, no area, no rule: the Eingang (60, so its 50-row cap shows)
+  select gen_random_uuid(), case when g % 2 = 0 then null else $1::uuid end, 'Inbox ' || g
+  from generate_series(1, 60) g
+  returning id
 )
 insert into completion (id, item_id, done_by, done_on, done_at, source)
 select gen_random_uuid(), i.id, $1::uuid, current_date - (n % 400)::int, now() - ((n % 400)::int * interval '1 day'), 'tap'

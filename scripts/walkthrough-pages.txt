@@ -75,3 +75,6 @@
 /items/bulk/delete?id=00000000-0000-7000-8000-000000000111
 /items?panel=00000000-0000-7000-8000-000000000111
 /people
+# Eingang and Demnächst (slice C): the window moved, and the new-item form started with a day
+/upcoming?day=2026-12-25
+/items/new?kind=task&day=2026-12-14

@@ -64,7 +64,7 @@ public sealed record TodayRow(ItemRow Item, DateOnly Due, int LateDays, Completi
 /// Today: the person's today, the day shown, the seven days of its week, the rows of the day (late first, then due, then done) and, folded, the rows that are another person's turn
 /// (<see cref="Others"/>; <see cref="OthersOpen"/> counts them all, <see cref="Rows"/> and the strip are the person's own and everybody's).
 /// </summary>
-public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen, int WeekDone = 0);
+public sealed record TodayView(DateOnly Today, DateOnly Day, PlanDay[] Strip, TodayRow[] Rows, int Open, bool Capped, TodayRow[] Others, int OthersOpen, int WeekDone = 0, int Ahead = 0, int Inbox = 0);
 
 /// <summary>One square of the year: the week starting on <see cref="Monday"/>, and the tone of who did it most that week (0: not done, 1 to 3: a person of the legend).</summary>
 public readonly record struct WeekSquare(DateOnly Monday, int Tone, int Times);

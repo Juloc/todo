@@ -1,0 +1,4 @@
+/* the folded line under the day's groups: "Demnächst · n", a link to /upcoming (slice C) */
+.up-folded { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); color: var(--text-2); font-size: var(--text-m); text-decoration: none; }
+.up-folded:hover { color: var(--text); }
+.up-folded .icon, .up-folded svg { width: 18px; height: 18px; }
