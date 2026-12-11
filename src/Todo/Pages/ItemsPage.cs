@@ -173,6 +173,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
         var openId = _open?.Item.Id;
         var back = Address(_kind, _area, null);
+        if (_canWrite) page.Add(new TickInPlace());
         page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here), "items.empty.title")
         {
             LabelKey = "items.title",
