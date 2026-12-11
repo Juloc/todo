@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="de" data-radius="round" data-density="airy" data-font="inter-tight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To-Do: Alltag am Handy (Mockup 2026-12-11)</title>
+<!-- Mockup only. It uses base's real tokens (colours, radii, font), so light and dark are the app's own. Made-up data. -->
+<link rel="stylesheet" href="../../base/src/Base.Ui/Kit/tokens.css">
+<style>
+  body { margin: 0; background: #8a8a94; font-family: var(--font); padding: 24px; }
+  h2.cap { font: 600 15px/1.3 system-ui; color: #fff; margin: 32px 0 12px; }
+  .row-of { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .phone { width: 375px; height: 812px; border-radius: 28px; overflow: hidden; position: relative; background: var(--bg); color: var(--text); box-shadow: 0 8px 30px #0004; }
+  .phone.light { color-scheme: light; } .phone.dark { color-scheme: dark; }
+  .wide { width: 1200px; height: 560px; border-radius: 14px; overflow: hidden; position: relative; background: var(--bg); color: var(--text); display: flex; box-shadow: 0 8px 30px #0004; }
+  .wide.light { color-scheme: light; } .wide.dark { color-scheme: dark; }
+  .label { font: 500 12px system-ui; color: #fff; margin-bottom: 6px; }
+  .scroll { position: absolute; inset: 0; overflow: hidden; padding: 0 12px 120px; }
+  .bar { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+  .bar .app { font-weight: 700; font-size: 17px; flex: 1; display: flex; gap: 8px; align-items: center; }
+  .sq { width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); display: grid; place-items: center; font-size: 14px; }
+  .av { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-size: 12px; color: var(--text-2); }
+  h1 { font: 500 34px/1.1 var(--font); margin: 6px 0 2px; letter-spacing: -0.02em; }
+  .day { color: var(--text-2); font-size: 14px; margin-bottom: 12px; }
+  .capture { display: flex; gap: 8px; margin-bottom: 14px; }
+  .capture .in { flex: 1; height: 44px; border-radius: var(--r-field); background: var(--field); display: flex; align-items: center; padding: 0 14px; color: var(--text-3); font-size: 15px; }
+  .capture .go { width: 44px; height: 44px; border-radius: 50%; background: var(--text); color: var(--bg); display: grid; place-items: center; font-size: 22px; }
+  .card { background: var(--surface); border-radius: var(--r-card); padding: 6px 0; margin-bottom: 12px; }
+  .ghead { display: flex; justify-content: space-between; padding: 10px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+  .item { display: flex; gap: 12px; padding: 9px 16px; align-items: flex-start; }
+  .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--text-3); margin-top: 1px; box-sizing: border-box; }
+  .tick.late { border-color: var(--danger); }
+  .tick.done { border: none; background: var(--accent); display: grid; place-items: center; color: var(--on-accent); font-size: 14px; font-weight: 700; }
+  .t { font-size: 16px; font-weight: 600; line-height: 1.3; }
+  .t.done { text-decoration: line-through; color: var(--text-3); font-weight: 500; }
+  .m { font-size: 13px; color: var(--text-2); margin-top: 2px; line-height: 1.35; }
+  .late-t { color: var(--danger); font-weight: 600; }
+  .chip-time { color: var(--accent); font-weight: 600; }
+  .fold { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; font-size: 15px; font-weight: 600; }
+  .fold .n { color: var(--text-2); font-weight: 500; }
+  .sub { font-size: 12px; color: var(--text-2); padding: 8px 16px 2px; font-weight: 600; }
+  .nav { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; background: var(--surface); border-radius: 999px; padding: 6px; box-shadow: 0 4px 18px #0003; }
+  .nav span { padding: 8px 14px; border-radius: 999px; font-size: 12px; color: var(--text-2); }
+  .nav span.on { background: var(--text); color: var(--bg); }
+  .toast { position: absolute; left: 12px; right: 12px; bottom: 80px; background: var(--text); color: var(--bg); border-radius: 16px; padding: 12px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center; }
+  .toast b { flex: 1; font-weight: 500; } .toast a { font-weight: 700; }
+  .note { font-size: 15px; line-height: 1.45; color: var(--text); padding: 4px 16px 12px; }
+  .facts { display: grid; grid-template-columns: 110px 1fr; row-gap: 10px; padding: 6px 16px 14px; font-size: 15px; }
+  .facts dt { color: var(--text-2); } .facts dd { margin: 0; font-weight: 500; }
+  .actbar { position: absolute; left: 12px; right: 12px; bottom: 84px; display: flex; gap: 8px; }
+  .btn { height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; font-weight: 600; padding: 0 18px; background: var(--surface); box-shadow: 0 2px 10px #0002; }
+  .btn.go { background: var(--text); color: var(--bg); flex: 1; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 16px 8px; }
+  .pill { white-space: nowrap; flex: none; font-size: 13px; padding: 5px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+  .pill.on { background: var(--text); color: var(--bg); }
+  .pill.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
+  .search { margin: 10px 16px 8px; height: 40px; border-radius: var(--r-field); background: var(--field); display: flex; align-items: center; padding: 0 12px; color: var(--text-3); font-size: 14px; }
+  .fab { position: absolute; right: 16px; bottom: 84px; height: 48px; padding: 0 18px; border-radius: 999px; background: var(--text); color: var(--bg); display: flex; align-items: center; font-weight: 600; gap: 6px; box-shadow: 0 4px 14px #0004; }
+  .sheet { position: absolute; inset: 40px 0 0; background: var(--surface); border-radius: 24px 24px 0 0; padding: 14px 16px; box-shadow: 0 -6px 30px #0003; }
+  .sheet h3 { margin: 4px 0 14px; font-size: 22px; font-weight: 600; display: flex; justify-content: space-between; }
+  .flabel { font-size: 13px; color: var(--text-2); margin: 12px 0 6px; }
+  .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; font-size: 13px; }
+  .seg span { flex: 1; text-align: center; padding: 7px 0; border-radius: 999px; color: var(--text-2); }
+  .seg span.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 4px #0002; }
+  .field { height: 44px; border-radius: var(--r-field); background: var(--field); display: flex; align-items: center; padding: 0 14px; font-size: 15px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .more { margin-top: 16px; padding: 12px 0; border-top: 1px solid var(--hair, #8883); display: flex; justify-content: space-between; color: var(--text-2); font-size: 15px; }
+  .sheetfoot { position: absolute; left: 16px; right: 16px; bottom: 20px; display: flex; gap: 10px; }
+  .callout { position: absolute; background: #ffd84d; color: #222; font: 600 11px/1.3 system-ui; padding: 4px 7px; border-radius: 6px; box-shadow: 0 2px 6px #0003; max-width: 170px; }
+  /* wide */
+  .side { width: 210px; padding: 16px 10px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .side .it { padding: 9px 12px; border-radius: 12px; color: var(--text-2); } .side .it.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  .wmain { flex: 1; min-width: 0; padding: 18px 28px; display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 20px; align-content: start; }
+  table.w { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.w th { text-align: left; font-size: 12px; color: var(--text-2); font-weight: 500; padding: 6px 8px; }
+  table.w td { padding: 9px 8px; vertical-align: middle; }
+  table.w td.ti { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+  table.w .k { color: var(--text-3); font-weight: 400; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<h2 class="cap">1 · Heute am Handy: Kreis klarer, Abhaken ohne Springen, Meldung sagt wann, „Demnächst“ darunter</h2>
+<div class="row-of">
+<script>
+// the same phone twice, light and dark (mockup only)
+</script>
+</div>
+
+<template id="today">
+  <div class="scroll">
+    <div class="bar"><div class="app"><span class="sq">✓</span>Todo</div><span>🔔</span><span class="av">T</span></div>
+    <h1>Heute</h1>
+    <div class="day">Fr., 11. Dez. · 5 offen, 1 überfällig</div>
+    <div class="capture"><div class="in">Klempner anrufen Freitag 18 Uhr</div><div class="go">+</div></div>
+    <div class="card">
+      <div class="ghead"><span>Überfällig</span><span>1</span></div>
+      <div class="item"><span class="tick late"></span><div><div class="t">Betten in allen Zimmern neu beziehen, auch im Gästezimmer</div><div class="m"><span class="late-t">30 Tage zu spät</span> · ↻ alle 2 Wochen · Wohnzimmer</div></div></div>
+      <div class="ghead"><span>Heute</span><span>4</span></div>
+      <div class="item"><span class="tick"></span><div><div class="t">Autoversicherung erneuern</div><div class="m">Wohnzimmer · für tester</div></div></div>
+      <div class="item"><span class="tick"></span><div><div class="t">Blumen gießen</div><div class="m">↻ alle 3 Tage · Wohnzimmer</div></div></div>
+      <div class="item"><span class="tick"></span><div><div class="t">Finanzamt anrufen</div><div class="m"><span class="chip-time">16:00</span> · Papiere · Privat</div></div></div>
+      <div class="item"><span class="tick done">✓</span><div><div class="t done">Bad putzen</div><div class="m">erledigt von tester · 21:39</div></div></div>
+    </div>
+    <div class="card">
+      <div class="fold"><span>Demnächst</span><span class="n">6 ▾</span></div>
+      <div class="sub">Morgen, Sa.</div>
+      <div class="item"><span class="tick"></span><div><div class="t">Müll rausbringen</div><div class="m"><span class="chip-time">18:00</span> · Küche</div></div></div>
+      <div class="sub">So., 13. Dez.</div>
+      <div class="item"><span class="tick"></span><div><div class="t">Packliste Wochenendreise</div><div class="m">Checkliste 1 von 3</div></div></div>
+    </div>
+  </div>
+  <div class="toast"><b>Hinzugefügt: Müll rausbringen · Sa., 18:00 · Küche</b><a>Ansehen</a></div>
+  <div class="nav"><span class="on">Heute</span><span>Alle</span><span>Einstellungen</span></div>
+</template>
+
+<h2 class="cap">2 · Eintrag am Handy: Notiz und Angaben oben, Knöpfe unten fest, Verlauf eingeklappt</h2>
+<div class="row-of" id="r2"></div>
+<template id="item">
+  <div class="scroll">
+    <div class="bar"><div class="app">‹ &nbsp;Bad putzen</div><span>🔔</span><span class="av">T</span></div>
+    <div class="pills" style="padding:4px 4px 12px"><span class="pill">↻ Hausarbeit</span><span class="pill danger">1 Tag zu spät</span></div>
+    <div class="card">
+      <div class="note">Waschbecken, Dusche, Spiegel und Boden.</div>
+      <dl class="facts">
+        <dt>Fällig</dt><dd>Do., 10. Dez.</dd>
+        <dt>Wiederholung</dt><dd>7 Tage nach dem letzten Mal</dd>
+        <dt>Bereich</dt><dd>Bad</dd>
+        <dt>Für</dt><dd>Haushalt</dd>
+        <dt>Dauer</dt><dd>45 Min.</dd>
+      </dl>
+    </div>
+    <div class="card"><div class="fold"><span>Verlauf</span><span class="n">zuletzt Do., 3. Dez. · 8 ▸</span></div></div>
+    <div class="card"><div class="fold"><span>Schritte mit KI</span><span class="n">▸</span></div></div>
+  </div>
+  <div class="actbar"><div class="btn go">✓ Erledigt</div><div class="btn">✎</div><div class="btn">⋯</div></div>
+  <div class="nav"><span>Heute</span><span class="on">Alle</span><span>Einstellungen</span></div>
+</template>
+
+<h2 class="cap">3 · „Alle“ am Handy: Titel ganz, Stand als Wort, Filter in einer Zeile; 4 · Neu: kurz, Tag-Knöpfe, „Mehr“ eingeklappt</h2>
+<div class="row-of" id="r3"></div>
+<template id="all">
+  <div class="scroll">
+    <div class="bar"><div class="app"><span class="sq">✓</span>Todo</div><span>🔔</span><span class="av">T</span></div>
+    <h1>Alle</h1>
+    <div class="day">17 Einträge · 2 überfällig</div>
+    <div class="card">
+      <div class="search">⌕ &nbsp;Im Titel suchen</div>
+      <div class="pills" style="flex-wrap:nowrap;overflow:hidden"><span class="pill on">Alle</span><span class="pill">Aufgaben 7</span><span class="pill">Hausarbeit 8</span><span class="pill">Listen 1</span><span class="pill">Bereich ▾</span></div>
+      <div class="item"><span class="tick late"></span><div><div class="t">Betten in allen Zimmern neu beziehen, auch im Gästezimmer</div><div class="m"><span class="late-t">Überfällig</span> · ↻ alle 2 Wochen · Wohnzimmer</div></div></div>
+      <div class="item"><span class="tick late"></span><div><div class="t">Treppe saugen</div><div class="m"><span class="late-t">Überfällig</span> · reihum · für sam</div></div></div>
+      <div class="item"><span class="tick"></span><div><div class="t">Autoversicherung erneuern</div><div class="m">Heute · für tester</div></div></div>
+      <div class="item"><span class="tick done">✓</span><div><div class="t done">Bad putzen</div><div class="m">Erledigt · nächstes Mal Fr., 18. Dez.</div></div></div>
+      <div class="item"><span class="tick"></span><div><div class="t">Müll rausbringen</div><div class="m">Sa., 12. Dez., 18:00 · Küche</div></div></div>
+      <div class="item"><span class="tick"></span><div><div class="t">Samen für das Frühjahr bestellen</div><div class="m">Mo., 14. Dez. · Garten</div></div></div>
+    </div>
+  </div>
+  <div class="fab">+ Neu</div>
+  <div class="nav"><span>Heute</span><span class="on">Alle</span><span>Einstellungen</span></div>
+</template>
+<template id="new">
+  <div class="sheet">
+    <h3><span>Neu</span><span style="color:var(--text-2)">✕</span></h3>
+    <div class="seg"><span class="on">Aufgabe</span><span>Hausarbeit</span><span>Checkliste</span><span>Projekt</span></div>
+    <div class="flabel">Titel</div><div class="field" style="box-shadow:0 0 0 2px var(--accent)">Klempner anrufen|</div>
+    <div class="flabel">Tag</div>
+    <div class="pills" style="padding:0"><span class="pill">Heute</span><span class="pill on">Morgen</span><span class="pill">Wochenende</span><span class="pill">Nächste Woche</span><span class="pill">Datum …</span></div>
+    <div class="two"><div><div class="flabel">Uhrzeit</div><div class="field" style="color:var(--text-3)">ohne</div></div><div><div class="flabel">Bereich</div><div class="field">Kein Bereich ▾</div></div></div>
+    <div class="flabel">Für wen</div><div class="seg"><span class="on">Haushalt</span><span>Mir</span><span>Person ▾</span></div>
+    <div class="more"><span>Mehr: Notiz, Dauer, Planung, Erinnerung</span><span>▸</span></div>
+    <div class="sheetfoot"><div class="btn" style="flex:1">Abbrechen</div><div class="btn go">✓ Anlegen</div></div>
+  </div>
+</template>
+
+<h2 class="cap">5 · Breit (Computer, Fenster im Desk): Titel bekommt den Platz, keine doppelten Spalten Art und Stand</h2>
+<div id="r5"></div>
+<template id="wide">
+  <div class="side"><div class="it on">Heute</div><div class="it">Alle</div><div style="flex:1"></div><div class="it">Einstellungen</div></div>
+  <div class="wmain">
+    <div>
+      <h1>Heute</h1><div class="day">Fr., 11. Dez. · 5 offen, 1 überfällig</div>
+      <div class="capture"><div class="in">Klempner anrufen Freitag 18 Uhr</div><div class="btn" style="flex:none;height:44px;white-space:nowrap;background:var(--text);color:var(--bg)">Hinzufügen</div></div>
+      <div class="card" style="padding:6px 8px">
+        <table class="w">
+          <tr><th>Überfällig</th><th>Fällig</th><th>Bereich</th><th>Für</th></tr>
+          <tr><td class="ti"><span class="tick late"></span>Betten in allen Zimmern neu beziehen, auch im Gästezimmer und in den Kinderzimmern <span class="k">↻</span></td><td class="late-t">30 Tage zu spät</td><td>Wohnzimmer</td><td>Haushalt</td></tr>
+          <tr><th>Heute</th><th></th><th></th><th></th></tr>
+          <tr><td class="ti"><span class="tick"></span>Autoversicherung erneuern</td><td>heute</td><td>Wohnzimmer</td><td>tester</td></tr>
+          <tr><td class="ti"><span class="tick"></span>Blumen gießen <span class="k">↻</span></td><td>heute</td><td>Wohnzimmer</td><td>Haushalt</td></tr>
+          <tr><td class="ti"><span class="tick"></span>Finanzamt anrufen</td><td class="chip-time">16:00</td><td>Papiere</td><td>Privat</td></tr>
+          <tr><td class="ti"><span class="tick done">✓</span><span class="t done" style="font-size:14px">Bad putzen</span></td><td>21:39</td><td>Bad</td><td>tester</td></tr>
+          <tr><th>Demnächst ▾</th><th></th><th></th><th></th></tr>
+          <tr><td class="ti"><span class="tick"></span>Müll rausbringen</td><td>Sa., 18:00</td><td>Küche</td><td>Haushalt</td></tr>
+        </table>
+      </div>
+    </div>
+    <div><div class="card" style="padding:14px;height:150px"><div class="ghead" style="padding:0">Diese Woche</div></div><div class="card" style="padding:14px;height:110px"><div class="ghead" style="padding:0">Die Zahlen</div></div></div>
+  </div>
+</template>
+
+<script>
+  // put each template into a light and a dark frame
+  const put = (tpl, where, cls) => ['light', 'dark'].forEach(s => {
+    const w = document.createElement('div');
+    w.innerHTML = '<div class="label">' + (s === 'light' ? 'hell' : 'dunkel') + '</div>';
+    const f = document.createElement('div'); f.className = cls + ' ' + s;
+    f.append(document.getElementById(tpl).content.cloneNode(true)); w.append(f); where.append(w);
+  });
+  const first = document.querySelector('.row-of');
+  put('today', first, 'phone');
+  put('item', document.getElementById('r2'), 'phone');
+  const r3 = document.getElementById('r3');
+  put('all', r3, 'phone'); put('new', r3, 'phone');
+  const r5 = document.getElementById('r5'); r5.className = 'row-of'; r5.style.flexDirection = 'column';
+  put('wide', r5, 'wide');
+</script>
+</body>
+</html>
