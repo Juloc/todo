@@ -80,6 +80,8 @@ public static class TodoHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
+        builder.Services.AddSingleton<Components.TodoBadges>();
+        builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (Eingang, Heute), from memory
         builder.AddReminders();         // docs/ARCHITECTURE.md, section 10: the round that queues reminders for the hub, and its worker
         builder.AddAi();                // docs/ARCHITECTURE.md, section 13: the door to the base's HubAi, the weekly card's round and its worker
         builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the Tasks client, the sync and its worker (the connect doors are the base's: BaseAppOptions.Outside)

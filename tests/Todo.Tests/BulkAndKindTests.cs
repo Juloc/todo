@@ -85,11 +85,11 @@ public class BulkAndKindTests
         Assert.Equal("1/30/true/2030-05-01/true", await kit.SqlAsync(row));
         var id = (Guid)(await kit.SqlAsync("select id from item where title = 'Prune roses'"))!;
 
-        // the edit dialog shows the values (visible fields, no fold), and a save that sends them back keeps them
+        // the edit dialog shows the values (in "Mehr", which starts open because they are set), and a save that sends them back keeps them
         var html = await (await kit.Client.SendAsync(kit.Get($"/items?edit={id}", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("name=\"min_part\"", html);
         Assert.Contains("value=\"2030-05-01\"", html);
-        Assert.DoesNotContain("form-more", html);
+        Assert.Contains("class=\"form-more\" open", html);
 
         // an edit that changes them: priority last, no piece size, not cut, no date, reminders on
         var edit = await kit.PostAsync($"/items/{id}/edit", anna.Token, ("title", "Prune roses"), ("whose", "household"), ("minutes", "90"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("priority", "3"));

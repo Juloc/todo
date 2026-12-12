@@ -53,6 +53,8 @@ public static class UpcomingPlan
                 var mine = turn.Id is not { } who || who == me;
                 if (d == today && mine) todayOpen++;
                 if (d >= monday && d <= monday.AddDays(6) && mine) counts[d.DayNumber - monday.DayNumber]++;
+                // a late chore stands on Today; here it shows once, on its next day (not again today as late)
+                if (d == today && due < today && i.Rule is not null) continue;
                 if (d >= start && d <= end) rows[d.DayNumber - start.DayNumber].Add(new TodayRow(i, d == today && due < today ? due : d, d == today && due < today ? today.DayNumber - due.DayNumber : 0, null, turn.Id, turn.Name));
             }
         }

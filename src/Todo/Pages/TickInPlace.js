@@ -55,7 +55,9 @@ addEventListener('submit', async (e) => {
       document.querySelector('.toasts')?.remove();
       document.body.append(document.importNode(toast, true));
     }
+    // restore the place now, after the layout of the swapped rows, and once more on the next frame (a later layout, the toast, may have moved it)
     scrollTo(x, y);
+    requestAnimationFrame(() => { scrollTo(x, y); requestAnimationFrame(() => scrollTo(x, y)); });
   } catch {
     location.assign(answer.url);
   } finally {

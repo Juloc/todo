@@ -15,7 +15,7 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows a day over 14 days at about 1 kB a row, so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/upcoming", "items.read")]
-public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne) : Page
+public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges badges) : Page
 {
     private UpcomingView _view = new(default, default, [], [], 0, 0, false);
     private int _inbox;
@@ -30,6 +30,7 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         _inbox = _view.Inbox;
+        badges.Set(c.Caller?.UserId ?? Guid.Empty, _inbox, _view.TodayOpen);
         _next = _view.Start == _view.Today ? "/upcoming" : "/upcoming?day=" + Days.Text(_view.Start);
         if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
     }
@@ -48,12 +49,12 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne) : Page
     public override void Define(PageBody page)
     {
         page.Title("up.title").Layout("stack");
-        page.Badge("/inbox", MenuBadge.Of(_inbox)).Badge("/", MenuBadge.Of(_view.TodayOpen)).Badge("/upcoming", MenuBadge.Of(_view.Ahead));
         var main = new List<IComponent>
         {
             new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line"),
             new WeekStrip("up.week_label", Week(_view.Strip)),
         };
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar()); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var days = new List<IComponent>();
         var openId = _open?.Item.Id;
