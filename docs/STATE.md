@@ -18,4 +18,4 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Stopgaps for base (marked `stopgap for base`)
 
-Post-and-swap (`TickInPlace.js`), page title in the phone top bar, add bar above the pill, two-digit pill badge, bottom sheet (quick add). Base gaps were sent to the JulOS chief on 2026-12-12.
+Post-and-swap (`TickInPlace.js`), page title in the phone top bar, add bar above the pill, two-digit pill badge, bottom sheet (quick add). Base gaps were sent to the base chief on 2026-12-12.
