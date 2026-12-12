@@ -37,6 +37,8 @@ Done when: the quick-add sheet matches v3; labels can be made, set, filtered and
 
 **E. Dates with Calendar (later, needs the Calendar chat):** `progress planned` with `start`/`end` stored per item and person; chip "im Kalender: Do. 14:00" on rows and the item. Built only after Calendar's side is agreed.
 
+**F. "Send as task" from Calendar (after D, asked by the Calendar chief on 2026-12-12):** `POST /api/v1/items` in `PlanDoor`, scope `plan`, body `{sub, ref, title, dueOn?, dueTime?, minutes?, note?}`; idempotent by (app, ref) (a unique row per app and ref); the item is private to that person, without area, so it lands in Eingang; 201 `{id, version}`, 200 on a repeat, 404 when the person's switch is off or unknown, 400 on a bad field. Tests: idempotence, the switch, another person's `sub` never writes into someone else's list. Shape sent to the Calendar chat; built as told unless it asks for more fields.
+
 ## After each slice
 
 The chief reads the diff, runs the app with the walkthrough seed, looks at 375 and 1440 in light and dark, then merges into `daily-use`. After D: `base/tools/check.sh` green, merge into `dev`, dev tag `v0.7.0-dev.N` (the image workflow builds it), deploy the stack on the server, look at it in the JulOS desk window, report.
