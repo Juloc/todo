@@ -87,6 +87,8 @@ public static class TodoHost
         builder.AddAi();                // docs/ARCHITECTURE.md, section 13: the door to the base's HubAi, the weekly card's round and its worker
         builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the Tasks client, the sync and its worker (the connect doors are the base's: BaseAppOptions.Outside)
         var app = builder.Build();
+        var badges = app.Services.GetRequiredService<Components.TodoBadges>();
+        app.Use(async (context, next) => { await next(); if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) badges.Touch(); });      // a write makes the menu's counts older than it (TodoBadges.Ensure)
         app.UseBase();
         app.MapBase();
         return app;

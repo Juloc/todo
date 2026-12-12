@@ -13,7 +13,7 @@ internal static class TodayTable
     [
         new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, today, labels ?? RowLabels.None)) { Wrap = true },
         new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true },
-        new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true },
+        new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true },
         new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true },
     ];
 
@@ -72,6 +72,9 @@ internal static class TodayTable
         h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); Icon.Write(ref h, Ic.Globe); h.Text("Google"); h.Close(Tag.Span);
     }
 
+    /// <summary>The side panel of a row: the panel part knows which list it opens from (<c>?from=</c>), so its Done and its close stay on that list and never jump to All (F18).</summary>
+    public static TablePanel<TodayRow> Panel(string next, Guid? openId) => new("/items/", "/panel?from=" + Uri.EscapeDataString(next), static r => r.Item.Id) { IsOpen = r => r.Item.Id == openId };
+
     /// <summary>One group: its head (the name and the count) and its table. Only the first table shows its column heads (<paramref name="first"/>).</summary>
     public static IComponent Group(string titleKey, TodayRow[] rows, DateOnly today, DateOnly day, string next, Guid? openId, bool first, RowLabels? labels = null) =>
         new El(Tag.Section,
@@ -81,7 +84,7 @@ internal static class TodayTable
                 LabelKey = titleKey,
                 Explorer = true,
                 Key = "today",
-                Panel = new TablePanel<TodayRow>("/items/", "/panel", static r => r.Item.Id) { IsOpen = r => r.Item.Id == openId },
+                Panel = Panel(next, openId),
             }).Class("today-group").Class(first ? "first" : "later").Class(titleKey == "today.g.late" ? "late" : "plain");
 }
 

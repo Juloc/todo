@@ -26,7 +26,10 @@
 .today-group-head .count { color: var(--text-3); font-weight: 500; }
 .today-group.later .table.rich thead th { height: 0; padding-block: 0; font-size: 0; line-height: 0; overflow: hidden; }
 .tick-cell { display: flex; align-items: flex-start; gap: 14px; min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
-.tick-cell:target { background: var(--accent-soft); border-radius: var(--r-field); }
+.tick-cell:target { background: var(--surface-2); border-radius: var(--r-field); }
+/* the row just changed (:target) or opened must stay readable in dark: theme tokens only, no second layer of the soft accent on top of the opened row (F20) */
+.t-row.opened .tick-cell:target { background: none; }
+.tick-cell:target .tick-title.done { color: var(--text-2); }
 .tick-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
 .tick-title { font-size: 16px; line-height: 1.3; font-weight: 400; overflow-wrap: anywhere; }
 .tick-title.done { color: var(--text-3); text-decoration: line-through; }
@@ -53,47 +56,51 @@
 .tick-button.done::before { background: var(--accent-fill); box-shadow: none; }
 @media (hover: hover) { .tick-button:not(.done):hover::before { background: color-mix(in oklch, var(--accent-ink) 14%, transparent); box-shadow: inset 0 0 0 2px var(--text-3); } }
 @container t-table (max-width: 639px) {
+  .table.rich tr.t-row .tick-cell { min-height: 44px; }
+  .table.rich tr.t-row .tick-cell:not(:has(.tick-sub:not(:empty))) { align-items: center; }
   .table.rich tr.t-row { padding: 11px 18px; border-top: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid color-mix(in oklch, var(--text) 7%, transparent); }
   .table.rich tr.t-row:last-child { border-bottom: 0; }
   .table.rich tr.t-row.opened { background: var(--accent-soft); }
 }
 /* a wide table: dense rows of 36 px (UI-17: 32 to 36), a hairline under each, no tint; Titel | Fällig | Bereich | Für */
+@media not (pointer: coarse) {
 @container t-table (min-width: 640px) {
-  .tick-cell { align-items: center; gap: 10px; }
-  .tick-button { margin-top: 0; width: 18px; height: 18px; }
-  .tick-button::before { width: 18px; height: 18px; box-shadow: inset 0 0 0 1.5px var(--text-3); }
-  .tick-cell.p1 .tick-button:not(.done)::before { box-shadow: inset 0 0 0 1.5px var(--danger); }
-  .tick-cell.p3 .tick-button:not(.done)::before { box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
-  .tick-button .icon { width: 12px; height: 12px; }
-  .tick-button::after { inset: -8px; }
-  .tick-main { flex-direction: row; align-items: center; gap: 6px; overflow: hidden; }
-  .tick-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .tick-sub { display: none; }
-  .tick-under { display: inline; flex: none; color: var(--text-2); }
-  .tick-rule { display: inline-flex; flex: none; color: var(--text-3); }
-  .tick-rule .icon { width: 14px; height: 14px; }
-  .t-explorer .table-wrap { padding: 0; }
-  .t-explorer .table.rich { table-layout: fixed; }
-  .t-explorer .table.rich td { height: 36px; padding: 0 12px 0 24px; border-bottom: 1px solid color-mix(in oklch, var(--text) 6%, transparent); }
-  .t-explorer .table.rich td.c-title { padding-left: 24px; }
-  .t-explorer .table.rich td ~ td { padding-left: 0; padding-right: 12px; }
-  .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: none; }
-  .t-explorer .table.rich tr.t-row:hover > td { background: var(--surface-1); }
-  .t-explorer .table.rich tr.t-row:is(.opened, .selected) > td { background: var(--accent-soft); }
-  .t-explorer .table.rich tr.t-row > td:first-child, .t-explorer .table.rich tr.t-row > td:last-child { border-radius: 0; }
-  .t-explorer .table.rich td.c-col { color: var(--text-2); font-size: 13px; white-space: nowrap; }
-  .t-explorer .table.rich td.c-col .late-text, .t-explorer .table.rich td.c-col .tm { font-weight: 500; }
-  .t-explorer .table.rich th.c-title { width: auto; }
-  .t-explorer .table.rich th:nth-child(2) { width: 132px; }
-  .t-explorer .table.rich th:nth-child(3) { width: 108px; }
-  .t-explorer .table.rich th:nth-child(4) { width: 96px; }
-  /* All has the check box column first: its columns are one further on */
-  b-table[data-key="items"] .table.rich th:nth-child(2) { width: auto; }
-  b-table[data-key="items"] .table.rich th:nth-child(3) { width: 132px; }
-  b-table[data-key="items"] .table.rich th:nth-child(4) { width: 108px; }
-  b-table[data-key="items"] .table.rich th:nth-child(5) { width: 96px; }
-  .t-explorer .table.rich th { padding-left: 0; padding-right: 12px; }
-  .t-explorer .table.rich th.c-title { padding-left: 24px; }
+   .tick-cell { align-items: center; gap: 10px; }
+   .tick-button { margin-top: 0; width: 18px; height: 18px; }
+   .tick-button::before { width: 18px; height: 18px; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+   .tick-cell.p1 .tick-button:not(.done)::before { box-shadow: inset 0 0 0 1.5px var(--danger); }
+   .tick-cell.p3 .tick-button:not(.done)::before { box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+   .tick-button .icon { width: 12px; height: 12px; }
+   .tick-button::after { inset: -8px; }
+   .tick-main { flex-direction: row; align-items: center; gap: 6px; overflow: hidden; }
+   .tick-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+   .tick-sub { display: none; }
+   .tick-under { display: inline; flex: none; color: var(--text-2); }
+   .tick-rule { display: inline-flex; flex: none; color: var(--text-3); }
+   .tick-rule .icon { width: 14px; height: 14px; }
+   .t-explorer .table-wrap { padding: 0; }
+   .t-explorer .table.rich { table-layout: fixed; }
+   .t-explorer .table.rich td { height: 36px; padding: 0 12px 0 24px; border-bottom: 1px solid color-mix(in oklch, var(--text) 6%, transparent); }
+   .t-explorer .table.rich td.c-title { padding-left: 24px; }
+   .t-explorer .table.rich td ~ td { padding-left: 0; padding-right: 12px; }
+   .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: none; }
+   .t-explorer .table.rich tr.t-row:hover > td { background: var(--surface-1); }
+   .t-explorer .table.rich tr.t-row:is(.opened, .selected) > td { background: var(--accent-soft); }
+   .t-explorer .table.rich tr.t-row > td:first-child, .t-explorer .table.rich tr.t-row > td:last-child { border-radius: 0; }
+   .t-explorer .table.rich td.c-col { color: var(--text-2); font-size: 13px; white-space: nowrap; }
+   .t-explorer .table.rich td.c-col .late-text, .t-explorer .table.rich td.c-col .tm { font-weight: 500; }
+   .t-explorer .table.rich th.c-title { width: auto; }
+   .t-explorer .table.rich th:nth-child(2) { width: 132px; }
+   .t-explorer .table.rich th:nth-child(3) { width: 108px; }
+   .t-explorer .table.rich th:nth-child(4) { width: 96px; }
+   /* All has the check box column first: its columns are one further on */
+   b-table[data-key="items"] .table.rich th:nth-child(2) { width: auto; }
+   b-table[data-key="items"] .table.rich th:nth-child(3) { width: 132px; }
+   b-table[data-key="items"] .table.rich th:nth-child(4) { width: 108px; }
+   b-table[data-key="items"] .table.rich th:nth-child(5) { width: 96px; }
+   .t-explorer .table.rich th { padding-left: 0; padding-right: 12px; }
+   .t-explorer .table.rich th.c-title { padding-left: 24px; }
+ }
 }
 @container today (min-width: 640px) {
   .today-groups { padding: var(--s2) 0; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--sh); }
@@ -103,7 +110,32 @@
   .today-group-head .count::before { content: "· "; }
 }
 /* a table narrowed by the open item panel: the area column goes first so the title keeps its room */
-@container t-table (min-width: 640px) and (max-width: 699px) { b-table:not([data-key="items"]) .table.rich :is(th, td):nth-child(3) { display: none; } }
+@container t-table (min-width: 640px) and (max-width: 699px) {
+  b-table:not([data-key="items"]) .table.rich :is(th, td):nth-child(3), b-table[data-key="items"] .table.rich :is(th, td):nth-child(4) { display: none; }
+}
+
+/* a finger (F01, F26): the ring stays 22 px and has an invisible hit area of 44 px; a wide touch screen (a tablet) keeps the rows of a phone (the title with its meta line, comfortable height), the dense 36 px table is for a mouse */
+@media (pointer: coarse) {
+  .tick-button::after { inset: -12px; }
+  @container t-table (min-width: 640px) {
+    .t-explorer .table-wrap { padding: 0; }
+    .t-explorer .table.rich { table-layout: fixed; }
+    .t-explorer .table.rich :is(th, td):not(.c-title, .c-sel) { display: none; }
+    .t-explorer .table.rich td { height: auto; min-height: 56px; padding: 11px 18px; border-bottom: 1px solid color-mix(in oklch, var(--text) 7%, transparent); }
+    .t-explorer .table.rich td.c-title, .t-explorer .table.rich th.c-title { padding-left: 18px; }
+    .t-explorer .table.rich td.c-title .t-text { overflow: visible; white-space: normal; }     /* the base clips the cell's text; the ring's hit area reaches out of it */
+    .today-groups .table.rich thead, .up-days .table.rich thead, .up-wrap .table.rich thead { display: none; }     /* the lists of days have no head on a phone either; All keeps its head, it sorts */
+    .t-explorer .table.rich td.c-sel { padding: 0 0 0 18px; }
+    .t-explorer .table.rich th { padding: 0 18px; }
+    .t-explorer .table.rich th.c-title { width: auto; }
+    .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: none; }
+    .t-explorer .table.rich tr.t-row > td:first-child, .t-explorer .table.rich tr.t-row > td:last-child { border-radius: 0; }
+    .t-explorer .table.rich tr.t-row:is(.opened, .selected) > td { background: var(--accent-soft); }
+    .tick-labels { display: none; }
+    .table.rich tr.t-row .tick-cell { min-height: 44px; align-items: flex-start; gap: 14px; }
+    .tick-cell:not(:has(.tick-sub:not(:empty))) { align-items: center; }
+  }
+}
 
 /* one item: its head, the three labelled values, the two buttons, the history */
 .item-head p { margin: 0; }
@@ -326,8 +358,8 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 .label-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .label-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .label-checks .cat-dot { margin-right: 2px; }
-@container t-table (min-width: 640px) {
-  .tick-labels { display: inline-flex; flex: none; gap: 4px; }
+@media not (pointer: coarse) {
+  @container t-table (min-width: 640px) { .tick-labels { display: inline-flex; flex: none; gap: 4px; } }
 }
 
 /* stopgap for base: the quick-add sheet (a bottom sheet; v3 ".qa"). A link to #quick-add shows it (:target), so without script it is a plain form; QuickAdd.js marks the words and fills the chips. A wide screen has the add row instead */
@@ -357,6 +389,18 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .day-choice .mini { grid-auto-flow: row; }
 }
 
+/* the panel of an item opens at once (F05): the base fades it in over about a second, and on a phone the list shows through it as a second layer of text */
+.side-panel { animation-duration: 90ms; }
+
+/* All on a phone (F08, F09): the filters wrap in rows (one row per group, an active chip is always in view) instead of three small side-scrolling strips; the add bar above the pill replaces the floating New button, and it steps aside while rows are chosen */
+@media (max-width: 899px) {
+  .action-bar:not(.selecting) a.btn[href="/items?new=task"] { display: none; }
+  body:has(b-table.selecting) .add-bar { display: none; }
+}
+@container t-table (max-width: 639px) {
+  .t-explorer .table-bar .chips.swipe { flex: 1 1 100%; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .t-explorer .table-bar .chips.swipe .chip { flex: none; }
+}
 /* stopgap for base (kit.css hint-away): a faded toast kept `visibility: visible` and took the taps of the bar under it (F11). A second animation of 0 s hides it exactly when the fade ends. */
 .toast.hint { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards, hint-gone 0s linear 6.3s forwards; }
 .toast.hint.has-action { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 12s forwards, hint-gone 0s linear 12.3s forwards; }

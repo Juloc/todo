@@ -14,6 +14,18 @@ if (new URL(location.href).searchParams.has('added')) {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 
+// the menu's counts (Eingang, Heute: the side menu and the pill of a phone) are not in a part; each link's badge is taken over from the answer (F03, F10); a count that fell to nothing has no badge there, so the old one goes
+function syncBadges(next) {
+  for (const link of document.querySelectorAll('nav a[href], .tab[href]')) {
+    const fresh = [...next.querySelectorAll('nav a[href], .tab[href]')].find((a) => a.getAttribute('href') === link.getAttribute('href') && a.className === link.className);
+    if (!fresh) continue;
+    const was = link.querySelector('.nav-badge'), now = fresh.querySelector('.nav-badge');
+    if (was && now) was.replaceWith(document.importNode(now, true));
+    else if (was) was.remove();
+    else if (now) (link.querySelector('.tab-pill') ?? link).append(document.importNode(now, true));
+  }
+}
+
 let busy = false;
 
 addEventListener('submit', async (e) => {
@@ -50,6 +62,7 @@ addEventListener('submit', async (e) => {
       swapped++;
     }
     if (!swapped) throw new Error('nothing to swap');
+    syncBadges(next);
     const toast = next.querySelector('.toasts');
     if (toast) {
       document.querySelector('.toasts')?.remove();
