@@ -373,3 +373,8 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 
 /* the remove button of a label or an area sits under its sentence, not on it (F27) */
 .remove-row { margin-top: var(--s3); }
+
+/* the steps of a project stand in the page, not in a box with its own scroll bar (F31); a new line lands in the middle of the screen, not under the top bar (F30) */
+.steps-wrap { overflow: visible; }
+.line-list .row, .steps-table tr { scroll-margin-top: 40vh; }
+.steps-table .row-btns .menu-wrap { display: inline-block; }

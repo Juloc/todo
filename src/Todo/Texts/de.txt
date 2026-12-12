@@ -740,3 +740,5 @@ areas.remove_text = Der Bereich ist weg, die Einträge bleiben ({n}), ohne Berei
 areas.edit = Bereich ändern
 areas.save = Speichern
 labels.remove = Das Label entfernen
+lines.step_menu = Mehr zu diesem Schritt
+lines.none_yet = Noch keine Zeilen

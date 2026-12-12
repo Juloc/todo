@@ -297,7 +297,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
         if (monthStart < yearStart) yearStart = monthStart;       // the twelve month squares reach back to the first of the month a year ago
         var batch = c.Sql.Batch();
         var head = batch.Add($"""
-            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k where k.item_id = i.id), i.priority, i.min_part_minutes, i.splittable, i.not_before, i.no_reminder
+            select {ItemSql.Columns}, i.note, a.id, i.owner_id = $1, (select count(*)::int from completion k join item ki on ki.id = k.item_id where ki.id = i.id or ki.parent_id = i.id), i.priority, i.min_part_minutes, i.splittable, i.not_before, i.no_reminder
             from item i {ItemSql.CallerJoins} where {Visible.Item} and i.id = $2
             """, r => new Head(ItemSql.Read(r), r.GetString(ItemSql.Width), r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), !r.IsDBNull(ItemSql.Width + 2) && r.GetBoolean(ItemSql.Width + 2), r.GetInt32(ItemSql.Width + 3),
                 new ItemPlanning(r.GetInt16(ItemSql.Width + 4), r.IsDBNull(ItemSql.Width + 5) ? null : r.GetInt16(ItemSql.Width + 5), r.GetBoolean(ItemSql.Width + 6), r.IsDBNull(ItemSql.Width + 7) ? null : r.GetFieldValue<DateOnly>(ItemSql.Width + 7), r.GetBoolean(ItemSql.Width + 8))), c.UserId, c.In);
@@ -334,7 +334,8 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
         var due = TodayPlan.Due(h.Item);
         var (weeks, legend) = ItemStats.Year(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today);
         var last = done.Count > 0 ? done[0] : null;
-        return new ItemView(h.Item, h.Note, h.AreaId, today, h.Item.State == "open" ? due : null, due is { } d && d < today && h.Item.State == "open" ? today.DayNumber - d.DayNumber : 0,
+        var shown = h.Item with { LinesTotal = lines.Items.Count, LinesDone = lines.Items.Count(l => l.State == "done") };      // F29: the page's progress counts its own lines
+        return new ItemView(shown, h.Note, h.AreaId, today, h.Item.State == "open" ? due : null, due is { } d && d < today && h.Item.State == "open" ? today.DayNumber - d.DayNumber : 0,
             last, ItemStats.UsualGap(gaps.Items, today), ItemStats.CountIn(done.ConvertAll(k => k.DoneOn), today, 30), h.Total, weeks, legend,
             done.Count > 20 ? done.GetRange(0, 20).ToArray() : done.ToArray(), h.Mine,
             ItemStats.PerPerson(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), shared.Items.ToArray(), seats.Items.ToArray(),

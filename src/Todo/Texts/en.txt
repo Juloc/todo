@@ -740,3 +740,5 @@ areas.remove_text = The area goes, its items stay ({n}), without an area. This c
 areas.edit = Change the area
 areas.save = Save
 labels.remove = Remove the label
+lines.step_menu = More for this step
+lines.none_yet = No lines yet
