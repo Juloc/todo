@@ -15,8 +15,8 @@ namespace Todo.Pages;
 /// rows chosen "Done, Move, Area, Person, Delete" (<see cref="BulkPage"/>). By title the list is paged by cursor (LIST-01); another order reads the household's items (up to <see cref="ListItems.SortCap"/>) and orders them.
 /// </summary>
 // PERF-04: 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A11 and C7), so the page may write 140 kB
-// the rows' labels and the label chips are one more trip (ReadRowExtras), so the page may make four trips
-[Budget(Kb = 140, Trips = 4)]
+// the rows' labels and the label chips are one more trip (ReadRowExtras), so the page may make four trips; with ?panel= it reads the item for the side panel too: four calls, five trips
+[Budget(Kb = 140, Calls = 4, Trips = 5)]
 [Page("/items", "items.read")]
 public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people, ReadRowExtras readExtras) : Page
 {

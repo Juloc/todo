@@ -120,7 +120,7 @@ public sealed class LabelEditPage(ListLabels labels, SaveLabel save) : Page
         page.Add(new Card("labels.edit", new Form("/settings/labels/" + _label.Id.ToString("D"),
             new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax, start: _label.Name).Required().Hints("off"),
             new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, _label.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "label-form" }));
-        page.Add(new ActionBar(null, null, new Button("labels.save", ButtonKind.Primary) { FormId = "label-form" }) { Pill = true });
+        page.Add(new ActionBar(null, null, new Button("labels.save", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Check }) { Pill = true });
     }
 }
 

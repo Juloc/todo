@@ -55,8 +55,8 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
 }
 
 /// <summary>Changing an item: the same form with what it holds, and the version it was read at (a change on another device meanwhile is 409).</summary>
-// PERF-04: four reads of the form (areas, people, labels, the item), one more than the default: the labels are a list of their own
-[Budget(Calls = 4, Trips = 4)]
+// PERF-04: four reads of the form (areas, people, labels, the item), one more than the default: the labels are a list of their own; the item's read is a batch with its labels, one trip more (five)
+[Budget(Calls = 4, Trips = 5)]
 [Page("/items/{id:guid}/edit", "items.write")]
 public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, ReadItem read, SaveItem save, Zones zones, TimeProvider time) : Page
 {
