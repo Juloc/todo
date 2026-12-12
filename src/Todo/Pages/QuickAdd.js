@@ -116,7 +116,6 @@ if (sheet && input && form && chipsEl) {
     return { w, marks };
   }
 
-  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const mirror = document.createElement('div');
   mirror.className = 'qa-mirror';
   mirror.setAttribute('aria-hidden', 'true');
@@ -128,13 +127,17 @@ if (sheet && input && form && chipsEl) {
     const text = input.value, { w, marks } = read(text);
     const marked = new Array(w.length).fill(false);
     for (const m of marks) for (let k = 0; k < m.n; k++) marked[m.from + k] = true;
-    let out = '', pos = 0;
+    // text nodes only, never markup from text (SEC-05)
+    const parts = [];
+    let pos = 0;
     for (let i = 0; i < w.length; i++) {
-      out += esc(text.slice(pos, w[i].from));
-      out += marked[i] ? '<span class="tok">' + esc(w[i].t) + '</span>' : esc(w[i].t);
+      parts.push(text.slice(pos, w[i].from));
+      if (marked[i]) { const s = document.createElement('span'); s.className = 'tok'; s.textContent = w[i].t; parts.push(s); }
+      else parts.push(w[i].t);
       pos = w[i].to;
     }
-    mirror.innerHTML = out + esc(text.slice(pos)) + ' ';
+    parts.push(text.slice(pos) + ' ');
+    mirror.replaceChildren(...parts);
     mirror.scrollTop = input.scrollTop;
     chips(w, marks);
   }

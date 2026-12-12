@@ -57,7 +57,7 @@
   .table.rich tr.t-row:last-child { border-bottom: 0; }
   .table.rich tr.t-row.opened { background: var(--accent-soft); }
 }
-/* a wide table: dense rows of 38 px, a hairline under each, no tint; Titel | Fällig | Bereich | Für */
+/* a wide table: dense rows of 36 px (UI-17: 32 to 36), a hairline under each, no tint; Titel | Fällig | Bereich | Für */
 @container t-table (min-width: 640px) {
   .tick-cell { align-items: center; gap: 10px; }
   .tick-button { margin-top: 0; width: 18px; height: 18px; }
@@ -74,7 +74,7 @@
   .tick-rule .icon { width: 14px; height: 14px; }
   .t-explorer .table-wrap { padding: 0; }
   .t-explorer .table.rich { table-layout: fixed; }
-  .t-explorer .table.rich td { height: 38px; padding: 0 12px 0 24px; border-bottom: 1px solid color-mix(in oklch, var(--text) 6%, transparent); }
+  .t-explorer .table.rich td { height: 36px; padding: 0 12px 0 24px; border-bottom: 1px solid color-mix(in oklch, var(--text) 6%, transparent); }
   .t-explorer .table.rich td.c-title { padding-left: 24px; }
   .t-explorer .table.rich td ~ td { padding-left: 0; padding-right: 12px; }
   .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: none; }
