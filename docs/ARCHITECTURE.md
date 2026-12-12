@@ -169,6 +169,8 @@ Nothing is due before `starts_on`; months step from the anchor and clamp to the 
 | `items.write` | yes | yes |
 | `areas.write` | yes | yes |
 
+Labels add no permission: making, renaming, recolouring and removing a label (the household's or one's own) is `areas.write`, like areas; setting the labels of an item is `items.write`. A private label is changed only by its owner (the statement names `Visible.Label`).
+
 Milestone 2 adds no permission: sharing, giving, rotating and away are `items.write`. The owner-only rules (delete a private item, change its sharing, make it the household's) are not a permission but a condition of the statement, like the visibility.
 
 Seeing is decided by the visibility condition (section 2), not by a role: both roles see exactly the household's items and their own.
@@ -188,6 +190,9 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | `RemoveCompletion(id)` | write | into the trash for 10 minutes |
 | `RestoreCompletion(id)` | write | the same row back, for the person who removed it, within 10 minutes |
 | `ListAreas`, `SaveArea`, `DeleteArea` | read/write | household areas (any person) and one's own |
+| `ListLabels`, `SaveLabel`, `DeleteLabel` | read/write | household labels (`areas.write`) and one's own; a name is unique per owner without regard to case, colour 0 to 9, a name never starts with `@ + # !` |
+| `ReadItemLabels(ids)` | read | the labels of some items in one call, for a page of rows: only items the person sees and only labels the person may use (`Labels.OfItems`) |
+| `SetItemLabels(item, labels)` | write | the labels of an item the person sees: only labels they may use, and only those are removed, so another person's private label on a shared item stays (and is never shown) |
 
 **Milestone 3 (`Service/Lists.cs`, `items.write`, all `[NoTool]`; the reads gain lines, no new read):**
 
@@ -197,7 +202,7 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | `TickLine(line, done)` | write | a line of a checklist ticked or opened (state only); a step is ticked with `Complete` |
 | `DeleteLine(line)` | write | a line or a step (with its completions) |
 | `MoveStep(line, dir)` | write | one place up (-1) or down (1) among the project's steps; the positions are written again |
-| `CaptureItem(text)` | write | one line of quick capture (`Logic/Capture`, pure): `#area`, `@person`, a day word, a time (`18:00`, `18 Uhr`, `um 18:30`, `6pm`) and a repeat (`täglich`/`daily`, `jede Woche`, `alle 3 Tage`/`every 3 days`, `monatlich`, `jeden Mo und Do`/`every mon and thu`; mapped onto the item's rule, so it becomes a chore); the rest is the title. A time alone means today. With `@` the item is the household's and given to that person (only a household area counts); without it, private. No day: no due day (it is under All) |
+| `CaptureItem(text)` | write | one line of quick capture (`Logic/Capture`, pure): `#area`, `@label` (several; where no label has the name, the old `@person`), `+person`, `!1` to `!3` (priority, the first counts), a day word, a time (`18:00`, `18 Uhr`, `um 18:30`, `6pm`) and a repeat (`täglich`/`daily`, `jede Woche`, `alle 3 Tage`/`every 3 days`, `monatlich`, `jeden Mo und Do`/`every mon and thu`; mapped onto the item's rule, so it becomes a chore); the rest is the title. A time alone means today. With `+person` (or the old `@person`) the item is the household's and given to that person (only a household area counts); without it, private. No day: no due day (it is under All) |
 
 `ReadToday` gains a fifth statement (the next open step of each visible open project, with the project's title and day, or today when the project has none); `ReadItem` gains a seventh (its lines or steps, at most 200). `SaveItem` takes `holds` (a project needs no rhythm; an item that still has lines cannot stop holding). Pages: the lines or steps card on an item (`Pages/LinePages.cs`, one post address `/items/{id}/lines` with `do`), the capture field on Today and All (`/capture`).
 
@@ -228,6 +233,7 @@ Every page works without script (PAGE-01, decision D1 of base: script only for l
 | Done earlier | `/items/{id}/later` | `ReadItem` | a date (default yesterday) |
 | Away | `/settings/away` (person menu) | `ListAway`, `ListPeople` | who is away and until when, a short form to mark a person away, a button to take a span back |
 | Areas | `/settings/areas` | `ListAreas` | name and symbol; household or mine |
+| Labels | `/settings/labels`, `/settings/labels/{id}` | `ListLabels` | a coloured dot and name (the name opens the page that renames and recolours), household or mine, how many items; a short form adds one (the ten colours of the base), a row button removes one (its items stay) |
 
 **The look is the base's** (owner, 2026-12-02: "Keep it"): todo was first built in its own look B2 on base 1.0; since base 1.0.2 (B2 for all apps) and 1.1.0 (Lavender crisp) todo follows the base's look and has no look of its own. What todo adds is two parts the base does not have, written like base parts (CODE-07): `Components/<Name>/` with a struct per entry, text keys instead of strings, no LINQ on the write path, no `style` attribute, styles with tokens only.
 - **DayStrip:** n days, each a link with dots for what is due, today ringed and the shown day in the look of a main button (a soft tint, an accent line, a glow). Stays a stopgap; base makes it general (calendar can use it too).

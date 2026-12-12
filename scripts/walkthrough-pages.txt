@@ -78,3 +78,6 @@
 # Eingang and Demnächst (slice C): the window moved, and the new-item form started with a day
 /upcoming?day=2026-12-25
 /items/new?kind=task&day=2026-12-14
+# slice D: the labels page, and the page that changes a label
+/settings/labels
+/settings/labels/00000000-0000-7000-8000-000000000171

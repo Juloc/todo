@@ -47,6 +47,7 @@ public static class TodoHost
             new("/items", "nav.all", "list", "items.read"),
             new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
             new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),
+            new("/settings/labels", "nav.labels", "bookmark", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.labels"),
             new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
             new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),

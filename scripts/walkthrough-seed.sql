@@ -117,3 +117,13 @@ from (values
 cross join lateral (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1) u;
 insert into item (id, owner_id, title, due_on)
 values ('00000000-0000-7000-8000-000000000164', null, 'Packliste Wochenendreise', current_date + 2);
+
+-- labels (slice D): two household labels and one private to the test account, set on two items (colours are the base's cat-0 to cat-9)
+insert into label (id, owner_id, name, colour) values
+  ('00000000-0000-7000-8000-000000000171', null, 'Einkauf', 2),
+  ('00000000-0000-7000-8000-000000000172', null, 'Telefon', 0),
+  ('00000000-0000-7000-8000-000000000173', (select id from users where name <> 'sam' and id::text not like '00000000-0000-7000-8000-0000000000a%' order by created_at limit 1), 'Warten', 5);
+insert into item_label (item_id, label_id) values
+  ('00000000-0000-7000-8000-000000000161', '00000000-0000-7000-8000-000000000172'),
+  ('00000000-0000-7000-8000-000000000161', '00000000-0000-7000-8000-000000000173'),
+  ('00000000-0000-7000-8000-000000000164', '00000000-0000-7000-8000-000000000171');
