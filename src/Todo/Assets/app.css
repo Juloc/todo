@@ -393,11 +393,13 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 .side-panel { animation-duration: 90ms; }
 
 /* All on a phone (F08, F09): the filters wrap in rows (one row per group, an active chip is always in view) instead of three small side-scrolling strips; the add bar above the pill replaces the floating New button, and it steps aside while rows are chosen */
-@media (max-width: 599px) {
-  .table-bar-head .chips { flex-wrap: wrap; overflow: visible; max-width: 100%; }
-  .table-bar-head .chips .chip { flex: none; }
+@media (max-width: 899px) {
   .action-bar:not(.selecting) a.btn[href="/items?new=task"] { display: none; }
   body:has(b-table.selecting) .add-bar { display: none; }
+}
+@container t-table (max-width: 639px) {
+  .t-explorer .table-bar .chips.swipe { flex: 1 1 100%; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .t-explorer .table-bar .chips.swipe .chip { flex: none; }
 }
 /* stopgap for base (kit.css hint-away): a faded toast kept `visibility: visible` and took the taps of the bar under it (F11). A second animation of 0 s hides it exactly when the fade ends. */
 .toast.hint { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards, hint-gone 0s linear 6.3s forwards; }
