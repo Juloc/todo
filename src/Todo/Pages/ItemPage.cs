@@ -127,7 +127,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         {
             if (v.Lines.Length == 0) { h.Open(Tag.P); h.Class("muted small"u8); h.T("lines.empty.project"); h.Close(Tag.P); return; }
             var action = "/items/" + v.Item.Id.ToString("D") + "/lines";
-            h.Open(Tag.Div); h.Class("table-wrap"u8);
+            h.Open(Tag.Div); h.Class("steps-wrap"u8);
             h.Open(Tag.Table); h.Class("lines-table steps-table"u8);
             h.Open(Tag.Thead); h.Open(Tag.Tr);
             foreach (var k in new[] { "lines.col.nr", "lines.col.step", "lines.col.size", "lines.col.when", "items.col.state" }) { h.Open(Tag.Th); h.Set(Attr.Scope, "col"); h.T(k); h.Close(Tag.Th); }
@@ -163,9 +163,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
                 h.Open(Tag.Td); h.Class("row-btns"u8);
                 if (canWrite)
                 {
-                    if (k > 0) PostButton.Write(ref h, action, "lines.up", ButtonKind.Quiet, "up", true, ("do", "up"), ("line", line.Id.ToString("D")), ("next", here));
-                    if (k < v.Lines.Length - 1) PostButton.Write(ref h, action, "lines.down", ButtonKind.Quiet, "down", true, ("do", "down"), ("line", line.Id.ToString("D")), ("next", here));
-                    PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
+                    StepMenu.Write(ref h, action, line.Id, k, v.Lines.Length, here);
                 }
                 h.Close(Tag.Td);
                 h.Close(Tag.Tr);
@@ -233,7 +231,7 @@ public sealed class LaterPage(ReadItem read) : Page
                 new FormControl("on", "later.day", Form, ControlKind.Date, start: yesterday).Range(Days.Text(_v.Today.AddDays(-365)), Days.Text(_v.Today)).Required(),
                 new HiddenField("cid", Guid.CreateVersion7().ToString("D")),
                 new HiddenField("next", _back)) { Id = id }],
-            [], [new LinkButton(_back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("later.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
+            [], [new LinkButton(_back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("later.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], 's'));
     }
 }
 
@@ -256,7 +254,7 @@ public sealed class ItemDeletePage(ReadItem read, DeleteItem delete) : Page
         page.TitleOf(_v.Item.Title).AddDialog(new DialogCard("delete.title", back,
             [new El(Tag.P, new Say("delete.text", ("title", _v.Item.Title), ("n", _v.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
              new Form(back + "/delete", new HiddenField("version", _v.Item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "delete-form", Layout = "" }],
-            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.delete", ButtonKind.Danger) { FormId = "delete-form", IconName = Ic.Trash }]));
+            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.delete", ButtonKind.Danger) { FormId = "delete-form", IconName = Ic.Trash }], 's'));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

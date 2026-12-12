@@ -44,6 +44,11 @@ internal static class Lines
         if (held[0].Holds is null) return new Error(ErrorKind.Invalid, "invalid", "The item holds no lines.", new Dictionary<string, string> { ["holds"] = Validator.NotValid });
         if (held[0].Count >= ReadItem.LineCap) return new Error(ErrorKind.Invalid, "invalid", "The item holds as many lines as it may.", new Dictionary<string, string> { ["title"] = Validator.OutOfRange });
         var made = Ids.New();
+        // F30: lines made without a position (the form's, a seed) stand in their read order (position, title); give them one first, so the new line is numbered after them and lands at the END
+        await tx.ExecAsync("""
+            update item k set position = n.rn from (select s.id, row_number() over (order by s.position nulls last, lower(s.title), s.id) as rn from item s where s.parent_id = $1) n
+            where k.id = n.id and k.parent_id = $1 and k.position is distinct from n.rn
+            """, ct, parent);
         await tx.ExecAsync("""
             insert into item (id, owner_id, parent_id, title, position, created_by, minutes)
             select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4, $5 from item p where p.id = $2

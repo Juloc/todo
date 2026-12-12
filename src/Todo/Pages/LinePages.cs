@@ -46,11 +46,7 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
             else if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)]);
             else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)]);
             h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn line-title"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
-            if (project)
-            {
-                if (k > 0) PostButton.Write(ref h, action, "lines.up", ButtonKind.Quiet, "up", true, ("do", "up"), ("line", line.Id.ToString("D")), ("next", here));
-                if (k < v.Lines.Length - 1) PostButton.Write(ref h, action, "lines.down", ButtonKind.Quiet, "down", true, ("do", "down"), ("line", line.Id.ToString("D")), ("next", here));
-            }
+            if (project) { StepMenu.Write(ref h, action, line.Id, k, v.Lines.Length, here); h.Close(Tag.Li); continue; }
             PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
             h.Close(Tag.Li);
         }
@@ -168,5 +164,19 @@ internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
             }
             h.T("hint.captured_what", "what", CaptureHint.What(row.Title, day, row.Time, row.AreaName));
         }
+    }
+}
+
+/// <summary>One "…" per step of a project (F31): up, down and remove in a small menu, so the title has the whole line (three icons squeezed it onto two lines at 375 px).</summary>
+internal static class StepMenu
+{
+    public static void Write(ref Html h, string action, Guid line, int k, int count, string here)
+    {
+        var id = line.ToString("D");
+        var items = new List<MenuItem>(3);
+        if (k > 0) items.Add(MenuItem.Post("lines.up", action, "up", false, ("do", "up"), ("line", id), ("next", here)));
+        if (k < count - 1) items.Add(MenuItem.Post("lines.down", action, "down", false, ("do", "down"), ("line", id), ("next", here)));
+        items.Add(MenuItem.Post("lines.remove", action, Ic.Trash, true, ("do", "delete"), ("line", id), ("next", here)));
+        new Menu("lines.step_menu", [.. items]).Write(ref h);
     }
 }

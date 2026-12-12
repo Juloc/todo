@@ -75,7 +75,7 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
                     LabelKey = "up.table",
                     Explorer = true,
                     Key = "upcoming",
-                    Panel = new TablePanel<TodayRow>("/items/", "/panel", static r => r.Item.Id) { IsOpen = r => r.Item.Id == openId },
+                    Panel = TodayTable.Panel(_next, openId),
                 }).Class("today-group").Class("later"));
             if (withAdd) parts.Add(new AddDay(day.Day));
             days.Add(new El(Tag.Section, [.. parts]).Class("up-day"));

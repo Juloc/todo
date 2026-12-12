@@ -1,5 +1,6 @@
 using Base.Ui;
 using Todo.Data;
+using Todo.Logic;
 using Todo.Services;
 
 namespace Todo.Components;
@@ -95,7 +96,13 @@ internal sealed class ItemFactRows(ItemView v) : IComponent
             End(ref h);
         }
         if (i.Kind == "chore") { Row(ref h, Ic.Refresh, "item.f.repeat"); ItemCells.Progress(ref h, i); End(ref h); }
-        else if (i.Kind is "list" or "project") { Row(ref h, Ic.List, "panel.progress"); ItemCells.Progress(ref h, i); End(ref h); }
+        else if (i.Kind is "list" or "project")
+        {
+            Row(ref h, Ic.List, "panel.progress");
+            if (i.LinesTotal > 0) h.T("kind.n_of", [("n", i.LinesDone), ("of", i.LinesTotal)]);      // F29: "1 von 3", as Alle says it
+            else h.T("lines.none_yet");
+            End(ref h);
+        }
         if (i.AreaName is { } area) { Row(ref h, IconSprite.Has(i.AreaIcon ?? "") ? i.AreaIcon! : "home", "items.col.area"); h.Text(area); End(ref h); }
         Row(ref h, Ic.User, "items.col.whose"); ItemCells.WhoText(ref h, v); End(ref h);
         if (v.Labels is { Length: > 0 } labels) { Row(ref h, "tag", "item.f.labels"); h.Open(Tag.Span); h.Class("label-chips"u8); foreach (var l in labels) RowLabels.Chip(ref h, l); h.Close(Tag.Span); End(ref h); }
@@ -114,7 +121,7 @@ internal sealed class HistoryFold(ItemView v, IComponent inside) : IComponent
         Icon.Write(ref h, Ic.Bookmark);
         h.Open(Tag.Span); h.Class("k"u8); h.T("item.history"); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("v"u8);
-        if (v.Last is { } last) { h.ShortDate(last.DoneOn); h.Text(" · "); h.Plural("item.times", v.Total); }
+        if (HistoryLine.Of(v.Last?.DoneOn, v.Total) is { } last) { h.ShortDate(last); h.Text(" · "); h.Plural("item.times", v.Total); }
         else h.T("item.never");
         h.Close(Tag.Span);
         Icon.Write(ref h, Ic.Right);

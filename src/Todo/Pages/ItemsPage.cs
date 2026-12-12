@@ -18,7 +18,7 @@ namespace Todo.Pages;
 // the rows' labels and the label chips are one more trip (ReadRowExtras), so the page may make four trips; with ?panel= it reads the item for the side panel too: four calls, five trips
 [Budget(Kb = 140, Calls = 4, Trips = 5)]
 [Page("/items", "items.read")]
-public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people, ReadRowExtras readExtras) : Page
+public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people, ReadRowExtras readExtras, TodoBadges badges, ReadToday readToday) : Page
 {
     public const int Limit = 50;
     private ItemList _list = new(new Page<ItemRow>([], null), default);
@@ -37,12 +37,13 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
     private string? _new;                   // ?new=<kind>: the dialog of a new item over the list
     private PersonRow[] _people = [];
     private Guid _me;
+    private CaptureWords _words = CaptureWords.None;
 
     private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next, RowLabels labels) =>
     [
         new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, labels)) { SortKey = "title", Wrap = true },
         new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due" },
-        new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true, SortKey = "area" },
+        new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area" },
         new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who" },
     ];
 
@@ -110,9 +111,11 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
         var result = await c.Run(list, new ItemsQuery(c.Query("after"), Limit, _area, _kind, _query.Length == 0 ? null : _query, _sort.Key, !_sort.Descending, _label));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
-        var extras = await RowLabels.Read(c, readExtras, _list.Items.Items.Select(r => r.Id), list: true);      // the rows' labels and the filter chips' labels in one call
+        await badges.Ensure(c, readToday);      // the menu's counts follow a delete, a move or a change in place (F10)
+        var extras = await RowLabels.Read(c, readExtras, _list.Items.Items.Select(r => r.Id), list: true, words: _canWrite);      // the rows' labels and the filter chips' labels in one call
         _rowLabels = RowLabels.Of(extras.Labels);
         _labels = extras.List;
+        _words = extras.Words;
         // the panel the address asks for: the same service and permission as the panel's own part; another person's item shows no panel and no error
         if (c.QueryGuid(TablePanel<ItemRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
         // the dialog over the list (the owner's mockup "New"): a new item or the change of one; without script it is the same page, as the panel is
@@ -187,7 +190,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
         var openId = _open?.Item.Id;
         var back = Address(_kind, _area, null);
-        if (_canWrite) page.Add(new TickInPlace());
+        if (_canWrite) { page.Add(new TickInPlace()); page.Add(new AddBar("/", _words)); }      // a phone: the add bar above the pill as on Today (F09); a wide screen hides it and keeps the pill's New
         page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
         {
             LabelKey = "items.title",
@@ -212,7 +215,12 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
     {
         var late = 0;
         foreach (var r in _list.Items.Items) if (ListItems.Rank(r, _list.Today) == 0) late++;
-        page.Add(new El(Tag.P, new Say("items.summary", ("n", _list.Counts.Of(null).ToString(CultureInfo.InvariantCulture)), ("late", late.ToString(CultureInfo.InvariantCulture)))).Class("muted").Class("day-line"));
+        var n = _list.Counts.Of(null).ToString(CultureInfo.InvariantCulture);
+        var l = late.ToString(CultureInfo.InvariantCulture);
+        // under a filter the head counts what is shown ("2 of 21"), not all (F33)
+        var narrowed = HeadCount.Narrowed(_area is not null, _label is not null, _kind is not null, _query.Length > 0);
+        var say = narrowed ? new Say("items.summary_of", ("shown", HeadCount.Shown(_list.Items.Items.Count, _list.Items.Next is not null)), ("n", n), ("late", l)) : new Say("items.summary", ("n", n), ("late", l));
+        page.Add(new El(Tag.P, say).Class("muted").Class("day-line"));
     }
 }
 
@@ -285,6 +293,7 @@ public sealed class ItemPanelPart(ReadItem read) : Part
 {
     private ItemView? _v;
     private bool _canWrite;
+    private string _from = "/items";
 
     public override string? TitleKey => "items.title";
 
@@ -294,7 +303,14 @@ public sealed class ItemPanelPart(ReadItem read) : Part
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
+        // the list the panel was opened from (Today, Eingang, Demnächst; All has none): Done and the close stay there (F18); only a local path of those pages counts
+        var from = Back.Path(c.Query("from"), "/items");
+        var q = from.IndexOf('?');
+        var path = q < 0 ? from : from[..q];
+        if (path is not ("/" or "/inbox" or "/upcoming" or "/items")) return;
+        _from = path;
+        if (path is "/" or "/upcoming" && q >= 0 && from[q..].StartsWith("?day=", StringComparison.Ordinal) && Days.Parse(from[(q + 5)..]) is { } day) _from += "?day=" + Days.Text(day);
     }
 
-    public override IComponent Define() => ItemPanel.Build(_v!, _canWrite, "/items", "/items?panel=" + _v!.Item.Id.ToString("D"));
+    public override IComponent Define() => ItemPanel.Build(_v!, _canWrite, _from, _from + (_from.Contains('?') ? "&" : "?") + "panel=" + _v!.Item.Id.ToString("D"));
 }

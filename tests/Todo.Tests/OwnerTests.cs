@@ -143,6 +143,9 @@ public class OwnerTests
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item"));
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/items/new", w.Anna.Token, Form("Mow the lawn", "mine", 0, annasArea))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/settings/areas/{bensArea}/delete", w.Anna.Token)).StatusCode);
+        // the edit page of an area (a tap on its row) is as closed as the remove
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/settings/areas/{bensArea}", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/settings/areas/{bensArea}", w.Anna.Token, ("name", "Mine now"), ("icon", "home"))).StatusCode);
         Assert.Equal(2L, await CountAsync(k, "select count(*) from area"));
     }
 
