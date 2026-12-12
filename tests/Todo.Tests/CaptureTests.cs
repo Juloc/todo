@@ -221,4 +221,98 @@ public class CaptureTests
         Assert.Equal(new CaptureRepeat("every", 3, "day", 0), c.Repeat);
         Assert.Equal(Today.AddDays(1), c.Day);
     }
+
+    // ---- labels, people with + and priorities (docs/PLAN-daily-use.md, slice D) ----
+
+    private static readonly Guid Errands = Guid.Parse("00000000-0000-0000-0000-0000000000c1");
+    private static readonly Guid Phone = Guid.Parse("00000000-0000-0000-0000-0000000000c2");
+    private static readonly Guid Waiting = Guid.Parse("00000000-0000-0000-0000-0000000000c3");
+    private static readonly Guid GardenLabel = Guid.Parse("00000000-0000-0000-0000-0000000000c4");
+    private static readonly CaptureLabel[] Labels = [new(Errands, "Errands"), new(Phone, "Phone"), new(Waiting, "Waiting for reply"), new(GardenLabel, "Garden"), new(Guid.Parse("00000000-0000-0000-0000-0000000000c5"), "Anna")];
+
+    private static Captured L(string text) => Capture.Parse(text, Today, Areas, People, Labels);
+
+    [Fact]
+    public void A_label_is_matched_by_name_without_regard_to_case_and_leaves_the_title()
+    {
+        var c = L("Buy stamps @errands");
+        Assert.Equal([Errands], c.LabelIds!);
+        Assert.Equal("Buy stamps", c.Title);
+        Assert.Null(c.PersonId);
+    }
+
+    [Fact]
+    public void Several_labels_are_allowed_and_a_name_of_several_words_is_matched_as_a_whole()
+    {
+        var c = L("@Phone the plumber @waiting for reply @errands");
+        Assert.Equal([Phone, Waiting, Errands], c.LabelIds!);
+        Assert.Equal("the plumber", c.Title);
+        Assert.Equal([Phone], L("@phone @PHONE x").LabelIds!);          // the same label twice is one
+    }
+
+    [Fact]
+    public void A_plus_names_a_person_and_the_old_at_person_still_does_when_no_label_has_that_name()
+    {
+        var c = P("Mow the lawn +anna");
+        Assert.Equal(Anna, c.PersonId);
+        Assert.Equal("Mow the lawn", c.Title);
+        Assert.Equal(Ben, L("Take out bins +Ben Berg @errands").PersonId);
+        Assert.Equal([Errands], L("Take out bins +Ben Berg @errands").LabelIds!);
+        var old = L("Mow the lawn @ben berg");          // no label "ben berg": the old way names the person
+        Assert.Equal(Ben, old.PersonId);
+        Assert.Null(old.LabelIds);
+        Assert.Equal("Mow the lawn", old.Title);
+    }
+
+    [Fact]
+    public void A_label_of_the_name_of_a_person_wins_over_the_old_at_person_and_the_person_is_then_named_with_a_plus()
+    {
+        var c = L("Call @anna +anna");
+        Assert.NotNull(c.LabelIds);
+        Assert.Equal(Anna, c.PersonId);
+        Assert.Null(L("Call @anna").PersonId);          // @anna is the label "Anna"
+        Assert.Single(L("Call @anna").LabelIds!);
+    }
+
+    [Theory]
+    [InlineData("Fix the roof !1", 1, "Fix the roof")]
+    [InlineData("!3 Sort the shed", 3, "Sort the shed")]
+    [InlineData("Water !2 plants", 2, "Water plants")]
+    public void A_priority_is_one_to_three(string text, int priority, string title)
+    {
+        var c = L(text);
+        Assert.Equal(priority, c.Priority);
+        Assert.Equal(title, c.Title);
+    }
+
+    [Fact]
+    public void A_wrong_priority_and_the_second_one_stay_in_the_title()
+    {
+        Assert.Null(L("Fix !4 it").Priority);
+        Assert.Equal("Fix !4 it", L("Fix !4 it").Title);
+        var two = L("Fix !1 it !3");
+        Assert.Equal(1, two.Priority);
+        Assert.Equal("Fix it !3", two.Title);
+        Assert.Null(P("Fix it").Priority);
+    }
+
+    [Fact]
+    public void A_label_and_an_area_of_the_same_word_are_both_found_by_their_own_mark()
+    {
+        var c = L("Water the beds #garden @garden");
+        Assert.Equal(Mine, c.AreaId);
+        Assert.Equal([GardenLabel], c.LabelIds!);
+        Assert.Equal("Water the beds", c.Title);
+        Assert.Equal("Water @nothing", L("Water @nothing").Title);
+    }
+
+    [Fact]
+    public void An_unknown_label_stays_in_the_title_when_no_person_has_the_name_either()
+    {
+        var c = L("Call @x about +y");
+        Assert.Equal("Call @x about +y", c.Title);
+        Assert.Null(c.LabelIds);
+        Assert.Null(c.PersonId);
+        Assert.Equal("Call @x", Capture.Parse("Call @x", Today, Areas, People).Title);          // the older four-argument call still works
+    }
 }

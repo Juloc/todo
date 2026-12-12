@@ -5,20 +5,24 @@ namespace Todo.Logic;
 /// <summary>An area a capture line may name: <see cref="Household"/> says whether it is the household's (a household item sits only in a household area).</summary>
 public sealed record CaptureArea(Guid Id, string Name, bool Household);
 
+/// <summary>A label a capture line may name (one the person may use: the household's and their own).</summary>
+public sealed record CaptureLabel(Guid Id, string Name);
+
 /// <summary>A person a capture line may name.</summary>
 public sealed record CapturePerson(Guid Id, string Name);
 
 /// <summary>How a captured line says an item comes back, in the terms of <see cref="Todo.Data.Rule"/> (<c>every</c> or <c>weekdays</c>; <see cref="Days"/> are the weekday bits, Monday = 1).</summary>
 public sealed record CaptureRepeat(string Comes, int N, string Unit, int Days);
 
-/// <summary>What one line of quick capture says: the title that is left, and the marks that were found (null: not named).</summary>
-public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOnly? Day, TimeOnly? Time = null, CaptureRepeat? Repeat = null);
+/// <summary>What one line of quick capture says: the title that is left, and the marks that were found (null: not named). <see cref="LabelIds"/> are the labels named, in the order they stand (null: none); <see cref="Priority"/> is 1 (high), 2 (normal) or 3 (low).</summary>
+public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOnly? Day, TimeOnly? Time = null, CaptureRepeat? Repeat = null, Guid[]? LabelIds = null, int? Priority = null);
 
 /// <summary>
-/// Quick capture (docs/DECISIONS.md, 2026-12-04), pure: one line becomes a title and up to three marks, and nothing else is guessed. <c>#area</c> is an area the person may use, by name,
-/// <c>@person</c> a person of the household by name (a name of several words is matched as a whole, the longest first), and a day word is <c>today</c>, <c>tomorrow</c>, <c>heute</c>,
+/// Quick capture (docs/DECISIONS.md, 2026-12-04), pure: one line becomes a title and the marks it names, and nothing else is guessed. <c>#area</c> is an area the person may use, by name,
+/// <c>@label</c> a label the person may use (several are allowed), <c>+person</c> a person of the household by name (a name of several words is matched as a whole, the longest first, for areas and labels too),
+/// <c>!1</c>, <c>!2</c>, <c>!3</c> the priority (1 high, 2 normal, 3 low; the first counts). The old <c>@person</c> still names a person, but only where no label of that name exists. A day word is <c>today</c>, <c>tomorrow</c>, <c>heute</c>,
 /// <c>morgen</c>, a weekday name in German or English (the next such day, never today), <c>d.m.</c> (the next such day, today included) or <c>yyyy-mm-dd</c>. The first of each kind counts; a
-/// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>@</c> makes the item the household's, so then only a household area counts.
+/// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>+</c> (or the old <c>@</c>) makes the item the household's, so then only a household area counts.
 /// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6:30 pm</c>, <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
 /// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names, full or short, joined by und/and/comma).
 /// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood.
@@ -30,7 +34,7 @@ public static class Capture
         ["monday", "montag"], ["tuesday", "dienstag"], ["wednesday", "mittwoch"], ["thursday", "donnerstag"], ["friday", "freitag"], ["saturday", "samstag"], ["sunday", "sonntag"],
     ];
 
-    public static Captured Parse(string? text, DateOnly today, IReadOnlyList<CaptureArea> areas, IReadOnlyList<CapturePerson> people)
+    public static Captured Parse(string? text, DateOnly today, IReadOnlyList<CaptureArea> areas, IReadOnlyList<CapturePerson> people, IReadOnlyList<CaptureLabel>? labels = null)
     {
         var words = (text ?? "").Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         var used = new bool[words.Length];
@@ -39,12 +43,32 @@ public static class Capture
         DateOnly? day = null;
         TimeOnly? time = null;
         CaptureRepeat? repeat = null;
+        int? priority = null;
+        List<Guid>? labelIds = null;
         for (var i = 0; i < words.Length && person is null; i++)
-            if (words[i].Length > 1 && words[i][0] == '@' && Match(words, i, '@', people, p => p.Name) is { } hit)
+            if (words[i].Length > 1 && words[i][0] == '+' && Match(words, i, '+', people, p => p.Name) is { } hit)
             {
                 person = hit.Item.Id;
                 for (var k = 0; k < hit.Words; k++) used[i + k] = true;
             }
+        // @ is a label; where no label of that name exists it is the old way to name a person (the first person counts)
+        for (var i = 0; i < words.Length; i++)
+        {
+            if (used[i] || words[i].Length < 2 || words[i][0] != '@') continue;
+            if (labels is { Count: > 0 } && Match(words, i, '@', labels, l => l.Name) is { } found)
+            {
+                (labelIds ??= []).Remove(found.Item.Id);
+                labelIds.Add(found.Item.Id);
+                for (var k = 0; k < found.Words; k++) used[i + k] = true;
+            }
+            else if (person is null && Match(words, i, '@', people, p => p.Name) is { } hit)
+            {
+                person = hit.Item.Id;
+                for (var k = 0; k < hit.Words; k++) used[i + k] = true;
+            }
+        }
+        for (var i = 0; i < words.Length && priority is null; i++)
+            if (!used[i] && words[i].Length == 2 && words[i][0] == '!' && words[i][1] is >= '1' and <= '3') { priority = words[i][1] - '0'; used[i] = true; }
         for (var i = 0; i < words.Length && area is null; i++)
             if (words[i].Length > 1 && words[i][0] == '#' && Match(words, i, '#', areas.Where(a => person is null || a.Household).ToList(), a => a.Name) is { } hit)
             {
@@ -60,7 +84,7 @@ public static class Capture
             if (!used[i] && Day(words[i], today) is { } d) { day = d; used[i] = true; }
         if (time is not null && day is null && repeat is null) day = today;
         var title = string.Join(' ', words.Where((_, i) => !used[i]));
-        return new Captured(title, area, person, day, time, repeat);
+        return new Captured(title, area, person, day, time, repeat, labelIds?.ToArray(), priority);
     }
 
     private static readonly string[][] WeekdayNames =
