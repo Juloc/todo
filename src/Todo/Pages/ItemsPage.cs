@@ -37,32 +37,30 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
     private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next) =>
     [
         new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next)) { SortKey = "title", Wrap = true },
-        new("items.col.kind", static (ref Html h, ItemRow r) => ItemCells.KindBadge(ref h, r)) { PhoneHide = true, SortKey = "kind", Width = ColumnWidth.Narrow },
-        new("items.col.repeats", static (ref Html h, ItemRow r) => ItemCells.Progress(ref h, r)) { From = ColumnFrom.M, PhoneHide = true, Width = ColumnWidth.Medium },
-        new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.Xl, PhoneHide = true, SortKey = "area", Width = ColumnWidth.Narrow },
-        new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { From = ColumnFrom.L, PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow },
-        new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Narrow },
-        new("items.col.state", (ref Html h, ItemRow r) => State(ref h, r, today)) { SortKey = "state", State = true, PhoneHide = true },
+        new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due" },
+        new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true, SortKey = "area" },
+        new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who" },
     ];
 
-    /// <summary>The tick circle (the base's <c>TickButton</c>: a post that leads back to the row) and the title as a link; a done row is struck through. Under it, on a phone only, the kind and who (two lines per entry, C7).</summary>
+    /// <summary>The ring (the base's <c>TickButton</c>, coloured by the priority) and the title as a link; a done row is struck through. Under it, on a phone only, the meta line (<see cref="RowMeta"/>).</summary>
     private static void Title(ref Html h, ItemRow r, DateOnly today, bool canWrite, string next)
     {
         var done = ListItems.IsDone(r, today);
-        h.Open(Tag.Span); h.Class("tick-cell"u8);
+        h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(TodayTable.Priority(r.Priority));
         Bits.RowId(ref h, r.Id);
         (string Name, string Value)[] title = [("title", r.Title)];
         if (canWrite && !done && !r.Paused && r.Holds is null) TickButton.Write(ref h, "/items/" + r.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)]);
         else { h.Open(Tag.Span); h.Class("tick-button"u8); h.Class("static"u8); if (done) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
         h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", r.Id);
         h.Open(Tag.Span); h.Class("tick-title"u8); if (done) h.Class("done"u8); h.Text(r.Title); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("tick-sub"u8);
-        h.T(ItemCells.KindKey(r));
-        h.Text(" · "); if (r.AssigneeName is { } who) h.Text(who); else h.T(Bits.Whose(r.Household));
-        h.Close(Tag.Span);
+        if (r.Rule is not null && !done) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
+        if (!done)
+        {
+            var due = TodayPlan.Due(r);
+            var late = due is { } d && d < today && !r.Paused ? today.DayNumber - d.DayNumber : 0;
+            RowMeta.Write(ref h, r, RowMeta.Parts(r, late, r.AssigneeName, due), today);
+        }
         h.Close(Tag.A);
-        // on a phone the state stands at the right of the two lines (the column of a computer is hidden there)
-        h.Open(Tag.Span); h.Class("tick-state"u8); State(ref h, r, today); h.Close(Tag.Span);
         h.Close(Tag.Span);
     }
 
@@ -188,8 +186,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
             Selection = _canWrite ? Choose : null,
         });
         if (_open is { } entry && _edit is null) page.Add(ItemPanel.Build(entry, _canWrite, back, _here));
-        if (_edit is { } mine) page.Add(ItemForm.Over("items.edit", "/items/" + mine.Item.Id.ToString("D") + "/edit", back, Form, _areas, mine, _people, _me, null));
-        else if (_new is not null) page.Add(ItemForm.Over("items.new", "/items/new", back, Form, _areas, null, _people, _me, _new));
+        if (_edit is { } mine) page.Add(ItemForm.Over("items.edit", "/items/" + mine.Item.Id.ToString("D") + "/edit", back, Form, _areas, mine, _people, _me, _list.Today, null));
+        else if (_new is not null) page.Add(ItemForm.Over("items.new", "/items/new", back, Form, _areas, null, _people, _me, _list.Today, _new));
         if (_canWrite && _list.Items.Items.Count > 0)
             page.Add(new ActionBar(null, null, new LinkButton("/items?new=task", "items.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, SelectionForm = Choose.FormId, SelectionActions = Choose.PillActions() });
     }
@@ -209,44 +207,6 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
 /// </summary>
 internal static class ItemPanel
 {
-    private sealed class Chips(ItemView v) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Div); h.Class("panel-chips"u8);
-            ItemCells.KindBadge(ref h, v.Item);
-            ItemsPage.State(ref h, v.Item, v.Today);
-            h.Close(Tag.Div);
-        }
-    }
-
-    private sealed class Facts(ItemView v) : IComponent
-    {
-        private static void Row(ref Html h, string key) { h.Open(Tag.Dt); h.T(key); h.Close(Tag.Dt); h.Open(Tag.Dd); }
-
-        public void Write(ref Html h)
-        {
-            var item = v.Item;
-            h.Open(Tag.P); h.Class("section-label"u8); h.T("panel.facts"); h.Close(Tag.P);
-            h.Open(Tag.Dl); h.Class("facts"u8);
-            if (item.Kind == "chore") { Row(ref h, "items.col.repeats"); ItemCells.Progress(ref h, item); h.Close(Tag.Dd); }
-            else if (item.Kind is "list" or "project") { Row(ref h, "panel.progress"); ItemCells.Progress(ref h, item); h.Close(Tag.Dd); }
-            if (item.AreaName is { } area) { Row(ref h, "items.col.area"); h.Text(area); h.Close(Tag.Dd); }
-            Row(ref h, "items.col.whose"); ItemCells.Who(ref h, item); h.Close(Tag.Dd);
-            if (v.Due is { } due) { Row(ref h, "items.col.due"); h.ShortDate(due); if (item.Time is { } at) { h.Text(", "); Bits.Time(ref h, at); } h.Close(Tag.Dd); }
-            if (item.Minutes is { } min) { Row(ref h, "panel.size"); h.T("panel.minutes", [("n", min)]); h.Close(Tag.Dd); }
-            if (item.Kind == "chore")
-            {
-                Row(ref h, "item.last_done");
-                if (v.Last is { } last) { var ago = v.Today.DayNumber - last.DoneOn.DayNumber; if (ago <= 0) h.T("item.today"); else if (ago == 1) h.T("item.yesterday"); else h.Plural("item.ago", ago); if (last.DoneByName is { } by) { h.Text(", "); h.Text(by); } }
-                else h.T("item.never");
-                h.Close(Tag.Dd);
-                Row(ref h, "item.last_30"); h.Plural("item.times", v.Last30); if (v.UsualGap is { } g) { h.Text(", "); h.T("panel.gap", [("n", (int)Math.Round(g, MidpointRounding.AwayFromZero))]); } h.Close(Tag.Dd);
-            }
-            h.Close(Tag.Dl);
-        }
-    }
-
     private sealed class Months(MonthSquare[] months) : IComponent
     {
         public void Write(ref Html h)
@@ -260,7 +220,6 @@ internal static class ItemPanel
     {
         public void Write(ref Html h)
         {
-            h.Open(Tag.P); h.Class("section-label"u8); h.T("item.history"); h.Close(Tag.P);
             h.Open(Tag.Ul); h.Class("history panel-history"u8);
             foreach (var k in rows)
             {
@@ -282,22 +241,25 @@ internal static class ItemPanel
     {
         var item = v.Item;
         var id = item.Id.ToString("D");
-        var body = new List<IComponent> { new Chips(v), new Facts(v) };
+        // v3 ".detail": ring and title, the note, the facts with icons, the history as one folded line; Done, Edit and "..." at the foot
+        var body = new List<IComponent> { new ItemHead(v), new ItemFactRows(v) };
         if (item.Kind == "chore" && v.Months is { } months) body.Add(new Months(months));
-        if (v.History.Length > 0) body.Add(new Recent(v.History.Length > 3 ? v.History[..3] : v.History));
+        body.Add(new HistoryFold(v, v.History.Length > 0 ? new Recent(v.History.Length > 3 ? v.History[..3] : v.History) : new El(Tag.Span)));
         var open = new LinkButton("/items/" + id, "items.open_page", canWrite ? ButtonKind.Quiet : ButtonKind.Primary) { IconName = Ic.External };
         IComponent foot = open;
         if (canWrite)
         {
-            var parts = new List<IComponent>(4);
+            var parts = new List<IComponent>(3);
             if (!ListItems.IsDone(item, v.Today) && !item.Paused && item.Holds is null)
                 parts.Add(new Form($"/items/{id}/done", new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", next), new Button("bulk.done", ButtonKind.Primary) { IconName = Ic.Check }) { Layout = "" });
-            parts.Add(new LinkButton("/items/bulk/move?id=" + id, "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar });
-            parts.Add(open);
-            if (item.Household || v.Mine) parts.Add(new LinkButton("/items/bulk/delete?id=" + id, "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
+            parts.Add(new LinkButton("/items/" + id + "/edit", "items.edit", ButtonKind.Tonal) { IconName = Ic.Edit });
+            List<MenuItem> more = [MenuItem.Link("bulk.move", "/items/bulk/move?id=" + id, Ic.Calendar), MenuItem.Link("items.open_page", "/items/" + id, Ic.External)];
+            if (item.Kind == "chore" && item.State == "open") more.Add(MenuItem.Link("item.done_earlier", "/items/" + id + "/later", Ic.Clock));
+            if (item.Household || v.Mine) { more.Add(MenuItem.Separator()); more.Add(MenuItem.Link("common.delete", "/items/bulk/delete?id=" + id, Ic.Trash, danger: true)); }
+            parts.Add(new Menu("common.more_choices", [.. more]));
             foot = new El(Tag.Div, [.. parts]).Class("cluster").Class("panel-foot");
         }
-        return new SidePanel(closeHref, [.. body]) { Title = item.Title, Foot = foot };
+        return new SidePanel(closeHref, [.. body]) { LabelKey = "items.title", Foot = foot };
     }
 }
 

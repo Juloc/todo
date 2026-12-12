@@ -35,10 +35,14 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
     public override void Define(PageBody page)
     {
         var item = _v.Item;
+        // the way back and the title are in the top bar; edit and "..." (done earlier, delete) at the top; the actions Done and Move at the bottom above the pill (docs/mockups/2026-12-11-daily-use-v3.html, "Eintrag")
         page.TitleOf(item.Title).Back("/items").Layout("stack");
-        page.Action(new Tags(_v));
-        page.Add(new Head(_v));
-        var left = new List<IComponent>();
+        if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
+        List<MenuItem> more = [];
+        if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock));
+        if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Link("common.delete", _here + "/delete", Ic.Trash, danger: true));
+        if (more.Count > 0) page.Action(new Menu("common.more_choices", [.. more]));
+        var left = new List<IComponent> { new ItemHead(_v), new ItemFactRows(_v) };
         var right = new List<IComponent>();
         if (item.Holds is { } holds)
         {
@@ -56,103 +60,26 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
             if (item.AreaName is null || item.Minutes is null) helps.Add(new LinkButton(_here + "/fill-ai", "tai.fill.link", ButtonKind.Tonal) { IconName = Ic.Star });
             if (helps.Count > 0) left.Add(new El(Tag.Div, [.. helps]).Class("item-actions"));
         }
-        if (_v.History.Length > 0 || item.Holds is null) left.Add(new Card("item.history", _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v, _canWrite, _here)));
-        right.Add(new Card("panel.facts", new Details(_v)));
+        if (_v.History.Length > 0 || item.Holds is null) left.Add(new HistoryFold(_v, _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v, _canWrite, _here)));
         if (item.Kind == "chore" && _v.Months is { } months) right.Add(new Card("panel.months", new MonthSquares(months)));
-        var people = new PeopleRows(_v);
-        right.Add(new Card(item.Kind == "chore" && _v.Rota.Length > 0 ? "item.who_did" : "item.people", people));
-        page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. left]).Class("item-left"), new El(Tag.Aside, [.. right]).Class("item-right")).Class("item-grid")).Class("item-wrap"));
-        // the actions of the item are one pill at the bottom (UI-25) with a word on every button (D9): done, edit, move, delete (only the owner deletes a private item, the service says so too; a household item any adult)
-        List<IComponent> pill = [];
+        if (_v.Rota.Length > 0 || _v.Shared.Length > 0) right.Add(new Card(item.Kind == "chore" && _v.Rota.Length > 0 ? "item.who_did" : "item.people", new PeopleRows(_v)));
+        var cols = new List<IComponent> { new El(Tag.Div, [.. left]).Class("item-left") };
+        if (right.Count > 0) cols.Add(new El(Tag.Aside, [.. right]).Class("item-right"));
+        page.Add(new El(Tag.Div, new El(Tag.Div, [.. cols]).Class("item-grid")).Class("item-wrap"));
+        // Done (primary) and Move at the bottom, above the base's pill; a project's Done is its next step. Not a floating box over the content: the page keeps room for it (app.css)
+        List<IComponent> acts = [];
         if (_canWrite && item.State == "open")
         {
             if (item.Holds == "project")
             {
                 if (Array.Find(_v.Lines, l => l.State != "done") is { } next)
-                    pill.Add(new PostButton("/items/" + next.Id.ToString("D") + "/done", "item.step_done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+                    acts.Add(new PostButton("/items/" + next.Id.ToString("D") + "/done", "item.step_done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
             }
             else if (item.Holds is null)
-                pill.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+                acts.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock });
         }
-        if (_canWrite) pill.Add(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit });
-        if (_canWrite && item.State == "open")
-        {
-            pill.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar });
-            if (item.Kind == "chore") pill.Add(new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Quiet) { IconName = Ic.Clock });
-        }
-        if (_canWrite && (item.Household || _v.Mine)) pill.Add(new LinkButton(_here + "/delete", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash });
-        if (pill.Count > 0) page.Add(new ActionBar(null, null, [.. pill]) { Pill = true });
-    }
-
-    /// <summary>The kind and the state as two tags at the right of the title (the owner's mockup).</summary>
-    private sealed class Tags(ItemView v) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Div); h.Class("panel-chips"u8);
-            ItemCells.KindBadge(ref h, v.Item);
-            ItemsPage.State(ref h, v.Item, v.Today);
-            h.Close(Tag.Div);
-        }
-    }
-
-    /// <summary>One line under the title: the kind, the area and whose it is, and when it is due or how late it is ("Project · Household · Due Fri, 18 Dec").</summary>
-    private sealed class Head(ItemView v) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            var i = v.Item;
-            h.Open(Tag.P); h.Class("muted"u8); h.Class("day-line"u8);
-            h.T(ItemCells.KindKey(i));
-            if (i.AreaName is { } area) { h.Text(" · "); h.Text(area); }
-            h.Text(" · "); h.T(Bits.Whose(i.Household));
-            if (v.LateDays > 0) { h.Text(" · "); h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", v.LateDays); h.Close(Tag.Span); }
-            else if (v.Due is { } d && d == v.Today) { h.Text(" · "); h.T("item.due_today"); }
-            else if (v.Due is { } d2) { h.Text(" · "); h.T("item.due_on"); h.Text(" "); h.ShortDate(d2); }
-            if (i.Time is { } at) { h.Text(", "); Bits.Time(ref h, at); }
-            if (i.Paused) { h.Text(" · "); h.T("item.paused"); }
-            h.Close(Tag.P);
-        }
-    }
-
-    /// <summary>The facts as label and value rows: the kind, area, who, the day, the size, how it comes back, the progress (a checklist, a project) or the numbers (a chore only), the note.</summary>
-    private sealed class Details(ItemView v) : IComponent
-    {
-        private static void Row(ref Html h, string key) { h.Open(Tag.Dt); h.T(key); h.Close(Tag.Dt); h.Open(Tag.Dd); }
-
-        public void Write(ref Html h)
-        {
-            var i = v.Item;
-            h.Open(Tag.Dl); h.Class("facts"u8);
-            Row(ref h, "items.col.kind"); h.T(ItemCells.KindKey(i)); h.Close(Tag.Dd);
-            if (i.Kind == "chore") { Row(ref h, "item.comes_back"); ItemCells.Progress(ref h, i); h.Close(Tag.Dd); }
-            if (i.AreaName is { } area) { Row(ref h, "items.col.area"); h.Text(area); h.Close(Tag.Dd); }
-            Row(ref h, "items.col.whose"); ItemCells.Who(ref h, i); h.Close(Tag.Dd);
-            if (v.Rota.Length > 0) { Row(ref h, "item.who.rota"); for (var k = 0; k < v.Rota.Length; k++) { if (k > 0) h.Text(", "); h.Text(v.Rota[k].Name ?? ""); } h.Close(Tag.Dd); }
-            if (v.Due is { } due) { Row(ref h, "items.col.due"); h.ShortDate(due); if (i.Time is { } at) { h.Text(", "); Bits.Time(ref h, at); } h.Close(Tag.Dd); }
-            if (i.Minutes is { } min) { Row(ref h, "panel.size"); h.T("panel.minutes", [("n", min)]); h.Close(Tag.Dd); }
-            if (i.Kind is "list" or "project")
-            {
-                var total = v.Lines.Length;
-                var done = 0;
-                foreach (var l in v.Lines) if (l.State == "done") done++;
-                Row(ref h, "panel.progress");
-                if (total > 0) { new Meter(done, total) { Bare = true, LabelKey = "panel.progress", Text = "" }.Write(ref h); h.Open(Tag.Span); h.Class("muted small"u8); h.Text(" "); h.T("kind.n_of", [("n", done), ("of", total)]); h.Close(Tag.Span); }
-                else h.Text("–");
-                h.Close(Tag.Dd);
-            }
-            if (i.Kind == "chore")
-            {
-                Row(ref h, "item.last_done");
-                if (v.Last is { } last) { var ago = v.Today.DayNumber - last.DoneOn.DayNumber; if (ago <= 0) h.T("item.today"); else if (ago == 1) h.T("item.yesterday"); else h.Plural("item.ago", ago); }
-                else h.T("item.never");
-                h.Close(Tag.Dd);
-                Row(ref h, "item.usual_gap"); if (v.UsualGap is { } g) h.Plural("item.days", (int)Math.Round(g, MidpointRounding.AwayFromZero)); else h.Text("–"); h.Close(Tag.Dd);
-                Row(ref h, "item.last_30"); h.Plural("item.times", v.Last30); h.Close(Tag.Dd);
-            }
-            if (v.Note.Length > 0) { Row(ref h, "form.note"); h.Text(v.Note); h.Close(Tag.Dd); }
-            h.Close(Tag.Dl);
-        }
+        if (acts.Count > 0) page.Add(new El(Tag.Div, [.. acts]).Class("item-bar"));
     }
 
     /// <summary>
