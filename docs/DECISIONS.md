@@ -167,3 +167,8 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-12: the toast's Undo is a post button, not a page that asks (the owner: the button is the confirmation); the base's `HintAction.Post` already does it.
 - 2026-12-12: a label or an area is removed on its own edit page with the consequence said, not by a trash button in the list row (no undo; a restore would need a soft delete).
 - 2026-12-12: stopgaps in `app.css` for base's toast: hidden when faded (F11) and above the item bar and add bar (F14).
+- 2026-12-12: "Fortschritt" of a checklist or project counts its own lines ("1 von 3"), and a project's "Verlauf" counts the steps' completions with the item's, so a day is never shown with "0-mal" (F29, F32).
+- 2026-12-12: a new line or step is numbered after the existing ones; lines without a position (the form's, seeds) get one first, so the new one lands at the end (F30). A step has one "…" menu (up, down, remove), not three icons (F31).
+- 2026-12-12: the item form asks "Für wen?" once (Haushalt, Nur ich (privat), each person, Reihum); the server maps it onto whose, assignee and rotation (`Logic/ForWhom.cs`), a post without it is read the old way. "Geteilt mit" lives in "Mehr", only for a private item (C03).
+- 2026-12-12: for a chore "Wie oft?" comes right after the title and "Erster Tag" replaces the day buttons; the form is one column of at most 560 px on every size (F34, F21, F22).
+- 2026-12-12: the wide add row marks the recognised words with the same script as the phone sheet (`QuickAdd.js` attaches to both; the words come from the sheet's data) (F24).

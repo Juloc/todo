@@ -104,7 +104,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
 
         var side = new List<IComponent>
         {
-            new Card("today.week", new WeekStrip("today.week_label", Week(_view.Strip))),
+            new Card("today.week", new WeekStrip("today.week_label", Week(_view.Strip)), new El(Tag.P, new T("today.week_hint")).Class("muted small")),      // F02: a plain title, the dots explained under it
         };
         if (_canWrite && _ai.Card is { } card) side.Add(new WeekCardPart(card, "/"));
         side.Add(new Card("today.numbers", new NumberTrio(

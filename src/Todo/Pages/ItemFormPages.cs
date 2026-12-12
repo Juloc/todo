@@ -106,7 +106,6 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
 /// </summary>
 internal static class ItemForm
 {
-    private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
     private static readonly Choice[] Kinds = [new("task", "kind.task", Ic.CheckCircle), new("chore", "kind.chore", Ic.Refresh), new("list", "kind.list", Ic.List), new("project", "kind.project", Ic.Folder)];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
@@ -137,9 +136,11 @@ internal static class ItemForm
             if (holds is not null) lines = ReadLines(form.Get(kind == "project" ? "steps" : "lines"));
         }
         var chosen = today is { } t ? DayChoice.Resolve(form.Get("dayq"), t) : null;      // a day button wins over the date field
-        return new ItemInput(id, version, form.Get("title"), form.Get("note"), form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var a) ? a : null,
-            comes, Int(form.Get("n")), form.Get("unit"), days, comes == "once" ? Days.Parse(form.Get("starts")) : chosen ?? Days.Parse(form.Get("starts")), comes == "once" ? chosen ?? Days.Parse(form.Get("due")) : Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes),
-            KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")),
+        if (kind == "chore") chosen = null;      // F34: a chore has "Erster Tag" only (its day buttons are not shown, so what they carry is not asked)
+        var who = ForWhom.Parse(form.Get("who"), kind == "chore" || (kind is null && comes != "once"));      // C03: the one "Für wen?"
+        return new ItemInput(id, version, form.Get("title"), form.Get("note"), who is { } w0 ? w0.Household : form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var a) ? a : null,
+            comes, Int(form.Get("n")), form.Get("unit"), days, comes == "once" ? Days.Parse(form.Get("starts")) : chosen ?? Days.Parse(form.Get("starts")), comes == "once" ? chosen ?? Days.Parse(form.Get("due")) : Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes, who),
+            KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")) && who is null,
             Holds: holds,
             Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")), NoReminder: form.Get("no_reminder") == "1",
             DueTime: TimeOnly.TryParseExact(form.Get("time"), ["HH:mm", "H:mm", "HH:mm:ss"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null,
@@ -168,7 +169,7 @@ internal static class ItemForm
     /// The "Who" part of a post: the sharing only when the form asked for it (<c>shared=1</c> is posted with the list, so an empty list means "nobody" and an absent one "leave it"), who it is given to, and
     /// the rotation in the order the form posted it (the order of its list, by name). The rotation field is hidden for a task, so what was ticked in it is dropped.
     /// </summary>
-    private static ItemWho ReadWho(FormData form, string comes)
+    private static ItemWho ReadWho(FormData form, string comes, ForWhom? who)
     {
         static Guid[] Ids(IReadOnlyList<string> values)
         {
@@ -176,7 +177,9 @@ internal static class ItemForm
             foreach (var v in values) if (Guid.TryParse(v, out var g) && !ids.Contains(g)) ids.Add(g);
             return [.. ids];
         }
-        return new ItemWho(form.Get("shared") == "1" ? Ids(form.GetAll("share")) : null, Guid.TryParse(form.Get("assignee"), out var who) ? who : null, comes == "once" ? [] : Ids(form.GetAll("rota")));
+        var share = form.Get("shared") == "1" ? Ids(form.GetAll("share")) : null;
+        if (who is { } chosen) return new ItemWho(share, chosen.Assignee, chosen.Rota && comes != "once" ? Ids(form.GetAll("rota")) : []);      // the one chooser decides; the rotation list counts only for Reihum
+        return new ItemWho(share, Guid.TryParse(form.Get("assignee"), out var given) ? given : null, comes == "once" ? [] : Ids(form.GetAll("rota")));
     }
 
     /// <summary>
@@ -187,14 +190,14 @@ internal static class ItemForm
     public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
     {
         var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked);
-        return new DialogCard(titleKey, closeHref, [form], [], end, 'l');
+        return new DialogCard(titleKey, closeHref, [form], [], end, 'm');
     }
 
     /// <summary>The same dialog over the list (the owner's mockup "New"): the form and the foot are the same parts, only the frame differs (<see cref="DialogCard.Over"/>).</summary>
     public static DialogCard Over(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked)
     {
         var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked);
-        return new DialogCard(titleKey, closeHref, [form], [], end, 'l') { Over = true };
+        return new DialogCard(titleKey, closeHref, [form], [], end, 'm') { Over = true };
     }
 
     private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
@@ -210,59 +213,61 @@ internal static class ItemForm
         var foreign = Foreign(v);
         var others = new List<CheckRow>(people.Length);
         var every = new List<CheckRow>(people.Length);
-        var choices = new List<Choice> { new("", "form.assignee.nobody") };
+        var rotaNow = v?.Rota ?? [];
+        var whoChoices = new List<Choice> { new(ForWhom.HouseholdValue, "form.household"), new(ForWhom.MineValue, "form.who.me") };
+        var given = new List<Choice> { new("", "form.assignee.nobody") };       // a shared person's dialog (foreign): only who it is given to
         foreach (var p in people)
         {
             var pid = p.Id.ToString("D");
             if (p.Id != me) others.Add(new CheckRow(pid, null, v is not null && Array.Exists(v.Shared, x => x.Id == p.Id), p.Name));
-            every.Add(new CheckRow(pid, null, v is not null && Array.Exists(v.Rota, x => x.User == p.Id), p.Name));
-            choices.Add(new Choice(pid, "form.person_name", null, p.Name));
+            every.Add(new CheckRow(pid, null, rotaNow.Length == 0 || Array.Exists(rotaNow, x => x.User == p.Id), p.Name));      // a new rotation starts with everybody
+            whoChoices.Add(new Choice(pid, "form.person_name", null, p.Name));
+            given.Add(new Choice(pid, "form.person_name", null, p.Name));
         }
+        if (people.Length > 1) whoChoices.Add(new Choice(ForWhom.RotaValue, "form.who.rota"));
 
-        // the short form (docs/PLAN-daily-use.md, slice B 5): kind, title, the day as buttons, time, area, for whom; "More" holds the note, the duration, the planning, the reminder and the priority
+        // one calm column (F22), the short form (docs/PLAN-daily-use.md, slice B 5): kind, title, for a chore "how often" at once (F34), the day, time, area, for whom, labels; "More" holds the rest
         var dayFirst = i is null && dayAsked is { } asked ? asked : i?.Kind == "chore" ? i.StartsOn : i?.DueOn;
         var dayChoice = DayChoice.Of(dayFirst, today);
         var dueText = (i is null ? dayAsked : i.DueOn) is { } dd ? Days.Text(dd) : "";
         var startsText = (i is null ? dayAsked : i.StartsOn) is { } sd ? Days.Text(sd) : "";
-        var left = new List<IComponent>
+        var col = new List<IComponent>
         {
             new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off"),
-            new El(Tag.Div,
-                new FormSegmented("dayq", "form.day", state, DayChoices, dayChoice),
-                new El(Tag.Div, new FormControl("due", "form.day.pick", state, ControlKind.Date, start: dueText)).Class("when-notchore").Class("day-date"),
-                new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText)).Class("when-chore").Class("day-date")).Class("stack").Class("day-choice"),
-            new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
-        };
-        if (!foreign)
-        {
-            left.Add(new El(Tag.Div, new FormSelect("area", "form.area", state, areaChoices, v?.AreaId?.ToString("D") ?? ""), new FormSelect("assignee", "form.assignee", state, [.. choices], i?.AssigneeId?.ToString("D") ?? "")).Class("form-pair"));
-            left.Add(new FormSegmented("whose", "form.whose", state, Whose, i is null || i.Household ? "household" : "mine"));
-            if (others.Count > 0) left.Add(new El(Tag.Div, new CheckList("share", "form.share", state, [.. others]), new HiddenField("shared", "1")).Class("when-private"));
-        }
-        else left.Add(new FormSelect("assignee", "form.assignee", state, [.. choices], i?.AssigneeId?.ToString("D") ?? ""));
-        if (labels.Length > 0) left.Add(new LabelChoice("labels", "form.labels", labels, v?.Labels?.Select(l => l.LabelId).ToArray() ?? []));
-        // the right column: what only one kind has, then "More"
-        var right = new List<IComponent>
-        {
             new El(Tag.Div,
                 new FormSegmented("comes", "form.comes", state, Comes, i?.Rule?.Kind is { } rk and not "once" ? rk : "after"),
                 new El(Tag.Div,
                     new FormControl("n", "form.n", state, ControlKind.Number, start: (i?.Rule?.N ?? 7).ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", "365"),
                     new El(Tag.Div, new FormSelect("unit", "form.unit", state, Units, i?.Rule?.Unit ?? "day")).Class("when-unit")).Class("form-row").Class("when-rule"),
-                new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays"),
-                every.Count > 1 ? new El(Tag.Div, new El(Tag.Div, new CheckList("rota", "form.rota", state, [.. every]), new InfoTip("rota-tip", "form.rota_hint")).Class("with-tip")) : new El(Tag.Div)).Class("when-chore").Class("comes-choice").Class("stack"),
+                new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays")).Class("when-chore").Class("comes-choice").Class("stack"),
+            new El(Tag.Div,
+                new El(Tag.Div, new FormSegmented("dayq", "form.day", state, DayChoices, dayChoice)).Class("when-notchore"),
+                new El(Tag.Div, new FormControl("due", "form.day.date", state, ControlKind.Date, start: dueText)).Class("when-notchore").Class("day-date"),
+                new El(Tag.Div, new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText).Hint("form.starts_hint")).Class("when-chore")).Class("stack").Class("day-choice"),
+            new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "").Hint("form.time_hint"),
         };
-        if (i is null)          // a new checklist or project: its lines or steps typed at once (an existing one has its own table on its page)
+        if (!foreign)
         {
-            right.Add(new El(Tag.Div, new FormControl("lines", "form.lines", state, ControlKind.Multiline, maxLength: 20000, start: "").LabelHidden("form.lines_ph")).Class("when-list"));
-            right.Add(new El(Tag.Div, new FormControl("steps", "form.steps", state, ControlKind.Multiline, maxLength: 20000, start: "").LabelHidden("form.steps_ph")).Class("when-project"));
+            col.Add(new FormSelect("who", "form.who", state, [.. whoChoices], ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)));
+            if (every.Count > 1) col.Add(new El(Tag.Div, new CheckList("rota", "form.rota", state, [.. every]), new InfoTip("rota-tip", "form.rota_hint")).Class("when-rota").Class("with-tip"));
+            col.Add(new FormSelect("area", "form.area", state, areaChoices, v?.AreaId?.ToString("D") ?? ""));
         }
-        // "More" (details, no script): note, duration, priority, the planning group and the reminder switch (the calendar plans with these; each stands once, its help only as an InfoTip)
+        else col.Add(new FormSelect("assignee", "form.who", state, [.. given], i?.AssigneeId?.ToString("D") ?? ""));
+        if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, v?.Labels?.Select(l => l.LabelId).ToArray() ?? []));
+        if (i is null)          // a new checklist or project: its lines or steps typed at once (an existing one has its own list on its page)
+        {
+            col.Add(new El(Tag.Div, new FormControl("lines", "form.lines", state, ControlKind.Multiline, maxLength: 20000, start: "").LabelHidden("form.lines_ph")).Class("when-list"));
+            col.Add(new El(Tag.Div, new FormControl("steps", "form.steps", state, ControlKind.Multiline, maxLength: 20000, start: "").LabelHidden("form.steps_ph")).Class("when-project"));
+        }
+        // "More" (details, no script): note, duration, sharing, priority, the planning group and the reminder switch (the calendar plans with these; each stands once, its help only as an InfoTip)
         var planned = v?.Planning is { } pl && (pl.Priority != 2 || pl.MinPart is not null || pl.Splittable || pl.NotBefore is not null || pl.NoReminder);
-        right.Add(new MoreFold(!string.IsNullOrEmpty(v?.Note) || i?.Minutes is not null || planned,
+        var more = new List<IComponent>
+        {
             new FormControl("note", "form.note", state, ControlKind.Multiline, maxLength: 2000, start: v?.Note ?? ""),
             new FormControl("minutes", "form.minutes", state, ControlKind.Number, start: i?.Minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),
-            new El(Tag.Div,
+        };
+        if (!foreign && others.Count > 0) more.Add(new El(Tag.Div, new CheckList("share", "form.share", state, [.. others]), new HiddenField("shared", "1")).Class("when-private"));      // C03: sharing only in "More", only for a private item
+        more.Add(new El(Tag.Div,
             new El(Tag.P, new T("form.planning")).Class("section-label"),
             new El(Tag.Div,
                 new FormSelect("priority", "form.priority", state, Priorities, (v?.Planning?.Priority ?? 2).ToString(System.Globalization.CultureInfo.InvariantCulture)),
@@ -270,11 +275,12 @@ internal static class ItemForm
                 new FormControl("not_before", "form.not_before", state, ControlKind.Date, start: v?.Planning?.NotBefore is { } early ? Days.Text(early) : "")).Class("form-trio"),
             new El(Tag.Div,
                 Tip.Beside(new FormSwitch("splittable", "form.splittable", state, v?.Planning?.Splittable ?? false), "splittable-tip", "form.splittable_hint"),
-                Tip.Beside(new FormSwitch("no_reminder", "form.no_reminder", state, v?.Planning?.NoReminder ?? false), "no-reminder-tip", "form.no_reminder_hint")).Class("plan-switches")).Class("plan-group").Class("stack")));
+                Tip.Beside(new FormSwitch("no_reminder", "form.no_reminder", state, v?.Planning?.NoReminder ?? false), "no-reminder-tip", "form.no_reminder_hint")).Class("plan-switches")).Class("plan-group").Class("stack"));
+        col.Add(new MoreFold(!string.IsNullOrEmpty(v?.Note) || i?.Minutes is not null || planned, [.. more]));
         var fields = new List<IComponent>
         {
             new El(Tag.Div, new FormSegmented("kind", "form.kind", state, Kinds, kind)).Class("kind-choice"),
-            new DialogCols([.. left], [.. right]),
+            new El(Tag.Div, [.. col]).Class("stack").Class("form-col"),
         };
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return (new Form(action, [.. fields]) { Id = id, Layout = "stack item-form" },
