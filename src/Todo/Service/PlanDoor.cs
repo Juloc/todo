@@ -268,3 +268,76 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
 
     private static Error Wrong(string field, string code) => new(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { [field] = code });
 }
+
+/// <param name="Sub">The hub's <c>sub</c> of the person the task is for.</param>
+/// <param name="Ref">The calling app's own reference of the task (calendar's id): the same reference again is the same item.</param>
+/// <param name="Title">1 to 200 characters after trimming.</param>
+/// <param name="DueOn">A day, <c>yyyy-MM-dd</c>, or none.</param>
+/// <param name="DueTime">A time of day, <c>HH:mm</c>, or none.</param>
+/// <param name="Minutes">The size in minutes (the item's own limit, 1 to 600), or none.</param>
+/// <param name="Note">Up to the item's own limit of a note (2000), or none.</param>
+public sealed record DeliverInput(string Sub, string Ref, string Title, string? DueOn = null, string? DueTime = null, int? Minutes = null, string? Note = null);
+
+/// <param name="Id">The item.</param>
+/// <param name="Version">Its version now.</param>
+/// <param name="Created">True for the call that made the item, false for a repeat (the door of the base always answers 200, so this is what tells the two apart).</param>
+public sealed record Delivered(Guid Id, int Version, bool Created);
+
+/// <summary>
+/// A task sent from calendar into one person's list: <c>POST /api/v1/items</c> with <c>{sub, ref, title, dueOn?, dueTime?, minutes?, note?}</c>. The person is found like in <see cref="ReportProgress"/> (the hub's <c>sub</c>, a person of the household, the switch on),
+/// but anything else is a plain 404: nothing says whether a person exists. The item is made by the one insert of items (<see cref="Items.InsertAsync"/>): private to that person, without an area, a one-off task, so it lands in the Eingang (and
+/// shows in the next read of plannable like any new item: the triggers log it). It is idempotent by (the calling app, <c>ref</c>): the row in <c>delivered</c> maps them to the item; a repeat answers the same item with <c>created: false</c> and changes nothing
+/// (a repeat for another person's <c>sub</c> is 409 <c>ref.taken</c>, so an item is never shown to anybody it was not made for). One transaction; two equal calls at once take the same advisory lock, so one makes the item and the other finds it.
+/// </summary>
+[ServiceEndpoint("POST", PlanDoor.Prefix + "/items")]
+public sealed class CreateFromCalendar(IHttpContextAccessor http) : Service<DeliverInput, Delivered>
+{
+    public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
+
+    internal static readonly Error Taken = Error.Conflict("ref.taken", "That reference was delivered for another person.");
+
+    protected override Error? Validate(DeliverInput input) => Check(input, out _);
+
+    private static Error? Check(DeliverInput input, out ItemInput item)
+    {
+        var v = new Validator();
+        v.Text("sub", input.Sub, 200);
+        v.Text("ref", input.Ref, 100);
+        var title = v.Text("title", input.Title, 200);
+        var note = v.OptionalText("note", input.Note, 2000, multiline: true);
+        DateOnly? due = null;
+        if (input.DueOn is not null) { due = Days.Parse(input.DueOn); if (due is null) v.Fail("dueOn", Validator.NotValid); }
+        TimeOnly? time = null;
+        if (input.DueTime is not null)
+        {
+            if (TimeOnly.TryParseExact(input.DueTime, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t)) time = t;
+            else v.Fail("dueTime", Validator.NotValid);
+        }
+        if (input.Minutes is { } m && (m < 1 || m > 600)) v.Fail("minutes", Validator.OutOfRange);
+        // private (owner = the person), no area, a one-off task
+        item = new ItemInput(null, 0, title, note, false, null, "once", null, null, 0, null, due, input.Minutes, DueTime: time);
+        return v.Error ?? item.Check();
+    }
+
+    protected override async ValueTask<Result<Delivered>> Run(Call<DeliverInput> c)
+    {
+        // the app as the door knows it: the key that passed the check (never a value of the body)
+        if (http.HttpContext is not { } ctx || ConnectedApps.Current(ctx) is not { } app) return Error.Unauthorized();
+        var who = await c.Tx.QueryAsync(PlanDoor.PlannerSql, r => r.GetGuid(0), c.Ct, c.In.Sub);
+        if (who.Count == 0) return Error.NotFound();
+        var person = who[0];
+        var reference = c.In.Ref.Trim();
+
+        // two equal calls at once: the second waits here until the first has committed, then finds its item
+        await c.Tx.ExecAsync("select pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))", c.Ct, app.Id.ToString("N"), reference);
+        var known = await c.Tx.QueryAsync("select i.id, i.version, i.created_by from delivered d join item i on i.id = d.item_id where d.app_id = $1 and d.ref = $2", r => (Id: r.GetGuid(0), Version: r.GetInt32(1), By: r.GetGuid(2)), c.Ct, app.Id, reference);
+        if (known.Count > 0) return known[0].By == person ? new Delivered(known[0].Id, known[0].Version, false) : Taken;
+
+        Check(c.In, out var input);
+        var made = await Items.InsertAsync(c.Tx, person, input, null, c.Ct);
+        // the lock makes a conflict impossible here; the key is the backstop (a conflict is an error and rolls the item back, never a second item)
+        await c.Tx.ExecAsync("insert into delivered (app_id, ref, item_id) values ($1, $2, $3)", c.Ct, app.Id, reference, made);
+        var version = await c.Tx.QueryAsync("select version from item where id = $1", r => r.GetInt32(0), c.Ct, made);
+        return new Delivered(made, version[0], true);
+    }
+}
