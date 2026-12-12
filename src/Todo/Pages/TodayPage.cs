@@ -11,7 +11,7 @@ namespace Todo.Pages;
 /// <summary>
 /// Today (B2, docs/ARCHITECTURE.md section 7): the week as a strip ("This week · dots = things due", each day a link), then the rows of the day shown: late first and marked, then due,
 /// then the done ones greyed with who and when; what is another person's turn is folded under "For others". One service call (one batch of two statements). A tick is a form post that leads back to <c>#item-&lt;id&gt;</c> with
-/// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); with script (<see cref="TickInPlace"/>) the tick and its undo update the page where it is.
+/// the base's hint "Done" and its link "Undo" (a button that posts the removal); with script (<see cref="TickInPlace"/>) the tick and its undo update the page where it is.
 /// </summary>
 // PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
 // the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips

@@ -52,8 +52,10 @@ public sealed class BulkEntryPage(BulkComplete complete) : Page
 /// The post names the ids again, so the dialog and the list never differ. Another person's private item is never touched (every service names the visibility, DATA-03).
 /// </summary>
 [Page("/items/bulk/{act}", "items.write")]
-public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, BulkDelete delete) : Page
+public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, BulkDelete delete, Zones zones, TimeProvider time) : Page
 {
+    private static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
+
     private string _act = "";
     private Guid[] _ids = [];
     private AreaRow[] _areas = [];
@@ -75,8 +77,11 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         switch (act)
         {
             case "move":
-                if (Days.Parse(form.Get("day")) is not { } day) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Choose a day.", new Dictionary<string, string> { ["day"] = Validator.Required }));
-                return Done(await c.Run(move, new BulkInput(ids, null, day)));
+                // the same day buttons as the item form; a button wins over the date field, "Datum" leaves it to the field
+                var chosen = DayChoice.Resolve(form.Get("dayq"), Days.Today(zones, c.Caller!, time)) ?? Days.Parse(form.Get("day"));
+                if (chosen is not { } day) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Choose a day.", new Dictionary<string, string> { ["day"] = Validator.Required }));
+                var moved = await c.Run(move, new BulkInput(ids, null, day));
+                return moved.Ok ? PageResult.Redirect("/items", "hint.moved", [("n", moved.Value.Changed)]) : PageResult.From(moved.Error!);
             case "area": return Done(await c.Run(area, new BulkInput(ids, Guid.TryParse(form.Get("area"), out var a) ? a : null)));
             case "person": return Done(await c.Run(assign, new BulkInput(ids, Guid.TryParse(form.Get("person"), out var p) ? p : null)));
             case "delete": return Done(await c.Run(delete, new BulkInput(ids)), "hint.deleted");
@@ -98,7 +103,9 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         switch (_act)
         {
             case "move":
-                fields.Insert(0, new FormControl("day", "bulk.day", Form, ControlKind.Date, start: "").Required());
+                fields.Insert(0, new El(Tag.Div,
+                    new FormSegmented("dayq", "form.day", Form, DayChoices, "today"),
+                    new El(Tag.Div, new FormControl("day", "form.day.pick", Form, ControlKind.Date, start: "")).Class("day-date")).Class("stack").Class("day-choice").Class("bulk-day"));
                 break;
             case "area":
                 var areaChoices = new List<Choice> { new("", "form.no_area") };

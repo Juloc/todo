@@ -248,7 +248,7 @@ Every page works without script (PAGE-01, decision D1 of base: script only for l
 - **DayStrip:** n days, each a link with dots for what is due, today ringed and the shown day in the look of a main button (a soft tint, an accent line, a glow). Stays a stopgap; base makes it general (calendar can use it too).
 - **WeekSquares:** 52 weeks, up to 3 person tones from tokens, a legend, a sentence for screen readers. Stays a stopgap.
 - **Rows of Today** (`TickRows`) use the base's `TickButton` (since 1.0.2: label values naming the row, a done action that takes a completion back, a static `Write` for rows), the dates use `h.ShortDate` (1.0.2), and the "+" is the first primary action of the page's top-level `ActionBar`, which base 1.1.0 folds into the floating pill on a phone.
-- **Done · Undo:** the base's hint (1.0.2) takes numbers and one link of the own server; its link is a GET, and a GET never changes anything (SEC-04), so "Undo" leads to a small page that asks once and posts (`/completions/{id}/take-back` and `/put-back`).
+- **Done · Undo:** the base's hint action can be a post (`HintAction.Post`): "Undo" is one button in the toast with the session's token, posting `/completions/{id}/remove` or `/restore` (the owner: the button is the confirmation). `TickInPlace.js` posts it in the background too; without script it is the plain form post.
 Colours only from tokens and the accent (COLOR-01); the person tones differ in lightness, not only in hue. A menu badge ("n due"), if wanted, comes from memory (`IMenuBadges`), never from the database. Text keys never clash with base's keys (the start stops otherwise).
 
 ## 8. Later milestones (sketch)

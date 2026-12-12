@@ -11,7 +11,7 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-01: **The form hides the fields of the other kinds with CSS (`:has`)**, no script; without it every field shows and works (PAGE-01). Size and note stand under "More".
 - 2026-12-01: **The tick row and the short date are stopgaps until base 1.0.2** (CODE-07): base's `TickButton` cannot name the row in its label nor take back a done row, and its writer has no "Sun 22 Nov"; both come in 1.0.2.
 - 2026-12-02: **todo follows the base's look, not its own B2** (owner: "Keep it", after seeing todo unchanged in Lavender crisp on base 1.1.0). Reason: one look for the family; todo's own parts are only the day strip and the week squares, in tokens.
-- 2026-12-02: **"Undo" is a link to a page that asks and posts**, not a link that acts. Reason: the base's hint link is a GET, and a GET never changes anything (SEC-04).
+- 2026-12-02: **"Undo" is a link to a page that asks and posts**, not a link that acts. Reason: the base's hint link is a GET, and a GET never changes anything (SEC-04). (Replaced on 2026-12-12: the toast action is now a post button, see the last lines.)
 - 2026-12-02: base 1.1.0 named the person menu's connect page with the text `ask.title` (only the start app has it), which broke every page for an administrator; todo added the text as a stopgap until base 1.1.1, which fixed it, and removed it.
 - 2026-12-03: **Google Tasks syncs both ways** (owner: "sync both ways"), replacing "read only". The scope is `tasks` (writes need it); Calendar's read-only Tasks import stays Calendar's own. Design and the mapping: [GOOGLE-SYNC.md](GOOGLE-SYNC.md).
 - 2026-12-03: **Only a person's own private items in a linked private area are sent to Google.** Reason: a household item would put the family's list into one person's Google account, and the history and numbers are todo's own (scope rule 2).
@@ -169,3 +169,7 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-12: **The panel part knows its list (F18):** the table's panel address carries `?from=<list path>`; `ItemPanelPart` allows only `/`, `/inbox`, `/upcoming`, `/items` (with `?day=`), so Done and the close link stay on that list.
 - 2026-12-12: **The head of All counts what is shown under a filter (F33):** "2 von 21 Einträgen" (`HeadCount`); on a phone the filter chips wrap and Alle has the add bar above the pill, the floating "Neu" is hidden there (F08, F09).
 - 2026-12-12: **The panel opens in 90 ms (F05); the highlighted row uses `--surface-2` (F20):** the base fades the panel in for about a second, which lays two texts over each other on a phone; the soft accent on top of the soft accent of an opened row was light grey under white text in dark.
+
+- 2026-12-12: the toast's Undo is a post button, not a page that asks (the owner: the button is the confirmation); the base's `HintAction.Post` already does it.
+- 2026-12-12: a label or an area is removed on its own edit page with the consequence said, not by a trash button in the list row (no undo; a restore would need a soft delete).
+- 2026-12-12: stopgaps in `app.css` for base's toast: hidden when faded (F11) and above the item bar and add bar (F14).

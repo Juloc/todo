@@ -233,7 +233,7 @@ public sealed class LaterPage(ReadItem read) : Page
                 new FormControl("on", "later.day", Form, ControlKind.Date, start: yesterday).Range(Days.Text(_v.Today.AddDays(-365)), Days.Text(_v.Today)).Required(),
                 new HiddenField("cid", Guid.CreateVersion7().ToString("D")),
                 new HiddenField("next", _back)) { Id = id }],
-            [], [new LinkButton(_back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("later.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
+            [], [new LinkButton(_back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("later.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], 's'));
     }
 }
 
@@ -256,7 +256,7 @@ public sealed class ItemDeletePage(ReadItem read, DeleteItem delete) : Page
         page.TitleOf(_v.Item.Title).AddDialog(new DialogCard("delete.title", back,
             [new El(Tag.P, new Say("delete.text", ("title", _v.Item.Title), ("n", _v.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
              new Form(back + "/delete", new HiddenField("version", _v.Item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "delete-form", Layout = "" }],
-            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.delete", ButtonKind.Danger) { FormId = "delete-form", IconName = Ic.Trash }]));
+            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.delete", ButtonKind.Danger) { FormId = "delete-form", IconName = Ic.Trash }], 's'));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
