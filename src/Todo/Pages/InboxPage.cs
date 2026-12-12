@@ -14,7 +14,7 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows at about 1 kB a row
 [Budget(Kb = 100)]
 [Page("/inbox", "items.read")]
-public sealed class InboxPage(ReadInbox read, ReadItem readOne) : Page
+public sealed class InboxPage(ReadInbox read, ReadItem readOne, TodoBadges badges) : Page
 {
     private InboxView _view = new([], 0);
     private bool _canWrite;
@@ -26,14 +26,15 @@ public sealed class InboxPage(ReadInbox read, ReadItem readOne) : Page
         var result = await c.Run(read, new None());
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        badges.SetInbox(c.Caller?.UserId ?? Guid.Empty, _view.Total);
         if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
     }
 
     public override void Define(PageBody page)
     {
         page.Title("inbox.title").Layout("stack");
-        page.Badge("/inbox", MenuBadge.Of(_view.Total));
         var main = new List<IComponent>();
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar()); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Rows.Length > 0)
         {
             // an item here has no day: the rows' day column says "–" (day = today) and the state "planned" (a due day after that "today")

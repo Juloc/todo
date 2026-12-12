@@ -16,7 +16,7 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne, ReadItemRow readRow) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne, ReadItemRow readRow, TodoBadges badges) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
@@ -33,6 +33,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
         var result = await c.Run(read, new TodayQuery(Days.Parse(c.Query("day"))));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        if (_view.Day == _view.Today) badges.Set(c.Caller?.UserId ?? Guid.Empty, _view.Inbox, _view.Open);
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
         // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
         if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
@@ -75,7 +76,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
 
         var main = new List<IComponent>();
         main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line"));
-        if (_canWrite && isToday) main.Add(new CaptureBar(Form, "/"));
+        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar()); }
         if (_added is { } added) main.Add(new CapturedLine(added, _addedToday));
         else if (_addedAsked) main.Add(new Toast(new T("hint.captured")));
         if (_canWrite) main.Add(new TickInPlace());
@@ -92,9 +93,8 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
             groups.Add(new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
                 _canWrite ? "/items/new" : null, "items.new"));
         main.Add(new El(Tag.Div, [.. groups]).Class("today-groups"));
-        // slice C: the next seven days folded to one line under the day's groups, a link to Demnächst; and the menu's counts from what this page read
+        // slice C: the next seven days folded to one line under the day's groups, a link to Demnächst; the menu's counts come from TodoBadges (set in Load)
         if (isToday) main.Add(new El(Tag.A, new Icon(Ic.Clock), new Say("up.folded", ("n", N(_view.Ahead)))).Class("up-folded").Set(Attr.Href, "/upcoming"));
-        page.Badge("/inbox", MenuBadge.Of(_view.Inbox)).Badge("/", MenuBadge.Of(_view.Open)).Badge("/upcoming", MenuBadge.Of(_view.Ahead));
 
         var side = new List<IComponent>
         {

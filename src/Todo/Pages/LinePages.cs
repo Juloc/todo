@@ -110,12 +110,19 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
 /// </summary>
 internal sealed class CaptureBar(FormState state, string next) : IComponent
 {
-    public void Write(ref Html h) =>
+    // a wide screen: the add row at the top of the list (v3 ".addrow": a plus, the hint text, "Enter" at the right); a phone has the AddBar above the pill instead (app.css hides this one there)
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("add-row"u8);
+        Icon.Write(ref h, Ic.Plus);
         new Form("/capture",
             new FormControl("text", "capture.label", state, maxLength: 400).LabelHidden("capture.placeholder").Hints("off"),
-            new InfoTip("capture-tip", "capture.hint"),
             new HiddenField("next", next),
             new Button("capture.add", ButtonKind.Primary)) { Id = "capture-form", Layout = "line" }.Write(ref h);
+        h.Open(Tag.Span); h.Class("hint"u8); h.T("capture.enter"); h.Close(Tag.Span);
+        new InfoTip("capture-tip", "capture.hint").Write(ref h);
+        h.Close(Tag.Div);
+    }
 }
 
 /// <summary>Makes an item from one captured line and leads back to <c>next</c> (a local path) with a hint; an empty line asks for words.</summary>
