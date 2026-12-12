@@ -171,7 +171,7 @@
 .cell-icon .icon { width: 16px; height: 16px; flex: none; }
 /* ---------- All (the Explorer): the bar with its chips and numbers, a tick that is only a mark, the panel and the twelve months ---------- */
 .table-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
-.tick-button.static { pointer-events: none; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.tick-button.static { pointer-events: none; display: grid; place-items: center; flex: none; }
 .tick-button.static:not(.done) .icon { visibility: hidden; }
 .panel-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .cluster.panel-foot { flex-wrap: wrap; justify-content: flex-start; gap: var(--s2); }

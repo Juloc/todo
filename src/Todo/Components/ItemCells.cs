@@ -113,7 +113,7 @@ internal sealed class HistoryFold(ItemView v, IComponent inside) : IComponent
         Icon.Write(ref h, Ic.Bookmark);
         h.Open(Tag.Span); h.Class("k"u8); h.T("item.history"); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("v"u8);
-        if (v.Last is { } last) { h.T("item.last_done"); h.Text(" "); h.ShortDate(last.DoneOn); h.Text(" · "); h.Plural("item.times", v.Total); }
+        if (v.Last is { } last) { h.ShortDate(last.DoneOn); h.Text(" · "); h.Plural("item.times", v.Total); }
         else h.T("item.never");
         h.Close(Tag.Span);
         Icon.Write(ref h, Ic.Right);
