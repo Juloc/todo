@@ -166,3 +166,9 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
         return made;
     }
 }
+
+/// <summary>The words a capture line may name, for the quick-add sheet's highlighting (the same sets <see cref="CaptureItem"/> reads, see <see cref="ReadRowExtras"/>): the areas, the people and the labels the person may use.</summary>
+public sealed record CaptureWords(CaptureArea[] Areas, CapturePerson[] People, CaptureLabel[] Labels)
+{
+    public static readonly CaptureWords None = new([], [], []);
+}

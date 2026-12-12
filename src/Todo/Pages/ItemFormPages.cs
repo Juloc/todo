@@ -9,11 +9,14 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>A new item: the one short form (B2), as a dialog of its own address (DIALOG-01). Its "Who" part (shared with, given to, rotation) is saved with the item.</summary>
+// PERF-04: the form lists areas, people and labels, one more trip than the default
+[Budget(Trips = 4)]
 [Page("/items/new", "items.write")]
-public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem save, ReadAiChoice aiChoice, Zones zones, TimeProvider time) : Page
+public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, SaveItem save, ReadAiChoice aiChoice, Zones zones, TimeProvider time) : Page
 {
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
+    private LabelRow[] _labels = [];
     private Guid _me;
     private string? _kind;
     private DateOnly? _day;
@@ -31,6 +34,9 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem sav
         var p = await c.Run(people, new Base.Service.None());
         if (!p.Ok) { c.Fail(p.Error!); return; }
         _people = p.Value;
+        var lb = await c.Run(labels, new None());
+        if (!lb.Ok) { c.Fail(lb.Error!); return; }
+        _labels = lb.Value;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -38,21 +44,25 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, SaveItem sav
         var result = await c.Run(save, ItemForm.Read(form, null, 0, Days.Today(zones, c.Caller!, time)));
         if (!result.Ok) return PageResult.From(result.Error!);
         var at = "/items/" + result.Value.ToString("D");
+        if (ItemForm.ReadLabels(form) is { } chosen && chosen.Length > 0 && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         // milestone 5: an item saved without an area or without a size gets both proposed, when the person's switch is on and the AI can be used (never an error: the page there says what it can)
         if (string.IsNullOrEmpty(form.Get("area")) || string.IsNullOrEmpty(form.Get("minutes")))
             if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Redirect(at + "/fill-ai?auto=1", "hint.saved");
         return PageResult.Redirect(at, "hint.saved");
     }
 
-    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _me, _today, _kind, _day));
+    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _labels, _me, _today, _kind, _day));
 }
 
 /// <summary>Changing an item: the same form with what it holds, and the version it was read at (a change on another device meanwhile is 409).</summary>
+// PERF-04: four reads of the form (areas, people, labels, the item), one more than the default: the labels are a list of their own
+[Budget(Calls = 4, Trips = 4)]
 [Page("/items/{id:guid}/edit", "items.write")]
-public sealed class ItemEditPage(ListAreas areas, ListPeople people, ReadItem read, SaveItem save, Zones zones, TimeProvider time) : Page
+public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, ReadItem read, SaveItem save, Zones zones, TimeProvider time) : Page
 {
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
+    private LabelRow[] _labels = [];
     private ItemView _v = default!;
     private Guid _me;
 
@@ -65,6 +75,9 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ReadItem re
         var p = await c.Run(people, new Base.Service.None());
         if (!p.Ok) { c.Fail(p.Error!); return; }
         _people = p.Value;
+        var lb = await c.Run(labels, new None());
+        if (!lb.Ok) { c.Fail(lb.Error!); return; }
+        _labels = lb.Value;
         var r = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
@@ -74,13 +87,15 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ReadItem re
     {
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var result = await c.Run(save, ItemForm.Read(form, id, int.TryParse(form.Get("version"), out var v) ? v : 0, Days.Today(zones, c.Caller!, time)));
-        return result.Ok ? PageResult.Redirect("/items/" + id.ToString("D"), "hint.saved") : PageResult.From(result.Error!);
+        if (!result.Ok) return PageResult.From(result.Error!);
+        if (ItemForm.ReadLabels(form) is { } chosen && await c.Run(setLabels, new ItemLabelsInput(id, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
+        return PageResult.Redirect("/items/" + id.ToString("D"), "hint.saved");
     }
 
     public override void Define(PageBody page)
     {
         var back = "/items/" + _v.Item.Id.ToString("D");
-        page.TitleOf(_v.Item.Title).AddDialog(ItemForm.Dialog("items.edit", back + "/edit", back, Form, _areas, _v, _people, _me, _v.Today, null));
+        page.TitleOf(_v.Item.Title).AddDialog(ItemForm.Dialog("items.edit", back + "/edit", back, Form, _areas, _v, _people, _labels, _me, _v.Today, null));
     }
 }
 
@@ -131,6 +146,15 @@ internal static class ItemForm
             NewLines: lines);      // the dialog of a shared person has neither "whose" nor the area: they stay as they are
     }
 
+    /// <summary>The labels the form chose, or null when it carries no label chooser (an older client, the AI's page): then the labels stay as they are. A label the person may not use is refused by <see cref="SetItemLabels"/>.</summary>
+    public static Guid[]? ReadLabels(FormData form)
+    {
+        if (form.Get("labels_set") != "1") return null;
+        var ids = new List<Guid>();
+        foreach (var v in form.GetAll("labels")) if (Guid.TryParse(v, out var g) && !ids.Contains(g)) ids.Add(g);
+        return [.. ids];
+    }
+
     /// <summary>The lines or steps of a textarea: one per line, empty ones dropped, in the order written.</summary>
     private static string[] ReadLines(string? text)
     {
@@ -160,20 +184,20 @@ internal static class ItemForm
     /// </summary>
     public static bool Foreign(ItemView? v) => v is not null && !v.Item.Household && !v.Mine;
 
-    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
+    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
     {
-        var (form, end) = Parts(action, closeHref, state, areas, v, people, me, today, kindAsked, dayAsked);
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked);
         return new DialogCard(titleKey, closeHref, [form], [], end, 'l');
     }
 
     /// <summary>The same dialog over the list (the owner's mockup "New"): the form and the foot are the same parts, only the frame differs (<see cref="DialogCard.Over"/>).</summary>
-    public static DialogCard Over(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, DateOnly today, string? kindAsked)
+    public static DialogCard Over(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked)
     {
-        var (form, end) = Parts(action, closeHref, state, areas, v, people, me, today, kindAsked);
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked);
         return new DialogCard(titleKey, closeHref, [form], [], end, 'l') { Over = true };
     }
 
-    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
+    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
     {
         const string id = "item-form";
         var i = v?.Item;
@@ -216,6 +240,7 @@ internal static class ItemForm
             if (others.Count > 0) left.Add(new El(Tag.Div, new CheckList("share", "form.share", state, [.. others]), new HiddenField("shared", "1")).Class("when-private"));
         }
         else left.Add(new FormSelect("assignee", "form.assignee", state, [.. choices], i?.AssigneeId?.ToString("D") ?? ""));
+        if (labels.Length > 0) left.Add(new LabelChoice("labels", "form.labels", labels, v?.Labels?.Select(l => l.LabelId).ToArray() ?? []));
         // the right column: what only one kind has, then "More"
         var right = new List<IComponent>
         {
@@ -268,5 +293,31 @@ internal sealed class MoreFold(bool open, params IComponent[] body) : IComponent
         foreach (var c in body) c.Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Details);
+    }
+}
+
+/// <summary>
+/// The label chooser of the item form: one check box per label the person may use (the household's and their own), each with its colour dot. <c>labels_set=1</c> says the chooser was on the form, so an empty choice means "no labels"
+/// and an absent one "leave them" (<see cref="ItemForm.ReadLabels"/>).
+/// </summary>
+internal sealed class LabelChoice(string name, string labelKey, LabelRow[] labels, Guid[] on) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("field"u8);
+        h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
+        h.Open(Tag.Div); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey); h.Class("label-checks"u8);
+        foreach (var l in labels)
+        {
+            var value = l.Id.ToString("D");
+            var ticked = Array.IndexOf(on, l.Id) >= 0;
+            h.Open(Tag.Label); h.Class("check"u8);
+            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); if (ticked) h.Flag(Attr.Checked);
+            h.Open(Tag.Span); h.Open(Tag.Span); h.Class("cat-dot"u8); h.Class(RowLabels.Cat(l.Colour)); h.Close(Tag.Span); h.Text(" "); h.Text(l.Name); h.Close(Tag.Span);
+            h.Close(Tag.Label);
+        }
+        h.Close(Tag.Div);
+        new HiddenField("labels_set", "1").Write(ref h);
+        h.Close(Tag.Div);
     }
 }

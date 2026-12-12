@@ -15,13 +15,15 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows a day over 14 days at about 1 kB a row, so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/upcoming", "items.read")]
-public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges badges) : Page
+public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
     private UpcomingView _view = new(default, default, [], [], 0, 0, false);
     private int _inbox;
     private bool _canWrite;
+    private CaptureWords _words = CaptureWords.None;
     private string _next = "/upcoming";
     private ItemView? _open;
+    private RowLabels _labels = RowLabels.None;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -29,6 +31,9 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
         var result = await c.Run(read, new UpcomingQuery(Days.Parse(c.Query("day"))));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        var extras = await RowLabels.Read(c, readExtras, _view.Days.SelectMany(d => d.Rows).Select(r => r.Item.Id), words: _canWrite);
+        _labels = RowLabels.Of(extras.Labels);
+        _words = extras.Words;
         _inbox = _view.Inbox;
         badges.Set(c.Caller?.UserId ?? Guid.Empty, _inbox, _view.TodayOpen);
         _next = _view.Start == _view.Today ? "/upcoming" : "/upcoming?day=" + Days.Text(_view.Start);
@@ -54,7 +59,7 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
             new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line"),
             new WeekStrip("up.week_label", Week(_view.Strip)),
         };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar()); }      // the capture leads to Today, where its toast says what, when and where
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var days = new List<IComponent>();
         var openId = _open?.Item.Id;
@@ -65,7 +70,7 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
             if (day.Rows.Length == 0 && !withAdd) continue;
             var parts = new List<IComponent> { new DayHeading(day.Day, _view.Today) };
             if (day.Rows.Length > 0)
-                parts.Add(new El(Tag.Div, new Table<TodayRow>(day.Rows, TodayTable.Columns(_view.Today, day.Day, _next), "today.empty.title")
+                parts.Add(new El(Tag.Div, new Table<TodayRow>(day.Rows, TodayTable.Columns(_view.Today, day.Day, _next, _labels), "today.empty.title")
                 {
                     LabelKey = "up.table",
                     Explorer = true,

@@ -9,16 +9,16 @@ namespace Todo.Components;
 /// <summary>The columns of Today as an explorer table (UI rule A11, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
 internal static class TodayTable
 {
-    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next) =>
+    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null) =>
     [
-        new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, today)) { Wrap = true },
+        new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, today, labels ?? RowLabels.None)) { Wrap = true },
         new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true },
         new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true },
         new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true },
     ];
 
     /// <summary>The ring (the base's <c>TickButton</c>: a post that leads back to <c>#item-&lt;id&gt;</c>; its colour is the priority, app.css) and the title as a link to the item, then the meta line of a phone (<see cref="RowMeta"/>); on a wide screen the same facts are the columns.</summary>
-    private static void Title(ref Html h, TodayRow r, string next, DateOnly today)
+    private static void Title(ref Html h, TodayRow r, string next, DateOnly today, RowLabels labels)
     {
         var item = r.Item;
         h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(Priority(item.Priority));
@@ -30,7 +30,8 @@ internal static class TodayTable
         h.Open(Tag.Span); h.Class("tick-title"u8); if (r.Done is not null) h.Class("done"u8); h.Text(item.Title); h.Close(Tag.Span);
         if (item.Rule is not null && r.Done is null) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
         if (item.Under is { } project) { h.Open(Tag.Span); h.Class("tick-under"u8); h.Text(" · "); h.Text(project); h.Close(Tag.Span); }
-        if (r.Done is null) RowMeta.Write(ref h, item, RowMeta.Parts(item, r.LateDays, r.ForName ?? item.AssigneeName), today);
+        if (r.Done is null) labels.WriteChips(ref h, item.Id);
+        if (r.Done is null) RowMeta.Write(ref h, item, RowMeta.Parts(item, r.LateDays, r.ForName ?? item.AssigneeName, null, labels.For(item.Id)), today);
         h.Close(Tag.A);
         if (item.Google) { h.Open(Tag.Span); h.Class("tick-origin"u8); Origin(ref h, r); h.Close(Tag.Span); }
         h.Close(Tag.Span);
@@ -72,10 +73,10 @@ internal static class TodayTable
     }
 
     /// <summary>One group: its head (the name and the count) and its table. Only the first table shows its column heads (<paramref name="first"/>).</summary>
-    public static IComponent Group(string titleKey, TodayRow[] rows, DateOnly today, DateOnly day, string next, Guid? openId, bool first) =>
+    public static IComponent Group(string titleKey, TodayRow[] rows, DateOnly today, DateOnly day, string next, Guid? openId, bool first, RowLabels? labels = null) =>
         new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new T(titleKey)), new El(Tag.Span, new Text(rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))).Class("count")).Class("today-group-head"),
-            new Table<TodayRow>(rows, Columns(today, day, next), "today.empty.title")
+            new Table<TodayRow>(rows, Columns(today, day, next, labels), "today.empty.title")
             {
                 LabelKey = titleKey,
                 Explorer = true,

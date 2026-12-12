@@ -245,6 +245,8 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
   .shell-body:has(> .shell-head:not(.has-back)) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
   /* the item page: the ring and the title stand in the page, the bar holds the way back, edit and "..." */
   .shell:has(.item-wrap) .shell-head .shell-title { display: none; }
+  /* a dialog that is the page (new, edit): its own head says the title once, so the bar does not say it again */
+  .shell:has(dialog.sheet.as-page) .shell-head .shell-title { display: none; }
 }
 /* stopgap for base: a two-digit count in the phone's pill stood on two lines ("1" over "0"): the badge is absolutely placed in a narrow box */
 .tab .nav-badge.count { white-space: nowrap; width: max-content; }
@@ -317,3 +319,40 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 /* a tick in place swaps the rows: the browser must not move the page to keep "an anchor" in view (TickInPlace.js restores the place) */
 body, .shell-main, .today-wrap { overflow-anchor: none; }
 .tick-button.static::before { flex: none; }
+
+/* labels: a dot and the name in the meta line of a phone, small chips after the title on a wide screen, chips in the facts, check boxes with the dot in the form (base colours cat-0 to cat-9) */
+.tick-labels { display: none; }
+.label-chip { display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 1; white-space: nowrap; }
+.label-chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.label-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.label-checks .cat-dot { margin-right: 2px; }
+@container t-table (min-width: 640px) {
+  .tick-labels { display: inline-flex; flex: none; gap: 4px; }
+}
+
+/* stopgap for base: the quick-add sheet (a bottom sheet; v3 ".qa"). A link to #quick-add shows it (:target), so without script it is a plain form; QuickAdd.js marks the words and fills the chips. A wide screen has the add row instead */
+.quick-sheet { display: none; }
+@media (max-width: 899px) {
+  .quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
+  .qa-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); }
+  .qa-card { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: 0 -6px 30px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; }
+  .qa-card form { display: flex; align-items: flex-end; gap: 10px; margin: 0; }
+  .qa-card form .btn { flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 0; justify-content: center; }
+  .qa-field { position: relative; flex: 1 1 auto; min-width: 0; }
+  .qa-input { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; line-height: 1.4; padding: 6px 2px; border: 0; outline: 0; resize: none; background: none; color: var(--text); min-height: 4.2em; }
+  .qa-js .qa-input { position: relative; color: transparent; caret-color: var(--text); }
+  .qa-js .qa-input::placeholder { color: var(--text-3); }
+  .qa-mirror { position: absolute; inset: 0; padding: 6px 2px; font: inherit; font-size: 17px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; pointer-events: none; color: var(--text); }
+  .qa-mirror .tok { background: var(--accent-soft); color: var(--accent-ink); border-radius: 6px; padding: 1px 0; box-shadow: 0 0 0 2px var(--accent-soft); }
+  .qa-chips { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
+  .qa-chips:empty { display: none; }
+  .qa-chips .chip { cursor: pointer; font: inherit; font-size: 13px; }
+  .qa-chips .chip .icon { width: 14px; height: 14px; }
+  body:has(.quick-sheet:target) { overflow: hidden; }
+}
+
+/* small fixes (docs/DECISIONS.md): Eingang has no day line, so its first row sat directly under the top bar; the five day buttons of the form wrapped inside a word at 375 px (the base's segmented control flows in columns) */
+@media (max-width: 899px) {
+  .today-wrap.up-wrap:not(:has(.day-line)) { padding-top: var(--s3); }
+  .day-choice .mini { grid-auto-flow: row; }
+}

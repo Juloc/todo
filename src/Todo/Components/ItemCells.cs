@@ -67,7 +67,7 @@ internal sealed class ItemHead(ItemView v) : IComponent
     }
 }
 
-/// <summary>The facts of an item as rows with a small icon (v3 ".fr"): Fällig (late in red), Wiederholung or Fortschritt, Bereich, Für, Dauer. A fact that is empty is left out.</summary>
+/// <summary>The facts of an item as rows with a small icon (v3 ".fr"): Fällig (late in red), Wiederholung or Fortschritt, Bereich, Für, Dauer, Labels. A fact that is empty is left out.</summary>
 internal sealed class ItemFactRows(ItemView v) : IComponent
 {
     private static void Row(ref Html h, string icon, string key)
@@ -98,6 +98,7 @@ internal sealed class ItemFactRows(ItemView v) : IComponent
         else if (i.Kind is "list" or "project") { Row(ref h, Ic.List, "panel.progress"); ItemCells.Progress(ref h, i); End(ref h); }
         if (i.AreaName is { } area) { Row(ref h, IconSprite.Has(i.AreaIcon ?? "") ? i.AreaIcon! : "home", "items.col.area"); h.Text(area); End(ref h); }
         Row(ref h, Ic.User, "items.col.whose"); ItemCells.WhoText(ref h, v); End(ref h);
+        if (v.Labels is { Length: > 0 } labels) { Row(ref h, "tag", "item.f.labels"); h.Open(Tag.Span); h.Class("label-chips"u8); foreach (var l in labels) RowLabels.Chip(ref h, l); h.Close(Tag.Span); End(ref h); }
         if (i.Minutes is { } min) { Row(ref h, Ic.Activity, "item.f.duration"); h.T("lines.min", [("n", min)]); End(ref h); }
         h.Close(Tag.Dl);
     }

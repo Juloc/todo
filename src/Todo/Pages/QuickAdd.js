@@ -1,0 +1,196 @@
+// stopgap for base: the quick-add sheet of a phone (v3 ".qa"): the words the line names are marked in the field, and the chips under it (day, priority, area) show them and set them (CODE-07; see docs/ARCHITECTURE.md).
+// The markup is the plain form of AddBar.cs, shown by :target; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
+// it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
+const sheet = document.getElementById('quick-add');
+const input = sheet?.querySelector('.qa-input');
+const form = input?.form;
+const chipsEl = sheet?.querySelector('.qa-chips');
+if (sheet && input && form && chipsEl) {
+  let vocab = { a: [], l: [], p: [] };
+  try { vocab = { a: [], l: [], p: [], ...JSON.parse(sheet.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
+  const T = (k, d) => sheet.dataset[k] || d;
+  const tToday = T('tToday', 'today'), tTomorrow = T('tTomorrow', 'tomorrow');
+
+  const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
+  const WDN = [['monday', 'montag', 'mon', 'mo'], ['tuesday', 'dienstag', 'tue', 'tues', 'di'], ['wednesday', 'mittwoch', 'wed', 'mi'], ['thursday', 'donnerstag', 'thu', 'thur', 'thurs', 'do'], ['friday', 'freitag', 'fri', 'fr'], ['saturday', 'samstag', 'sat', 'sa'], ['sunday', 'sonntag', 'sun', 'so']];
+  const low = (s) => s.toLowerCase();
+  const weekdayOf = (w) => { w = low(w).replace(/,+$/, ''); return WDN.findIndex((n) => n.includes(w)); };
+
+  // the words of the line with their places: [{ t, from, to }]
+  const split = (text) => [...text.matchAll(/\S+/g)].map((m) => ({ t: m[0], from: m.index, to: m.index + m[0].length }));
+
+  // the candidate whose name (with its mark) the words from `at` on say, the longest first: { item, n } or null
+  function match(w, at, mark, list, name) {
+    let best = null;
+    for (const c of list) {
+      const parts = name(c).split(/\s+/).filter(Boolean);
+      if (!parts.length || at + parts.length > w.length || (best && best.n >= parts.length)) continue;
+      let same = low(w[at].t) === low(mark + parts[0]);
+      for (let k = 1; same && k < parts.length; k++) same = low(w[at + k].t) === low(parts[k]);
+      if (same) best = { item: c, n: parts.length };
+    }
+    return best;
+  }
+
+  function dayOf(word, today) {
+    const x = low(word);
+    if (x === 'today' || x === 'heute') return 'today';
+    if (x === 'tomorrow' || x === 'morgen') return 'tomorrow';
+    if (WD.some((n) => n.includes(x))) return 'weekday';
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x);
+    if (iso) { const d = new Date(+iso[1], +iso[2] - 1, +iso[3]); return d.getMonth() === +iso[2] - 1 && d.getDate() === +iso[3] ? 'date' : null; }
+    const dm = /^(\d{1,2})\.(\d{1,2})\.$/.exec(x);
+    if (dm && +dm[2] >= 1 && +dm[2] <= 12 && +dm[1] >= 1 && +dm[1] <= new Date(2000, +dm[2], 0).getDate()) return 'date';
+    return null;
+  }
+
+  function timeCore(w, at) {
+    const x = low(w[at].t).replace(/,+$/, '');
+    const m = /^([\d:]*)(.*)$/.exec(x);
+    const number = m[1];
+    let suffix = m[2], n = 1;
+    if (!number) return null;
+    if (!suffix && at + 1 < w.length && ['uhr', 'am', 'pm'].includes(low(w[at + 1].t).replace(/,+$/, ''))) { suffix = low(w[at + 1].t).replace(/,+$/, ''); n = 2; }
+    if (!['', 'uhr', 'am', 'pm'].includes(suffix)) return null;
+    const parts = number.split(':');
+    let hour, minute = 0;
+    if (parts.length === 1) { if (!suffix || parts[0].length > 2) return null; hour = +parts[0]; }
+    else {
+      if (parts.length !== 2 || !parts[0] || parts[0].length > 2 || parts[1].length !== 2) return null;
+      hour = +parts[0]; minute = +parts[1];
+    }
+    if (minute > 59) return null;
+    if (suffix === 'am' || suffix === 'pm') { if (hour < 1 || hour > 12) return null; } else if (hour > 23) return null;
+    return n;
+  }
+  function timeAt(w, at, used) {
+    if (['um', 'at'].includes(low(w[at].t)) && at + 1 < w.length && !used[at + 1]) { const n = timeCore(w, at + 1); if (n) return n + 1; }
+    return timeCore(w, at);
+  }
+
+  function repeatAt(w, at, used) {
+    const free = (k) => at + k < w.length && !used[at + k];
+    const w0 = low(w[at].t);
+    if (['täglich', 'taeglich', 'daily', 'everyday', 'wöchentlich', 'woechentlich', 'weekly', 'monatlich', 'monthly'].includes(w0)) return 1;
+    if (!['jeden', 'jede', 'alle', 'every'].includes(w0) || !free(1)) return 0;
+    const w1 = low(w[at + 1].t);
+    if (['jeden', 'jede', 'every'].includes(w0) && ['tag', 'day', 'woche', 'week', 'monat', 'month'].includes(w1)) return 2;
+    if (['alle', 'every'].includes(w0) && free(2) && w1.length <= 3 && /^\d+$/.test(w1) && +w1 >= 1 && +w1 <= 365
+      && ['tage', 'tagen', 'tag', 'days', 'day', 'wochen', 'woche', 'weeks', 'week', 'monate', 'monaten', 'monat', 'months', 'month'].includes(low(w[at + 2].t))) return 3;
+    if (['jeden', 'every'].includes(w0)) {
+      let k = 1, any = false;
+      while (free(k) && weekdayOf(w[at + k].t) >= 0) {
+        any = true;
+        const last = k; k++;
+        if (free(k) && ['und', 'and', '&'].includes(low(w[at + k].t)) && free(k + 1) && weekdayOf(w[at + k + 1].t) >= 0) k++;
+        else if (!w[at + last].t.endsWith(',')) break;
+      }
+      if (any) return k;
+    }
+    return 0;
+  }
+
+  // what the line says, as the words each mark uses: { words, marks: [{ kind, from, n, value }] } (a mirror of Capture.Parse; the first of each kind counts, labels may be several)
+  function read(text) {
+    const w = split(text), used = new Array(w.length).fill(false), marks = [];
+    const take = (kind, from, n, value) => { for (let k = 0; k < n; k++) used[from + k] = true; marks.push({ kind, from, n, value }); };
+    let person = null, area = null, prio = null, day = null, time = null, repeat = null;
+    for (let i = 0; i < w.length && !person; i++)
+      if (w[i].t.length > 1 && w[i].t[0] === '+') { const m = match(w, i, '+', vocab.p, (x) => x); if (m) { person = m; take('person', i, m.n, m.item); } }
+    for (let i = 0; i < w.length; i++) {
+      if (used[i] || w[i].t.length < 2 || w[i].t[0] !== '@') continue;
+      const l = vocab.l.length ? match(w, i, '@', vocab.l, (x) => x) : null;
+      if (l) take('label', i, l.n, l.item);
+      else if (!person) { const m = match(w, i, '@', vocab.p, (x) => x); if (m) { person = m; take('person', i, m.n, m.item); } }
+    }
+    for (let i = 0; i < w.length && !prio; i++)
+      if (!used[i] && /^![1-3]$/.test(w[i].t)) { prio = w[i].t; take('prio', i, 1, w[i].t); }
+    for (let i = 0; i < w.length && !area; i++)
+      if (w[i].t.length > 1 && w[i].t[0] === '#') { const m = match(w, i, '#', vocab.a.filter((a) => !person || a.h), (x) => x.n); if (m) { area = m; take('area', i, m.n, m.item.n); } }
+    for (let i = 0; i < w.length && !repeat; i++)
+      if (!used[i]) { const n = repeatAt(w, i, used); if (n) { repeat = n; take('repeat', i, n, null); } }
+    for (let i = 0; i < w.length && !time; i++)
+      if (!used[i]) { const n = timeAt(w, i, used); if (n) { time = n; take('time', i, n, null); } }
+    for (let i = 0; i < w.length && !day; i++)
+      if (!used[i]) { const d = dayOf(w[i].t, new Date()); if (d) { day = d; take('day', i, 1, d); } }
+    return { w, marks };
+  }
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const mirror = document.createElement('div');
+  mirror.className = 'qa-mirror';
+  mirror.setAttribute('aria-hidden', 'true');
+  input.before(mirror);
+  sheet.classList.add('qa-js');
+
+  const kinds = ['day', 'time', 'prio', 'area', 'repeat', 'person', 'label'];
+  function paint() {
+    const text = input.value, { w, marks } = read(text);
+    const marked = new Array(w.length).fill(false);
+    for (const m of marks) for (let k = 0; k < m.n; k++) marked[m.from + k] = true;
+    let out = '', pos = 0;
+    for (let i = 0; i < w.length; i++) {
+      out += esc(text.slice(pos, w[i].from));
+      out += marked[i] ? '<span class="tok">' + esc(w[i].t) + '</span>' : esc(w[i].t);
+      pos = w[i].to;
+    }
+    mirror.innerHTML = out + esc(text.slice(pos)) + ' ';
+    mirror.scrollTop = input.scrollTop;
+    chips(w, marks);
+  }
+
+  // the line without the words of one kind, then the new words at its end
+  function put(kind, add) {
+    const text = input.value, { w, marks } = read(text);
+    const cut = marks.filter((m) => m.kind === kind).sort((a, b) => b.from - a.from);
+    let t = text;
+    for (const m of cut) t = t.slice(0, w[m.from].from) + t.slice(w[m.from + m.n - 1].to);
+    t = t.replace(/[ \t]{2,}/g, ' ').trim();
+    input.value = add ? (t ? t + ' ' : '') + add : t;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  function chip(icon, text, on, press) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (on ? ' on' : '');
+    const svg = sheet.querySelector('.qa-icons [data-i="' + icon + '"] svg');
+    if (svg) b.append(svg.cloneNode(true));
+    b.append(text);
+    b.addEventListener('click', press);
+    return b;
+  }
+
+  function chips(w, marks) {
+    const said = (k) => marks.filter((m) => m.kind === k);
+    const words = (list) => list.map((m) => w.slice(m.from, m.from + m.n).map((x) => x.t).join(' ')).join(' ');
+    const day = said('day')[0], time = said('time')[0], prio = said('prio')[0], area = said('area')[0];
+    const when = words([day, time].filter(Boolean));
+    const list = [];
+    list.push(chip('clock', when || T('tDay', 'Date'), !!when, () => {
+      if (!day) put('day', tToday);
+      else if (day.value === 'today') put('day', tTomorrow);
+      else put('day', '');
+    }));
+    list.push(chip('star', prio ? prio.value : T('tPrio', 'Priority'), !!prio, () => put('prio', !prio ? '!1' : prio.value === '!1' ? '!2' : prio.value === '!2' ? '!3' : '')));
+    if (vocab.a.length) list.push(chip('home', area ? area.value : T('tArea', 'Area'), !!area, () => {
+      const at = area ? vocab.a.findIndex((a) => a.n === area.value) : -1;
+      put('area', at + 1 < vocab.a.length ? '#' + vocab.a[at + 1].n : '');
+    }));
+    chipsEl.replaceChildren(...list);
+  }
+
+  input.addEventListener('input', paint);
+  input.addEventListener('scroll', () => { mirror.scrollTop = input.scrollTop; });
+  // Enter sends (Shift+Enter is a new line); the field is never sent empty
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) form.requestSubmit(); }
+  });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && location.hash === '#quick-add') location.hash = ''; });
+  const focus = () => { if (location.hash === '#quick-add') requestAnimationFrame(() => input.focus()); };
+  addEventListener('hashchange', focus);
+  focus();
+  paint();
+}

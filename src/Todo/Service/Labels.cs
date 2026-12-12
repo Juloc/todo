@@ -13,10 +13,7 @@ public sealed class ListLabels : Service<None, LabelRow[]>
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
     protected override async ValueTask<Result<LabelRow[]>> Run(Call<None> c) =>
-        (await c.Sql.QueryAsync($"""
-            select l.id, l.name, l.colour::int, l.owner_id is null, (select count(*)::int from item_label il join item i on i.id = il.item_id where il.label_id = l.id and {Visible.Item})
-            from label l where {Visible.Label} order by l.owner_id is not null, lower(l.name), l.id
-            """, r => new LabelRow(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetBoolean(3), r.GetInt32(4)), c.Ct, c.UserId)).ToArray();
+        (await c.Sql.QueryAsync(Labels.ListSql, Labels.ReadLabel, c.Ct, c.UserId)).ToArray();
 }
 
 /// <summary>The labels of some items, for a page of rows in ONE call: only items the reader sees and only labels the reader may use (a private label of another person never comes back, even on a shared item).</summary>
@@ -28,6 +25,40 @@ public sealed class ReadItemLabels : Service<Guid[], ItemLabel[]>
     protected override async ValueTask<Result<ItemLabel[]>> Run(Call<Guid[]> c) =>
         c.In.Length == 0 ? Array.Empty<ItemLabel>() :
         (await c.Sql.QueryAsync(Labels.OfItems, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.Ct, c.UserId, c.In)).ToArray();
+}
+
+/// <param name="Ids">The rows a page shows: their labels come back (none asked: none read).</param>
+/// <param name="List">Also the labels the person may use, with their item counts (the filter chips of Alle).</param>
+/// <param name="Words">Also the words a capture line may name (the quick-add sheet of a phone).</param>
+public sealed record RowExtrasQuery(Guid[] Ids, bool List = false, bool Words = false);
+
+/// <summary>What a list page needs besides its rows, in one trip: <see cref="Labels"/> of the rows, the <see cref="List"/> of usable labels, the capture <see cref="Words"/>.</summary>
+public sealed record RowExtras(ItemLabel[] Labels, LabelRow[] List, CaptureWords Words)
+{
+    public static readonly RowExtras None = new([], [], CaptureWords.None);
+}
+
+/// <summary>
+/// The labels of a page's rows, and when asked the usable labels and the capture words, as ONE call (PERF: the list pages keep three calls). The same statements and the same visibility as <see cref="ReadItemLabels"/>,
+/// <see cref="ListLabels"/> and the capture itself: another person's private label, area or private item never comes back.
+/// </summary>
+[NoTool("a list page reads what its rows and its sheet need")]
+public sealed class ReadRowExtras : Service<RowExtrasQuery, RowExtras>
+{
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<RowExtras>> Run(Call<RowExtrasQuery> c)
+    {
+        var batch = c.Sql.Batch();
+        var labels = c.In.Ids.Length > 0 ? batch.Add(Labels.OfItems, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.UserId, c.In.Ids) : null;
+        var list = c.In.List ? batch.Add(Labels.ListSql, Labels.ReadLabel, c.UserId) : null;
+        var areas = c.In.Words ? batch.Add($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.UserId) : null;
+        var people = c.In.Words ? batch.Add($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1))) : null;
+        var names = c.In.Words ? batch.Add($"select l.id, l.name from label l where {Visible.Label} order by l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), c.UserId) : null;
+        await batch.RunAsync(c.Ct);
+        return new RowExtras(labels?.Items.ToArray() ?? [], list?.Items.ToArray() ?? [],
+            areas is null ? CaptureWords.None : new CaptureWords(areas.Items.ToArray(), people!.Items.ToArray(), names!.Items.ToArray()));
+    }
 }
 
 public sealed record LabelInput(Guid? Id, string Name, int Colour, bool Household);
@@ -105,6 +136,14 @@ public sealed class SetItemLabels : Service<ItemLabelsInput, None>
 internal static class Labels
 {
     public const int PerItem = 20;
+
+    /// <summary>The statement of <see cref="ListLabels"/> ($1 the person): the labels the person may use with the number of visible items that carry each.</summary>
+    public static readonly string ListSql = $"""
+        select l.id, l.name, l.colour::int, l.owner_id is null, (select count(*)::int from item_label il join item i on i.id = il.item_id where il.label_id = l.id and {Visible.Item})
+        from label l where {Visible.Label} order by l.owner_id is not null, lower(l.name), l.id
+        """;
+
+    public static LabelRow ReadLabel(Npgsql.NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetBoolean(3), r.GetInt32(4));
 
     /// <summary>The statement of <see cref="ReadItemLabels"/> ($1 the person, $2 the item ids): only items the person sees, only labels the person may use.</summary>
     public static readonly string OfItems = $"""
