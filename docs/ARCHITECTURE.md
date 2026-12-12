@@ -121,6 +121,16 @@ create table person_away   (id, user_id, from_on date, to_on date, check (from_o
 - **Who may do what with a shared private item:** the people it is shared with read it, tick it, remove a completion and edit its fields (title, rhythm, note, size, given to); only the owner deletes it, changes its sharing, or makes it the household's. A person who is not the owner cannot make a private item the household's or take it over. Removing a person's share removes them as assignee and from the rotation of that item, and from nothing else (their completions stay).
 - **Household to private** clears the item's assignment (the person gives it again); **private to household** removes its shares (everyone sees it).
 
+### Labels (`011_labels.sql`, adds only)
+
+```sql
+create table label      (id, owner_id null references users on delete cascade, name text (1..40), colour smallint (0..9), created_at);  -- unique (owner or household, lower(name))
+create table item_label (item_id references item on delete cascade, label_id references label on delete cascade, primary key (item_id, label_id));
+```
+
+- **Whose:** `owner_id` null is a household label (every person uses it), else it is private to that person. `colour` is the index of the base's category colours (`cat-0` to `cat-9`).
+- **A private label of another person never shows:** every read of an item's labels joins `Visible.Label`, so on a shared item each person sees only the household's labels and their own. Deleting a label or an item removes the links, never the other side.
+
 ### Time of day (`010_item_time.sql`, adds only)
 
 `item.due_time time`, null: no time. One optional time per item, the same on every day a chore comes back; the form has the field "Time of day", Today shows it first in a row's second line and sorts a day by it, the list shows it after the title, the item's page and panel beside the day. Calendar reads it as `dueTime` (section 9).
