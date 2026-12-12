@@ -334,7 +334,7 @@ public class ListsTests
         await using var w = await StartAsync();
         var (parent, kids) = await HolderAsync(w.Kit, null, "checklist", "Trip", "Hut", "Zelt");
         await w.Kit.SqlAsync("update item set position = null where parent_id = $1", parent);
-        Assert.True((await LineAsync(w, w.Anna.Token, parent, "add", title: "Sonnencreme")).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await LineAsync(w, w.Anna.Token, parent, "add", title: "Sonnencreme")).StatusCode);
         var order = await w.Kit.SqlAsync("select string_agg(title, ',' order by position nulls last, lower(title), id) from item where parent_id = $1", parent);
         Assert.Equal("Hut,Zelt,Sonnencreme", (string)order!);
     }

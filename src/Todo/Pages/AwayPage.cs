@@ -74,8 +74,10 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
             new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             new("family.col.share", (ref Html h, FamilyRow r) =>
             {
+                h.Open(Tag.Span); h.Class("share-cell"u8);
                 new Meter(r.DoneThisMonth, total) { Bare = true, LabelKey = "family.col.share", Text = "" }.Write(ref h);
-                h.Open(Tag.Span); h.Class("muted small"u8); h.Text(" " + (100 * r.DoneThisMonth / total).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %"); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("muted small"u8); h.Text((100 * r.DoneThisMonth / total).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %"); h.Close(Tag.Span);
+                h.Close(Tag.Span);
             }) { PhoneHide = true },
             new("family.col.away", (ref Html h, FamilyRow r) =>
             {

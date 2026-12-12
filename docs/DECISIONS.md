@@ -179,3 +179,4 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-12: for a chore "Wie oft?" comes right after the title and "Erster Tag" replaces the day buttons; the form is one column of at most 560 px on every size (F34, F21, F22).
 - 2026-12-12: the wide add row marks the recognised words with the same script as the phone sheet (`QuickAdd.js` attaches to both; the words come from the sheet's data) (F24).
 - base 2.0.0-dev.70: the stopgaps for the phone bar title and the faded toast are gone, base does both now (night 12 Dec, decided for the owner: the base's part replaces the app's own, C-14).
+- The family table of Personen keeps rows of 36 px: a small avatar and the share meter with its percent on one line; the column head says "Anteil" (night 12 Dec, decided for the owner: UI-17 and readable heads).

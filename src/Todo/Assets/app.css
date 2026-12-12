@@ -438,3 +438,8 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .history-table .row-btns { width: 44px; padding-inline: 0; }
   .history-table .row-btns .btn { min-width: 40px; min-height: 40px; }
 }
+
+/* the family table of Personen: a row stays 36 px (UI-17): a small avatar, the meter and its share on one line */
+.t-explorer .cell-icon .avatar { width: 24px; height: 24px; font-size: 11px; }
+.share-cell { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--s4); white-space: nowrap; }
+.share-cell .meter-row { flex: 0 0 64px; }

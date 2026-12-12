@@ -79,10 +79,10 @@ public class ListViewTests
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Private errand', current_date), ($3, null, 'Mop the floor', current_date)", secret, anna.Id, Guid.CreateVersion7());
 
         var fresh = await PageAsync(kit, "/items?new=list", anna.Token);
-        Assert.Contains("class=\"sheet size-l\"", fresh);            // the base's own dialog (not as-page), the list is on the page behind it
+        Assert.Contains("<dialog class=\"sheet\"", fresh);            // the base's own dialog (not as-page), the list is on the page behind it
         Assert.Contains("Mop the floor", fresh);
         Assert.Contains("action=\"/items/new\"", fresh);
-        Assert.DoesNotContain("class=\"sheet size-l\"", await PageAsync(kit, "/items", anna.Token));
+        Assert.DoesNotContain("<dialog class=\"sheet\"", await PageAsync(kit, "/items", anna.Token));
 
         var edit = await PageAsync(kit, $"/items?edit={secret}", anna.Token);
         Assert.Contains($"action=\"/items/{secret}/edit\"", edit);
