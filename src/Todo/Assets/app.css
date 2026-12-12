@@ -271,17 +271,6 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 .plan-group .form-trio { align-items: end; }
 
 /* ---------- slice B: the phone's top bar, the add bar and row, the item, the short form (docs/mockups/2026-12-11-daily-use-v3.html) ---------- */
-/* stopgap for base: on a phone the top bar of a list place carries the page title (v3 ".appbar .ttl") instead of the app's name; base does it only for a page with a way back (.has-back) */
-@media (max-width: 899px) {
-  .shell-head:not(.has-back) .head-brand { display: none; }
-  .shell-head:not(.has-back) .shell-title { display: block; flex: 0 1 auto; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
-  .shell-body:has(> .shell-head:not(.has-back)) .shell-main .page-head .page-title { display: none; }
-  .shell-body:has(> .shell-head:not(.has-back)) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
-  /* the item page: the ring and the title stand in the page, the bar holds the way back, edit and "..." */
-  .shell:has(.item-wrap) .shell-head .shell-title { display: none; }
-  /* a dialog that is the page (new, edit): its own head says the title once, so the bar does not say it again */
-  .shell:has(dialog.sheet.as-page) .shell-head .shell-title { display: none; }
-}
 /* stopgap for base: a two-digit count in the phone's pill stood on two lines ("1" over "0"): the badge is absolutely placed in a narrow box */
 .tab .nav-badge.count { white-space: nowrap; width: max-content; }
 
@@ -399,11 +388,6 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .t-explorer .table-bar .chips.swipe { flex: 1 1 100%; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .t-explorer .table-bar .chips.swipe .chip { flex: none; }
 }
-/* stopgap for base (kit.css hint-away): a faded toast kept `visibility: visible` and took the taps of the bar under it (F11). A second animation of 0 s hides it exactly when the fade ends. */
-.toast.hint { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards, hint-gone 0s linear 6.3s forwards; }
-.toast.hint.has-action { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 12s forwards, hint-gone 0s linear 12.3s forwards; }
-@keyframes hint-gone { to { visibility: hidden; pointer-events: none; } }
-
 /* stopgap for base (kit.css .toasts): a toast sits above the item bar (Erledigt / Verschieben) and above the add bar, never on it (F14). On a wide screen both bars are in the page, the base's place is right. */
 @media (max-width: 899px) {
   body:has(.item-bar) .toasts { bottom: calc(84px + 48px + var(--s3) + env(safe-area-inset-bottom)); }
