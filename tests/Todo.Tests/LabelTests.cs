@@ -138,6 +138,31 @@ public class LabelTests
         Assert.Equal(["Annas secret"], await NamesAsync(w.Anna.Id, secret));
     }
 
+    [Fact]
+    public async Task The_filter_by_label_with_a_label_the_caller_cannot_see_shows_nothing_and_the_item_page_names_only_visible_labels()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, null, "Call the plumber");
+        var other = await ItemAsync(k, null, "Water the plants");
+        var shared = await LabelAsync(k, null, "Errands");
+        var annas = await LabelAsync(k, w.Anna.Id, "Annas secret");
+        await k.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2), ($1, $3)", item, shared, annas);
+        // Anna filters by her own label: the item shows; Ben filters by it: nothing shows (not even an error), and he does not see the label named anywhere
+        Assert.Contains("Call the plumber", await PageAsync(k, $"/items?label={annas}", w.Anna.Token));
+        var ben = await PageAsync(k, $"/items?label={annas}", w.Ben.Token);
+        Assert.DoesNotContain("Call the plumber", ben);
+        Assert.DoesNotContain("Water the plants", ben);
+        Assert.DoesNotContain("Annas secret", ben);
+        // the household label filters for both; the item page and the list name only what the reader may use
+        var byShared = await PageAsync(k, $"/items?label={shared}", w.Ben.Token);
+        Assert.Contains("Call the plumber", byShared);
+        Assert.DoesNotContain("Water the plants", byShared);
+        Assert.DoesNotContain("Annas secret", await PageAsync(k, $"/items/{item}", w.Ben.Token));
+        Assert.Contains("Annas secret", await PageAsync(k, $"/items/{item}", w.Anna.Token));
+        Assert.DoesNotContain("Annas secret", await PageAsync(k, "/items", w.Ben.Token));
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>Sets the labels of an item as one person, in a transaction of its own (what the service does); null: written, else the error.</summary>

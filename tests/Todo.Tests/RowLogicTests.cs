@@ -47,6 +47,16 @@ public class RowLogicTests
         Assert.Equal([MetaKind.Late], Kinds(RowMeta.Parts(Item(), 2, null, D("2026-12-09"))));      // a late row names no extra day
     }
 
+    [Fact]
+    public void Labels_close_the_meta_line_after_the_area_and_the_person_at_most_three()
+    {
+        ItemLabel L(string n, int c) => new(Guid.Empty, Guid.Empty, n, c, true);
+        var parts = RowMeta.Parts(Item(area: "Bad"), 0, "sam", null, [L("a", 1), L("b", 2), L("c", 3), L("d", 4)]);
+        Assert.Equal([MetaKind.Area, MetaKind.For, MetaKind.Label, MetaKind.Label, MetaKind.Label], Kinds(parts));
+        Assert.Equal(["a", "b", "c"], parts.Where(p => p.Kind == MetaKind.Label).Select(p => p.Text).ToArray());
+        Assert.Equal(2, parts[3].N);
+    }
+
     [Theory]
     [InlineData("today", "2026-12-11")]          // a Friday
     [InlineData("tomorrow", "2026-12-12")]

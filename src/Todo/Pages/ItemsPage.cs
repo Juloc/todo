@@ -15,14 +15,18 @@ namespace Todo.Pages;
 /// rows chosen "Done, Move, Area, Person, Delete" (<see cref="BulkPage"/>). By title the list is paged by cursor (LIST-01); another order reads the household's items (up to <see cref="ListItems.SortCap"/>) and orders them.
 /// </summary>
 // PERF-04: 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A11 and C7), so the page may write 140 kB
-[Budget(Kb = 140)]
+// the rows' labels and the label chips are one more trip (ReadRowExtras), so the page may make four trips
+[Budget(Kb = 140, Trips = 4)]
 [Page("/items", "items.read")]
-public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people) : Page
+public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne, ListPeople people, ReadRowExtras readExtras) : Page
 {
     public const int Limit = 50;
     private ItemList _list = new(new Page<ItemRow>([], null), default);
     private AreaRow[] _areas = [];
     private Guid? _area;
+    private Guid? _label;
+    private LabelRow[] _labels = [];
+    private RowLabels _rowLabels = RowLabels.None;
     private string? _kind;
     private string _query = "";
     private (string Key, bool Descending) _sort = ("due", false);
@@ -34,16 +38,16 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
     private PersonRow[] _people = [];
     private Guid _me;
 
-    private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next) =>
+    private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next, RowLabels labels) =>
     [
-        new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next)) { SortKey = "title", Wrap = true },
+        new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, labels)) { SortKey = "title", Wrap = true },
         new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due" },
         new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { From = ColumnFrom.L, PhoneHide = true, SortKey = "area" },
         new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who" },
     ];
 
     /// <summary>The ring (the base's <c>TickButton</c>, coloured by the priority) and the title as a link; a done row is struck through. Under it, on a phone only, the meta line (<see cref="RowMeta"/>).</summary>
-    private static void Title(ref Html h, ItemRow r, DateOnly today, bool canWrite, string next)
+    private static void Title(ref Html h, ItemRow r, DateOnly today, bool canWrite, string next, RowLabels labels)
     {
         var done = ListItems.IsDone(r, today);
         h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(TodayTable.Priority(r.Priority));
@@ -54,11 +58,12 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
         h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", r.Id);
         h.Open(Tag.Span); h.Class("tick-title"u8); if (done) h.Class("done"u8); h.Text(r.Title); h.Close(Tag.Span);
         if (r.Rule is not null && !done) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
+        if (!done) labels.WriteChips(ref h, r.Id);
         if (!done)
         {
             var due = TodayPlan.Due(r);
             var late = due is { } d && d < today && !r.Paused ? today.DayNumber - d.DayNumber : 0;
-            RowMeta.Write(ref h, r, RowMeta.Parts(r, late, r.AssigneeName, due), today);
+            RowMeta.Write(ref h, r, RowMeta.Parts(r, late, r.AssigneeName, due, labels.For(r.Id)), today);
         }
         h.Close(Tag.A);
         h.Close(Tag.Span);
@@ -66,7 +71,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
 
     private static void Due(ref Html h, ItemRow r, DateOnly today)
     {
-        if (ListItems.IsDone(r, today)) { h.Open(Tag.Span); h.Class("muted"u8); h.T("item.today_cap"); h.Close(Tag.Span); return; }
+        if (ListItems.IsDone(r, today)) { h.Open(Tag.Span); h.Class("muted"u8); h.T("item.today"); h.Close(Tag.Span); return; }
         if (TodayPlan.Due(r) is not { } due) { h.Text("–"); return; }
         var late = due < today && !r.Paused;
         if (late) { h.Open(Tag.Span); h.Class("late-text"u8); }
@@ -94,6 +99,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
         _canWrite = c.Allows("items.write");
         _here = c.Here;
         _area = c.QueryGuid("area");
+        _label = c.QueryGuid("label");
         _kind = Array.IndexOf(ListItems.Kinds, c.Query("kind")) >= 0 ? c.Query("kind") : null;
         _query = (c.Query("q") ?? "").Trim();
         if (_query.Length > 100) _query = _query[..100];
@@ -101,9 +107,12 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
         var a = await c.Run(areas, new Base.Service.None());
         if (!a.Ok) { c.Fail(a.Error!); return; }
         _areas = a.Value;
-        var result = await c.Run(list, new ItemsQuery(c.Query("after"), Limit, _area, _kind, _query.Length == 0 ? null : _query, _sort.Key, !_sort.Descending));
+        var result = await c.Run(list, new ItemsQuery(c.Query("after"), Limit, _area, _kind, _query.Length == 0 ? null : _query, _sort.Key, !_sort.Descending, _label));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
+        var extras = await RowLabels.Read(c, readExtras, _list.Items.Items.Select(r => r.Id), list: true);      // the rows' labels and the filter chips' labels in one call
+        _rowLabels = RowLabels.Of(extras.Labels);
+        _labels = extras.List;
         // the panel the address asks for: the same service and permission as the panel's own part; another person's item shows no panel and no error
         if (c.QueryGuid(TablePanel<ItemRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
         // the dialog over the list (the owner's mockup "New"): a new item or the change of one; without script it is the same page, as the panel is
@@ -118,11 +127,14 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
     }
 
     /// <summary>The address of the list with its filters, search and order kept; the table's own header links add the order, so a link to a header leaves <paramref name="withSort"/> off.</summary>
-    private string Address(string? kind, Guid? area, string? after, bool withSort = true)
+    private string Address(string? kind, Guid? area, string? after, bool withSort = true) => Address(kind, area, _label, after, withSort);
+
+    private string Address(string? kind, Guid? area, Guid? label, string? after, bool withSort = true)
     {
         var parts = new List<string>(6);
         if (kind is not null) parts.Add("kind=" + kind);
         if (area is { } a) parts.Add("area=" + a.ToString("D"));
+        if (label is { } lb) parts.Add("label=" + lb.ToString("D"));
         if (_query.Length > 0) parts.Add("q=" + Uri.EscapeDataString(_query));
         if (withSort && !_sort.Equals(("due", false))) parts.Add("sort=" + _sort.Key + "&dir=" + (_sort.Descending ? "desc" : "asc"));
         if (after is not null) parts.Add("after=" + Uri.EscapeDataString(after));
@@ -149,30 +161,34 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
     {
         page.Title("items.title");
         h_summary(page);
-        var filtered = _area is not null || _kind is not null || _query.Length > 0;
+        var filtered = _area is not null || _label is not null || _kind is not null || _query.Length > 0;
         IComponent empty = filtered
-            ? new EmptyState(Ic.Search, "items.none.title", "items.none.text", Address(null, null, null, withSort: false), "items.none.clear")
+            ? new EmptyState(Ic.Search, "items.none.title", "items.none.text", Address(null, null, null, null, withSort: false), "items.none.clear")
             : new EmptyState(Ic.List, "items.empty.title", "items.empty.text", _canWrite ? "/items?new=task" : null, "items.new");
         // the ONE bar: the search keeps the filters and the order, then the kind and the area as chips with their numbers (a row that swipes on a phone)
         List<(string, string)> keep = [];
         if (_kind is not null) keep.Add(("kind", _kind));
         if (_area is { } ar) keep.Add(("area", ar.ToString("D")));
+        if (_label is { } kl) keep.Add(("label", kl.ToString("D")));
         if (!_sort.Equals(("due", false))) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
         var kinds = new List<Chip>(4);
         foreach (var k in ListItems.Kinds) kinds.Add(new Chip(Address(_kind == k ? null : k, _area, null), "items.kind." + k, _kind == k, Count: _list.Counts.Of(k)));
         var places = new List<Chip>(_areas.Length);
         foreach (var a in _areas) places.Add(new Chip(Address(_kind, _area == a.Id ? null : a.Id, null), null, _area == a.Id, Text: a.Name, Count: a.Items));
+        var tags = new List<Chip>(_labels.Length);
+        foreach (var l in _labels) tags.Add(new Chip(Address(_kind, _area, _label == l.Id ? null : l.Id, null), null, _label == l.Id, Text: l.Name, Count: l.Items));
         var head = new El(Tag.Div,
             new Toolbar("items.search", "/items") { SearchValue = _query, SearchPlaceholderKey = "items.search", Keep = keep },
             new Chips("items.filter.kind", [.. kinds]) { ShowLabel = true },
-            new Chips("items.filter.area", [.. places]) { ShowLabel = true }).Class("table-bar-head");
+            new Chips("items.filter.area", [.. places]) { ShowLabel = true },
+            tags.Count > 0 ? new Chips("items.filter.label", [.. tags]) { ShowLabel = true } : new El(Tag.Span)).Class("table-bar-head");
         var shown = new El(Tag.Div,
             new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
         var openId = _open?.Item.Id;
         var back = Address(_kind, _area, null);
         if (_canWrite) page.Add(new TickInPlace());
-        page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here), "items.empty.title")
+        page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
         {
             LabelKey = "items.title",
             Explorer = true,
@@ -186,8 +202,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadItem readOne,
             Selection = _canWrite ? Choose : null,
         });
         if (_open is { } entry && _edit is null) page.Add(ItemPanel.Build(entry, _canWrite, back, _here));
-        if (_edit is { } mine) page.Add(ItemForm.Over("items.edit", "/items/" + mine.Item.Id.ToString("D") + "/edit", back, Form, _areas, mine, _people, _me, _list.Today, null));
-        else if (_new is not null) page.Add(ItemForm.Over("items.new", "/items/new", back, Form, _areas, null, _people, _me, _list.Today, _new));
+        if (_edit is { } mine) page.Add(ItemForm.Over("items.edit", "/items/" + mine.Item.Id.ToString("D") + "/edit", back, Form, _areas, mine, _people, _labels, _me, _list.Today, null));
+        else if (_new is not null) page.Add(ItemForm.Over("items.new", "/items/new", back, Form, _areas, null, _people, _labels, _me, _list.Today, _new));
         if (_canWrite && _list.Items.Items.Count > 0)
             page.Add(new ActionBar(null, null, new LinkButton("/items?new=task", "items.new", ButtonKind.Primary) { IconName = Ic.Plus }) { Pill = true, SelectionForm = Choose.FormId, SelectionActions = Choose.PillActions() });
     }

@@ -4,7 +4,7 @@ using Todo.Data;
 namespace Todo.Components;
 
 /// <summary>What one part of a row's meta line says (docs/mockups/2026-12-11-daily-use-v3.html, ".m"): small icon and words, never a kind word and never "Haushalt".</summary>
-internal enum MetaKind { Late, Day, Time, Rotates, Rule, Checklist, Step, Area, Private, For }
+internal enum MetaKind { Late, Day, Time, Rotates, Rule, Checklist, Step, Area, Private, For, Label }
 
 /// <summary>One part of the meta line: the kind, a number or two (days late, "1 of 3"), a word (the area, the person, the project) and a day.</summary>
 internal readonly record struct MetaPart(MetaKind Kind, int N = 0, int Of = 0, string? Text = null, DateOnly? Day = null, Rule? Rule = null, string? Icon = null);
@@ -15,10 +15,13 @@ internal readonly record struct MetaPart(MetaKind Kind, int N = 0, int Of = 0, s
 /// </summary>
 internal static class RowMeta
 {
+    /// <summary>At most this many labels stand in a meta line; the item page has them all.</summary>
+    public const int MaxLabels = 3;
+
     /// <param name="lateDays">How many days it is late (0: not late).</param>
     /// <param name="forName">Whose turn or who it is given to; null for nobody in particular.</param>
     /// <param name="day">A day to name when the list mixes days (All); null on Today, where every row is that day.</param>
-    public static List<MetaPart> Parts(ItemRow i, int lateDays, string? forName, DateOnly? day = null)
+    public static List<MetaPart> Parts(ItemRow i, int lateDays, string? forName, DateOnly? day = null, ItemLabel[]? labels = null)
     {
         var parts = new List<MetaPart>(6);
         if (lateDays > 0) parts.Add(new MetaPart(MetaKind.Late, lateDays));
@@ -30,6 +33,7 @@ internal static class RowMeta
         if (i.AreaName is { } area) parts.Add(new MetaPart(MetaKind.Area, Text: area, Icon: i.AreaIcon));
         if (forName is not null) parts.Add(new MetaPart(MetaKind.For, Text: forName));
         else if (!i.Household) parts.Add(new MetaPart(MetaKind.Private));
+        if (labels is not null) foreach (var l in labels.Take(MaxLabels)) parts.Add(new MetaPart(MetaKind.Label, N: l.Colour, Text: l.Name));
         return parts;
     }
 
@@ -51,6 +55,7 @@ internal static class RowMeta
                 case MetaKind.Step: Icon.Write(ref h, Ic.Folder); h.T("kind.step_of", [("n", p.N), ("of", p.Of)]); if (p.Text is { } project) { h.Text(" · "); h.Text(project); } break;
                 case MetaKind.Area: Icon.Write(ref h, p.Icon is { } icon && IconSprite.Has(icon) ? icon : "home"); h.Text(p.Text!); break;
                 case MetaKind.Private: Icon.Write(ref h, Ic.Lock); h.T("row.mine"); break;
+                case MetaKind.Label: h.Open(Tag.Span); h.Class("cat-dot"u8); h.Class(RowLabels.Cat(p.N)); h.Close(Tag.Span); h.Text(p.Text!); break;
                 case MetaKind.For: Icon.Write(ref h, Ic.User); h.T("row.for", "name", p.Text!); break;
             }
             h.Close(Tag.Span);

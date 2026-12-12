@@ -88,6 +88,6 @@ public sealed record ItemPlanning(int Priority, int? MinPart, bool Splittable, D
 public sealed record ItemView(
     ItemRow Item, string Note, Guid? AreaId, DateOnly Today, DateOnly? Due, int LateDays,
     CompletionRow? Last, double? UsualGap, int Last30, int Total, WeekSquare[] Weeks, LegendEntry[] Legend, CompletionRow[] History, bool Mine,
-    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null, MonthSquare[]? Months = null);
+    PersonCount[] People, PersonRow[] Shared, Seat[] Rota, Seat? Next, Guid[] AwayToday, LineRow[] Lines, ItemPlanning? Planning = null, MonthSquare[]? Months = null, ItemLabel[]? Labels = null);
 
 /// <summary>One of the last twelve months of an item's year: how often it was done in it and the first letters of who did it most (null: not done).</summary>

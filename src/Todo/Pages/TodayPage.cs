@@ -14,18 +14,21 @@ namespace Todo.Pages;
 /// the base's hint "Done" and its link "Undo" (<see cref="TakeBackPage"/>); with script (<see cref="TickInPlace"/>) the tick and its undo update the page where it is.
 /// </summary>
 // PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
-[Budget(Kb = 160)]
+// the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips
+[Budget(Kb = 160, Trips = 4)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne, ReadItemRow readRow, TodoBadges badges) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
+    private CaptureWords _words = CaptureWords.None;
     private string _next = "/";
     private AiToday _ai = new(false, null);
     private ItemView? _open;
     private ItemRow? _added;               // ?added=<id>: the item the capture line just made, for the line under the field
     private DateOnly _addedToday;
     private bool _addedAsked;
+    private RowLabels _labels = RowLabels.None;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -33,6 +36,9 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
         var result = await c.Run(read, new TodayQuery(Days.Parse(c.Query("day"))));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
+        var extras = await RowLabels.Read(c, readExtras, _view.Rows.Concat(_view.Others).Where(r => r.Done is null).Select(r => r.Item.Id), words: _canWrite);      // the rows' labels and the sheet's words in one call
+        _labels = RowLabels.Of(extras.Labels);
+        _words = extras.Words;
         if (_view.Day == _view.Today) badges.Set(c.Caller?.UserId ?? Guid.Empty, _view.Inbox, _view.Open);
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
         // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
@@ -76,14 +82,14 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
 
         var main = new List<IComponent>();
         main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line"));
-        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar()); }
+        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }
         if (_added is { } added) main.Add(new CapturedLine(added, _addedToday));
         else if (_addedAsked) main.Add(new Toast(new T("hint.captured")));
         if (_canWrite) main.Add(new TickInPlace());
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<IComponent>();
         var openId = _open?.Item.Id;
-        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, openId, groups.Count == 0)); }
+        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, openId, groups.Count == 0, _labels)); }
         Add("today.g.late", late);
         Add(isToday ? "today.g.today" : "today.g.day", due);
         Add("today.g.done", done);

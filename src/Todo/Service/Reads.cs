@@ -155,8 +155,9 @@ internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, 
 /// <param name="Area">Only items of this area, or null.</param>
 /// <param name="Kind">"tasks", "chores", "lists", "projects", or null for all (see <see cref="ItemRow.Kind"/>).</param>
 /// <param name="Search">Words in the title, or null.</param>
+/// <param name="Label">Only items with this label, or null. A label the caller may not use matches nothing (it is no error, the list is empty).</param>
 /// <param name="Sort">One of <see cref="ListItems.Sorts"/>; anything else is the due day. The title is ordered by the database and paged by cursor; the other keys depend on the next due day (a rule, not a column), so they order up to <see cref="ListItems.SortCap"/> rows in memory, with no next page.</param>
-public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Search = null, string? Sort = null, bool Ascending = true);
+public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Search = null, string? Sort = null, bool Ascending = true, Guid? Label = null);
 
 /// <summary>How many items of each kind the list holds (before a kind is chosen): the numbers on the chips.</summary>
 public readonly record struct KindCounts(int Tasks, int Chores, int Lists, int Projects)
@@ -207,8 +208,9 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
               and ($3::text is null or {KindIs})
               and ($4::text is null or (lower(i.title), i.id) > ($4, $5::uuid))
               and ($7::text is null or i.title ilike $7)
+              and ($9::uuid is null or exists (select 1 from item_label il join label l on l.id = il.label_id where il.item_id = i.id and il.label_id = $9 and {Visible.Label}))
             order by lower(i.title), i.id limit $6
-            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today);
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today, c.In.Label);
         var counts = batch.Add($"""
             select count(*) filter (where i.holds is null and i.rule_kind is null)::int, count(*) filter (where i.holds is null and i.rule_kind is not null)::int,
                    count(*) filter (where i.holds = 'checklist')::int, count(*) filter (where i.holds = 'project')::int
@@ -323,6 +325,8 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             select i.id, i.title, i.state, i.version, (select k.id from completion k where k.item_id = i.id order by k.done_at desc limit 1), i.minutes, (select max(k.done_on) from completion k where k.item_id = i.id)
             from item i where i.parent_id = $2 and {Visible.Item} order by i.position nulls last, lower(i.title), i.id limit {LineCap}
             """, r => new LineRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetInt16(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6)), c.UserId, c.In);
+        // the labels of the item: only those the reader may use (the same statement as the rows' ReadItemLabels)
+        var labels = batch.Add(Labels.OfItems, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.UserId, new[] { c.In });
         await batch.RunAsync(c.Ct);
         if (head.Items.Count == 0) return Error.NotFound();
         var h = head.Items[0];
@@ -335,7 +339,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             done.Count > 20 ? done.GetRange(0, 20).ToArray() : done.ToArray(), h.Mine,
             ItemStats.PerPerson(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), shared.Items.ToArray(), seats.Items.ToArray(),
             h.Item.Rotates ? Rotation.Next(seats.Items, away.Items, today) : null,
-            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray(), h.Planning, ItemStats.Months(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today));
+            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray(), h.Planning, ItemStats.Months(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), labels.Items.ToArray());
     }
 }
 
