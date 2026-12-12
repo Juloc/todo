@@ -12,6 +12,12 @@ public sealed record Rule(string Kind, int N, string Unit, int Days)
 /// <summary>An area: the household's (no owner) or one person's.</summary>
 public sealed record AreaRow(Guid Id, string Name, string Icon, bool Household, int Items);
 
+/// <summary>A label: the household's (no owner) or one person's. <see cref="Colour"/> is 0 to 9, the base's category colours (<c>cat-0</c> to <c>cat-9</c>); <see cref="Items"/> counts the items the reader sees with it.</summary>
+public sealed record LabelRow(Guid Id, string Name, int Colour, bool Household, int Items);
+
+/// <summary>One label on one item, as a row shows it (only a label the reader may use ever comes back; <see cref="Colour"/> as in <see cref="LabelRow"/>).</summary>
+public sealed record ItemLabel(Guid ItemId, Guid LabelId, string Name, int Colour, bool Household);
+
 /// <summary>
 /// An open item as Today and the list need it: its rule (or its one-off day), its area, and what its history says (the newest day done, the newest due day a completion settled).
 /// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today. <see cref="Time"/> is the optional time of day (null: some time on its day).

@@ -21,4 +21,7 @@ public static class Visible
 
     /// <summary>The condition on an area of the alias <c>a</c>: the household's areas and the person's own.</summary>
     public const string Area = "(a.owner_id is null or a.owner_id = $1)";
+
+    /// <summary>The condition on a label of the alias <c>l</c>: the household's labels and the person's own (another person's private label never shows, on any item).</summary>
+    public const string Label = "(l.owner_id is null or l.owner_id = $1)";
 }

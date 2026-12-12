@@ -1,0 +1,137 @@
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Todo.Data;
+using Todo.Logic;
+
+namespace Todo.Services;
+
+/// <summary>The labels the person may use: the household's and their own, by name, with how many visible items carry each (docs/ARCHITECTURE.md, sections 3 and 6).</summary>
+[NoTool("labels are set up by the people on the page")]
+public sealed class ListLabels : Service<None, LabelRow[]>
+{
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<LabelRow[]>> Run(Call<None> c) =>
+        (await c.Sql.QueryAsync($"""
+            select l.id, l.name, l.colour::int, l.owner_id is null, (select count(*)::int from item_label il join item i on i.id = il.item_id where il.label_id = l.id and {Visible.Item})
+            from label l where {Visible.Label} order by l.owner_id is not null, lower(l.name), l.id
+            """, r => new LabelRow(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetBoolean(3), r.GetInt32(4)), c.Ct, c.UserId)).ToArray();
+}
+
+/// <summary>The labels of some items, for a page of rows in ONE call: only items the reader sees and only labels the reader may use (a private label of another person never comes back, even on a shared item).</summary>
+[NoTool("a page reads the labels of its rows")]
+public sealed class ReadItemLabels : Service<Guid[], ItemLabel[]>
+{
+    public override ServiceInfo Info => new(Op.Read, "items.read");
+
+    protected override async ValueTask<Result<ItemLabel[]>> Run(Call<Guid[]> c) =>
+        c.In.Length == 0 ? Array.Empty<ItemLabel>() :
+        (await c.Sql.QueryAsync(Labels.OfItems, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.Ct, c.UserId, c.In)).ToArray();
+}
+
+public sealed record LabelInput(Guid? Id, string Name, int Colour, bool Household);
+
+/// <summary>
+/// Makes, renames or recolours a label: the household's (any person with <c>areas.write</c>, as for areas) or the person's own. A name is unique per owner without regard to case. A change keeps whose the label is;
+/// another person's private label is "not found". A name is one word or several, never starting with a mark of the capture line (<c>@ + # !</c>), so a capture line can say it.
+/// </summary>
+[NoTool("labels are set up by the people on the page")]
+public sealed class SaveLabel : Service<LabelInput, Guid>
+{
+    public const int NameMax = 40, Colours = 10;
+
+    public override ServiceInfo Info => new(Op.Write, "areas.write");
+
+    protected override Error? Validate(LabelInput input)
+    {
+        var v = new Validator();
+        v.Text("name", input.Name, NameMax);
+        if (input.Colour is < 0 or >= Colours) v.Fail("colour", Validator.OutOfRange);
+        if (input.Name?.TrimStart() is { Length: > 0 } n && "@+#!".Contains(n[0])) v.Fail("name", Validator.NotValid);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<Guid>> Run(Call<LabelInput> c)
+    {
+        var name = c.In.Name.Trim();
+        if (c.In.Id is not { } id)
+        {
+            object? owner = c.In.Household ? null : c.UserId;
+            if (await TakenAsync(c, owner, name, null)) return Taken();
+            var made = Ids.New();
+            await c.Tx.ExecAsync("insert into label (id, owner_id, name, colour) values ($1, $2, $3, $4)", c.Ct, made, owner, name, (short)c.In.Colour);
+            return made;
+        }
+        var found = await c.Tx.QueryAsync($"select l.owner_id from label l where {Visible.Label} and l.id = $2 for update", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, id);
+        if (found.Count == 0) return Error.NotFound();
+        if (await TakenAsync(c, found[0], name, id)) return Taken();
+        await c.Tx.ExecAsync("update label set name = $2, colour = $3 where id = $1", c.Ct, id, name, (short)c.In.Colour);
+        return id;
+    }
+
+    private static async ValueTask<bool> TakenAsync(Call<LabelInput> c, object? owner, string name, Guid? except) =>
+        (await c.Tx.QueryAsync("""
+            select 1 from label where coalesce(owner_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000') and lower(name) = lower($2) and id <> coalesce($3::uuid, '00000000-0000-0000-0000-000000000000')
+            """, r => r.GetInt32(0), c.Ct, owner, name, except)).Count > 0;
+
+    private static Error Taken() => new(ErrorKind.Invalid, "invalid", "That name is taken.", new Dictionary<string, string> { ["name"] = "taken" });
+}
+
+/// <summary>Deletes a label (the household's, or one's own); the items stay, without it.</summary>
+[NoTool("an agent never deletes a label")]
+public sealed class DeleteLabel : Service<Guid, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "areas.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
+        await c.Tx.ExecAsync($"delete from label l where {Visible.Label} and l.id = $2", c.Ct, c.UserId, c.In) == 1 ? new None() : Error.NotFound();
+}
+
+/// <summary>The labels of one item: the whole set the caller means. Only labels the caller may use count, on both sides (see <see cref="Labels.SetAsync"/>).</summary>
+public sealed record ItemLabelsInput(Guid Item, Guid[] Labels);
+
+/// <summary>Sets the labels of an item the person sees (a shared private item too). Another person's private label on it stays as it is and is never shown; a label the caller may not use is invalid.</summary>
+[NoTool("the item form sets labels")]
+public sealed class SetItemLabels : Service<ItemLabelsInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<ItemLabelsInput> c) =>
+        await Labels.SetAsync(c.Tx, c.UserId, c.In.Item, c.In.Labels, c.Ct) is { } problem ? problem : new None();
+}
+
+/// <summary>The write rule of an item's labels (SVC-01: logic takes the transaction).</summary>
+internal static class Labels
+{
+    public const int PerItem = 20;
+
+    /// <summary>The statement of <see cref="ReadItemLabels"/> ($1 the person, $2 the item ids): only items the person sees, only labels the person may use.</summary>
+    public static readonly string OfItems = $"""
+        select il.item_id, l.id, l.name, l.colour::int, l.owner_id is null
+        from item_label il join item i on i.id = il.item_id join label l on l.id = il.label_id
+        where il.item_id = any($2) and {Visible.Item} and {Visible.Label} order by il.item_id, lower(l.name), l.id
+        """;
+
+    /// <summary>
+    /// Makes <paramref name="labels"/> the labels of the item the person sees. Null: written; else the error (not found for an item that is not theirs to see; invalid for a label they may not use or too many).
+    /// Only labels the person may use are removed, so a shared item's labels of another person stay.
+    /// </summary>
+    public static async ValueTask<Error?> SetAsync(SqlTx tx, Guid user, Guid item, Guid[] labels, CancellationToken ct)
+    {
+        var want = labels.Distinct().ToArray();
+        if (want.Length > PerItem) return Bad();
+        var visible = await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), ct, user, item);
+        if (visible.Count == 0) return Error.NotFound();
+        if (want.Length > 0)
+        {
+            var usable = await tx.QueryAsync($"select count(*)::int from label l where {Visible.Label} and l.id = any($2)", r => r.GetInt32(0), ct, user, want);
+            if (usable[0] != want.Length) return Bad();
+        }
+        await tx.ExecAsync($"delete from item_label il using label l where il.item_id = $2 and l.id = il.label_id and {Visible.Label} and not (l.id = any($3))", ct, user, item, want);
+        await tx.ExecAsync("insert into item_label (item_id, label_id) select $1, x from unnest($2::uuid[]) x on conflict do nothing", ct, item, want);
+        return null;
+    }
+
+    private static Error Bad() => new(ErrorKind.Invalid, "invalid", "A label is not one this item may use.", new Dictionary<string, string> { ["labels"] = "invalid" });
+}
