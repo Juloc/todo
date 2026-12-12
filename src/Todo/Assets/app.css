@@ -367,3 +367,9 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   body:has(.item-bar) .toasts { bottom: calc(84px + 48px + var(--s3) + env(safe-area-inset-bottom)); }
   body:has(.add-bar) .toasts { bottom: calc(84px + 52px + var(--s3) + env(safe-area-inset-bottom)); }
 }
+
+/* the move sheet of the bulk bar has the day buttons of the item form; the date field shows only for "Datum" (F13) */
+.bulk-day:has(input[name="dayq"]:not([value="date"]):checked) .day-date { display: none; }
+
+/* the remove button of a label or an area sits under its sentence, not on it (F27) */
+.remove-row { margin-top: var(--s3); }

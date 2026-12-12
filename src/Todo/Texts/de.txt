@@ -34,6 +34,7 @@ hint.removed = Zurückgenommen.
 hint.restored = Wiederhergestellt.
 hint.saved = Gespeichert.
 hint.deleted = Gelöscht.
+hint.moved = Verschoben: {n}.
 hint.removed_area = Bereich entfernt. Seine Einträge bleiben, ohne Bereich.
 
 row.tick = {title} abhaken
@@ -734,3 +735,8 @@ qa.day = Datum
 qa.priority = Wichtigkeit
 qa.area = Bereich
 qa.placeholder = Aufgabe hinzufügen, z. B. „Müll rausbringen morgen 18 Uhr #Küche“
+labels.remove_text = Das Label ist weg, die Einträge bleiben ({n}), ohne es. Das lässt sich nicht zurücknehmen.
+areas.remove_text = Der Bereich ist weg, die Einträge bleiben ({n}), ohne Bereich. Das lässt sich nicht zurücknehmen.
+areas.edit = Bereich ändern
+areas.save = Speichern
+labels.remove = Das Label entfernen

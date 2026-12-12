@@ -34,6 +34,7 @@ hint.removed = Taken back.
 hint.restored = Put back.
 hint.saved = Saved.
 hint.deleted = Deleted.
+hint.moved = Moved: {n}.
 hint.removed_area = Area removed. Its items stay, without an area.
 
 row.tick = Tick off {title}
@@ -734,3 +735,8 @@ qa.day = Date
 qa.priority = Priority
 qa.area = Area
 qa.placeholder = Add a task, e.g. “Take out the bins tomorrow 6pm #Kitchen”
+labels.remove_text = The label goes, its items stay ({n}), without it. This cannot be undone.
+areas.remove_text = The area goes, its items stay ({n}), without an area. This cannot be undone.
+areas.edit = Change the area
+areas.save = Save
+labels.remove = Remove the label
