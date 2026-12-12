@@ -96,7 +96,7 @@ public sealed class AreaEditPage(ListAreas areas, SaveArea save) : Page
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(save, new AreaInput(c.RouteGuid("id") ?? Guid.Empty, form.Get("name"), form.Get("icon") is { Length: > 0 } i ? i : "home", _area.Household));
+        var result = await c.Run(save, new AreaInput(c.RouteGuid("id") ?? Guid.Empty, form.Get("name"), form.Get("icon") is { Length: > 0 } i ? i : "home", false));
         return result.Ok ? PageResult.Redirect("/settings/areas", "hint.saved") : PageResult.From(result.Error!);
     }
 

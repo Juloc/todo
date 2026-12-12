@@ -26,7 +26,7 @@ internal static class Back
         new("/completions/" + completion.ToString("D") + "/" + act + "?next=" + Uri.EscapeDataString(Path(next)), "common.undo", Post: true);
 
     /// <summary>The page to lead back to: the form's field, else the address (the undo button posts to an address with it).</summary>
-    public static string? Next(PageContext c, FormData form) => form.Get("next") ?? c.Query("next");
+    public static string? Next(PageContext c, FormData form) => form.Get("next") is { Length: > 0 } f ? f : c.Query("next");
 }
 
 /// <summary>

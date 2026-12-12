@@ -56,7 +56,7 @@ public class TickInPlaceTests
         Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", cid.ToString()), ("next", "/items"))).StatusCode);
         // the toast's button posts to this address with the page to lead back to (looked at in the browser); without the session's header the post is refused
         var bare = new HttpRequestMessage(HttpMethod.Post, $"/completions/{cid}/remove?next=%2Fitems") { Content = new FormUrlEncodedContent([]) };
-        bare.Headers.Add("Cookie", Base.Ui.Cookies.SessionName(new Base.Ui.AppId(TodoHost.AppIdValue), https: false) + "=" + anna.Token);
+        bare.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(TodoHost.AppIdValue), https: false) + "=" + anna.Token);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(bare)).StatusCode);
         // another person's completion is not found; the own one is taken back and leads to the page of the address
         Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/completions/{cid}/remove?next=%2Fitems", ben.Token)).StatusCode);
