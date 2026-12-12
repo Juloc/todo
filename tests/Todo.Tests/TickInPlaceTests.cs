@@ -43,4 +43,25 @@ public class TickInPlaceTests
         Assert.Contains("TickInPlace.js", all);
         Assert.Contains("<b-table", all);
     }
+
+    [Fact]
+    public async Task The_undo_button_of_the_toast_posts_to_the_completion_with_the_session_and_only_for_the_own_completion()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var item = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Water the plants', current_date)", item, anna.Id);
+        var cid = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", cid.ToString()), ("next", "/items"))).StatusCode);
+        // the toast's button posts to this address with the page to lead back to (looked at in the browser); without the session's header the post is refused
+        var bare = new HttpRequestMessage(HttpMethod.Post, $"/completions/{cid}/remove?next=%2Fitems") { Content = new FormUrlEncodedContent([]) };
+        bare.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(TodoHost.AppIdValue), https: false) + "=" + anna.Token);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(bare)).StatusCode);
+        // another person's completion is not found; the own one is taken back and leads to the page of the address
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/completions/{cid}/remove?next=%2Fitems", ben.Token)).StatusCode);
+        var undo = await kit.PostAsync($"/completions/{cid}/remove?next=%2Fitems", anna.Token);
+        Assert.Equal(HttpStatusCode.SeeOther, undo.StatusCode);
+        Assert.StartsWith("/items#item-", undo.Headers.Location!.OriginalString);
+    }
 }

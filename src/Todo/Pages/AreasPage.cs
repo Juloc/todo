@@ -32,9 +32,11 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
     // the columns that sort (UI-17): the small list is ordered here, from the rows the service gave; the key is checked against this list
     private static readonly string[] Sorts = ["name", "whose", "items"];
 
-    private static readonly Column<AreaRow>[] Columns =
+    private Column<AreaRow>[] Columns =>
     [
-        new("areas.col.name", static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Text(a.Name); h.Close(Tag.Span); }) { SortKey = "name" },
+        new("areas.col.name", _canWrite
+            ? static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/areas/", a.Id); h.Text(a.Name); h.Close(Tag.A); h.Close(Tag.Span); }
+            : static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Text(a.Name); h.Close(Tag.Span); }) { SortKey = "name" },
         new("areas.col.whose", static (ref Html h, AreaRow a) => h.T(Components.Bits.Whose(a.Household))) { SortKey = "whose" },
         new("areas.col.items", static (ref Html h, AreaRow a) => h.Plural("areas.items", a.Items)) { SortKey = "items", End = true },
     ];
@@ -63,7 +65,6 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
             Empty = new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/areas"),
             Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-            Actions = _canWrite ? static (ref Html h, AreaRow a) => RowAction.Post(ref h, "/settings/areas/", a.Id, "/delete", "areas.remove_row", Ic.Trash, RowKind.Main, "do", "1", "/settings/areas") : null,
         });
         if (!_canWrite) return;
         var icons = new Choice[SaveArea.Icons.Length];
@@ -74,6 +75,43 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
             new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = "area-form" }));
         // one save per area, in the pill (UI-26)
         page.Add(new ActionBar(null, null, new Button("areas.add", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Plus }) { Pill = true });
+    }
+}
+
+/// <summary>Renames an area and changes its symbol; removing it is the button of this page.</summary>
+[Page("/settings/areas/{id:guid}", "areas.write", MaxBody = 4096)]
+public sealed class AreaEditPage(ListAreas areas, SaveArea save) : Page
+{
+    private AreaRow _area = default!;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var a = await c.Run(areas, new Base.Service.None());
+        if (!a.Ok) { c.Fail(a.Error!); return; }
+        var id = c.RouteGuid("id") ?? Guid.Empty;
+        var found = a.Value.FirstOrDefault(x => x.Id == id);
+        if (found is null) { c.Fail(Base.Core.Error.NotFound()); return; }
+        _area = found;
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(save, new AreaInput(c.RouteGuid("id") ?? Guid.Empty, form.Get("name"), form.Get("icon") is { Length: > 0 } i ? i : "home", false));
+        return result.Ok ? PageResult.Redirect("/settings/areas", "hint.saved") : PageResult.From(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.TitleOf(_area.Name).Layout("narrow stack");
+        var icons = new Choice[SaveArea.Icons.Length];
+        for (var k = 0; k < icons.Length; k++) icons[k] = new Choice(SaveArea.Icons[k], "icon." + SaveArea.Icons[k], SaveArea.Icons[k]);
+        page.Add(new Card("areas.edit", new Form("/settings/areas/" + _area.Id.ToString("D"),
+            new FormControl("name", "areas.name", Form, maxLength: 60, start: _area.Name).Required().Hints("off"),
+            new FormSelect("icon", "areas.icon", Form, icons, _area.Icon)) { Id = "area-form" }));
+        page.Add(new Card("areas.remove", new El(Tag.P, new Say("areas.remove_text", ("n", _area.Items.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("muted"),
+            new Form("/settings/areas/" + _area.Id.ToString("D") + "/delete", new HiddenField("do", "1")) { Id = "area-remove" },
+            new El(Tag.Div, new Button("areas.remove_row", ButtonKind.Danger) { FormId = "area-remove", IconName = Ic.Trash }).Class("remove-row")));
+        page.Add(new ActionBar(null, null, new Button("areas.save", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Check }) { Pill = true });
     }
 }
 

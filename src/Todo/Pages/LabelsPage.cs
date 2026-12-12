@@ -80,7 +80,6 @@ public sealed class LabelsPage(ListLabels labels, SaveLabel save) : Page
             Empty = new EmptyState(Ic.Inbox, "labels.empty.title", "labels.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/labels"),
             Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-            Actions = _canWrite ? static (ref Html h, LabelRow l) => RowAction.Post(ref h, "/settings/labels/", l.Id, "/delete", "labels.remove_row", Ic.Trash, RowKind.Main, "do", "1", "/settings/labels") : null,
         });
         if (!_canWrite) return;
         page.Add(new Card("labels.new", new Form("/settings/labels",
@@ -120,6 +119,10 @@ public sealed class LabelEditPage(ListLabels labels, SaveLabel save) : Page
         page.Add(new Card("labels.edit", new Form("/settings/labels/" + _label.Id.ToString("D"),
             new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax, start: _label.Name).Required().Hints("off"),
             new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, _label.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "label-form" }));
+        // removing is here, one button with what it does said beside it (no undo for a label: its links to the items would be lost)
+        page.Add(new Card("labels.remove", new El(Tag.P, new Say("labels.remove_text", ("n", _label.Items.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("muted"),
+            new Form("/settings/labels/" + _label.Id.ToString("D") + "/delete", new HiddenField("do", "1")) { Id = "label-remove" },
+            new El(Tag.Div, new Button("labels.remove_row", ButtonKind.Danger) { FormId = "label-remove", IconName = Ic.Trash }).Class("remove-row")));
         page.Add(new ActionBar(null, null, new Button("labels.save", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Check }) { Pill = true });
     }
 }

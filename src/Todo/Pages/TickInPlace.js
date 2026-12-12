@@ -1,11 +1,11 @@
 // stopgap for base: post a form in the background and swap named parts of the page from the answer, keeping the scroll and showing the answer's toast (CODE-07; see docs/ARCHITECTURE.md).
-// Without this script the tick is the plain form post that leads back to the row (PAGE-01). With it, a tick or an undo of a tick on Today and on All:
+// Without this script the tick and the toast's "Undo" are plain form posts that lead back to the row (PAGE-01). With it, a tick or the undo button of the toast (one tap, no page that asks) on Today and on All:
 //  1. posts the same form in the background (same fields, the session's token, the same origin),
 //  2. reads the page the post leads back to (the browser follows the redirect), and puts the parts named in PARTS into the page where they stand,
 //  3. shows the toast ("Done", "Taken back") that page carries, and keeps the scroll place.
 // Any fault before the post is sent: the form is sent as it is. A fault after it (the post is done): the page the post led to is opened.
 const PARTS = ['.today-groups', '.today-side', '.day-line', '.table-bar-head', '.explorer-main', 'b-table'];
-const TICK = 'form:has(button.tick-button)';
+const TICK = 'form:has(button.tick-button), form.toast-form';
 
 // a capture leaves ?added=<id> in the address for the line under the field; a reload must not show it again
 if (new URL(location.href).searchParams.has('added')) {
@@ -24,7 +24,7 @@ addEventListener('submit', async (e) => {
   if (action.origin !== location.origin) return;
   e.preventDefault();
   busy = true;
-  const button = form.querySelector('button.tick-button');
+  const button = form.querySelector('button.tick-button, button.toast-action');
   button?.setAttribute('disabled', '');
   let answer;
   try {

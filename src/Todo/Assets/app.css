@@ -356,3 +356,20 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .today-wrap.up-wrap:not(:has(.day-line)) { padding-top: var(--s3); }
   .day-choice .mini { grid-auto-flow: row; }
 }
+
+/* stopgap for base (kit.css hint-away): a faded toast kept `visibility: visible` and took the taps of the bar under it (F11). A second animation of 0 s hides it exactly when the fade ends. */
+.toast.hint { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 6s forwards, hint-gone 0s linear 6.3s forwards; }
+.toast.hint.has-action { animation: sheet-in var(--dur-m) var(--ease-out), hint-away 0.3s linear 12s forwards, hint-gone 0s linear 12.3s forwards; }
+@keyframes hint-gone { to { visibility: hidden; pointer-events: none; } }
+
+/* stopgap for base (kit.css .toasts): a toast sits above the item bar (Erledigt / Verschieben) and above the add bar, never on it (F14). On a wide screen both bars are in the page, the base's place is right. */
+@media (max-width: 899px) {
+  body:has(.item-bar) .toasts { bottom: calc(84px + 48px + var(--s3) + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .toasts { bottom: calc(84px + 52px + var(--s3) + env(safe-area-inset-bottom)); }
+}
+
+/* the move sheet of the bulk bar has the day buttons of the item form; the date field shows only for "Datum" (F13) */
+.bulk-day:has(input[name="dayq"]:not([value="date"]):checked) .day-date { display: none; }
+
+/* the remove button of a label or an area sits under its sentence, not on it (F27) */
+.remove-row { margin-top: var(--s3); }
