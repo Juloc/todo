@@ -19,6 +19,25 @@ public class UpcomingTests
     private static string[] Titles(UpcomingView v, string day) => [.. v.Days.Single(d => d.Day == D(day)).Rows.Select(r => r.Item.Title)];
 
     [Fact]
+    public void A_late_weekly_chore_shows_once_on_its_next_day_and_not_again_today_as_late()
+    {
+        // weekly on Fridays, last due 6 days ago (a Saturday... the rule's days: Friday only), so it is late today; Today (the page) has the late row
+        var stairs = Chore("Vacuum the stairs", new Rule("every", 1, "week", 0), "2026-11-27", lastDone: "2026-11-27", lastDue: "2026-11-27");
+        var view = UpcomingPlan.Plan([stairs], Today, Today, false);
+        Assert.DoesNotContain("Vacuum the stairs", Titles(view, "2026-12-11"));      // not again today as late
+        Assert.Equal(["Vacuum the stairs"], Titles(view, "2026-12-18"));            // once, on its next day
+        Assert.All(view.Days.SelectMany(d => d.Rows), r => Assert.Equal(0, r.LateDays));
+        Assert.Equal(1, view.TodayOpen);            // it still counts for today (Today shows it late)
+    }
+
+    [Fact]
+    public void A_late_task_keeps_its_row_today()
+    {
+        var view = UpcomingPlan.Plan([Task("Pay the invoice", "2026-12-08")], Today, Today, false);
+        Assert.Equal(["Pay the invoice"], Titles(view, "2026-12-11"));
+    }
+
+    [Fact]
     public void A_chores_next_occurrences_land_on_their_days_and_empty_days_stay_empty()
     {
         var plants = Chore("Water the plants", new Rule("every", 3, "day", 0), "2026-12-12");      // 12, 15, 18, 21, 24

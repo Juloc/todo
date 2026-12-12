@@ -13,11 +13,11 @@ internal static class ItemSql
     /// <summary>The columns of <see cref="Read"/>, for an item of the alias <c>i</c> with its area <c>a</c> (left join) and its history <c>h</c> (lateral).</summary>
     public const string Columns = """
         i.id, i.title, i.owner_id is null, a.name, a.icon, i.rule_kind, i.rule_n, i.rule_unit, i.rule_days, i.starts_on, i.due_on, i.minutes, i.state, i.paused, i.version,
-        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id), i.holds, i.due_time
+        h.last_done, h.last_due, au.id, au.name, exists (select 1 from item_rotation r where r.item_id = i.id), i.holds, i.due_time, i.priority
         """;
 
     /// <summary>How many columns <see cref="Columns"/> has: a statement that reads more columns after them starts at this index.</summary>
-    public const int Width = 22;
+    public const int Width = 23;
 
     /// <summary>The joins of <see cref="Columns"/>, for the code that reads an item by its id without a caller (the Google sync, the lock of a tick): the area as it is.</summary>
     public const string Joins = """
@@ -45,7 +45,7 @@ internal static class ItemSql
         r.IsDBNull(9) ? null : r.GetFieldValue<DateOnly>(9), r.IsDBNull(10) ? null : r.GetFieldValue<DateOnly>(10), r.IsDBNull(11) ? null : r.GetInt16(11),
         r.GetString(12), r.GetBoolean(13), r.GetInt32(14),
         r.IsDBNull(15) ? null : r.GetFieldValue<DateOnly>(15), r.IsDBNull(16) ? null : r.GetFieldValue<DateOnly>(16),
-        r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19), r.IsDBNull(20) ? null : r.GetString(20), null, r.IsDBNull(21) ? null : r.GetFieldValue<TimeOnly>(21));
+        r.IsDBNull(17) ? null : r.GetGuid(17), r.IsDBNull(18) ? null : r.GetString(18), r.GetBoolean(19), r.IsDBNull(20) ? null : r.GetString(20), null, r.IsDBNull(21) ? null : r.GetFieldValue<TimeOnly>(21), Priority: r.GetInt16(22));
 
     /// <summary>A completion with its item's title and the name of who did it (null when that account is gone). Columns of <c>k</c>, <c>i</c> and <c>u</c>.</summary>
     public const string CompletionColumns = "k.id, k.item_id, i.title, k.done_on, k.done_at, k.due_on, k.done_by, u.name, k.source";

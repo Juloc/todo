@@ -21,7 +21,7 @@ public sealed record ItemRow(
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
     DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
     string? Holds = null, string? Under = null, TimeOnly? Time = null,
-    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false)
+    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false, int Priority = 2)
 {
     /// <summary>The kind in one word: "list" (a checklist), "project", "chore" (it comes back) or "task". What the item holds wins over its rule.</summary>
     public string Kind => Holds == "checklist" ? "list" : Holds == "project" ? "project" : Rule is not null ? "chore" : "task";
