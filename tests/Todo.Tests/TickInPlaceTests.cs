@@ -24,11 +24,41 @@ public class TickInPlaceTests
         var item = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Water the plants', current_date)", item, anna.Id);
 
+        var tick = await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
+        Assert.Equal(HttpStatusCode.SeeOther, tick.StatusCode);
+        Assert.Equal($"/#item-{item}", tick.Headers.Location!.OriginalString);
+
+        var capture = await kit.PostAsync("/capture", anna.Token, ("text", "Take out the bins tomorrow 18:00"), ("next", "/"));
+        Assert.Equal(HttpStatusCode.SeeOther, capture.StatusCode);
+        var to = capture.Headers.Location!.OriginalString;
+        Assert.StartsWith("/?added=", to);
+        var page = await kit.Client.SendAsync(kit.Get(to, anna.Token));
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("Take out the bins · ", html);
+        Assert.Contains("TickInPlace.js", html);
+        // the parts the script swaps are on the pages it runs on
+        foreach (var part in new[] { "today-groups", "today-side", "day-line" }) Assert.Contains(part, html);
+        var all = await (await kit.Client.SendAsync(kit.Get("/items", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("TickInPlace.js", all);
+        Assert.Contains("<b-table", all);
+    }
+
+    [Fact]
+    public async Task The_undo_button_of_the_toast_posts_to_the_completion_with_the_session_and_only_for_the_own_completion()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var item = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Water the plants', current_date)", item, anna.Id);
+        var cid = Guid.CreateVersion7();
         Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", cid.ToString()), ("next", "/items"))).StatusCode);
-        // (the hint of the tick carries the undo as a post to this address; looked at in the browser) without the session's header the post is refused; another person's completion is not found; the own one is taken back and leads to the address' page
+        // the toast's button posts to this address with the page to lead back to (looked at in the browser); without the session's header the post is refused
         var bare = new HttpRequestMessage(HttpMethod.Post, $"/completions/{cid}/remove?next=%2Fitems") { Content = new FormUrlEncodedContent([]) };
-        bare.Headers.Add("Cookie", Base.Ui.Cookies.SessionName(new Base.Ui.AppId(Todo.TodoHost.AppIdValue), https: false) + "=" + anna.Token);
+        bare.Headers.Add("Cookie", Base.Ui.Cookies.SessionName(new Base.Ui.AppId(TodoHost.AppIdValue), https: false) + "=" + anna.Token);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await kit.Client.SendAsync(bare)).StatusCode);
+        // another person's completion is not found; the own one is taken back and leads to the page of the address
         Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/completions/{cid}/remove?next=%2Fitems", ben.Token)).StatusCode);
         var undo = await kit.PostAsync($"/completions/{cid}/remove?next=%2Fitems", anna.Token);
         Assert.Equal(HttpStatusCode.SeeOther, undo.StatusCode);
