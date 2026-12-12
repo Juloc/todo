@@ -327,4 +327,15 @@ public class ListsTests
         await LineAsync(w, w.Ben.Token, project, "add", title: "Clean the brushes");
         Assert.Equal("open", await StateAsync(k, project));
     }
+
+    [Fact]
+    public async Task A_new_line_lands_at_the_end_even_when_the_others_have_no_position()
+    {
+        await using var w = await StartAsync();
+        var (parent, kids) = await HolderAsync(w.Kit, null, "checklist", "Trip", "Hut", "Zelt");
+        await w.Kit.SqlAsync("update item set position = null where parent_id = $1", parent);
+        Assert.True((await LineAsync(w, w.Anna.Token, parent, "add", title: "Sonnencreme")).IsSuccessStatusCode);
+        var order = await w.Kit.SqlAsync("select string_agg(title, ',' order by position nulls last, lower(title), id) from item where parent_id = $1", parent);
+        Assert.Equal("Hut,Zelt,Sonnencreme", (string)order!);
+    }
 }

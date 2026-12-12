@@ -2,10 +2,12 @@
 // The markup is the plain form of AddBar.cs, shown by :target; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
 // it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
 const sheet = document.getElementById('quick-add');
+// F24: the same rules colour the words in the wide add row (the field of `.add-row`); its words come from the sheet's data (both are on the page), so there is one copy of the token rules
+const rowInput = document.querySelector('.add-row input[name="text"]');
 const input = sheet?.querySelector('.qa-input');
 const form = input?.form;
 const chipsEl = sheet?.querySelector('.qa-chips');
-if (sheet && input && form && chipsEl) {
+function attach(input, chipsEl, wide) {
   let vocab = { a: [], l: [], p: [] };
   try { vocab = { a: [], l: [], p: [], ...JSON.parse(sheet.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
   const T = (k, d) => sheet.dataset[k] || d;
@@ -117,10 +119,16 @@ if (sheet && input && form && chipsEl) {
   }
 
   const mirror = document.createElement('div');
-  mirror.className = 'qa-mirror';
+  mirror.className = wide ? 'qa-mirror ar-mirror' : 'qa-mirror';
   mirror.setAttribute('aria-hidden', 'true');
   input.before(mirror);
-  sheet.classList.add('qa-js');
+  if (wide) {
+    // one line: the mirror takes the field's own font and padding, so the words sit exactly under the typed ones
+    const cs = getComputedStyle(input);
+    for (const k of ['font', 'letterSpacing', 'paddingLeft', 'paddingRight']) mirror.style[k] = cs[k];
+    mirror.style.lineHeight = input.clientHeight + 'px';
+    input.parentElement.classList.add('ar-js');
+  } else sheet.classList.add('qa-js');
 
   const kinds = ['day', 'time', 'prio', 'area', 'repeat', 'person', 'label'];
   function paint() {
@@ -139,7 +147,7 @@ if (sheet && input && form && chipsEl) {
     parts.push(text.slice(pos) + ' ');
     mirror.replaceChildren(...parts);
     mirror.scrollTop = input.scrollTop;
-    chips(w, marks);
+    if (chipsEl) chips(w, marks);
   }
 
   // the line without the words of one kind, then the new words at its end
@@ -187,13 +195,17 @@ if (sheet && input && form && chipsEl) {
 
   input.addEventListener('input', paint);
   input.addEventListener('scroll', () => { mirror.scrollTop = input.scrollTop; });
-  // Enter sends (Shift+Enter is a new line); the field is never sent empty
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) form.requestSubmit(); }
-  });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && location.hash === '#quick-add') location.hash = ''; });
-  const focus = () => { if (location.hash === '#quick-add') requestAnimationFrame(() => input.focus()); };
-  addEventListener('hashchange', focus);
-  focus();
+  if (!wide) {
+    // Enter sends (Shift+Enter is a new line); the field is never sent empty
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
+    });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && location.hash === '#quick-add') location.hash = ''; });
+    const focus = () => { if (location.hash === '#quick-add') requestAnimationFrame(() => input.focus()); };
+    addEventListener('hashchange', focus);
+    focus();
+  }
   paint();
 }
+if (sheet && input && form && chipsEl) attach(input, chipsEl, false);
+if (sheet && rowInput) attach(rowInput, null, true);
