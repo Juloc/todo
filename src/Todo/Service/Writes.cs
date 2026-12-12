@@ -313,15 +313,25 @@ internal static class Items
     public static async ValueTask<Result<Guid>> CreateAsync<T>(Call<T> c, ItemInput i, Zones zones, TimeProvider time)
     {
         if (await AreaProblemAsync(c, i) is { } problem) return problem;
+        var made = await InsertAsync(c.Tx, c.UserId, i, i.Rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), c.Ct);
+        if (i.ForWhom is { } who && await ApplyWhoAsync(c.Tx, c.UserId, made, i.Household ? null : c.UserId, i.Household, i.Rule is not null, who, c.Ct) is { } whoProblem) return whoProblem;
+        return made;
+    }
+
+    /// <summary>
+    /// The one insert of an item, for <paramref name="person"/> (the owner of a private one, always its maker). The checks are the caller's: <see cref="CreateAsync"/> (a page, the AI) after the person's own session,
+    /// and the door of calendar (<see cref="CreateFromCalendar"/>) after it found the person by the hub's sub. <paramref name="starts"/> is the first day of a chore (none for a one-off item).
+    /// </summary>
+    public static async ValueTask<Guid> InsertAsync(SqlTx tx, Guid person, ItemInput i, DateOnly? starts, CancellationToken ct)
+    {
         var rule = i.Rule;
         var made = Ids.New();
-        await c.Tx.ExecAsync("""
+        await tx.ExecAsync("""
             insert into item (id, owner_id, area_id, title, note, rule_kind, rule_n, rule_unit, rule_days, starts_on, due_on, minutes, created_by, holds, priority, min_part_minutes, splittable, not_before, no_reminder, due_time)
             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-            """, c.Ct, made, i.Household ? null : c.UserId, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, c.UserId, i.Holds,
+            """, ct, made, i.Household ? null : person, i.AreaId, i.Title.Trim(), (i.Note ?? "").Trim(), rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
+            starts, rule is null ? i.DueOn : null, (short?)i.Minutes, person, i.Holds,
             (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime);
-        if (i.ForWhom is { } who && await ApplyWhoAsync(c.Tx, c.UserId, made, i.Household ? null : c.UserId, i.Household, rule is not null, who, c.Ct) is { } whoProblem) return whoProblem;
         return made;
     }
 
