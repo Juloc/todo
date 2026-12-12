@@ -522,4 +522,145 @@ public class CalendarDoorTests
         Assert.True((await ProgressAsync(w, b, "-", "sub-anna", "done")).Body.GetProperty("changed").GetBoolean());                   // now it is the next one
         Assert.Equal(2L, await CountAsync(k, "select count(*) from completion"));
     }
+
+    // ---- a task sent from calendar (POST /api/v1/items) ----
+
+    private static Task<(HttpStatusCode Status, JsonElement Body, string Text)> SendAsync(World w, object body, string? key = null) =>
+        CallAsync(w, HttpMethod.Post, "/api/v1/items", key ?? w.Key, body);
+
+    [Fact]
+    public async Task A_task_sent_twice_with_the_same_ref_is_one_item_and_the_second_call_says_it_was_not_made_now()
+    {
+        await using var w = await StartAsync();
+        var first = await SendAsync(w, new { sub = "sub-anna", @ref = "task-1", title = "  Call the plumber ", dueOn = "2026-12-20", dueTime = "09:30", minutes = 15, note = " ask about the leak " });
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        Assert.True(first.Body.GetProperty("created").GetBoolean());
+        var id = first.Body.GetProperty("id").GetGuid();
+        Assert.Equal(1, first.Body.GetProperty("version").GetInt32());
+
+        var again = await SendAsync(w, new { sub = "sub-anna", @ref = "task-1", title = "Changed title" });
+        Assert.Equal(HttpStatusCode.OK, again.Status);
+        Assert.False(again.Body.GetProperty("created").GetBoolean());
+        Assert.Equal(id, again.Body.GetProperty("id").GetGuid());
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item"));
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from delivered"));
+
+        // a private task of Anna, no area, a one-off task, as the item is on the page
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item where id = $1 and owner_id = $2 and created_by = $2 and area_id is null and parent_id is null and rule_kind is null and holds is null and title = 'Call the plumber' and note = 'ask about the leak' and due_on = '2026-12-20' and due_time = '09:30' and minutes = 15 and state = 'open'", id, w.Anna.Id));
+
+        // another ref is another item
+        var other = await SendAsync(w, new { sub = "sub-anna", @ref = "task-2", title = "Another" });
+        Assert.NotEqual(id, other.Body.GetProperty("id").GetGuid());
+        Assert.Equal(2L, await CountAsync(w.Kit, "select count(*) from item"));
+    }
+
+    [Fact]
+    public async Task Equal_calls_at_the_same_moment_end_with_one_item()
+    {
+        await using var w = await StartAsync();
+        var calls = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => SendAsync(w, new { sub = "sub-anna", @ref = "race", title = "Once" })));
+        Assert.All(calls, c => Assert.Equal(HttpStatusCode.OK, c.Status));
+        Assert.Single(calls.Select(c => c.Body.GetProperty("id").GetGuid()).Distinct());
+        Assert.Equal(1, calls.Count(c => c.Body.GetProperty("created").GetBoolean()));
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item"));
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from delivered"));
+    }
+
+    [Fact]
+    public async Task A_sent_task_with_the_switch_off_a_local_account_or_an_unknown_person_is_not_found_and_nothing_is_written()
+    {
+        await using var w = await StartAsync();
+        foreach (var sub in new[] { "sub-cleo", "sub-nobody" })      // Cleo: a sub and the switch off; nobody: no such person (Dora, a local account with the switch on, has no sub to name)
+            Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(w, new { sub, @ref = "r", title = "Nope" })).Status);
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from item"));
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from delivered"));
+    }
+
+    [Fact]
+    public async Task A_sent_task_lands_only_in_the_list_of_the_person_named_and_stays_invisible_to_the_others()
+    {
+        await using var w = await StartAsync();
+        var sent = await SendAsync(w, new { sub = "sub-anna", @ref = "mine", title = "Anna's only" });
+        var id = sent.Body.GetProperty("id").GetGuid();
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item where owner_id = $1", w.Anna.Id));
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from item where owner_id = $1 or owner_id is null or created_by = $1", w.Ben.Id));
+
+        var read = await ReadAsync(w);
+        Assert.Contains("Anna's only", Titles(read.Body, "sub-anna"));
+        Assert.DoesNotContain("Anna's only", Titles(read.Body, "sub-ben"));
+        var page = await w.Kit.Client.SendAsync(w.Kit.Get("/items/" + id, w.Ben.Token));
+        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+
+        // the same ref for Ben is not Anna's item shown to Ben: refused, nothing written
+        var other = await SendAsync(w, new { sub = "sub-ben", @ref = "mine", title = "Ben tries" });
+        Assert.Equal((HttpStatusCode.Conflict, "ref.taken"), (other.Status, other.Body.GetProperty("error").GetString()));
+        Assert.DoesNotContain("Ben tries", other.Text);
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item"));
+        // and Ben's own task with another ref lands with Ben
+        var bens = await SendAsync(w, new { sub = "sub-ben", @ref = "bens", title = "Ben's" });
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item where id = $1 and owner_id = $2", bens.Body.GetProperty("id").GetGuid(), w.Ben.Id));
+    }
+
+    [Fact]
+    public async Task A_sent_task_with_a_wrong_field_is_a_bad_request_that_names_the_field_and_writes_nothing()
+    {
+        await using var w = await StartAsync();
+        var long200 = new string('x', 201);
+        var cases = new (object Body, string Field)[]
+        {
+            (new { sub = "sub-anna", @ref = "r", title = "   " }, "title"),
+            (new { sub = "sub-anna", @ref = "r", title = long200 }, "title"),
+            (new { sub = "sub-anna", @ref = "", title = "T" }, "ref"),
+            (new { sub = "sub-anna", @ref = new string('r', 101), title = "T" }, "ref"),
+            (new { sub = "", @ref = "r", title = "T" }, "sub"),
+            (new { sub = "sub-anna", @ref = "r", title = "T", dueOn = "20.12.2026" }, "dueOn"),
+            (new { sub = "sub-anna", @ref = "r", title = "T", dueTime = "9:30 am" }, "dueTime"),
+            (new { sub = "sub-anna", @ref = "r", title = "T", dueTime = "25:00" }, "dueTime"),
+            (new { sub = "sub-anna", @ref = "r", title = "T", minutes = 0 }, "minutes"),
+            (new { sub = "sub-anna", @ref = "r", title = "T", minutes = 601 }, "minutes"),
+            (new { sub = "sub-anna", @ref = "r", title = "T", note = new string('n', 2001) }, "note"),
+        };
+        foreach (var (body, field) in cases)
+        {
+            var r = await SendAsync(w, body);
+            Assert.Equal(HttpStatusCode.BadRequest, r.Status);
+            Assert.True(r.Body.GetProperty("fields").TryGetProperty(field, out _), $"{field}: {r.Text}");
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Kit.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/items", w.Key, new { sub = "sub-anna", title = "No ref" }))).StatusCode);
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from item"));
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from delivered"));
+    }
+
+    [Fact]
+    public async Task A_sent_task_is_refused_without_a_key_with_a_wrong_key_without_the_scope_and_with_a_session_cookie()
+    {
+        await using var w = await StartAsync();
+        var onlyTools = await KeyAsync(w.Kit, "tools");
+        var body = new { sub = "sub-anna", @ref = "r", title = "Guarded" };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(w, body, key: onlyTools)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(w, HttpMethod.Post, "/api/v1/items", null, body)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(w, body, key: "cak_not-a-key-at-all")).Status);
+        var cookie = Req(HttpMethod.Post, "/api/v1/items", null, body);
+        cookie.Headers.Add("Cookie", w.Kit.Get("/", w.Anna.Token).Headers.GetValues("Cookie").Single());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await w.Kit.Client.SendAsync(cookie)).StatusCode);
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from item"));
+    }
+
+    [Fact]
+    public async Task A_sent_task_shows_in_the_next_read_of_plannable_and_the_row_goes_with_the_item()
+    {
+        await using var w = await StartAsync();
+        await AgeAsync(w.Kit);
+        var cursor = (await ReadAsync(w)).Body.GetProperty("cursor").GetString()!;
+        var sent = await SendAsync(w, new { sub = "sub-anna", @ref = "plan-me", title = "Plan me", minutes = 30 });
+        var id = sent.Body.GetProperty("id").GetGuid();
+        await AgeAsync(w.Kit);
+        var read = await ReadAsync(w, cursor);
+        Assert.Equal(HttpStatusCode.OK, read.Status);
+        Assert.Contains("Plan me", Titles(read.Body, "sub-anna"));
+        Assert.Equal(30, Person(read.Body, "sub-anna").GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == id).GetProperty("minutes").GetInt32());
+
+        await w.Kit.SqlAsync("delete from item where id = $1", id);
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from delivered"));
+    }
 }

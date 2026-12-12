@@ -80,6 +80,7 @@ public static class TodoHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(options is null ? Options : options(Options));
+        builder.Services.AddHttpContextAccessor();      // the door of calendar asks which connected app's key passed (CreateFromCalendar: the item is delivered per app and ref)
         builder.Services.AddSingleton<Components.TodoBadges>();
         builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (Eingang, Heute), from memory
         builder.AddReminders();         // docs/ARCHITECTURE.md, section 10: the round that queues reminders for the hub, and its worker

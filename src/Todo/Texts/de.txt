@@ -459,6 +459,7 @@ err.item.closed = Die Aufgabe wurde verworfen.
 err.item.paused = Die Aufgabe ist pausiert.
 err.item.waiting = Ein früherer Schritt des Projekts ist noch offen.
 err.plan.too_many = Es sind zu viele Aufgaben für ein einziges Lesen.
+err.ref.taken = Diese Referenz wurde schon für eine andere Person geliefert.
 hint.calendar_saved = Gespeichert.
 hint.calendar_imported = {n} Aufgaben importiert, davon {done} erledigt. Schon vorhanden: {there}.
 nav.reminders = Erinnerungen
