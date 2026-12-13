@@ -50,7 +50,7 @@ public sealed class BulkComplete(Zones zones, TimeProvider time) : Service<BulkI
     }
 }
 
-/// <summary>Moves the chosen items to a day: a task's due day, a chore's first day (the same as the weekly card's "later"). A private item only its owner or a person it is shared with moves, as for a change of the item.</summary>
+/// <summary>Moves the chosen items to a day: a task's due day, a chore's first day (the same as the weekly card's "later"). A private item only its owner or a person it is shared with moves, as for a change of the item. A task's "not before" day never stays after its new due day (the form's rule, docs/DECISIONS.md, 2026-12-05).</summary>
 [NoTool("the list's bar acts on what the person chose on the page")]
 public sealed class BulkMove(Zones zones, TimeProvider time) : Service<BulkInput, BulkResult>
 {
@@ -70,14 +70,15 @@ public sealed class BulkMove(Zones zones, TimeProvider time) : Service<BulkInput
         var today = Days.Today(zones, c.Caller, time);
         if (day < today.AddDays(-1) || day > today.AddDays(730)) return new Error(ErrorKind.Invalid, "invalid", "The day is out of range.", new Dictionary<string, string> { ["day"] = Validator.OutOfRange });
         var changed = await c.Tx.ExecAsync($"""
-            update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end, version = i.version + 1, updated_at = now()
+            update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end,
+                   not_before = case when i.rule_kind is null and i.not_before > $3 then $3 else i.not_before end, version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.id = any($2)
             """, c.Ct, c.UserId, c.In.Ids.Distinct().ToArray(), day);
         return new BulkResult(changed, c.In.Ids.Distinct().Count() - changed);
     }
 }
 
-/// <summary>Puts the chosen items into an area (or into none). The area must be one the person may use, and an item of the household only sits in a household area, as in the item's form.</summary>
+/// <summary>Puts the chosen items into an area (or into none). A private item that is only shared with the person is skipped (only its owner files it, as in the item's form). The area must be one the person may use, and an item of the household only sits in a household area, as in the item's form.</summary>
 [NoTool("the list's bar acts on what the person chose on the page")]
 public sealed class BulkArea : Service<BulkInput, BulkResult>
 {
@@ -94,11 +95,11 @@ public sealed class BulkArea : Service<BulkInput, BulkResult>
             if (ok.Count == 0) return new Error(ErrorKind.Invalid, "invalid", "The area is not one this person may use.", new Dictionary<string, string> { ["area"] = Validator.NotValid });
             var n = await c.Tx.ExecAsync($"""
                 update item i set area_id = $3, version = i.version + 1, updated_at = now()
-                where {Visible.Item} and i.parent_id is null and i.id = any($2) and (i.owner_id is not null or $4)
+                where {Visible.Item} and i.parent_id is null and i.id = any($2) and {Visible.ItemMayChangeArea} and (i.owner_id is not null or $4)
                 """, c.Ct, c.UserId, ids, area, ok[0]);
             return new BulkResult(n, ids.Length - n);
         }
-        var cleared = await c.Tx.ExecAsync($"update item i set area_id = null, version = i.version + 1, updated_at = now() where {Visible.Item} and i.parent_id is null and i.id = any($2)", c.Ct, c.UserId, ids);
+        var cleared = await c.Tx.ExecAsync($"update item i set area_id = null, version = i.version + 1, updated_at = now() where {Visible.Item} and i.parent_id is null and i.id = any($2) and {Visible.ItemMayChangeArea}", c.Ct, c.UserId, ids);
         return new BulkResult(cleared, ids.Length - cleared);
     }
 }

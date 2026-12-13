@@ -89,9 +89,12 @@ public sealed class DeleteLine : Service<Guid, None>
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
-        var parents = await c.Tx.QueryAsync($"select i.parent_id from item i where {Visible.Item} and i.parent_id is not null and i.id = $2 for update of i", r => r.GetGuid(0), c.Ct, c.UserId, c.In);
+        var parents = await c.Tx.QueryAsync($"select i.parent_id from item i where {Visible.Item} and i.parent_id is not null and i.id = $2", r => r.GetGuid(0), c.Ct, c.UserId, c.In);
         if (parents.Count == 0) return Error.NotFound();
         var parent = parents[0];
+        // the parent first, then the step: the order of AddLine and MoveStep (two people in one project must not deadlock)
+        await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, parent);
+        await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, c.In);
         await c.Tx.ExecAsync("delete from item where id = $1", c.Ct, c.In);
         // the project is looked at through a sibling: one that is left stands for the others
         var left = await c.Tx.QueryAsync("select id from item where parent_id = $1 limit 1", r => r.GetGuid(0), c.Ct, parent);
