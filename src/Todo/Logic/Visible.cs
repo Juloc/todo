@@ -25,6 +25,12 @@ public static class Visible
     /// </summary>
     public static string ItemFor(string person) => Item.Replace("$1", person, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Added to <see cref="Item"/> for a write that only the owner of a private item (or any adult, for a household item) may make, such as a change of its area (docs/DECISIONS.md, 2026-12-04): a person a private item is
+    /// only SHARED with may see and edit it, but not do this. The same rule as <c>keep</c> in <c>SaveItem</c>.
+    /// </summary>
+    public const string ItemMayChangeArea = "(i.owner_id is null or i.owner_id = $1)";
+
     /// <summary>The condition on an area of the alias <c>a</c>: the household's areas and the person's own.</summary>
     public const string Area = "(a.owner_id is null or a.owner_id = $1)";
 

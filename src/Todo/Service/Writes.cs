@@ -64,7 +64,7 @@ public sealed record ItemInput(
 /// not show to everyone). A change finds the item through the visibility condition and its version: another person's private item and a page that is out of date both change
 /// nothing (404, 409). Any adult may make a household item private (it is then theirs, and its assignment is cleared); only its owner makes a private item the household's (its shares
 /// then go: everyone sees it). The "Who" part of the form (<see cref="ItemInput.ForWhom"/>) is saved in the same transaction: its sharing, then who it is given to, so a post never saves
-/// an item and then fails to give it. A person a private item is shared with edits its fields but is none of that: they cannot make it the household's (403), take it over, or move it into
+/// an item and then fails to give it. A chore is never done: an item that was a done task and is made a chore opens again (docs/DECISIONS.md, 2026-12-13). A person a private item is shared with edits its fields but is none of that: they cannot make it the household's (403), take it over, or move it into
 /// an area of theirs (owner, 2026-12-04).
 /// </summary>
 [NoTool("the page's form with a version for changes; a tool makes an item with add_item")]
@@ -105,11 +105,12 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         var changed = await c.Tx.ExecAsync($"""
             update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
                    rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, priority = $17, min_part_minutes = $18, splittable = $19, not_before = $20, no_reminder = $21, due_time = $22,
+                   state = case when $23 and i.state = 'done' then 'open' else i.state end,
                    version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.parent_id is null and i.id = $2 and i.version = $14
             """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
             rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds,
-            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime);
+            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime, rule is not null);
         if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
         if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
         if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
@@ -229,7 +230,7 @@ public sealed class RestoreCompletion : Service<Guid, Guid>
             select id, item_id, done_by, done_on, done_at, entered_at, due_on, source from back on conflict (id) do nothing returning item_id
             """, r => r.GetGuid(0), c.Ct, c.UserId, c.In);
         if (back.Count == 0) return Error.NotFound();
-        await Items.HistoryChangedAsync(c.Tx, back[0], c.Ct);
+        await Items.HistoryChangedAsync(c.Tx, back[0], c.Ct, restored: true);
         return back[0];
     }
 }
@@ -254,8 +255,15 @@ public sealed class SaveArea : Service<AreaInput, Guid>
 
     protected override async ValueTask<Result<Guid>> Run(Call<AreaInput> c)
     {
+        // a new area has the owner the form says; a change keeps the area's real owner (the edit form does not say), so the name is checked against that one
         object? owner = c.In.Household ? null : c.UserId;
         var name = c.In.Name.Trim();
+        if (c.In.Id is { } existing)
+        {
+            var found = await c.Tx.QueryAsync($"select a.owner_id from area a where {Visible.Area} and a.id = $2 for update", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, existing);
+            if (found.Count == 0) return Error.NotFound();
+            owner = found[0];
+        }
         var taken = await c.Tx.QueryAsync("""
             select 1 from area where coalesce(owner_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000') and lower(name) = lower($2) and id <> coalesce($3, '00000000-0000-0000-0000-000000000000')
             """, r => r.GetInt32(0), c.Ct, owner, name, c.In.Id);
@@ -266,8 +274,8 @@ public sealed class SaveArea : Service<AreaInput, Guid>
             await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon) values ($1, $2, $3, $4)", c.Ct, made, owner, name, c.In.Icon);
             return made;
         }
-        var changed = await c.Tx.ExecAsync($"update area a set name = $3, icon = $4 where {Visible.Area} and a.id = $2", c.Ct, c.UserId, id, name, c.In.Icon);
-        return changed == 1 ? id : Error.NotFound();
+        await c.Tx.ExecAsync($"update area a set name = $3, icon = $4 where {Visible.Area} and a.id = $2", c.Ct, c.UserId, id, name, c.In.Icon);
+        return id;
     }
 }
 
@@ -295,6 +303,10 @@ internal static class Items
         var item = await LockAsync(tx, user, itemId, doneOn, later, ct);
         if (item is null) return Error.NotFound();
         var (row, before) = item.Value;
+        // a task that is done or dropped is not ticked again today (a second completion would count twice); the same post twice (same completion id) is the idempotent path of AddCompletionAsync
+        if (row.Rule is null && !later && row.State != "open"
+            && (await tx.QueryAsync("select 1 from completion where id = $1", r => r.GetInt32(0), ct, completionId)).Count == 0)
+            return Error.Conflict("item.changed", "The item changed meanwhile.");
         // the due day it settles: for a tick the day it is due now; for a day before, the day it was due as the history stood before that day; nothing before the first day
         DateOnly? settles = row.Rule is { } r && row.StartsOn is { } s
             ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
@@ -363,6 +375,8 @@ internal static class Items
     /// </summary>
     public static async ValueTask<(ItemRow Row, (DateOnly? Done, DateOnly? Due) Before)?> LockAsync(SqlTx tx, Guid me, Guid id, DateOnly day, bool later, CancellationToken ct)
     {
+        // one order of locks everywhere: the parent first (a step's project), then the item (Lists.cs locks the project, then its steps)
+        await tx.ExecAsync($"select 1 from item p where p.id = (select i.parent_id from item i where {Visible.Item} and i.id = $2) for update", ct, me, id);
         // a line of a checklist is no completion's item (its tick is its state); a top item and a step of a project are
         var locked = await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2 and not exists (select 1 from item p where p.id = i.parent_id and p.holds = 'checklist') for update", r => r.GetInt32(0), ct, me, id);
         if (locked.Count == 0) return null;
@@ -404,14 +418,20 @@ internal static class Items
         return zones.Of(rows[0].Choice, rows[0].Device);
     }
 
-    /// <summary>After a removal or a restore: the version grows, and a one-off item is done exactly while it has a completion.</summary>
-    public static async ValueTask HistoryChangedAsync(SqlTx tx, Guid item, CancellationToken ct)
+    /// <summary>
+    /// After a removal or a restore: the version grows. A one-off item opens when its last completion is removed, and is done again when a restore brings back its only one; any other removal or restore leaves the state as it is, so
+    /// old completions of an item that was a chore never close an open task (docs/DECISIONS.md, 2026-12-13).
+    /// </summary>
+    public static async ValueTask HistoryChangedAsync(SqlTx tx, Guid item, CancellationToken ct, bool restored = false)
     {
         await tx.ExecAsync("""
             update item set version = version + 1, updated_at = now(),
-                   state = case when rule_kind is not null then state when exists (select 1 from completion where item_id = $1) then 'done' else 'open' end
+                   state = case when rule_kind is not null or state = 'dropped' then state
+                                when not exists (select 1 from completion where item_id = $1) then 'open'
+                                when $2 and (select count(*) from completion where item_id = $1) = 1 then 'done'
+                                else state end
             where id = $1
-            """, ct, item);
+            """, ct, item, restored);
         await ProjectChangedAsync(tx, item, ct);
     }
 
