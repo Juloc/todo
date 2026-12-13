@@ -79,7 +79,11 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
             case "delete":
             {
                 var result = await c.Run(delete, line);
-                return result.Ok ? PageResult.Redirect(Back.Path(next), "hint.line_removed") : PageResult.From(result.Error!);
+                if (!result.Ok) return PageResult.From(result.Error!);
+                // a step goes to the bin: the same toast as an item, with Undo; a line of a checklist is only removed
+                return result.Value
+                    ? PageResult.Redirect(Back.Path(next), "hint.deleted", null, Back.UndoItems("id=" + line.ToString("D"), next), new HintItem("item", line))
+                    : PageResult.Redirect(Back.Path(next), "hint.line_removed");
             }
             case "up" or "down":
             {

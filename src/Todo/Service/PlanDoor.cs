@@ -75,7 +75,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
     private static readonly string Joins = ItemSql.CallerJoins.Replace("$1", "u.id", StringComparison.Ordinal);
 
     // a step is waiting while its project is closed or paused, or an earlier step of it is open
-    private const string Waiting = "(p.state <> 'open' or p.paused or exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id)))";
+    private const string Waiting = "(p.state <> 'open' or p.paused or exists (select 1 from item e where e.parent_id = i.parent_id and e.deleted_at is null and e.state = 'open' and (e.position, e.id) < (i.position, i.id)))";
 
     private static readonly string TopSql = $"""
         select {ItemSql.Columns}, i.min_part_minutes, i.splittable, i.not_before, i.priority, null::text, null::date, false, u.hub_sub
@@ -254,7 +254,7 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
         }
         // a step is reported only while it is the one to do: its project open and not paused, and no earlier step open (what the read calls "waiting")
         var project = await c.Tx.QueryAsync("""
-            select p.state, p.paused, exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
+            select p.state, p.paused, exists (select 1 from item e where e.parent_id = i.parent_id and e.deleted_at is null and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             from item i join item p on p.id = i.parent_id and p.holds = 'project' where i.id = $1
             """, r => (State: r.GetString(0), Paused: r.GetBoolean(1), Earlier: r.GetBoolean(2)), c.Ct, c.In.Id);
         if (project.Count > 0)

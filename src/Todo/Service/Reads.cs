@@ -95,7 +95,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
         var reach = monday.AddDays(6) > today.AddDays(UpcomingPlan.AheadDays) ? monday.AddDays(6) : today.AddDays(UpcomingPlan.AheadDays);      // "Demnächst · n" on Today and the menu's badge look a week past today
         var batch = sql.Batch();
         var open = batch.Add($"""
-            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id), (select count(*)::int from item l where l.parent_id = i.id and l.state = 'done'),
+            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null), (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null and l.state = 'done'),
               exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
@@ -103,14 +103,14 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), Google = r.GetBoolean(ItemSql.Width + 2) }, userId, reach, Cap + 1);
         // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
         var steps = batch.Add($"""
-            select {ItemSql.Columns}, p.title, p.due_on, (select count(*)::int from item e where e.parent_id = i.parent_id and (e.position, e.id) <= (i.position, i.id)),
-              (select count(*)::int from item e where e.parent_id = i.parent_id), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
+            select {ItemSql.Columns}, p.title, p.due_on, (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null and (e.position, e.id) <= (i.position, i.id)),
+              (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
             from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
             left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
             where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2)
-              and not exists (select 1 from item e where e.parent_id = i.parent_id and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
+              and not exists (select 1 from item e where e.parent_id = i.parent_id and e.deleted_at is null and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3
             """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today,
                 StepNo = r.GetInt32(ItemSql.Width + 2), StepOf = r.GetInt32(ItemSql.Width + 3), Google = r.GetBoolean(ItemSql.Width + 4) }, userId, reach, Cap + 1);
@@ -211,7 +211,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
         const string shown = "i.parent_id is null and (i.state = 'open' or (i.state = 'done' and exists (select 1 from completion k where k.item_id = i.id and k.done_on = $8)))";
         var batch = c.Sql.Batch();
         var rows = batch.Add($"""
-            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id), (select count(*)::int from item l where l.parent_id = i.id and l.state = 'done')
+            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null), (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null and l.state = 'done')
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and {shown}
               and ($2::uuid is null or i.area_id = $2)

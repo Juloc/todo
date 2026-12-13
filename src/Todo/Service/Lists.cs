@@ -38,7 +38,7 @@ internal static class Lines
     /// <summary>Adds a line or a step at the end of a checklist or project the person sees (404 otherwise): the checks of <see cref="AddLine"/>. <paramref name="minutes"/> is the size of a step, or null.</summary>
     public static async ValueTask<Result<Guid>> AddAsync(SqlTx tx, Guid user, Guid parent, string title, int? minutes, CancellationToken ct)
     {
-        var held = await tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
+        var held = await tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id and k.deleted_at is null) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
             r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), ct, user, parent);
         if (held.Count == 0) return Error.NotFound();
         if (held[0].Holds is null) return new Error(ErrorKind.Invalid, "invalid", "The item holds no lines.", new Dictionary<string, string> { ["holds"] = Validator.NotValid });
@@ -46,12 +46,12 @@ internal static class Lines
         var made = Ids.New();
         // F30: lines made without a position (the form's, a seed) stand in their read order (position, title); give them one first, so the new line is numbered after them and lands at the END
         await tx.ExecAsync("""
-            update item k set position = n.rn from (select s.id, row_number() over (order by s.position nulls last, lower(s.title), s.id) as rn from item s where s.parent_id = $1) n
+            update item k set position = n.rn from (select s.id, row_number() over (order by s.position nulls last, lower(s.title), s.id) as rn from item s where s.parent_id = $1 and s.deleted_at is null) n
             where k.id = n.id and k.parent_id = $1 and k.position is distinct from n.rn
             """, ct, parent);
         await tx.ExecAsync("""
             insert into item (id, owner_id, parent_id, title, position, created_by, minutes)
-            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id), 0) + 1, $4, $5 from item p where p.id = $2
+            select $1, p.owner_id, p.id, $3, coalesce((select max(k.position) from item k where k.parent_id = p.id and k.deleted_at is null), 0) + 1, $4, $5 from item p where p.id = $2
             """, ct, made, parent, title.Trim(), user, (short?)minutes);
         await Items.ProjectChangedAsync(tx, made, ct, added: true);
         return made;
@@ -81,25 +81,31 @@ public sealed class TickLine : Service<TickLineInput, None>
     }
 }
 
-/// <summary>Deletes a line or a step (a step with its completions); any person who sees the parent may. Another person's private item is 404. A project is done or open again by what is left.</summary>
+/// <summary>
+/// Deletes a line or a step. A step of a project goes to the bin with Undo like an item (decision 484, choice (1) of 13 Dec; the result is true: the page's toast offers Undo); a line of a checklist is removed (false). Any person who
+/// sees the parent may. Another person's private item is 404. A project is done or open again by what is left.
+/// </summary>
 [NoTool("the page's delete of a line")]
-public sealed class DeleteLine : Service<Guid, None>
+public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<bool>> Run(Call<Guid> c)
     {
-        var parents = await c.Tx.QueryAsync($"select i.parent_id from item i where {Visible.Item} and i.parent_id is not null and i.id = $2", r => r.GetGuid(0), c.Ct, c.UserId, c.In);
-        if (parents.Count == 0) return Error.NotFound();
-        var parent = parents[0];
+        var rows = await c.Tx.QueryAsync($"select i.parent_id, p.holds, i.owner_key from item i join item p on p.id = i.parent_id where {Visible.Item} and i.parent_id is not null and i.id = $2", r => (Parent: r.GetGuid(0), Holds: r.IsDBNull(1) ? "" : r.GetString(1), Key: r.GetGuid(2)), c.Ct, c.UserId, c.In);
+        if (rows.Count == 0) return Error.NotFound();
+        var (parent, holds, key) = rows[0];
         // the parent first, then the step: the order of AddLine and MoveStep (two people in one project must not deadlock)
         await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, parent);
         await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, c.In);
-        await c.Tx.ExecAsync("delete from item where id = $1", c.Ct, c.In);
+        var binned = holds == "project";
+        // a step carries its parent's owner key, and whoever sees the parent may delete it (so the key is the step's own, after the visibility check)
+        if (binned) { if (!await Bin.DeleteAsync(c.Tx, "item", c.In, "owner_key", [key], Items.Moment(time), c.Ct)) return Error.NotFound(); }
+        else await c.Tx.ExecAsync("delete from item where id = $1", c.Ct, c.In);
         // the project is looked at through a sibling: one that is left stands for the others
-        var left = await c.Tx.QueryAsync("select id from item where parent_id = $1 limit 1", r => r.GetGuid(0), c.Ct, parent);
+        var left = await c.Tx.QueryAsync("select id from item where parent_id = $1 and deleted_at is null limit 1", r => r.GetGuid(0), c.Ct, parent);
         if (left.Count > 0) await Items.ProjectChangedAsync(c.Tx, left[0], c.Ct);
-        return new None();
+        return binned;
     }
 }
 
@@ -127,7 +133,7 @@ public sealed class MoveStep : Service<MoveStepInput, None>
         if (found[0].Holds != "project") return new Error(ErrorKind.Invalid, "invalid", "Only the steps of a project have an order.", new Dictionary<string, string> { ["line"] = Validator.NotValid });
         var parent = found[0].Parent;
         await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, parent);
-        var ids = await c.Tx.QueryAsync("select id from item where parent_id = $1 order by position nulls last, lower(title), id", r => r.GetGuid(0), c.Ct, parent);
+        var ids = await c.Tx.QueryAsync("select id from item where parent_id = $1 and deleted_at is null order by position nulls last, lower(title), id", r => r.GetGuid(0), c.Ct, parent);
         var at = ids.IndexOf(c.In.Line);
         var to = at + c.In.Dir;
         if (at < 0 || to < 0 || to >= ids.Count) return new None();              // already first or last: nothing to do

@@ -98,7 +98,7 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
         if (holds is null)
         {
             // an item with lines keeps holding; one that holds nothing yet but has children (a Google task with subtasks, before the import set it) becomes a checklist
-            var kids = await c.Tx.QueryAsync("select p.holds is not null from item p where p.id = $1 and exists (select 1 from item k where k.parent_id = p.id)", r => r.GetBoolean(0), c.Ct, id);
+            var kids = await c.Tx.QueryAsync("select p.holds is not null from item p where p.id = $1 and exists (select 1 from item k where k.parent_id = p.id and k.deleted_at is null)", r => r.GetBoolean(0), c.Ct, id);
             if (kids.Count > 0 && kids[0]) return new Error(ErrorKind.Invalid, "invalid", "The item still has lines or steps.", new Dictionary<string, string> { ["holds"] = "not_empty" });
             if (kids.Count > 0) holds = "checklist";
         }
@@ -324,9 +324,15 @@ internal static class Items
     /// </summary>
     public static async ValueTask<int> UnbinAsync(SqlTx tx, Guid person, Guid[]? ids, DateTimeOffset? at, DateTimeOffset now, CancellationToken ct)
     {
-        var found = await tx.QueryAsync($"select i.id from item i where i.deleted_at is not null and {Visible.ItemInBin} and i.parent_id is null and (($3::uuid[] is not null and i.id = any($3)) or ($2::timestamptz is not null and i.deleted_at = $2)) order by i.id", r => r.GetGuid(0), ct, person, at, ids);
+        var found = await tx.QueryAsync($"select i.id, i.parent_id, i.owner_key from item i where i.deleted_at is not null and {Visible.ItemInBin} and (($3::uuid[] is not null and i.id = any($3)) or ($2::timestamptz is not null and i.deleted_at = $2 and i.parent_id is null)) order by i.id", r => (Id: r.GetGuid(0), Parent: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Key: r.GetGuid(2)), ct, person, at, ids);
         var n = 0;
-        foreach (var id in found) if (await Bin.RestoreAsync(tx, "item", id, "owner_key", BinKeys.For(person), now, ct)) n++;
+        foreach (var (id, parent, key) in found)
+        {
+            // a step is seen and restored through its parent (whoever sees the parent), so its own key stands for it; an item through the person's keys
+            if (!await Bin.RestoreAsync(tx, "item", id, "owner_key", parent is null ? BinKeys.For(person) : [key], now, ct)) continue;
+            n++;
+            if (parent is not null) await ProjectChangedAsync(tx, id, ct);
+        }
         return n;
     }
 
@@ -481,7 +487,7 @@ internal static class Items
     public static async ValueTask ChoreDoneAsync(SqlTx tx, Guid item, DateOnly doneOn, CancellationToken ct) =>
         await tx.ExecAsync("""
             update item k set state = 'open', updated_at = now() from item p
-            where p.id = $1 and p.rule_kind is not null and k.parent_id = p.id and k.state = 'done'
+            where p.id = $1 and p.rule_kind is not null and k.parent_id = p.id and k.deleted_at is null and k.state = 'done'
               and not exists (select 1 from completion c where c.item_id = p.id and c.done_on > $2)
             """, ct, item, doneOn);
 
@@ -496,8 +502,8 @@ internal static class Items
         await tx.ExecAsync("""
             update item p set state = case when p.state = 'open' then 'done' else 'open' end, updated_at = now()
             where p.id = (select parent_id from item where id = $1) and p.holds = 'project' and p.state <> 'dropped'
-              and exists (select 1 from item k where k.parent_id = p.id)
-              and (p.state = 'open') = not exists (select 1 from item k where k.parent_id = p.id and k.state <> 'done')
+              and exists (select 1 from item k where k.parent_id = p.id and k.deleted_at is null)
+              and (p.state = 'open') = not exists (select 1 from item k where k.parent_id = p.id and k.deleted_at is null and k.state <> 'done')
               and (p.state = 'open' or $2 or not exists (select 1 from completion c where c.item_id = p.id))
             """, ct, step, added);
     }

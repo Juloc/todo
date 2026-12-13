@@ -339,4 +339,27 @@ public class ListsTests
         var order = await w.Kit.SqlAsync("select string_agg(title, ',' order by position nulls last, lower(title), id) from item where parent_id = $1", parent);
         Assert.Equal("Hut,Zelt,Sonnencreme", (string)order!);
     }
+
+    [Fact]
+    public async Task A_deleted_step_goes_to_the_bin_with_undo_and_the_project_follows_what_is_left()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (project, steps) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand", "Prime");
+        await k.SqlAsync("update item set state = 'done' where id = $1", steps[0]);
+
+        var deleted = await LineAsync(w, w.Ben.Token, project, "delete", steps[1]);
+        Assert.Equal(HttpStatusCode.SeeOther, deleted.StatusCode);
+        var cookies = Uri.UnescapeDataString(string.Join(";", deleted.Headers.TryGetValues("Set-Cookie", out var v) ? v : []));
+        Assert.Contains("hint.deleted|", cookies);                                   // the same toast as an item
+        Assert.Contains("/items/restore", cookies);                                   // with Undo
+        Assert.IsType<DateTime>(await k.SqlAsync("select deleted_at from item where id = $1", steps[1]));      // the row stays
+        Assert.DoesNotContain("Prime", await PageAsync(w, $"/items/{project}", w.Ben.Token));
+        Assert.Equal("done", await StateAsync(k, project));                           // only the done step is left
+
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/restore?id={steps[1]}", w.Cleo.Token)).StatusCode);      // not Cleo's to see
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/restore?id={steps[1]}", w.Ben.Token)).StatusCode);
+        Assert.Contains("Prime", await PageAsync(w, $"/items/{project}", w.Ben.Token));
+        Assert.Equal("open", await StateAsync(k, project));
+    }
 }

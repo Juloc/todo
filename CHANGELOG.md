@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.4 (unreleased)
 
+- A step of a project you delete goes to the bin like an item: the same message, with Undo (a line of a checklist is still just removed).
 - Deleting and taking back an item now run on the base's bin (an owner key on each item); who may delete or restore what is the same as before.
 - After a mistake in the item form, the labels you ticked stay ticked.
 - A done item on Today keeps its area in the line under its title on a phone, also right after you tick it.
