@@ -45,7 +45,9 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true, Dialog = true });
         List<MenuItem> more = [];
         if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock, dialog: true));
-        if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Post("common.delete", _here + "/delete", Ic.Trash, true, ("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("next", _back)));      // at once, into the bin; the toast has Undo (decision 484)
+        // at once, into the bin; the toast has Undo (decision 484). A step of a project is changed only through the line services: its Delete is the project's line delete (to the bin too, choice (1) of 13 Dec)
+        if (_canWrite && _v.Parent is { } parent) more.Add(MenuItem.Post("common.delete", "/items/" + parent.ToString("D") + "/lines", Ic.Trash, true, ("do", "delete"), ("line", item.Id.ToString("D")), ("next", _back)));
+        else if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Post("common.delete", _here + "/delete", Ic.Trash, true, ("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("next", _back)));
         if (more.Count > 0) page.Action(new Menu("common.more_choices", [.. more]));
         // on a phone the same lines are the first group of the bar's one "⋮" (decision 523); the page's own pencil and "⋮" are hidden there (app.css)
         List<MenuItem> head = [];

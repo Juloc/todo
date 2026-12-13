@@ -362,4 +362,19 @@ public class ListsTests
         Assert.Contains("Prime", await PageAsync(w, $"/items/{project}", w.Ben.Token));
         Assert.Equal("open", await StateAsync(k, project));
     }
+
+    [Fact]
+    public async Task The_delete_of_a_step_s_own_page_is_the_project_s_line_delete_and_puts_the_step_in_the_bin()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (project, steps) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand", "Prime");
+        var page = await PageAsync(w, $"/items/{steps[1]}", w.Ben.Token);
+        Assert.Contains($"action=\"/items/{project}/lines\"", page);                      // not the item delete, which answers 404 for a child
+        Assert.DoesNotContain($"action=\"/items/{steps[1]}/delete\"", page);
+
+        var deleted = await LineAsync(w, w.Ben.Token, project, "delete", steps[1]);
+        Assert.Equal(HttpStatusCode.SeeOther, deleted.StatusCode);
+        Assert.IsType<DateTime>(await k.SqlAsync("select deleted_at from item where id = $1", steps[1]));
+    }
 }
