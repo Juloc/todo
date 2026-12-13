@@ -11,7 +11,6 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Open
 
-- **For base 2.0.1 (sent):** an item opened from Heute marks "Alle" in the phone pill; the delete toast does not name the item.
 - **Slice E** (planned slot from Calendar, chip "im Kalender: Do. 14:00"): waits until Calendar plans To-Do items into blocks.
 - **Not checked:** the real Calendar against `POST /api/v1/items`; the quick-add sheet with a real phone keyboard. (Ticked labels after a form error: fixed on `base-2.0.1`.)
 - Menu counts live in memory: after an app start a person sees them only after opening Heute, Eingang or Demnächst.
