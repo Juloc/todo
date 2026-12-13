@@ -27,3 +27,6 @@ create table google_skipped (
   reason    text not null,
   primary key (list_id, google_id)
 );
+
+-- google-1: links made before the hashes existed have none; the first run reads every task again so the pull can fill them (from a task whose fields are what both agreed) before a push
+update google_list set cursor = null where chosen;

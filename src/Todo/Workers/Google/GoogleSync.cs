@@ -153,12 +153,14 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
             var (winner, conflict) = Conflicts.Decide(link.SyncedHash, t.Fields, item.Fields, t.Updated, item.UpdatedAt);
             if (winner == Winner.Nobody)
             {
-                await q.ExecAsync("update google_link set google_updated = $2 where item_id = $1", ct, link.ItemId, t.Updated);
+                // Google's fields are what both agreed on: a link made before the hashes existed learns them here
+                await q.ExecAsync("update google_link set google_updated = $2, title_hash = coalesce(title_hash, $3), note_hash = coalesce(note_hash, $4) where item_id = $1", ct, link.ItemId, t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
                 return false;
             }
             if (winner == Winner.Todo)
             {
-                if (conflict) await LogAsync(q, userId, "conflict", "Both sides changed item " + link.ItemId + "; Todo's change was newer and is sent.", ct);
+                if (conflict) await LogAsync(q, userId, "conflict", "Both sides changed item " + link.ItemId + "; Todo's change was newer; the fields Todo changed are sent, the title and note it did not change stay as Google has them.", ct);
+                else await q.ExecAsync("update google_link set title_hash = coalesce(title_hash, $2), note_hash = coalesce(note_hash, $3) where item_id = $1", ct, link.ItemId, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
                 await q.ExecAsync(EnqueueSql, ct, userId, link.ItemId);
                 return false;
             }
@@ -185,6 +187,8 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         if (t.Hidden && t.Completed) return false;                    // history that Google already hid: not imported
         // its item was deleted (or left the link) here and the delete is still waiting in the outbox: the task is on its way out, not new
         if ((await q.QueryAsync("select 1 from google_outbox where op = 'delete' and list_id = $1 and google_id = $2", r => r.GetInt32(0), ct, list.Id, t.Id)).Count > 0) return false;
+        // its item is unlinked but paired (in the bin when the list was linked again): the task is not a new item
+        if ((await q.QueryAsync("select 1 from google_unlinked where user_id = $1 and list_google_id = $2 and google_id = $3", r => r.GetInt32(0), ct, userId, list.GoogleId, t.Id)).Count > 0) return false;
         var count = (await q.QueryAsync("select count(*) from google_link where user_id = $1", r => r.GetInt64(0), ct, userId))[0];
         if (count >= MaxLinks)
         {

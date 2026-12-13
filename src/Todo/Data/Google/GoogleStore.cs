@@ -15,8 +15,6 @@ public sealed record SyncLine(DateTimeOffset At, string Kind, string Detail);
 /// </summary>
 public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
 {
-    private const string SyncColumns = "user_id, next_sync_at, last_sync_at, last_ok_at, fail_streak, last_error";
-
     /// <summary>
     /// The people whose turn it is: connected (the base's state), active, and their time has come. One at a time, the oldest first. A person whose connection says "connect again" is not run; a person with a sync row and no connection
     /// (it ended while the rows were being removed) is not either.
@@ -104,7 +102,7 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
 
     /// <summary>
     /// Linking a list ($1, its row id) to an area ($4) of the person ($2) takes up the pairs kept for Google's list ($3) whose item is still the person's, in that area, not dropped and not in the bin; the rest
-    /// of the kept pairs of that list are forgotten. A pair is decided by its fingerprint at the first pull, as always.
+    /// of the kept pairs of that list are forgotten, except those of items in the bin (they may come back; the pull does not take their tasks as new items). A pair is decided by its fingerprint at the first pull, as always.
     /// </summary>
     public const string RestorePairsSql = """
         with back as (
@@ -113,7 +111,7 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
           from google_unlinked u join item i on i.id = u.item_id
           where u.user_id = $2 and u.list_google_id = $3 and i.owner_id = $2 and i.area_id = $4 and i.state <> 'dropped' and i.deleted_at is null
           on conflict do nothing)
-        delete from google_unlinked where user_id = $2 and list_google_id = $3
+        delete from google_unlinked u where u.user_id = $2 and u.list_google_id = $3 and not exists (select 1 from item i where i.id = u.item_id and i.deleted_at is not null)
         """;
 
     // ---------- lists ----------

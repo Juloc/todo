@@ -505,6 +505,77 @@ public class GoogleSyncTests
         Assert.Equal(0, await w.CountAsync("select count(*) from google_skipped"));
     }
 
+    [Fact]
+    public async Task A_link_without_hashes_learns_them_at_the_first_pull_and_a_tick_does_not_cut_the_note()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        var task = w.Stand.Add(list, "Long", notes: new string('n', 5000));
+        await w.RunSyncAsync(w.Anna.Id);
+        // a link made before the hashes existed: none, and the migration reset the cursor
+        await w.Kit.SqlAsync("update google_link set title_hash = null, note_hash = null");
+        await w.Kit.SqlAsync("update google_list set cursor = null");
+        var item = (Guid)(await w.Kit.SqlAsync("select id from item where owner_id = $1", w.Anna.Id))!;
+        await w.Kit.SqlAsync("update item set state = 'done', updated_at = now() where id = $1", item);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("completed", task.Status);
+        Assert.Equal(5000, task.Notes.Length);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_link where title_hash is not null and note_hash is not null"));
+    }
+
+    [Fact]
+    public async Task Google_changed_the_title_and_todo_ticked_later_so_todo_ends_with_googles_title_and_google_keeps_it()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Old title");
+        await w.RunSyncAsync(w.Anna.Id);
+        var task = list.Tasks.Single();
+        task.Title = "Google title"; w.Stand.Touch(task);
+        await Task.Delay(20);
+        await w.Kit.SqlAsync("update item set state = 'done', updated_at = now() where id = $1", item);
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // both changed, Todo is newer: its tick is sent, its old title is not
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // the pull takes Google's title into the item
+        Assert.Equal("Google title", task.Title);
+        Assert.Equal("completed", task.Status);
+        Assert.Equal("Google title", await ItemOf(w, item, "title"));
+        Assert.Equal("done", await ItemOf(w, item, "state"));
+    }
+
+    [Fact]
+    public async Task A_list_answer_that_hits_the_page_cap_marks_nothing_gone()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, "Keep")).Ok);
+        await w.LinkAsync(w.Anna, "Keep");
+        var lists = w.Stand.Accounts[Acc];
+        var keep = lists.Single(l => l.Title == "Keep");
+        lists.Remove(keep);
+        for (var n = 0; n < GoogleClient.MaxListPages * GoogleClient.PageSize + 50; n++) lists.Add(new StandList { Id = "bulk-" + n, Title = "B" + n });
+        lists.Add(keep);                                                                                                         // beyond the pages the client reads
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RefreshGoogleLists>(), new None())).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where state = 'gone'"));
+        Assert.Equal("ok", await w.ScalarAsync<string>("select state from google_list where title = 'Keep'"));
+    }
+
+    [Fact]
+    public async Task The_pair_of_an_item_in_the_bin_survives_a_new_link_and_its_task_is_not_taken_as_new()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Binned later");
+        await w.RunSyncAsync(w.Anna.Id);
+        var groceries = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<UnlinkGoogleList>(), groceries)).Ok);
+        await w.Kit.SqlAsync("update item set deleted_at = now() where id = $1", item);
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_unlinked where item_id = $1", item));
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                       // no second item for its task
+        Assert.Single(list.Tasks, t => !t.Deleted);
+    }
+
     // ---- links ----
 
     [Fact]
