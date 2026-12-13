@@ -19,7 +19,7 @@ internal sealed record OutboxRow(long Id, Guid UserId, Guid? ItemId, string Op, 
 /// </summary>
 internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, GoogleStore store)
 {
-    public const int MaxAttempts = 5;
+    public const int MaxAttempts = 5, MaxParentWaits = 20;
 
     /// <summary>The columns of <see cref="OutboxRow"/>.</summary>
     public const string Columns = "id, user_id, item_id, op, list_id, google_id, attempts, next_at";
@@ -95,9 +95,18 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
             }
             if (item.ParentId is not null && parentGoogleId is null)
             {
-                // the parent's task is not made yet: this one waits a minute (the parent's own row goes first, by its smaller id)
-                await db.ExecAsync("update google_outbox set next_at = now() + interval '1 minute', attempts = attempts + 1 where id = $1 and attempts < 20", ct, row.Id);
-                return WriteResult.Postponed;
+                // the parent has no open task. Only a parent that is itself waiting in the outbox may still get one: this line waits a minute for it (a bounded number of times). A parent that never will
+                // (dropped, its link closed, not eligible) ends this row with a log line: a line is not sent as a task of its own (children are not sent, docs/GOOGLE-SYNC.md, section 1)
+                var parentWaits = await db.ScalarAsync<bool>("select exists (select 1 from google_outbox where item_id = $1 and op = 'upsert' and not failed)", ct, item.ParentId);
+                if (parentWaits && row.Attempts < MaxParentWaits)
+                {
+                    await db.ExecAsync("update google_outbox set next_at = now() + interval '1 minute', attempts = attempts + 1 where id = $1", ct, row.Id);
+                    return WriteResult.Postponed;
+                }
+                if (parentWaits) await db.ExecAsync("update google_outbox set failed = true, last_error = 'parent' where id = $1", ct, row.Id);
+                else await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
+                await store.LogAsync(row.UserId, "skipped", "A line was not sent: its parent has no task in Google.", ct);
+                return WriteResult.Refused;
             }
             task = await client.InsertTask(token, list.GoogleId, TaskJson.Body(fields), parentGoogleId, ct);
             // The link is written at once with the answer: a crash between the call and this line leaves a duplicate in Google, never in Todo (docs/GOOGLE-SYNC.md, section 2). The item is locked and its

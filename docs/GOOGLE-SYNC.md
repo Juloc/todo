@@ -41,6 +41,8 @@ A **link** joins one Google list to one **private area of the person** (`google_
 
 **Subtasks.** The pull takes a task with a `parent` as an item whose `parent_id` is the parent's item (one level; a task below a subtask is attached to its top parent) and marks the parent `holds = 'checklist'`. A push of a new child inserts it with the query `parent`. Moving a task to another parent is **not** pushed in this slice (Todo has no page that moves a step before milestone 3; `move` is only used then). Google's note that repeating tasks cannot be parents is a refusal the writer reports as `refused` for that item.
 
+**A line without a task for its parent.** When a line (an item with `parent_id`) has to be written and its parent has no open task, the push waits only while the parent itself waits in the outbox (at most 20 minutes). Otherwise (the parent was removed, its link is closed or it is not eligible) the row ends with a log line "skipped"; the line is not sent as a task of its own and is not counted as pending.
+
 ## 2. Conflicts, deletes, loops
 
 **What the sync compares.** The *fields* of a pair are title, note, due day and done. Per link the app keeps `synced_hash`, the hash of the fields **as both sides last agreed** (`Fingerprint`). That is the only measure of "who changed":

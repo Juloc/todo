@@ -464,6 +464,25 @@ public class GoogleSyncTests
         Assert.Equal("ok", await w.ScalarAsync<string>("select state from google_list where title = 'L125'"));
     }
 
+    [Fact]
+    public async Task A_restored_line_whose_parent_has_no_task_ends_its_push_and_is_not_pending_for_ever()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        var parent = w.Stand.Add(list, "Party");
+        var line = w.Stand.Add(list, "Balloons", parent: parent.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        parent.Deleted = true; w.Stand.Touch(parent); line.Deleted = true; w.Stand.Touch(line);
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // both removed, each with its Undo
+        var lineItem = (Guid)(await w.Kit.SqlAsync("select id from item where title = 'Balloons'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RestoreSyncRemoval>(), lineItem)).Ok);                                 // only the line comes back
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_outbox"));
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_outbox"));                                               // no row that is read again and counted for ever
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'skipped'"));
+        Assert.DoesNotContain(list.Tasks, t => !t.Deleted);                                                                      // and no task made for it
+    }
+
     // ---- links ----
 
     [Fact]
