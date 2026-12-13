@@ -11,8 +11,9 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Open
 
+- **From the user test (docs/USER-TEST-2026-12-12.md), not yet checked again after 0.7.3:** the done row on Heute loses its Bereich after a tick in place (ugly); filter chips on a phone 30 px, project step rings 32 px (small). Check them after the base v2.0.0 sync.
+- **For base 2.0.1 (sent):** an item opened from Heute marks "Alle" in the phone pill; the delete toast does not name the item.
 - **Slice E** (planned slot from Calendar, chip "im Kalender: Do. 14:00"): waits until Calendar plans To-Do items into blocks.
-- **Walkthrough faults older than this work:** `/settings/away` rows 41 px (UI-17), base's connect button without icon on `/settings/connections` (KIT-03), `/widgets/today` without script has no heading (PAGE-01).
 - **Not checked:** the real Calendar against `POST /api/v1/items`; the quick-add sheet with a real phone keyboard; after a form error the label chooser shows the saved labels, not the ticked ones (base's `FormState` is internal).
 - Menu counts live in memory: after an app start a person sees them only after opening Heute, Eingang or Demnächst.
 - The store catalog holds To-Do out of live until the docker-app guard exists; moving the hand-installed stack into the store is a later step.
