@@ -30,12 +30,12 @@ public sealed class WeekCardRound(NpgsqlDataSource db, IAiClient ai, Zones zones
         }
     }
 
-    /// <summary>The items a person sees that the card may point at: open, top-level, not paused, not given to somebody else, not rotating. The person is <c>$1</c> (the visibility condition).</summary>
+    /// <summary>The items a person sees and may remove (the household's and their own, not one only shared with them: the card can archive) that the card may point at: open, top-level, not paused, not given to somebody else, not rotating. The person is <c>$1</c> (the visibility condition).</summary>
     internal static async Task<List<WeekItem>> CandidatesAsync(SqlScope scope, Guid user, CancellationToken ct) =>
         await scope.QueryAsync($"""
             select i.id, i.title, i.rule_kind, i.rule_n, i.rule_unit, i.rule_days, i.starts_on, i.due_on, i.created_at, i.updated_at, h.last_done, h.last_due
             from item i left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused
+            where {Visible.Item} and {Visible.ItemRemovable} and i.parent_id is null and i.state = 'open' and not i.paused
               and (i.assignee_id is null or i.assignee_id = $1) and not exists (select 1 from item_rotation r where r.item_id = i.id)
             """, r => new WeekItem(r.GetGuid(0), r.GetString(1),
                 r.IsDBNull(2) ? null : new Rule(r.GetString(2), r.GetInt16(3), r.GetString(4), r.IsDBNull(5) ? 0 : r.GetInt16(5)),

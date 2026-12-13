@@ -269,6 +269,30 @@ public class AiTests
     }
 
     [Fact]
+    public async Task An_item_only_shared_with_the_person_is_not_on_the_card_and_the_archive_act_cannot_drop_it_either()
+    {
+        var (w, _, entry) = await CardAsync();
+        await using var _ = w;
+        var k = w.Kit;
+        var shared = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Bens shared matter', current_date - 40)", shared, w.Ben.Id);
+        await k.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", shared, w.Anna.Id);
+        // a candidate: Anna sees it (shared) but may not remove it, so the card of a new week never names it
+        await k.SqlAsync("delete from ai_week_card where user_id = $1", w.Anna.Id);
+        w.Ai.Answers.Enqueue("""{"hints":[]}""");
+        await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, shared));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1", w.Anna.Id));
+        // the act itself: a line that names the shared item (an older card) still cannot drop it
+        var week = await k.SqlAsync("select week_start from ai_week_entry where id = $1", entry);
+        var stale = Guid.NewGuid();
+        await k.SqlAsync("insert into ai_week_entry (id, user_id, week_start, item_id, reason, days, position) values ($1, $2, $3, $4, 'late', 40, 9)", stale, w.Anna.Id, week!, shared);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/ai/week/{stale}", w.Anna.Token, ("act", "drop"), ("next", "/"))).StatusCode);
+        Assert.Equal("open", await k.SqlAsync("select state from item where id = $1", shared));
+        Assert.Equal("open", await k.SqlAsync("select state from ai_week_entry where id = $1", stale));
+    }
+
+    [Fact]
     public async Task A_person_who_switched_the_card_off_gets_none_and_the_switches_are_their_own()
     {
         await using var w = await StartAsync();

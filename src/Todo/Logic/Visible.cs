@@ -30,4 +30,10 @@ public static class Visible
 
     /// <summary>The condition on a label of the alias <c>l</c>: the household's labels and the person's own (another person's private label never shows, on any item).</summary>
     public const string Label = "(l.owner_id is null or l.owner_id = $1)";
+
+    /// <summary>
+    /// Who may remove an item of the alias <c>i</c> (the bin's rule, <c>ItemBin</c>): the household's items and the person's own, never one that is only shared with them. Used together with <see cref="Item"/>, never instead of it.
+    /// The weekly card's "Archive" uses it for its candidates and for the act itself.
+    /// </summary>
+    public const string ItemRemovable = "(i.owner_id is null or i.owner_id = $1)";
 }
