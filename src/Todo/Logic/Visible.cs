@@ -12,7 +12,7 @@ public static class Visible
     public const string Item = "(i.deleted_at is null and " + ItemInBin + ")";
 
     /// <summary>
-    /// The same visibility, but of an item that may be in the bin (<c>deleted_at</c> set): only <see cref="ItemBin"/> restores with it (a person restores what they could see; the household's and their own, as they deleted it). A child of an item in the bin
+    /// The same visibility, but of an item that may be in the bin (<c>deleted_at</c> set): only <see cref="Items"/>'s restore restores with it (a person restores what they could see; the household's and their own, as they deleted it). A child of an item in the bin
     /// is not visible either (its parent is not).
     /// </summary>
     public const string ItemInBin =
@@ -38,7 +38,7 @@ public static class Visible
     public const string Label = "(l.owner_id is null or l.owner_id = $1)";
 
     /// <summary>
-    /// Who may remove an item of the alias <c>i</c> (the bin's rule, <c>ItemBin</c>): the household's items and the person's own, never one that is only shared with them. Used together with <see cref="Item"/>, never instead of it.
+    /// Who may remove an item of the alias <c>i</c> (the bin's rule, the owner key of <see cref="BinKeys"/>): the household's items and the person's own, never one that is only shared with them. Used together with <see cref="Item"/>, never instead of it.
     /// The weekly card's "Archive" uses it for its candidates and for the act itself.
     /// </summary>
     public const string ItemRemovable = "(i.owner_id is null or i.owner_id = $1)";

@@ -153,7 +153,7 @@ public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInp
 
 public sealed record ItemVersion(Guid Id, int Version);
 
-/// <summary>Moves an item to the bin (no question, Undo for 30 days, <see cref="ItemBin"/>). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
+/// <summary>Moves an item to the bin (no question, Undo for 30 days, base's <see cref="Bin"/> on the owner key). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
 [NoTool("an agent never deletes an item; the person does that on the page, with its Undo")]
 public sealed class DeleteItem(TimeProvider time) : Service<ItemVersion, None>
 {
@@ -162,7 +162,7 @@ public sealed class DeleteItem(TimeProvider time) : Service<ItemVersion, None>
     protected override async ValueTask<Result<None>> Run(Call<ItemVersion> c)
     {
         // into the bin, not away (decision 484): it stays 30 days and the page's toast offers Undo
-        var gone = await ItemBin.DeleteAsync(c.Tx, c.UserId, [c.In.Id], c.In.Version, ItemBin.Moment(time), c.Ct);
+        var gone = await Items.BinAsync(c.Tx, c.UserId, [c.In.Id], c.In.Version, Items.Moment(time), c.Ct);
         if (gone == 1) return new None();
         // not deleted: not found, or a private item that is only shared with the person (only its owner deletes it), or an older version
         var found = await Family.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct);
@@ -296,6 +296,40 @@ public sealed class DeleteArea : Service<Guid, None>
 /// <summary>The write rules of items that are more than one statement (SVC-01: logic takes the transaction).</summary>
 internal static class Items
 {
+    /// <summary>A moment to the millisecond, so it can travel in an address (the undo of a bulk delete names it) and be found again.</summary>
+    public static DateTimeOffset Moment(TimeProvider time)
+    {
+        var now = time.GetUtcNow();
+        return new DateTimeOffset(now.Ticks - now.Ticks % TimeSpan.TicksPerMillisecond, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Moves the live, top-level items of the person's sight to the bin with base's <see cref="Bin"/> on <c>item.owner_key</c> (decision 585): the keys are the person's own id and the household's, so a private item of another
+    /// person, or one only shared with them, is never touched. A given <paramref name="version"/> must be the item's. The children go with their parent (they are not seen without it). Returns the ids put in the bin.
+    /// </summary>
+    public static async ValueTask<Guid[]> BinIdsAsync(SqlTx tx, Guid person, Guid[] ids, int? version, DateTimeOffset at, CancellationToken ct)
+    {
+        var live = await tx.QueryAsync($"select i.id from item i where {Visible.Item} and i.parent_id is null and i.id = any($2) and ($3::int is null or i.version = $3) order by i.id for update", r => r.GetGuid(0), ct, person, ids, version);
+        var gone = new List<Guid>();
+        foreach (var id in live) if (await Bin.DeleteAsync(tx, "item", id, "owner_key", BinKeys.For(person), at, ct)) gone.Add(id);
+        return [.. gone];
+    }
+
+    /// <summary>How many items <see cref="BinIdsAsync"/> moved.</summary>
+    public static async ValueTask<int> BinAsync(SqlTx tx, Guid person, Guid[] ids, int? version, DateTimeOffset at, CancellationToken ct) => (await BinIdsAsync(tx, person, ids, version, at, ct)).Length;
+
+    /// <summary>
+    /// Takes items out of the bin: the ones named, or all that went in at <paramref name="at"/> (a bulk delete's undo, found by that moment, then restored one by one); only within <see cref="Bin.Keep"/>, only ones whose owner key is the
+    /// person's or the household's and that the person could see. Returns how many.
+    /// </summary>
+    public static async ValueTask<int> UnbinAsync(SqlTx tx, Guid person, Guid[]? ids, DateTimeOffset? at, DateTimeOffset now, CancellationToken ct)
+    {
+        var found = await tx.QueryAsync($"select i.id from item i where i.deleted_at is not null and {Visible.ItemInBin} and i.parent_id is null and (($3::uuid[] is not null and i.id = any($3)) or ($2::timestamptz is not null and i.deleted_at = $2)) order by i.id", r => r.GetGuid(0), ct, person, at, ids);
+        var n = 0;
+        foreach (var id in found) if (await Bin.RestoreAsync(tx, "item", id, "owner_key", BinKeys.For(person), now, ct)) n++;
+        return n;
+    }
+
     /// <summary>
     /// One tick of an item the person sees: today, or an earlier day already checked by the caller (<paramref name="on"/>). The item is found through the visibility condition and locked; the due day it settles is worked out as the history stood.
     /// Null: written; else the error (<c>not found</c> for an item that is not the person's to see). The page's tick, the entry afterwards and the bulk "Done" all come here.

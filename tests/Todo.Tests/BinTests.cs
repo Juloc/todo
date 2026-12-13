@@ -89,4 +89,39 @@ public class BinTests
         Assert.IsType<DateTime>(await kit.SqlAsync("select deleted_at from item where id = $1", secret));
         Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/restore?id={secret}", anna.Token)).StatusCode);
     }
+
+    [Fact]
+    public async Task The_owner_key_is_the_owner_or_the_household_key_and_follows_a_change_of_for_whom()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var mine = await ItemAsync(kit, anna.Id, "Mine");
+        var shared = await ItemAsync(kit, null, "Ours");
+        Assert.Equal(anna.Id, (Guid)(await kit.SqlAsync("select owner_key from item where id = $1", mine))!);
+        Assert.Equal(Todo.Logic.BinKeys.Household, (Guid)(await kit.SqlAsync("select owner_key from item where id = $1", shared))!);
+        await kit.SqlAsync("update item set owner_id = null where id = $1", mine);
+        Assert.Equal(Todo.Logic.BinKeys.Household, (Guid)(await kit.SqlAsync("select owner_key from item where id = $1", mine))!);
+        await kit.SqlAsync("update item set owner_id = $2 where id = $1", shared, anna.Id);
+        Assert.Equal(anna.Id, (Guid)(await kit.SqlAsync("select owner_key from item where id = $1", shared))!);
+    }
+
+    [Fact]
+    public async Task A_private_item_that_is_only_shared_is_not_deleted_or_restored_by_the_other_person_but_a_household_item_is_by_any()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var secret = await ItemAsync(kit, anna.Id, "Shared errand");
+        await kit.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", secret, ben.Id);
+        var ours = await ItemAsync(kit, null, "Household chore");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await kit.PostAsync($"/items/{secret}/delete", ben.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{ours}/delete", ben.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/restore?id={ours}", anna.Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{secret}/delete", anna.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/items/restore?id={secret}", ben.Token)).StatusCode);
+        Assert.IsType<DateTime>(await kit.SqlAsync("select deleted_at from item where id = $1", secret));
+        var at = new DateTimeOffset((DateTime)(await kit.SqlAsync("select deleted_at from item where id = $1", secret))!).ToUnixTimeMilliseconds();
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/items/restore?at={at}", ben.Token)).StatusCode);
+    }
 }

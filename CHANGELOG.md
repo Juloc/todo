@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.4 (unreleased)
 
+- Deleting and taking back an item now run on the base's bin (an owner key on each item); who may delete or restore what is the same as before.
 - After a mistake in the item form, the labels you ticked stay ticked.
 - A done item on Today keeps its area in the line under its title on a phone, also right after you tick it.
 - Built on base 2.0.0 (stacked charts and small fixes of the shared parts).

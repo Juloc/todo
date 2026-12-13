@@ -137,8 +137,8 @@ public sealed class BulkDelete(TimeProvider time) : Service<BulkInput, BulkResul
     protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
     {
         var ids = c.In.Ids.Distinct().ToArray();
-        var at = ItemBin.Moment(time);
-        var gone = await ItemBin.DeleteAsync(c.Tx, c.UserId, ids, null, at, c.Ct);
+        var at = Items.Moment(time);
+        var gone = await Items.BinAsync(c.Tx, c.UserId, ids, null, at, c.Ct);
         return new BulkResult(gone, ids.Length - gone, at);
     }
 }
