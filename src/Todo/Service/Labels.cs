@@ -162,13 +162,22 @@ internal static class Labels
         if (want.Length > PerItem) return Bad();
         var visible = await tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), ct, user, item);
         if (visible.Count == 0) return Error.NotFound();
+        if (await CheckAsync(tx, user, want, ct) is { } bad) return bad;
+        await tx.ExecAsync($"delete from item_label il using label l where il.item_id = $2 and l.id = il.label_id and {Visible.Label} and not (l.id = any($3))", ct, user, item, want);
+        await tx.ExecAsync("insert into item_label (item_id, label_id) select $1, x from unnest($2::uuid[]) x on conflict do nothing", ct, item, want);
+        return null;
+    }
+
+    /// <summary>Null when the person may put exactly these labels on an item: at most <see cref="PerItem"/>, and every one a label the person may use. Writes nothing.</summary>
+    public static async ValueTask<Error?> CheckAsync(SqlTx tx, Guid user, Guid[] labels, CancellationToken ct)
+    {
+        var want = labels.Distinct().ToArray();
+        if (want.Length > PerItem) return Bad();
         if (want.Length > 0)
         {
             var usable = await tx.QueryAsync($"select count(*)::int from label l where {Visible.Label} and l.id = any($2)", r => r.GetInt32(0), ct, user, want);
             if (usable[0] != want.Length) return Bad();
         }
-        await tx.ExecAsync($"delete from item_label il using label l where il.item_id = $2 and l.id = il.label_id and {Visible.Label} and not (l.id = any($3))", ct, user, item, want);
-        await tx.ExecAsync("insert into item_label (item_id, label_id) select $1, x from unnest($2::uuid[]) x on conflict do nothing", ct, item, want);
         return null;
     }
 

@@ -12,7 +12,7 @@ namespace Todo.Pages;
 // PERF-04: the form lists areas, people and labels, one more trip than the default
 [Budget(Trips = 4)]
 [Page("/items/new", "items.write")]
-public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, SaveItem save, ReadAiChoice aiChoice, Zones zones, TimeProvider time) : Page
+public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, CheckItemLabels checkLabels, SaveItem save, ReadAiChoice aiChoice, Zones zones, TimeProvider time) : Page
 {
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
@@ -41,10 +41,13 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        // the labels are checked before the item is saved: a refused label is a field error with nothing saved, so saving again never makes a second item
+        var chosen = ItemForm.ReadLabels(form);
+        if (chosen is { Length: > 0 } && await c.Run(checkLabels, new LabelsCheckInput(chosen)) is { Ok: false } refused) return PageResult.From(refused.Error!);
         var result = await c.Run(save, ItemForm.Read(form, null, 0, Days.Today(zones, c.Caller!, time)));
         if (!result.Ok) return PageResult.From(result.Error!);
         var at = "/items/" + result.Value.ToString("D");
-        if (ItemForm.ReadLabels(form) is { } chosen && chosen.Length > 0 && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
+        if (chosen is { Length: > 0 } && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         // milestone 5: an item saved without an area or without a size gets both proposed, when the person's switch is on and the AI can be used (never an error: the page there says what it can)
         if (string.IsNullOrEmpty(form.Get("area")) || string.IsNullOrEmpty(form.Get("minutes")))
             if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Redirect(at + "/fill-ai?auto=1", "hint.saved");
