@@ -153,7 +153,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         var kinds = new List<Chip>(4);
         foreach (var k in ListItems.Kinds) kinds.Add(new Chip(Address(_kind == k ? null : k, _area, null), "items.kind." + k, _kind == k, Count: _list.Counts.Of(k)));
         var places = new List<Chip>(_areas.Length);
-        foreach (var a in _areas) places.Add(new Chip(Address(_kind, _area == a.Id ? null : a.Id, null), null, _area == a.Id, Text: a.Name, Count: a.Items));
+        foreach (var a in _areas) places.Add(new Chip(Address(_kind, _area == a.Id ? null : a.Id, null), null, _area == a.Id, Text: a.Name, Count: _list.AreaCounts is { } counts && counts.TryGetValue(a.Id, out var shownHere) ? shownHere : 0));
         var tags = new List<Chip>(_labels.Length);
         foreach (var l in _labels) tags.Add(new Chip(Address(_kind, _area, _label == l.Id ? null : l.Id, null), null, _label == l.Id, Text: l.Name, Count: l.Items));
         var head = new El(Tag.Div,
@@ -183,10 +183,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
 
     private void h_summary(PageBody page)
     {
-        var late = 0;
-        foreach (var r in _list.Items.Items) if (ListItems.Rank(r, _list.Today) == 0) late++;
         var n = _list.Counts.Of(null).ToString(CultureInfo.InvariantCulture);
-        var l = late.ToString(CultureInfo.InvariantCulture);
+        var l = _list.Late.ToString(CultureInfo.InvariantCulture);
         // under a filter the head counts what is shown ("2 of 21"), not all (F33)
         var narrowed = HeadCount.Narrowed(_area is not null, _label is not null, _kind is not null, _query.Length > 0);
         var say = narrowed ? new Say("items.summary_of", ("shown", HeadCount.Shown(_list.Items.Items.Count, _list.Items.Next is not null)), ("n", n), ("late", l)) : new Say("items.summary", ("n", n), ("late", l));
