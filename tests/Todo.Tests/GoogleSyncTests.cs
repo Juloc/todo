@@ -118,7 +118,7 @@ public class GoogleSyncTests
         await w.RunSyncAsync(w.Anna.Id);
         Assert.Equal("gone", await w.ScalarAsync<string>("select state from google_list where title = 'Groceries'"));
         Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Buy stamps'"));                            // the other list was read
-        Assert.Equal(0, (await w.Store.GetSyncAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
+        Assert.Equal(0, (await w.SyncRowAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
         Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'error'"));
     }
 
@@ -598,13 +598,13 @@ public class GoogleSyncTests
         w.Stand.Add(list, "x");
         w.Stand.FailNext = "429";
         await w.RunSyncAsync(w.Anna.Id);
-        var conn = (await w.Store.GetSyncAsync(w.Anna.Id))!;
+        var conn = (await w.SyncRowAsync(w.Anna.Id))!;
         Assert.Equal(1, conn.FailStreak);
         Assert.Equal("RateLimited", conn.LastError);
         Assert.True(conn.NextSyncAt > DateTimeOffset.UtcNow.AddSeconds(50));
         Assert.Equal("connected", (await w.Svc<OutsideStore>().ViewAsync(w.Anna.Id, GoogleProvider.Name)).State);
         await w.RunSyncAsync(w.Anna.Id);
-        conn = (await w.Store.GetSyncAsync(w.Anna.Id))!;
+        conn = (await w.SyncRowAsync(w.Anna.Id))!;
         Assert.Equal(0, conn.FailStreak);
         Assert.Null(conn.LastError);
         Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'x'"));

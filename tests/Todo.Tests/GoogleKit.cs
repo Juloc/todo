@@ -2,13 +2,18 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Base.Web;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Todo.Google;
 
 namespace Todo.Tests;
+
+/// <summary>What the sync keeps for one person (<c>google_sync</c>), as the tests read it.</summary>
+internal sealed record SyncRow(Guid UserId, DateTimeOffset NextSyncAt, DateTimeOffset? LastSyncAt, DateTimeOffset? LastOkAt, int FailStreak, string? LastError);
 
 /// <summary>
 /// The app with the base's stand-in for outside accounts on (Development, BASE_OUTSIDE_STANDIN) and a fake of Google's Tasks API (<see cref="FakeTasks"/>), two people, and what the Google tests need: a service run as a person, the whole connect flow
@@ -156,6 +161,10 @@ internal sealed class GoogleWorld : IAsyncDisposable
         await Kit.SqlAsync("insert into item (id, owner_id, area_id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, $2, $3, $4, 'after', 7, 'day', current_date)", id, owner, area, title);
         return id;
     }
+
+    public Task<SyncRow?> SyncRowAsync(Guid userId) =>
+        Services.GetRequiredService<NpgsqlDataSource>().FirstAsync("select user_id, next_sync_at, last_sync_at, last_ok_at, fail_streak, last_error from google_sync where user_id = $1",
+            r => new SyncRow(r.GetGuid(0), r.Time(1), r.IsDBNull(2) ? null : r.Time(2), r.IsDBNull(3) ? null : r.Time(3), r.GetInt32(4), r.TextOrNull(5)), default, userId);
 
     public Task RunSyncAsync(Guid user) => Sync.RunAsync(user, default);
 

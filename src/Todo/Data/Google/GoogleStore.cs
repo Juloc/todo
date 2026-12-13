@@ -4,9 +4,6 @@ using Npgsql;
 
 namespace Todo.Google;
 
-/// <summary>What the sync keeps for one person (<c>google_sync</c>); the account and its tokens are the base's (<c>outside_accounts</c>).</summary>
-public sealed record SyncRow(Guid UserId, DateTimeOffset NextSyncAt, DateTimeOffset? LastSyncAt, DateTimeOffset? LastOkAt, int FailStreak, string? LastError);
-
 public sealed record ListRow(Guid Id, Guid UserId, string GoogleId, string Title, Guid? AreaId, bool Chosen, DateTimeOffset? Cursor, DateTimeOffset? SyncedAt, string State,
     string? ResumeToken, DateTimeOffset? ResumeMin, DateTimeOffset? ResumeNewest, int SkipRuns);
 
@@ -19,10 +16,6 @@ public sealed record SyncLine(DateTimeOffset At, string Kind, string Detail);
 public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
 {
     private const string SyncColumns = "user_id, next_sync_at, last_sync_at, last_ok_at, fail_streak, last_error";
-
-    public Task<SyncRow?> GetSyncAsync(Guid userId, CancellationToken ct = default) =>
-        db.FirstAsync($"select {SyncColumns} from google_sync where user_id = $1",
-            r => new SyncRow(r.GetGuid(0), r.Time(1), r.IsDBNull(2) ? null : r.Time(2), r.IsDBNull(3) ? null : r.Time(3), r.GetInt32(4), r.TextOrNull(5)), ct, userId);
 
     /// <summary>
     /// The people whose turn it is: connected (the base's state), active, and their time has come. One at a time, the oldest first. A person whose connection says "connect again" is not run; a person with a sync row and no connection
@@ -163,7 +156,4 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
         await db.ExecAsync("insert into google_log (user_id, kind, detail) values ($1, $2, $3)", ct, userId, kind, detail);
         await db.ExecAsync(TrimLogSql, ct, userId);
     }
-
-    public Task<List<SyncLine>> LogOfAsync(Guid userId, int max, CancellationToken ct = default) =>
-        db.QueryAsync("select at, kind, detail from google_log where user_id = $1 order by id desc limit $2", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), ct, userId, max);
 }

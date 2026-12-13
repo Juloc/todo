@@ -141,7 +141,7 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
         catch (GoogleException e) when (e.Failure is GoogleFailure.NotFound or GoogleFailure.Gone)
         {
             // the task is gone at Google: the item is removed with its Undo, as for a deleted task
-            await GoogleSync.RemoveByGoogleAsync(db, store, row.UserId, item.Row.Id, ct);
+            await GoogleSync.RemoveByGoogleAsync(db, row.UserId, item.Row.Id, ct);
             await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
             return WriteResult.Done;
         }

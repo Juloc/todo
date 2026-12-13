@@ -277,7 +277,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
     }
 
     /// <summary>The task is gone at Google (a write found it deleted): the item is removed with its Undo.</summary>
-    internal static Task RemoveByGoogleAsync(NpgsqlDataSource db, GoogleStore store, Guid userId, Guid itemId, CancellationToken ct) =>
+    internal static Task RemoveByGoogleAsync(NpgsqlDataSource db, Guid userId, Guid itemId, CancellationToken ct) =>
         Q.InSyncAsync(db, async q => { await RemoveInTxAsync(q, userId, itemId, ct); return 0; }, ct);
 
     // ---------- push ----------
