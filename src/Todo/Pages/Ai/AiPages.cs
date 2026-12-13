@@ -115,6 +115,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
     private string _title = "";
     private Guid _item;
     private StepProposal[]? _steps;
+    private int[]? _rowNumbers;                          // after a failed take: the number each row had when it was posted (the controls keep their names, so the posted values stay in their rows)
 
     public override async ValueTask Load(PageContext c)
     {
@@ -133,19 +134,38 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
         if (form.Get("step") == "take")
         {
             var kept = new List<StepProposal>();
+            var keptRows = new List<int>();
             for (var k = 1; k <= AiAnswers.MaxSteps; k++)
                 if (form.Get("k" + k) is "1" or "on" or "true")
+                {
                     kept.Add(new StepProposal(form.Get("t" + k), int.TryParse(form.Get("m" + k), NumberStyles.None, CultureInfo.InvariantCulture, out var m) ? m : null));
+                    keptRows.Add(k);
+                }
             var made = await c.Run(take, new TakeStepsInput(_item, [.. kept]));
             if (made.Ok) return PageResult.Redirect("/items/" + _item.ToString("D"), "hint.steps_taken");
             _title = form.Get("title");
-            _steps = Enumerable.Range(1, AiAnswers.MaxSteps).Where(k => form.Get("t" + k).Length > 0 || form.Get("k" + k).Length > 0).Select(_ => new StepProposal("", null)).ToArray();
-            return PageResult.Again(made.Error!);
+            _rowNumbers = [.. Enumerable.Range(1, AiAnswers.MaxSteps).Where(k => form.Get("t" + k).Length > 0 || form.Get("k" + k).Length > 0)];
+            _steps = [.. _rowNumbers.Select(_ => new StepProposal("", null))];
+            return PageResult.Again(OnRows(made.Error!, keptRows));
         }
         var result = await c.Run(propose, _item);
         if (!result.Ok) return AiBits.Failed(result.Error!);
         (_title, _steps) = (result.Value.Title, result.Value.Steps);
         return PageResult.Render();
+    }
+
+    /// <summary>The service names a wrong field by the position among the kept steps (<c>title2</c>); the page's controls are named by the row's own number, so the name is mapped to the control that holds the value.</summary>
+    private static Error OnRows(Error error, List<int> keptRows)
+    {
+        if (error.Fields is null) return error;
+        var fields = new Dictionary<string, string>();
+        foreach (var (name, why) in error.Fields)
+        {
+            var stem = name.StartsWith("title", StringComparison.Ordinal) ? "t" : name.StartsWith("minutes", StringComparison.Ordinal) ? "m" : null;
+            var at = stem is null ? 0 : int.TryParse(name.AsSpan(stem == "t" ? 5 : 7), NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : 0;
+            fields[at >= 1 && at <= keptRows.Count ? stem + AiBits.Num(keptRows[at - 1]) : name] = why;
+        }
+        return error with { Fields = fields };
     }
 
     public override void Define(PageBody page)
@@ -162,7 +182,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
         var rows = new List<IComponent>();
         for (var k = 0; k < _steps.Length; k++)
         {
-            var n = AiBits.Num(k + 1);
+            var n = AiBits.Num(_rowNumbers?[k] ?? k + 1);
             rows.Add(new El(Tag.Div,
                 new FormCheck("k" + n, "tai.steps.keep", Form, true),
                 new FormControl("t" + n, "tai.steps.step", Form, maxLength: 200, start: _steps[k].Title).Hints("off"),

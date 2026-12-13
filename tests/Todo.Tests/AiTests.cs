@@ -323,6 +323,23 @@ public class AiTests
     }
 
     [Fact]
+    public async Task A_failed_take_of_steps_keeps_every_posted_row_under_its_own_control()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title) values ($1, 'Paint the fence')", item);
+        var r = await k.PostAsync($"/items/{item}/steps-ai", w.Anna.Token, ("step", "take"), ("title", "Paint the fence"),
+            ("k1", "on"), ("t1", "First"), ("t2", ""), ("k3", "on"), ("t3", new string('x', 201)), ("k4", "on"), ("t4", "Last step"));          // row 2 emptied and unticked
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+        var body = await BodyAsync(r);
+        Assert.Contains("Last step", body);                                       // the last row is not cut
+        Assert.Contains("name=\"t4\"", body);
+        Assert.DoesNotContain("name=\"t2\"", body);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where parent_id = $1", item));
+    }
+
+    [Fact]
     public async Task A_person_who_switched_the_card_off_gets_none_and_the_switches_are_their_own()
     {
         await using var w = await StartAsync();
