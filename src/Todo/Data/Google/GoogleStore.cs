@@ -79,7 +79,8 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
         with a as (delete from google_outbox where user_id = $1),
              b as (delete from google_link where user_id = $1),
              c as (delete from google_list where user_id = $1),
-             d as (delete from google_log where user_id = $1)
+             d as (delete from google_log where user_id = $1),
+             e as (delete from google_unlinked where user_id = $1)
         delete from google_sync where user_id = $1
         """;
 
@@ -91,9 +92,36 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
     public Task SwitchAccountRowsAsync(Guid userId, CancellationToken ct = default) =>
         db.ExecAsync("""
             with a as (delete from google_outbox where user_id = $1),
-                 b as (delete from google_link where user_id = $1)
+                 b as (delete from google_link where user_id = $1),
+                 c as (delete from google_unlinked where user_id = $1)
             delete from google_list where user_id = $1
             """, ct, userId);
+
+    /// <summary>
+    /// An unlink keeps who is paired with whom (no text): the links of the list ($1, its row id) move to <c>google_unlinked</c>, keyed by Google's list id. Linking the same list to the same area again takes
+    /// them back (<see cref="RestorePairsSql"/>), so nothing is made twice. Run in the caller's transaction, before the links go.
+    /// </summary>
+    public const string KeepPairsSql = """
+        insert into google_unlinked (item_id, user_id, list_google_id, google_id, parent_google_id, synced_hash, title_hash, note_hash, google_updated, closed_at)
+        select k.item_id, k.user_id, l.google_id, k.google_id, k.parent_google_id, k.synced_hash, k.title_hash, k.note_hash, k.google_updated, k.closed_at
+        from google_link k join google_list l on l.id = k.list_id where k.list_id = $1
+        on conflict (item_id) do update set list_google_id = excluded.list_google_id, google_id = excluded.google_id, parent_google_id = excluded.parent_google_id, synced_hash = excluded.synced_hash,
+            title_hash = excluded.title_hash, note_hash = excluded.note_hash, google_updated = excluded.google_updated, closed_at = excluded.closed_at
+        """;
+
+    /// <summary>
+    /// Linking a list ($1, its row id) to an area ($4) of the person ($2) takes up the pairs kept for Google's list ($3) whose item is still the person's, in that area, not dropped and not in the bin; the rest
+    /// of the kept pairs of that list are forgotten. A pair is decided by its fingerprint at the first pull, as always.
+    /// </summary>
+    public const string RestorePairsSql = """
+        with back as (
+          insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, title_hash, note_hash, google_updated, closed_at)
+          select u.item_id, u.user_id, $1, u.google_id, u.parent_google_id, u.synced_hash, u.title_hash, u.note_hash, u.google_updated, u.closed_at
+          from google_unlinked u join item i on i.id = u.item_id
+          where u.user_id = $2 and u.list_google_id = $3 and i.owner_id = $2 and i.area_id = $4 and i.state <> 'dropped' and i.deleted_at is null
+          on conflict do nothing)
+        delete from google_unlinked where user_id = $2 and list_google_id = $3
+        """;
 
     // ---------- lists ----------
 

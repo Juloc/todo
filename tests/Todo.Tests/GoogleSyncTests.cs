@@ -453,6 +453,43 @@ public class GoogleSyncTests
     // ---- links ----
 
     [Fact]
+    public async Task Unlinking_and_linking_the_same_list_to_the_same_area_again_makes_nothing_twice()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        await w.ItemAsync(w.Anna.Id, area, "Mine");
+        w.Stand.Add(list, "Theirs");
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(2, await w.CountAsync("select count(*) from google_link"));
+        var groceries = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<UnlinkGoogleList>(), groceries)).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link"));
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(2, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                       // no second item for "Theirs"
+        Assert.Equal(2, list.Tasks.Count(t => !t.Deleted));                                                                      // no second task for "Mine"
+        Assert.Equal(2, await w.CountAsync("select count(*) from google_link"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_unlinked"));
+    }
+
+    [Fact]
+    public async Task A_delete_that_waits_when_the_list_is_unlinked_still_runs_and_the_task_does_not_come_back()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Old");
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.Kit.SqlAsync("delete from item where id = $1", item);                                                            // a delete is queued for its task
+        var groceries = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<UnlinkGoogleList>(), groceries)).Ok);
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.DoesNotContain(list.Tasks, t => !t.Deleted);
+        Assert.Equal(0, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                       // "Old" did not come back as a new item
+    }
+
+    [Fact]
     public async Task Only_ones_own_private_unlinked_area_can_be_linked_and_an_unlink_deletes_nothing()
     {
         var (w, area, list) = await LinkedAsync();
