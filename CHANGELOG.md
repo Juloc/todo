@@ -4,6 +4,13 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **Each item has its own page.** A row opens the item's page (on a phone and on a computer); the side panel beside the list is gone.
+- **Forms open over the page.** New, edit, move, a label and an area open as a dialog over the page you are on (a sheet on a phone) and the page refreshes after saving; without script they are pages.
+- **Deleting is undoable.** An item is deleted at once and the message has "Undo"; a deleted item is kept 30 days, then removed for good. Removing a label or an area, or disconnecting Google, asks once in a small dialog that names it.
+- **One settings page** in the app's menu, your own settings first, then the household's administration.
+- On a phone the done rows, filter chips and project steps are easier to tap; the list "All" has one way to add.
+- Todo's migration only adds (`013_item_bin.sql`: the date an item went to the bin).
+
 - Added: the image is published as `ghcr.io/juloc/todo` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 - **The family.** A private item can be **shared** with chosen people of the household: they see it, tick it and edit it; only its owner deletes it, changes who it is shared with, or makes it the household's. Any item can be **given to a person**: it stands on that person's Today, and the others see it folded under "For others" (they can still tick it). A chore can **take turns**: whoever did it the fewest times, and is not away, is next; a tie goes to the first in the list. The item page shows **who did it how often** (the last 30 days and the last 12 months), who is next and who is away.
 - **Away** (person menu): any adult marks any adult away from a day to a day; chores that take turns skip them on those days.
