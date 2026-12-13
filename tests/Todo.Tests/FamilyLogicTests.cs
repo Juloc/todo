@@ -28,7 +28,7 @@ public class FamilyLogicTests
         var turns = Rotation.Sequence(Seats(0, 0, 0), away, days);
         Assert.Equal([Sam, Robin, Alex, Sam], turns.Select(t => t!.User));          // the second occurrence skips Alex, who is then first in line on the third
         Assert.Equal(Rotation.Next(Seats(0, 0, 0), away, days[0])!.User, turns[0]!.User);       // the first is who is next now
-        Assert.Empty(Rotation.Sequence([], [], days).Where(t => t is not null));
+        Assert.DoesNotContain(Rotation.Sequence([], [], days), t => t is not null);
     }
 
     [Fact]
