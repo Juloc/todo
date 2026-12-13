@@ -9,18 +9,16 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// The lines of a checklist or the steps of a project on an item's page (docs/ARCHITECTURE.md, section 7): a row per line with its tick (a line's tick is its state, a step's is a completion of its own),
-/// the arrows of a step, a removal, and one short form that adds the next. Every button is a post, so it works without script.
+/// The lines of a checklist on an item's page (docs/ARCHITECTURE.md, section 7): a row per line with its tick (a line's tick is its state) and a removal. The steps of a project are <c>StepsTable</c>'s (a step's tick is a completion of its own). Every button is a post, so it works without script.
 /// </summary>
 internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
 {
     public void Write(ref Html h)
     {
-        var project = v.Item.Holds == "project";
         var action = "/items/" + v.Item.Id.ToString("D") + "/lines";
         if (v.Lines.Length == 0)
         {
-            h.Open(Tag.P); h.Class("muted small"u8); h.T(project ? "lines.empty.project" : "lines.empty.checklist"); h.Close(Tag.P);
+            h.Open(Tag.P); h.Class("muted small"u8); h.T("lines.empty.checklist"); h.Close(Tag.P);
             return;
         }
         h.Open(Tag.Ul); h.Class("list lines line-list"u8);
@@ -37,16 +35,9 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
                 h.Close(Tag.Li);
                 continue;
             }
-            if (project)
-            {
-                // a step is an item with its own completions: the same tick as on Today
-                if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)]);
-                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)]);
-            }
-            else if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)]);
+            if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)]);
             else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)]);
             h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn line-title"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
-            if (project) { StepMenu.Write(ref h, action, line.Id, k, v.Lines.Length, here); h.Close(Tag.Li); continue; }
             PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
             h.Close(Tag.Li);
         }

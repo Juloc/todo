@@ -119,7 +119,8 @@ internal static class ItemForm
     private static readonly Choice[] Kinds = [new("task", "kind.task", Ic.CheckCircle), new("chore", "kind.chore", Ic.Refresh), new("list", "kind.list", Ic.List), new("project", "kind.project", Ic.Folder)];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
-    private static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
+    /// <summary>The five day buttons, one list for the item form and the bulk "Move" dialog.</summary>
+    internal static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>The kind an item is, as the form names it.</summary>

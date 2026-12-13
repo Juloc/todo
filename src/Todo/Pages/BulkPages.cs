@@ -68,8 +68,6 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
 [Page("/items/bulk/{act}", "items.write")]
 public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, Zones zones, TimeProvider time) : Page
 {
-    private static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
-
     private string _act = "";
     private Guid[] _ids = [];
     private AreaRow[] _areas = [];
@@ -117,7 +115,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         {
             case "move":
                 fields.Insert(0, new El(Tag.Div,
-                    new FormSegmented("dayq", "form.day", Form, DayChoices, "today"),
+                    new FormSegmented("dayq", "form.day", Form, ItemForm.DayChoices, "today"),
                     new El(Tag.Div, new FormControl("day", "form.day.pick", Form, ControlKind.Date, start: "")).Class("day-date")).Class("stack").Class("day-choice").Class("bulk-day"));
                 break;
             case "area":
