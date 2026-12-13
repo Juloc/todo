@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.7.0 (2026-12-13)
 
 - **Each item has its own page.** A row opens the item's page (on a phone and on a computer); the side panel beside the list is gone.
 - **Forms open over the page.** New, edit, move, a label and an area open as a dialog over the page you are on (a sheet on a phone) and the page refreshes after saving; without script they are pages.
