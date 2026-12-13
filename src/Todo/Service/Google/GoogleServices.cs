@@ -300,6 +300,28 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
     }
 }
 
+/// <summary>The one way a Google list leaves the sync: the person's unlink, and the deleting of the linked area, both come here.</summary>
+internal static class GoogleUnlinking
+{
+    /// <summary>Ends the link of list <paramref name="listId"/> (its area is <paramref name="areaId"/>): nothing is deleted at either side, no delete is queued for the items, the list is no longer chosen.</summary>
+    public static async ValueTask EndAsync(SqlTx tx, Guid user, Guid listId, Guid? areaId, CancellationToken ct)
+    {
+        // what waits to be looked at stops; a delete that waits (the person deleted the item) stays and runs, so the task does not come back as a new item when the list is linked again
+        await tx.ExecAsync("delete from google_outbox where user_id = $1 and op = 'upsert' and item_id in (select id from item where area_id = $2)", ct, user, areaId);
+        await tx.ExecAsync(GoogleStore.KeepPairsSql, ct, listId);
+        await tx.ExecAsync("delete from google_skipped where list_id = $1", ct, listId);
+        await tx.ExecAsync("delete from google_link where list_id = $1", ct, listId);
+        await tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", ct, listId);
+    }
+
+    /// <summary>The chosen list linked to the area, if any, is unlinked; for the deleting of an area, before the delete.</summary>
+    public static async ValueTask EndForAreaAsync(SqlTx tx, Guid user, Guid areaId, CancellationToken ct)
+    {
+        foreach (var list in await tx.QueryAsync("select id from google_list where user_id = $1 and area_id = $2 and chosen", r => r.GetGuid(0), ct, user, areaId))
+            await EndAsync(tx, user, list, areaId, ct);
+    }
+}
+
 /// <summary>Takes a list out of the sync. Nothing is deleted on either side: the items stay in Todo, the tasks stay in Google, the links end (the pairs are kept for a new link of the same list to the same area).</summary>
 [NoTool("Unlinking is the person's own decision.")]
 public sealed class UnlinkGoogleList : Service<Guid, None>
@@ -310,12 +332,7 @@ public sealed class UnlinkGoogleList : Service<Guid, None>
     {
         var list = await c.Tx.QueryAsync("select area_id from google_list where id = $2 and user_id = $1 and chosen", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, c.In);
         if (list.Count == 0) return Error.NotFound();
-        // what waits to be looked at stops; a delete that waits (the person deleted the item) stays and runs, so the task does not come back as a new item when the list is linked again
-        await c.Tx.ExecAsync("delete from google_outbox where user_id = $1 and op = 'upsert' and item_id in (select id from item where area_id = $2)", c.Ct, c.UserId, list[0]);
-        await c.Tx.ExecAsync(GoogleStore.KeepPairsSql, c.Ct, c.In);
-        await c.Tx.ExecAsync("delete from google_skipped where list_id = $1", c.Ct, c.In);
-        await c.Tx.ExecAsync("delete from google_link where list_id = $1", c.Ct, c.In);
-        await c.Tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", c.Ct, c.In);
+        await GoogleUnlinking.EndAsync(c.Tx, c.UserId, c.In, list[0], c.Ct);
         return new None();
     }
 }

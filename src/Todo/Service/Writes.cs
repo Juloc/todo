@@ -285,8 +285,12 @@ public sealed class DeleteArea : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "areas.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
-        await c.Tx.ExecAsync($"delete from area a where {Visible.Area} and a.id = $2", c.Ct, c.UserId, c.In) == 1 ? new None() : Error.NotFound();
+    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    {
+        // a Google list linked to the area is unlinked first (the one unlink: no delete is queued, the tasks stay at Google); only then the items lose their area
+        await Todo.Google.GoogleUnlinking.EndForAreaAsync(c.Tx, c.UserId, c.In, c.Ct);
+        return await c.Tx.ExecAsync($"delete from area a where {Visible.Area} and a.id = $2", c.Ct, c.UserId, c.In) == 1 ? new None() : Error.NotFound();
+    }
 }
 
 /// <summary>The write rules of items that are more than one statement (SVC-01: logic takes the transaction).</summary>

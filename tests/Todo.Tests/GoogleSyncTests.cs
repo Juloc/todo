@@ -579,6 +579,25 @@ public class GoogleSyncTests
     // ---- links ----
 
     [Fact]
+    public async Task Deleting_a_linked_area_only_ends_the_link_and_deletes_no_task_at_Google()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        await w.ItemAsync(w.Anna.Id, area, "One");
+        await w.ItemAsync(w.Anna.Id, area, "Two");
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(2, list.Tasks.Count(t => !t.Deleted));
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<DeleteArea>(), area)).Ok);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_outbox where op = 'delete'"));
+        Assert.Equal(2, list.Tasks.Count(t => !t.Deleted));                                                                      // the tasks stay at Google
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where chosen"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link"));
+        Assert.Equal(2, await w.CountAsync("select count(*) from item where owner_id = $1 and area_id is null", w.Anna.Id));    // the items stay, without an area
+    }
+
+
+    [Fact]
     public async Task Unlinking_and_linking_the_same_list_to_the_same_area_again_makes_nothing_twice()
     {
         var (w, area, list) = await LinkedAsync();

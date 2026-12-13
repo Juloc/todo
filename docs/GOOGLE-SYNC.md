@@ -62,6 +62,8 @@ A **link** joins one Google list to one **private area of the person** (`google_
 
 **New on one side.** A Google task with no link becomes a new private item in the linked area (a pull). An item in a linked area with no link becomes a task (a push: insert, then the link row with the id Google answered). Two inserts of one pushed item cannot happen: the outbox row is unique per item and the worker inserts the link in the same transaction as it takes the row's result (a crash between the call and the link leaves a duplicate in Google, never in Todo; the next sync sees the unlinked task and imports it as a new item. The API has no idempotency key, so this window cannot be closed; it is accepted and not tested).
 
+**Deleting a linked area.** Deleting the area of a linked list first unlinks the list the same way (the one code path of the unlink), then deletes the area: the tasks stay at Google, no delete is queued for the items, the list is no longer chosen, and the items stay in Todo without an area. The kept pairs are as after an unlink.
+
 **Unlink and link again.** An unlink deletes nothing at either side and ends the links, but keeps the pairs (`google_unlinked`: item, Google's task id, the agreed hashes; no text) and the deletes that still wait in the outbox. Linking the same Google list to the same area again takes the pairs up (items that are still the person's, in the area, not dropped or binned), so the first pull decides each pair by its fingerprint and makes no second item and no second task. Pairs of another area or another list are not reused. A disconnect, a forget or another account drops the kept pairs with the rest; connecting again starts as a first link.
 
 ## 3. The sync state per person
