@@ -82,20 +82,6 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         if (late) h.Close(Tag.Span);
     }
 
-    /// <summary>The state in words (UI-18): done today, late, due today, planned, no day, paused.</summary>
-    internal static void State(ref Html h, ItemRow r, DateOnly today)
-    {
-        switch (ListItems.Rank(r, today))
-        {
-            case 5: StateTag.Write(ref h, "ok", "today.state.done", icon: Ic.CheckCircle); break;
-            case 0: StateTag.Write(ref h, "blocked", "items.state.late", icon: Ic.Alert); break;
-            case 1: StateTag.Write(ref h, "waiting", "items.state.today", icon: Ic.Clock); break;
-            case 2: StateTag.Write(ref h, "ok", "items.state.planned", icon: Ic.Calendar); break;
-            case 4: StateTag.Write(ref h, "hidden", "items.state.paused", icon: Ic.Pause); break;
-            default: StateTag.Write(ref h, "ok", "items.state.open", icon: Ic.CheckCircle); break;
-        }
-    }
-
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("items.write");
