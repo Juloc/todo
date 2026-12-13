@@ -252,7 +252,7 @@ public class AiTests
         var round = k.App.Services.GetRequiredService<WeekCardRound>();
         await round.RunAsync(DateTimeOffset.UtcNow, Ct);
         await round.RunAsync(DateTimeOffset.UtcNow, Ct);
-        await round.RunAsync(DateTimeOffset.UtcNow.AddHours(5), Ct);
+        await round.RunAsync(DateTimeOffset.UtcNow.AddMinutes(5), Ct);
         Assert.Equal(2L, await CountAsync(k, "select count(*) from ai_week_card"));
         Assert.Equal(2, w.Ai.Asked.Count);                                                          // once per person, however many rounds
         var annas = w.Ai.Asked.Single(a => !a.Text.Contains("Private matter of Ben"));

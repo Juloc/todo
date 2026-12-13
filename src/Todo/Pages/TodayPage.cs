@@ -65,17 +65,17 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         if (_added is not null) main.Add(_added);
         if (_canWrite) main.Add(new TickInPlace());
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
-        var groups = new List<IComponent>();
-        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, groups.Count == 0, _labels)); }
+        var groups = new List<TableGroup<TodayRow>>();
+        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows)); }
         Add("today.g.late", late);
         Add(isToday ? "today.g.today" : "today.g.day", due);
         Add("today.g.done", done);
         // what is another person's turn stays on the page as a group of the table: nothing of the household is hidden (owner, 2026-12-04)
         Add("today.others", _view.Others);
-        if (groups.Count == 0)
-            groups.Add(new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
-                _canWrite ? "/items/new" : null, "items.new"));
-        main.Add(new El(Tag.Div, [.. groups]).Class("today-groups"));
+        IComponent body = groups.Count > 0 ? TodayTable.Groups(groups, _view.Today, _view.Day, _next, _labels) :
+            new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
+                _canWrite ? "/items/new" : null, "items.new");
+        main.Add(new El(Tag.Div, body).Class("today-groups"));
         // slice C: the next seven days folded to one line under the day's groups, a link to Demnächst; the menu's counts come from TodoBadges (set in Load)
         if (isToday) main.Add(new El(Tag.A, new Icon(Ic.Clock), new Say("up.folded", ("n", N(_view.Ahead)))).Class("up-folded").Set(Attr.Href, "/upcoming"));
 

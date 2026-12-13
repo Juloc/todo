@@ -3,9 +3,6 @@ using Todo.Data;
 
 namespace Todo.Components;
 
-// STOPGAP for the base (CODE-07): the base's Table has groups whose title is a plain string, so an app cannot give a group a title that is a text key (language). Today therefore writes ONE Table per group (late,
-// due, done, for others) inside one card; the later tables hide their header row and share the columns' widths (app.css, ".today-groups"), so the group heads are text keys. Told to the base chief chat: TableGroup wants a TitleKey.
-
 /// <summary>The columns of Today as an explorer table (UI rule A11, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
 internal static class TodayTable
 {
@@ -78,16 +75,22 @@ internal static class TodayTable
         h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); Icon.Write(ref h, Ic.Globe); h.Text("Google"); h.Close(Tag.Span);
     }
 
-    /// <summary>One group: its head (the name and the count) and its table. Only the first table shows its column heads (<paramref name="first"/>).</summary>
-    public static IComponent Group(string titleKey, TodayRow[] rows, DateOnly today, DateOnly day, string next, bool first, RowLabels? labels = null) =>
-        new El(Tag.Section,
-            new El(Tag.Div, new El(Tag.Span, new T(titleKey)), new El(Tag.Span, new Text(rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))).Class("count")).Class("today-group-head"),
-            new Table<TodayRow>(rows, Columns(today, day, next, labels), "today.empty.title")
-            {
-                LabelKey = titleKey,
-                Explorer = true,
-                Key = "today",
-            }).Class("today-group").Class(first ? "first" : "later").Class(titleKey == "today.g.late" ? "late" : "plain");
+    /// <summary>One group of Today's table: its head is the name in the person's language (a text key; the late group's is marked) and the base's count (<c>TableGroup.Head</c>, decision 600).</summary>
+    public static TableGroup<TodayRow> Group(string titleKey, TodayRow[] rows)
+    {
+        var head = new El(Tag.Span, new T(titleKey));
+        if (titleKey == "today.g.late") head.Class("late");
+        return new TableGroup<TodayRow>(titleKey, rows) { Head = head, Count = rows.Length };
+    }
+
+    /// <summary>The groups of Today as ONE table (late, due, done, for others), each a folding block with its head; the column heads show once.</summary>
+    public static IComponent Groups(IReadOnlyList<TableGroup<TodayRow>> groups, DateOnly today, DateOnly day, string next, RowLabels? labels = null) =>
+        new Table<TodayRow>(new TableGroups<TodayRow>(groups), Columns(today, day, next, labels), "today.empty.title")
+        {
+            LabelKey = "today.title",
+            Explorer = true,
+            Key = "today",
+        };
 }
 
 /// <summary>The line under the title: the day in words, then how many are open and late ("Tue 8 Dec · 5 open, 2 late").</summary>

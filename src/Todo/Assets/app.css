@@ -23,6 +23,7 @@
 .today-group .table-panel.t-explorer, b-table.t-explorer { border-radius: 0; background: none; box-shadow: none; }
 .today-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 16px 18px 6px; font-size: 13px; font-weight: 600; color: var(--accent-ink); }
 .today-group.late .today-group-head { color: var(--danger); }
+.today-groups .t-gname .late { color: var(--danger); }
 .today-group-head .count { color: var(--text-3); font-weight: 500; }
 .today-group.later .table.rich thead th { height: 0; padding-block: 0; font-size: 0; line-height: 0; overflow: hidden; }
 .tick-cell { display: flex; align-items: flex-start; gap: 14px; min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
