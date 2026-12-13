@@ -12,7 +12,7 @@ namespace Todo.Pages;
 // PERF-04: the form lists areas, people and labels, one more trip than the default
 [Budget(Trips = 4)]
 [Page("/items/new", "items.write")]
-public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, SaveItem save, ReadAiChoice aiChoice, Zones zones, TimeProvider time) : Page
+public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels labels, SetItemLabels setLabels, CheckItemLabels checkLabels, SaveItem save, ReadAiChoice aiChoice, Zones zones, TimeProvider time) : Page
 {
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
@@ -41,10 +41,13 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        // the labels are checked before the item is saved: a refused label is a field error with nothing saved, so saving again never makes a second item
+        var chosen = ItemForm.ReadLabels(form);
+        if (chosen is { Length: > 0 } && await c.Run(checkLabels, new LabelsCheckInput(chosen)) is { Ok: false } refused) return PageResult.From(refused.Error!);
         var result = await c.Run(save, ItemForm.Read(form, null, 0, Days.Today(zones, c.Caller!, time)));
         if (!result.Ok) return PageResult.From(result.Error!);
         var at = "/items/" + result.Value.ToString("D");
-        if (ItemForm.ReadLabels(form) is { } chosen && chosen.Length > 0 && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
+        if (chosen is { Length: > 0 } && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         // milestone 5: an item saved without an area or without a size gets both proposed, when the person's switch is on and the AI can be used (never an error: the page there says what it can)
         if (string.IsNullOrEmpty(form.Get("area")) || string.IsNullOrEmpty(form.Get("minutes")))
             if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Redirect(at + "/fill-ai?auto=1", "hint.saved");
@@ -116,7 +119,8 @@ internal static class ItemForm
     private static readonly Choice[] Kinds = [new("task", "kind.task", Ic.CheckCircle), new("chore", "kind.chore", Ic.Refresh), new("list", "kind.list", Ic.List), new("project", "kind.project", Ic.Folder)];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
-    private static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
+    /// <summary>The five day buttons, one list for the item form and the bulk "Move" dialog.</summary>
+    internal static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>The kind an item is, as the form names it.</summary>

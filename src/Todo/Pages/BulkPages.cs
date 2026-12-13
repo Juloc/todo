@@ -48,7 +48,13 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
             var deleted = await c.Run(delete, new BulkInput(ids));
             if (!deleted.Ok) return PageResult.From(deleted.Error!);
             var to = Back.Path(form.Get("next"), "/items");
-            return deleted.Value.Changed == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, deleted.Value.Changed == 1 ? "hint.deleted" : "hint.deleted_n", [("n", deleted.Value.Changed)], Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to), deleted.Value.Changed == 1 && ids.Length == 1 ? new HintItem("item", ids[0]) : null);
+            var gone = deleted.Value.Changed;
+            var skipped = deleted.Value.Skipped;
+            // what was left alone is said: rows the person may not remove (another person's private item shared with them) are no silent no-op
+            if (gone == 0) return skipped == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, skipped == 1 ? "hint.skipped_one" : "hint.skipped", [("n", skipped)]);
+            var undo = Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to);
+            if (skipped > 0) return PageResult.Redirect(to, "hint.deleted_skipped", [("n", gone), ("skipped", skipped)], undo);
+            return PageResult.Redirect(to, gone == 1 ? "hint.deleted" : "hint.deleted_n", [("n", gone)], undo, gone == 1 && ids.Length == 1 ? new HintItem("item", ids[0]) : null);
         }
         if (act is not ("move" or "area" or "person")) return PageResult.Redirect("/items");
         return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))));
@@ -57,13 +63,11 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
 
 /// <summary>
 /// The question of a bulk act that needs one (move to a day, put into an area, give to a person): a small dialog over the list. It stands at its own address, so a single item's menu opens it too (<c>?id=</c> with one id).
-/// The post names the ids again, so the dialog and the list never differ. Another person's private item is never touched (every service names the visibility, DATA-03).
+/// The post names the ids again, in its hidden fields and in the form's address, so an answer that shows the dialog again (a field error) loads the same ids. Another person's private item is never touched (every service names the visibility, DATA-03).
 /// </summary>
 [Page("/items/bulk/{act}", "items.write")]
 public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, Zones zones, TimeProvider time) : Page
 {
-    private static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
-
     private string _act = "";
     private Guid[] _ids = [];
     private AreaRow[] _areas = [];
@@ -111,7 +115,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         {
             case "move":
                 fields.Insert(0, new El(Tag.Div,
-                    new FormSegmented("dayq", "form.day", Form, DayChoices, "today"),
+                    new FormSegmented("dayq", "form.day", Form, ItemForm.DayChoices, "today"),
                     new El(Tag.Div, new FormControl("day", "form.day.pick", Form, ControlKind.Date, start: "")).Class("day-date")).Class("stack").Class("day-choice").Class("bulk-day"));
                 break;
             case "area":
@@ -128,7 +132,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         }
         var title = "bulk." + _act + "_title";
         page.Title(title).AddDialog(new DialogCard(title, "/items",
-            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act, [.. fields]) { Id = id, Layout = "stack" }],
+            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))), [.. fields]) { Id = id, Layout = "stack" }],
             [], [new LinkButton("/items", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
     }
 }

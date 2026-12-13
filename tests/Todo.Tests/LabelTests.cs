@@ -40,6 +40,23 @@ public class LabelTests
     private static async Task<long> CountAsync(AppKit kit, string sql, params object?[] args) => (long)(await kit.SqlAsync(sql, args))!;
 
     [Fact]
+    public async Task A_refused_label_on_a_new_item_is_a_field_error_with_nothing_saved()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var bens = await LabelAsync(k, w.Ben.Id, "Bens only");
+        var title = "Label check";
+        var refused = await k.PostAsync("/items/new", w.Anna.Token, ("kind", "task"), ("title", title), ("whose", "household"), ("labels_set", "1"), ("labels", bens.ToString()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where title = $1", title));
+
+        // saving again without the refused label makes exactly one item
+        var again = await k.PostAsync("/items/new", w.Anna.Token, ("kind", "task"), ("title", title), ("whose", "household"), ("labels_set", "1"));
+        Assert.Equal(HttpStatusCode.SeeOther, again.StatusCode);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = $1", title));
+    }
+
+    [Fact]
     public async Task The_edit_dialog_of_a_label_and_of_an_area_has_its_own_form_id_so_its_save_never_meets_the_add_form_under_it()
     {
         // the dialog is put into the page it opens over (base DialogHost); a button names its form by id, so two forms with one id sent "Save" to the add form (13 Dec)

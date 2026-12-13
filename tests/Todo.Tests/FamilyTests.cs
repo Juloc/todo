@@ -366,7 +366,7 @@ public class FamilyTests
         var k = w.Kit;
         var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
         var later = DateTime.UtcNow.AddDays(5).ToString("yyyy-MM-dd");
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("who", w.Cleo.Id.ToString()), ("from", today), ("to", later))).StatusCode);       // Ben marks Cleo
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("user", w.Cleo.Id.ToString()), ("from", today), ("to", later))).StatusCode);       // Ben marks Cleo
         Assert.Equal(1L, await CountAsync(k, "select count(*) from person_away where user_id = $1", w.Cleo.Id));
         Assert.Contains("cleo", await PageAsync(w, "/settings/away", w.Anna.Token));
         var id = await k.SqlAsync("select id from person_away limit 1");
@@ -374,12 +374,15 @@ public class FamilyTests
         Assert.Equal(0L, await CountAsync(k, "select count(*) from person_away"));
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/settings/away/{Guid.NewGuid()}/delete", w.Anna.Token)).StatusCode);
 
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("who", w.Cleo.Id.ToString()), ("from", later), ("to", today))).StatusCode);            // from after to
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("who", w.Cleo.Id.ToString()), ("from", "2020-01-01"), ("to", "2020-01-05"))).StatusCode); // over already
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("who", Guid.NewGuid().ToString()), ("from", today), ("to", later))).StatusCode);       // nobody
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("user", w.Cleo.Id.ToString()), ("from", later), ("to", today))).StatusCode);            // from after to
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("user", w.Cleo.Id.ToString()), ("from", "2020-01-01"), ("to", "2020-01-05"))).StatusCode); // over already
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("user", Guid.NewGuid().ToString()), ("from", today), ("to", later))).StatusCode);       // nobody
         var blocked = await k.AddPersonAsync("erin", "member");
         await k.SqlAsync("update users set state = 'blocked' where id = $1", blocked.Id);
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/away", w.Ben.Token, ("who", blocked.Id.ToString()), ("from", today), ("to", later))).StatusCode);
+        // the service's field is the form's control, so the refusal stands at the select (pages-4)
+        var refused = await k.PostAsync("/settings/away", w.Ben.Token, ("user", blocked.Id.ToString()), ("from", today), ("to", later));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("field-error", await refused.Content.ReadAsStringAsync());
         Assert.Equal(0L, await CountAsync(k, "select count(*) from person_away"));
     }
 

@@ -45,7 +45,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         var to = Days.Parse(form.Get("to"));
         if (from is null) fields["from"] = Validator.Required;
         if (to is null) fields["to"] = Validator.Required;
-        if (!Guid.TryParse(form.Get("who"), out var who)) fields["who"] = Validator.Required;
+        if (!Guid.TryParse(form.Get("user"), out var who)) fields["user"] = Validator.Required;       // "user" is the service's field too (SaveAway), so its errors land on this control
         if (fields.Count > 0) return PageResult.From(new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", fields));
         var result = await c.Run(save, new AwayInput(who, from!.Value, to!.Value));
         return result.Ok ? PageResult.Redirect("/settings/away", "hint.away_saved") : PageResult.From(result.Error!);
@@ -111,7 +111,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
             Empty = new EmptyState("plane", "away.empty.title", "away.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/away"),
             Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-            Actions = _canWrite ? static (ref Html h, AwayRow a) => RowAction.Post(ref h, "/settings/away/", a.Id, "/delete", "areas.remove_row", Ic.Trash, RowKind.Main, "do", "1", "/settings/away") : null,
+            Actions = _canWrite ? static (ref Html h, AwayRow a) => RowAction.Post(ref h, "/settings/away/", a.Id, "/delete", "away.remove", Ic.Trash, RowKind.Main, "do", "1", "/settings/away") : null,
         });
         if (_rota.Rows.Length > 0)
         {
@@ -125,7 +125,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_people[k].Id.ToString("D"), "form.person_name", null, _people[k].Name);
         var today = Days.Text(_away.Today);
         page.Add(new Card("away.new", new Form("/settings/away",
-            new FormSelect("who", "away.who", Form, choices, _me.ToString("D")),
+            new FormSelect("user", "away.who", Form, choices, _me.ToString("D")),
             new FormControl("from", "away.from", Form, ControlKind.Date, start: today).Required(),
             new FormControl("to", "away.to", Form, ControlKind.Date, start: today).Required()) { Id = "away-form" }));
         // one save per area, in the pill (UI-26)
