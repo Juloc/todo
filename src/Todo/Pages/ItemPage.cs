@@ -64,7 +64,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
             }
             else if (item.Holds is null)
                 acts.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
-            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
+            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
         }
         if (acts.Count > 0) left.Add(new El(Tag.Div, [.. acts]).Class("item-bar"));
         var right = new List<IComponent>();

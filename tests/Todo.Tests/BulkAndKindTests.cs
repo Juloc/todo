@@ -132,4 +132,47 @@ public class BulkAndKindTests
         Assert.Equal(HttpStatusCode.SeeOther, edit.StatusCode);
         Assert.Equal("3/-/false/-/false", await kit.SqlAsync(row));
     }
+
+    [Fact]
+    public async Task Move_and_bulk_acts_lead_back_to_where_the_person_was_and_a_foreign_next_leads_to_All()
+    {
+        var (kit, anna, _) = await StartAsync();
+        await using var _ = kit;
+        var mine = await ItemAsync(kit, anna.Id, "Anna's own");
+
+        // the item page's Move link carries the item page itself
+        var page = await (await kit.Client.SendAsync(kit.Get($"/items/{mine}", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains($"/items/bulk/move?id={mine}&amp;next=%2Fitems%2F{mine}", page);
+
+        var onItem = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", "2030-01-01"), ("next", $"/items/{mine}"));
+        Assert.Equal(HttpStatusCode.SeeOther, onItem.StatusCode);
+        Assert.Equal($"/items/{mine}", onItem.Headers.Location!.OriginalString);
+
+        var filtered = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", "2030-01-02"), ("next", "/items?kind=chore"));
+        Assert.Equal("/items?kind=chore", filtered.Headers.Location!.OriginalString);
+        var done = await kit.PostAsync("/items/bulk", anna.Token, ("do", "done"), ("id", mine.ToString()), ("next", "/items?kind=chore"));
+        Assert.Equal("/items?kind=chore", done.Headers.Location!.OriginalString);
+        var ask = await kit.PostAsync("/items/bulk", anna.Token, ("do", "area"), ("id", mine.ToString()), ("next", "/items?kind=chore"));
+        Assert.Equal($"/items/bulk/area?id={mine}&next=" + Uri.EscapeDataString("/items?kind=chore"), ask.Headers.Location!.OriginalString);
+
+        var foreign = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", "2030-01-03"), ("next", "https://evil.example"));
+        Assert.Equal("/items", foreign.Headers.Location!.OriginalString);
+        var foreignBar = await kit.PostAsync("/items/bulk", anna.Token, ("do", "done"), ("id", mine.ToString()), ("next", "https://evil.example"));
+        Assert.Equal("/items", foreignBar.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task A_capture_from_All_stays_on_All_and_shows_the_new_item()
+    {
+        var (kit, anna, _) = await StartAsync();
+        await using var _ = kit;
+
+        var capture = await kit.PostAsync("/capture", anna.Token, ("text", "Take out the bins tomorrow 18:00"), ("next", "/items"));
+        Assert.Equal(HttpStatusCode.SeeOther, capture.StatusCode);
+        var to = capture.Headers.Location!.OriginalString;
+        Assert.StartsWith("/items?added=", to);
+        var all = await kit.Client.SendAsync(kit.Get(to, anna.Token));
+        Assert.Equal(HttpStatusCode.OK, all.StatusCode);
+        Assert.Contains("Take out the bins", await all.Content.ReadAsStringAsync());
+    }
 }

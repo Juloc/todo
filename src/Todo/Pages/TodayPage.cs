@@ -24,9 +24,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
     private CaptureWords _words = CaptureWords.None;
     private string _next = "/";
     private AiToday _ai = new(false, null);
-    private ItemRow? _added;               // ?added=<id>: the item the capture line just made, for the line under the field
-    private DateOnly _addedToday;
-    private bool _addedAsked;
+    private IComponent? _added;            // ?added=<id>: the item the capture line just made, for the line under the field
     private RowLabels _labels = RowLabels.None;
 
     public override async ValueTask Load(PageContext c)
@@ -42,11 +40,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
         // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
         if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
-        if (_canWrite && c.QueryGuid("added") is { } addedId)
-        {
-            _addedAsked = true;
-            if (await c.Run(readRow, addedId) is { Ok: true } row && row.Value.Items.Items.Count > 0) { _added = row.Value.Items.Items[0]; _addedToday = row.Value.Today; }
-        }
+        if (_canWrite) _added = await CapturedLine.Read(c, readRow);
     }
 
     private static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -68,8 +62,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         var main = new List<IComponent>();
         main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line"));
         if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }
-        if (_added is { } added) main.Add(new CapturedLine(added, _addedToday));
-        else if (_addedAsked) main.Add(new Toast(new T("hint.captured")));
+        if (_added is not null) main.Add(_added);
         if (_canWrite) main.Add(new TickInPlace());
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<IComponent>();
