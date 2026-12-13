@@ -132,6 +132,19 @@ public sealed class SetItemLabels : Service<ItemLabelsInput, None>
         await Labels.SetAsync(c.Tx, c.UserId, c.In.Item, c.In.Labels, c.Ct) is { } problem ? problem : new None();
 }
 
+/// <summary>The labels a new item is to carry, checked before the item is saved (review itempages-5).</summary>
+public sealed record LabelsCheckInput(Guid[] Labels);
+
+/// <summary>Checks labels for a new item before it is saved, by the same rule <see cref="SetItemLabels"/> applies: at most <see cref="Labels.PerItem"/>, each one the person may use. Writes nothing.</summary>
+[NoTool("the item form checks its labels before it saves the item")]
+public sealed class CheckItemLabels : Service<LabelsCheckInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override async ValueTask<Result<None>> Run(Call<LabelsCheckInput> c) =>
+        await Labels.CheckAsync(c.Tx, c.UserId, c.In.Labels, c.Ct) is { } problem ? problem : new None();
+}
+
 /// <summary>The write rule of an item's labels (SVC-01: logic takes the transaction).</summary>
 internal static class Labels
 {
