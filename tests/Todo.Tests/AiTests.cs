@@ -340,6 +340,22 @@ public class AiTests
     }
 
     [Fact]
+    public async Task A_wrong_field_on_taking_the_fill_shows_the_two_fields_again_with_what_was_posted()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title) values ($1, 'Mow the lawn')", item);
+        var r = await k.PostAsync($"/items/{item}/fill-ai", w.Anna.Token, ("step", "take"), ("needs_area", "1"), ("needs_minutes", "1"), ("minutes", "9999"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+        var body = await BodyAsync(r);
+        Assert.Contains("name=\"minutes\"", body);
+        Assert.Contains("9999", body);
+        Assert.Contains("name=\"area\"", body);
+        Assert.DoesNotContain("name=\"step\" value=\"ask\"", body);          // not the ask card
+    }
+
+    [Fact]
     public async Task A_person_who_switched_the_card_off_gets_none_and_the_switches_are_their_own()
     {
         await using var w = await StartAsync();

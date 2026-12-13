@@ -201,7 +201,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
 /// here without it and asks only on the button. "Take over" saves the two fields as they stand and only where the item still has none.
 /// </summary>
 [Page("/items/{id:guid}/fill-ai", "items.write", MaxBody = 4096)]
-public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFill apply) : Page
+public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
 {
     private bool _available = true, _posted;
     private Guid _item;
@@ -229,7 +229,14 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         {
             var minutes = int.TryParse(form.Get("minutes"), NumberStyles.None, CultureInfo.InvariantCulture, out var m) ? m : (int?)null;
             var made = await c.Run(apply, new ApplyFillInput(_item, Guid.TryParse(form.Get("area"), out var a) ? a : null, minutes));
-            return made.Ok ? PageResult.Redirect("/items/" + _item.ToString("D"), "hint.saved") : PageResult.From(made.Error!);
+            if (made.Ok) return PageResult.Redirect("/items/" + _item.ToString("D"), "hint.saved");
+            if (made.Error!.Fields is null) return PageResult.From(made.Error!);
+            // a wrong field: the two fields show again with what was posted (the fields that were there are named by the hidden values; the areas are read again, no call to the AI)
+            var areas = await c.Run(listAreas, new None());
+            var household = form.Get("household") == "1";
+            _s = new FillSuggestion(_item, "", null, null, form.Get("needs_area") == "1", form.Get("needs_minutes") == "1",
+                areas.Ok ? [.. areas.Value.Where(a => a.Household || !household).Select(a => new AiArea(a.Id, a.Name, a.Icon, a.Household))] : []);
+            return PageResult.Again(made.Error!);
         }
         var result = await c.Run(propose, _item);
         if (!result.Ok) return AiBits.Failed(result.Error!);
@@ -252,6 +259,9 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         if (_s.NeedsArea) fields.Add(new FormSelect("area", "form.area", Form, AiBits.AreaChoices(_s.Areas), _s.AreaId?.ToString("D") ?? ""));
         if (_s.NeedsMinutes) fields.Add(new FormControl("minutes", "form.minutes", Form, ControlKind.Number, start: _s.Minutes is { } m ? AiBits.Num(m) : "").Range("1", "600"));
         fields.Add(new HiddenField("step", "take"));
+        fields.Add(new HiddenField("needs_area", _s.NeedsArea ? "1" : "0"));
+        fields.Add(new HiddenField("needs_minutes", _s.NeedsMinutes ? "1" : "0"));
+        fields.Add(new HiddenField("household", _s.Areas.Length > 0 && _s.Areas.All(a => a.Household) ? "1" : "0"));          // only to name the same areas again after a wrong field
         fields.Add(new El(Tag.Div, new LinkButton(back, "tai.fill.skip", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tai.take", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster"));
         page.Add(new Notice("info", new T("tai.proposal_hint")));
         page.Add(new Card("tai.fill.proposal", new Form(back + "/fill-ai", [.. fields])));
