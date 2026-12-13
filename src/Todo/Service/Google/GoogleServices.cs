@@ -73,13 +73,13 @@ public sealed class GoogleAccounts(NpgsqlDataSource db, GoogleStore store, Outsi
     }
 
     /// <summary>
-    /// Removes the client: every connection ends first, then the client goes.
-    /// STOPGAP (C-14): the base has no "remove a client" yet (<c>OutsideStore</c> only sets one), so the row is deleted here; the base chief is asked for it, and this line then calls the base.
+    /// Removes the client: every connection ends first (with Todo's own Google rows, which the base does not know), then the base's <see cref="OutsideStore.RemoveClientAsync"/> removes the client with what is left of its flows and connections
+    /// (their tokens queued for revoking), and Todo's file of return addresses goes.
     /// </summary>
     public async Task RemoveClientAsync(CancellationToken ct)
     {
         await ForgetEveryoneAsync(ct);
-        await db.ExecAsync("delete from outside_clients where provider = $1", ct, GoogleProvider.Name);
+        await outside.RemoveClientAsync(GoogleProvider.Name, ct);
         await db.ExecAsync("delete from google_client_file where id = 1", ct);
     }
 }

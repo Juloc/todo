@@ -27,4 +27,4 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Stopgaps for base (marked `stopgap for base`)
 
-Five, all sent to the base chief on 13 Dec; each goes when base tags its part: post-and-swap (`TickInPlace.cs/.js`), bottom sheet with quick add (`AddBar.cs`, `QuickAdd.js`, app.css `.qa`), table group with a rich title (`TodayTable.cs`), remove an outside client (`GoogleServices.cs`). The two-digit pill badge goes with base 2.0.1-dev.2 (branch `base-2.0.1`).
+Five, all sent to the base chief on 13 Dec; each goes when base tags its part: post-and-swap (`TickInPlace.cs/.js`), bottom sheet with quick add (`AddBar.cs`, `QuickAdd.js`, app.css `.qa`), table group with a rich title (`TodayTable.cs`). The two-digit pill badge goes with base 2.0.1-dev.2 (branch `base-2.0.1`).
