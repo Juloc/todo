@@ -37,8 +37,8 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
     public override void Define(PageBody page)
     {
         page.Title("inbox.title").Layout("stack");
-        var main = new List<IComponent> { new El(Tag.P, new T("inbox.sub")).Class("muted").Class("day-line") };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
+        var main = new List<IComponent> { new El(Tag.P, new T("inbox.sub")).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line") };
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Rows.Length > 0)
         {
             // an item here has no day: the rows' day column says "–" (day = today) and the state "planned" (a due day after that "today")
@@ -52,7 +52,7 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
                     LabelKey = "inbox.title",
                     Explorer = true,
                     Key = "inbox",
-                }).Class("today-group").Class("first").Class("plain")).Class("today-groups"));
+                }).Class("today-group").Class("first").Class("plain")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));

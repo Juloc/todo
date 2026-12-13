@@ -43,10 +43,10 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
         page.Title("up.title").Layout("stack");
         var main = new List<IComponent>
         {
-            new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line"),
+            new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"),
             new WeekStrip("up.week_label", Bits.Week(_view.Strip, "/upcoming")),
         };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var days = new List<IComponent>();
         for (var k = 0; k < _view.Days.Length; k++)
@@ -66,7 +66,7 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
             days.Add(new El(Tag.Section, [.. parts]).Class("up-day"));
         }
         if (days.Count == 0) days.Add(new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null));
-        main.Add(new El(Tag.Div, [.. days]).Class("up-days"));
+        main.Add(new El(Tag.Div, [.. days]).Class("up-days").Set(Swap.PartAttr, "up-days"));
         // the next window: this one's last day and one more
         main.Add(new El(Tag.P, new MoreDays(_view.Start.AddDays(UpcomingPlan.Span))).Class("up-more"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));

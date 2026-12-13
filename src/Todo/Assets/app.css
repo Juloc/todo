@@ -267,14 +267,9 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 /* ---------- slice B: the phone's top bar, the add bar and row, the item, the short form (docs/mockups/2026-12-11-daily-use-v3.html) ---------- */
 
 /* the add bar above the base's pill (phone) and the add row at the top of the list (wide) */
-.add-bar { position: fixed; z-index: 15; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 16px; background: var(--surface-2); color: var(--text-2); font-size: 15px; text-decoration: none; }
-.add-bar .plus { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); display: grid; place-items: center; }
-.add-bar .plus .icon { width: 16px; height: 16px; stroke-width: 2.5; }
-.today-wrap:has(.add-bar) { padding-bottom: 72px; }
 .add-row { display: none; }
 @media (min-width: 900px) {
-  .add-bar { display: none; }
-  .today-wrap:has(.add-bar) { padding-bottom: 0; }
+  .add-bar { display: none; }      /* the base's bar is a plain bar on a wide window; here the add row at the top of the list takes its place */
   .add-row { display: flex; align-items: center; gap: 10px; margin: 0 0 var(--s2); min-height: 40px; padding: 0 12px; border-radius: 6px; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--text) 12%, transparent); background: var(--surface); }
   .add-row > .icon { width: 18px; height: 18px; flex: none; color: var(--accent-ink); }
   .add-row form { flex: 1 1 auto; min-width: 0; margin: 0; }
@@ -323,7 +318,7 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 .form-more[open] > summary { margin-bottom: var(--s2); }
 .day-choice .mini .thumb { display: none; }
 .day-choice .mini > label > input:checked + span { background: var(--surface); box-shadow: var(--sh); }
-/* a tick in place swaps the rows: the browser must not move the page to keep "an anchor" in view (TickInPlace.js restores the place) */
+/* a tick in place swaps the rows: the browser must not move the page to keep "an anchor" in view (the base's swap restores the place) */
 body, .shell-main, .today-wrap { overflow-anchor: none; }
 .tick-button.static::before { flex: none; }
 
@@ -337,12 +332,8 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   @container t-table (min-width: 640px) { .tick-labels { display: inline-flex; flex: none; gap: 4px; } }
 }
 
-/* stopgap for base: the quick-add sheet (a bottom sheet; v3 ".qa"). A link to #quick-add shows it (:target), so without script it is a plain form; QuickAdd.js marks the words and fills the chips. A wide screen has the add row instead */
-.quick-sheet { display: none; }
+/* the quick-add sheet is the base's BottomSheet (kit.css: scrim, card, head); what is Todo's own is the form in its body and the words QuickAdd.js marks (v3 ".qa") */
 @media (max-width: 899px) {
-  .quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
-  .qa-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); }
-  .qa-card { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: 0 -6px 30px rgb(0 0 0 / 0.25); display: flex; flex-direction: column; }
   .qa-card form { display: flex; align-items: flex-end; gap: 10px; margin: 0; }
   .qa-card form .btn { flex: none; width: 44px; height: 44px; border-radius: 50%; padding: 0; justify-content: center; }
   .qa-field { position: relative; flex: 1 1 auto; min-width: 0; }
@@ -355,7 +346,6 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .qa-chips:empty { display: none; }
   .qa-chips .chip { cursor: pointer; font: inherit; font-size: 13px; }
   .qa-chips .chip .icon { width: 14px; height: 14px; }
-  body:has(.quick-sheet:target) { overflow: hidden; }
 }
 
 /* small fixes (docs/DECISIONS.md): Eingang has no day line, so its first row sat directly under the top bar; the five day buttons of the form wrapped inside a word at 375 px (the base's segmented control flows in columns) */

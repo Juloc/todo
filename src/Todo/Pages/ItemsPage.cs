@@ -56,7 +56,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(TodayTable.Priority(r.Priority));
         Bits.RowId(ref h, r.Id);
         (string Name, string Value)[] title = [("title", r.Title)];
-        if (canWrite && !done && !r.Paused && r.Holds is null) TickButton.Write(ref h, "/items/" + r.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)]);
+        if (canWrite && !done && !r.Paused && r.Holds is null) TickButton.Write(ref h, "/items/" + r.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)], Swaps.All);
         else { h.Open(Tag.Span); h.Class("tick-button"u8); h.Class("static"u8); if (done) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
         h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", r.Id, from);
         h.Open(Tag.Span); h.Class("tick-title"u8); if (done) h.Class("done"u8); h.Text(r.Title); h.Close(Tag.Span);
@@ -169,9 +169,9 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         var shown = new El(Tag.Div,
             new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
-        if (_canWrite) { page.Add(new TickInPlace()); page.Add(new AddBar(back, _words)); }      // a phone: the add bar above the pill as on Today (F09), leading back here with the new item shown; a wide screen hides it and keeps the pill's New
+        if (_canWrite) { page.Add(new QuickAdd(back, _words)); }      // a phone: the add bar above the pill as on Today (F09), leading back here with the new item shown; a wide screen hides it and keeps the pill's New
         if (_added is not null) page.Add(_added);
-        page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
+        page.Add(new SwapPart("items-list", new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
         {
             LabelKey = "items.title",
             Explorer = true,
@@ -182,7 +182,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             Sort = new TableSort(_sort.Key, _sort.Descending, Address(_kind, _area, null, withSort: false)),
             RowMenu = _canWrite ? MenuWrite(back) : MenuRead,
             Selection = _canWrite ? choose : null,
-        });
+        }));
         if (_canWrite && _list.Items.Items.Count > 0)
             page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });
     }
@@ -194,6 +194,6 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         // under a filter the head counts what is shown ("2 of 21"), not all (F33)
         var narrowed = HeadCount.Narrowed(_area is not null, _label is not null, _kind is not null, _query.Length > 0);
         var say = narrowed ? new Say("items.summary_of", ("shown", HeadCount.Shown(_list.Items.Items.Count, _list.Items.Next is not null)), ("n", n), ("late", l)) : new Say("items.summary", ("n", n), ("late", l));
-        page.Add(new El(Tag.P, say).Class("muted").Class("day-line"));
+        page.Add(new El(Tag.P, say).Class("muted").Class("day-line").Set(Swap.PartAttr, "items-sum"));
     }
 }

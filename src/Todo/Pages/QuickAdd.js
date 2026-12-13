@@ -1,7 +1,15 @@
-// stopgap for base: the quick-add sheet of a phone (v3 ".qa"): the words the line names are marked in the field, and the chips under it (day, priority, area) show them and set them (CODE-07; see docs/ARCHITECTURE.md).
-// The markup is the plain form of AddBar.cs, shown by :target; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
+// Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, and the chips under it (day, priority, area) show them and set them. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
+// The markup is the plain form of QuickAdd.cs; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
 // it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
+// a capture leaves ?added=<id> in the address for the line under the field; a reload must not show it again
+if (new URL(location.href).searchParams.has('added')) {
+  const url = new URL(location.href);
+  url.searchParams.delete('added');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
+
 const sheet = document.getElementById('quick-add');
+const data = sheet?.querySelector('.qa-data');
 // F24: the same rules colour the words in the wide add row (the field of `.add-row`); its words come from the sheet's data (both are on the page), so there is one copy of the token rules
 const rowInput = document.querySelector('.add-row input[name="text"]');
 const input = sheet?.querySelector('.qa-input');
@@ -9,8 +17,8 @@ const form = input?.form;
 const chipsEl = sheet?.querySelector('.qa-chips');
 function attach(input, chipsEl, wide) {
   let vocab = { a: [], l: [], p: [] };
-  try { vocab = { a: [], l: [], p: [], ...JSON.parse(sheet.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
-  const T = (k, d) => sheet.dataset[k] || d;
+  try { vocab = { a: [], l: [], p: [], ...JSON.parse(data?.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
+  const T = (k, d) => data?.dataset[k] || d;
   const tToday = T('tToday', 'today'), tTomorrow = T('tTomorrow', 'tomorrow');
 
   const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
@@ -200,10 +208,6 @@ function attach(input, chipsEl, wide) {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
     });
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && location.hash === '#quick-add') location.hash = ''; });
-    const focus = () => { if (location.hash === '#quick-add') requestAnimationFrame(() => input.focus()); };
-    addEventListener('hashchange', focus);
-    focus();
   }
   paint();
 }

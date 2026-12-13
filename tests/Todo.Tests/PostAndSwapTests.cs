@@ -3,9 +3,24 @@ using Todo.Logic;
 
 namespace Todo.Tests;
 
-/// <summary>The line after a capture (pure), and the tick post that works without script: it redirects to the row's place, as it always did (PAGE-01).</summary>
-public class TickInPlaceTests
+/// <summary>The line after a capture (pure), and the base's post and swap on Today and All: the tick forms name the parts, the pages carry them, the sheet stands outside them; the tick post works without script: it redirects to the row's place, as it always did (PAGE-01).</summary>
+public class PostAndSwapTests
 {
+    /// <summary>Whether the first <paramref name="marker"/> stands inside an element that carries <c>data-swap</c> (a rough count of open and close tags of divs, asides and paragraphs is not needed: the parts here are the last of their line, so it is enough that the sheet comes after none that is still open).</summary>
+    private static bool InsidePart(string html, string marker)
+    {
+        var at = html.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(at > 0, marker + " is on the page");
+        var depth = new Stack<bool>();
+        foreach (var m in System.Text.RegularExpressions.Regex.Matches(html[..at], @"<(/?)(div|aside|p|section)\b([^>]*)>"))
+        {
+            var g = ((System.Text.RegularExpressions.Match)m).Groups;
+            if (g[1].Value == "/") { if (depth.Count > 0) depth.Pop(); }
+            else depth.Push(g[3].Value.Contains("data-swap=", StringComparison.Ordinal));
+        }
+        return depth.Contains(true);
+    }
+
     [Fact]
     public void The_capture_line_names_the_title_the_day_the_time_and_the_area_that_exist()
     {
@@ -36,12 +51,19 @@ public class TickInPlaceTests
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("Take out the bins · ", html);
-        Assert.Contains("TickInPlace.js", html);
-        // the parts the script swaps are on the pages it runs on
-        foreach (var part in new[] { "today-groups", "today-side", "day-line" }) Assert.Contains(part, html);
+        // the tick forms say which parts they swap, and the parts are on the page (the names are the same on every load)
+        Assert.Contains("<b-swap data-parts=\"today-groups today-side day-line up-days\">", html);
+        foreach (var part in new[] { "today-groups", "today-side", "day-line" }) Assert.Contains($"data-swap=\"{part}\"", html);
+        // the sheet is the base's and stands outside every swapped part
+        Assert.Contains("<b-sheet", html);
+        Assert.Contains("href=\"#quick-add\"", html);
+        Assert.Contains("QuickAdd.js", html);
+        Assert.False(InsidePart(html, "<b-sheet"), "the sheet must not sit inside a swapped part");
         var all = await (await kit.Client.SendAsync(kit.Get("/items", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("TickInPlace.js", all);
+        Assert.Contains("data-parts=\"items-sum items-list\"", all);
+        Assert.Contains("data-swap=\"items-list\"", all);
         Assert.Contains("<b-table", all);
+        Assert.False(InsidePart(all, "<b-sheet"), "the sheet must not sit inside a swapped part");
     }
 
     [Fact]

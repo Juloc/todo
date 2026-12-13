@@ -11,7 +11,7 @@ namespace Todo.Pages;
 /// <summary>
 /// Today (B2, docs/ARCHITECTURE.md section 7): the week as a strip ("This week · dots = things due", each day a link), then the rows of the day shown: late first and marked, then due,
 /// then the done ones greyed with who and when; what is another person's turn is folded under "For others". One service call (one batch of two statements). A tick is a form post that leads back to <c>#item-&lt;id&gt;</c> with
-/// the base's hint "Done" and its link "Undo" (a button that posts the removal); with script (<see cref="TickInPlace"/>) the tick and its undo update the page where it is.
+/// the base's hint "Done" and its link "Undo" (a button that posts the removal); with script (the base's post and swap) the tick and its undo update the page where it is.
 /// </summary>
 // PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
 // the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips
@@ -60,10 +60,9 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         var lateCount = late.Length;
 
         var main = new List<IComponent>();
-        main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line"));
-        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }
+        main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"));
+        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }
         if (_added is not null) main.Add(_added);
-        if (_canWrite) main.Add(new TickInPlace());
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();
         void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows)); }
@@ -75,7 +74,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         IComponent body = groups.Count > 0 ? TodayTable.Groups(groups, _view.Today, _view.Day, _next, _labels) :
             new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
                 _canWrite ? "/items/new" : null, "items.new");
-        main.Add(new El(Tag.Div, body).Class("today-groups"));
+        main.Add(new El(Tag.Div, body).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
         // slice C: the next seven days folded to one line under the day's groups, a link to Demnächst; the menu's counts come from TodoBadges (set in Load)
         if (isToday) main.Add(new El(Tag.A, new Icon(Ic.Clock), new Say("up.folded", ("n", N(_view.Ahead)))).Class("up-folded").Set(Attr.Href, "/upcoming"));
 
@@ -89,6 +88,6 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
             new TrioItem(new Text(N(lateCount)), new T("today.n.late")),
             new TrioItem(new Text(N(_view.WeekDone)), new T("today.n.week")))));
 
-        page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side")).Class("today-grid")).Class("today-wrap"));
+        page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side").Set(Swap.PartAttr, "today-side")).Class("today-grid")).Class("today-wrap"));
     }
 }
