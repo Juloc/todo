@@ -1,10 +1,11 @@
-# State of the work (To-Do chief, 2026-12-12)
+# State of the work (To-Do chief, 2026-12-13)
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
 ## Where To-Do stands
 
-- `dev` = **0.7.0-dev.2** (tag `v0.7.0-dev.2`, image `ghcr.io/juloc/todo:0.7.0-dev.2`). Live release on `main` is still 0.6.1; a release needs the owner's yes.
+- `main` = `dev` = **0.7.3** (tag `v0.7.3`, GitHub Release, built on base 2.0.0-dev.74, first fully green check). 0.7.0 to 0.7.3 were released in the night of 12 to 13 December under the owner's night order. Not live: the owner installs from the store ("Vergessen" on the old todo stack first). Development moved to Debian in WSL on 13 December.
+- **Next:** when base tags v2.0.0, sync it (`scripts/sync-base.sh`), run the check through devq and make 0.7.4 (needs the owner's yes). The base asks of 13 December (a page names its place; undo toast names the thing) wait for base after v2.0.0.
 - Daily use (plan: [PLAN-daily-use.md](PLAN-daily-use.md), spec: mockup v3 in `docs/mockups/`) is built: tick in place, capture toast, Eingang, Demnächst, the new rows and wide table (a row opens the item's own page, no side panel), item page, shorter form with day buttons, menu counts, labels (settings, rows, item, form, filter in Alle), the quick-add sheet on a phone.
 - Calendar door: `GET /api/v1/plannable`, `PUT .../progress` and new `POST /api/v1/items` (send as task, idempotent by app and ref). Shapes agreed with the Calendar chat; [DATES-WITH-CALENDAR.md](DATES-WITH-CALENDAR.md) (owner: each date has one owner).
 
