@@ -24,7 +24,7 @@ public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOn
 /// <c>morgen</c>, a weekday name in German or English (the next such day, never today), <c>d.m.</c> (the next such day, today included) or <c>yyyy-mm-dd</c>. The first of each kind counts; a
 /// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>+</c> (or the old <c>@</c>) makes the item the household's, so then only a household area counts.
 /// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6am</c>, <c>6:30 pm</c> (a separate "am" is not a time: it is the German word), <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
-/// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names, full or short, joined by und/and/comma).
+/// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names of that language, full or short, joined by und/and/comma; "every so often" is no repeat).
 /// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood.
 /// </summary>
 public static class Capture
@@ -87,16 +87,22 @@ public static class Capture
         return new Captured(title, area, person, day, time, repeat, labelIds?.ToArray(), priority);
     }
 
-    private static readonly string[][] WeekdayNames =
+    // the names of a repeat's weekdays by language: German after "jeden" (short "so", "do", "mi" ... included), English after "every" (so "every so often" is no Sunday rule)
+    private static readonly string[][] WeekdayNamesDe =
     [
-        ["monday", "montag", "mon", "mo"], ["tuesday", "dienstag", "tue", "tues", "di"], ["wednesday", "mittwoch", "wed", "mi"], ["thursday", "donnerstag", "thu", "thur", "thurs", "do"],
-        ["friday", "freitag", "fri", "fr"], ["saturday", "samstag", "sat", "sa"], ["sunday", "sonntag", "sun", "so"],
+        ["montag", "mo"], ["dienstag", "di"], ["mittwoch", "mi"], ["donnerstag", "do"], ["freitag", "fr"], ["samstag", "sa"], ["sonntag", "so"],
     ];
 
-    private static int WeekdayOf(string word)
+    private static readonly string[][] WeekdayNamesEn =
+    [
+        ["monday", "mon"], ["tuesday", "tue", "tues"], ["wednesday", "wed"], ["thursday", "thu", "thur", "thurs"], ["friday", "fri"], ["saturday", "sat"], ["sunday", "sun"],
+    ];
+
+    private static int WeekdayOf(string word, bool german)
     {
         var w = word.TrimEnd(',').ToLowerInvariant();
-        for (var d = 0; d < 7; d++) if (Array.IndexOf(WeekdayNames[d], w) >= 0) return d;
+        var names = german ? WeekdayNamesDe : WeekdayNamesEn;
+        for (var d = 0; d < 7; d++) if (Array.IndexOf(names[d], w) >= 0) return d;
         return -1;
     }
 
@@ -135,12 +141,13 @@ public static class Capture
             // weekday names joined by "und", "and", "&" or a comma: "every mon and thu", "jeden Mo, Do und Sa"
             var bits = 0;
             var k = 1;
-            while (Free(k) && WeekdayOf(words[at + k]) is var d and >= 0)
+            var german = w0 is "jeden";
+            while (Free(k) && WeekdayOf(words[at + k], german) is var d and >= 0)
             {
                 bits |= 1 << d;
                 var last = k;
                 k++;
-                if (Free(k) && words[at + k].ToLowerInvariant() is "und" or "and" or "&" && Free(k + 1) && WeekdayOf(words[at + k + 1]) >= 0) k++;
+                if (Free(k) && words[at + k].ToLowerInvariant() is "und" or "and" or "&" && Free(k + 1) && WeekdayOf(words[at + k + 1], german) >= 0) k++;
                 else if (!words[at + last].EndsWith(',')) break;
             }
             if (bits != 0) return (new CaptureRepeat("weekdays", 1, "week", bits), k);

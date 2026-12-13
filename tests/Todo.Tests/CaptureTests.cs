@@ -121,6 +121,15 @@ public class CaptureTests
     }
 
     [Fact]
+    public void Weekday_names_of_a_repeat_follow_the_language_of_its_word()
+    {
+        Assert.Equal(new CaptureRepeat("weekdays", 1, "week", 64), P("Bins jeden So").Repeat);
+        Assert.Equal(new CaptureRepeat("weekdays", 1, "week", 64), P("Bins every sun").Repeat);
+        Assert.Null(P("Bins every Mo").Repeat);
+        Assert.Null(P("Bins jeden Mon").Repeat);
+    }
+
+    [Fact]
     public void The_German_am_after_a_number_stays_in_the_title()
     {
         var c = P("Treffen um 3 am Bahnhof");
@@ -206,6 +215,8 @@ public class CaptureTests
     [InlineData("every 0 days")]
     [InlineData("every 400 days")]
     [InlineData("jeden und")]
+    [InlineData("Check tyres every so often")]
+    [InlineData("Check tyres every do it")]
     public void A_word_that_only_looks_like_a_repeat_stays_in_the_title(string line)
     {
         var c = P(line);
