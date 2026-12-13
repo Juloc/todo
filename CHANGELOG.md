@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.7.3 (2026-12-13)
 
 - On a phone the item page's edit and delete (and "done earlier") are in the top bar's one menu; the page no longer draws a second menu of its own.
 - Moments read like the rest of the family (`30 Nov 2026, 13:05`) in an item's history and on the Google page.
