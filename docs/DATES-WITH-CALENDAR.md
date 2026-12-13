@@ -19,6 +19,7 @@ To-Do and Calendar are one focus pair. This page is To-Do's proposal for how the
 
 - Calendar sends the planned slot with `progress planned` (`{sub, state: "planned", at, start, end}`); today `planned` is acknowledged and changes nothing. To-Do keeps the last slot per item and person (one small table) and shows the chip on Today, on the list and on the item. A new due date or a done item clears the slot.
 - Calendar shows To-Do's items by `dueOn`/`dueTime` from `plannable` and opens `/items/{id}` of To-Do on a click.
+- A task that becomes a project is no longer planned itself, only through its steps: the next read since a cursor lists the item with the state `waiting`, so Calendar stops planning it (the same word as a step that is not the next one; anything but `open` means stop).
 
 ## Other ways (for the owner's choice)
 

@@ -36,7 +36,7 @@ public sealed record PlannableQuery(string? Since = null);
 
 /// <summary>
 /// An item to plan. <see cref="Occurrence"/> is the due day of the one open occurrence of a chore (<c>2026-12-07</c>), or <c>-</c> for a task and for a step: together with the id it is what progress is reported against.
-/// <see cref="State"/> is <c>open</c> (plan it), and in a read since a cursor also <c>done</c>, <c>dropped</c>, <c>paused</c> or <c>waiting</c> (a step that is not the project's next, or whose project is closed): anything but <c>open</c> means stop planning it.
+/// <see cref="State"/> is <c>open</c> (plan it), and in a read since a cursor also <c>done</c>, <c>dropped</c>, <c>paused</c> or <c>waiting</c> (a step that is not the project's next, or whose project is closed, or an item that has become a project and is planned through its steps now): anything but <c>open</c> means stop planning it.
 /// <see cref="DueTime"/> (<c>HH:mm</c>, an optional additive field, left out when none) is the time of day the person gave. <see cref="Project"/> is the title of the project a step belongs to. <see cref="Minutes"/> and <see cref="MinPartMinutes"/> are left out when the person gave none. Never a note.
 /// </summary>
 public sealed record PlanItem(
@@ -80,10 +80,10 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
     private static readonly string TopSql = $"""
         select {ItemSql.Columns}, i.min_part_minutes, i.splittable, i.not_before, i.priority, null::text, null::date, false, u.hub_sub
         from users u join person_plan pl on pl.user_id = u.id
-        join item i on {Visible.ItemFor("u.id")} and i.parent_id is null and i.holds is distinct from 'project'
+        join item i on {Visible.ItemFor("u.id")} and i.parent_id is null
         {Joins}
         where u.hub_sub is not null and {Family.Person}
-          and (($1::uuid[] is null and i.state = 'open' and not i.paused) or i.id = any($1::uuid[]))
+          and (($1::uuid[] is null and i.holds is distinct from 'project' and i.state = 'open' and not i.paused) or i.id = any($1::uuid[]))
         order by u.hub_sub, i.id limit {MaxRows + 1}
         """;
 
@@ -161,7 +161,8 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         if (step) row = row with { DueOn = r.IsDBNull(w + 5) ? null : r.GetFieldValue<DateOnly>(w + 5) };
         var waiting = r.GetBoolean(w + 6);
         var due = TodayPlan.Due(row);
-        var state = row.State != "open" ? row.State : row.Paused ? "paused" : waiting ? "waiting" : "open";
+        // a project is never planned itself, only through its steps: a change read that finds an item that has become one says "waiting", so the calendar stops planning the old task
+        var state = row.Holds == "project" ? "waiting" : row.State != "open" ? row.State : row.Paused ? "paused" : waiting ? "waiting" : "open";
         var item = new PlanItem(row.Id, row.Rule is not null && due is { } day ? Days.Text(day) : "-", row.Version, row.Title, project, row.AreaName, row.Minutes,
             r.IsDBNull(w) ? null : r.GetInt16(w), r.GetBoolean(w + 1), due, r.IsDBNull(w + 2) ? null : r.GetFieldValue<DateOnly>(w + 2), r.GetInt16(w + 3), state, row.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         return (r.GetString(w + 7), item);
