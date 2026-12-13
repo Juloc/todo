@@ -15,14 +15,13 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows a day over 14 days at about 1 kB a row, so the page may write 160 kB
 [Budget(Kb = 160)]
 [Page("/upcoming", "items.read")]
-public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges badges, ReadRowExtras readExtras) : Page
+public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
     private UpcomingView _view = new(default, default, [], [], 0, 0, false);
     private int _inbox;
     private bool _canWrite;
     private CaptureWords _words = CaptureWords.None;
     private string _next = "/upcoming";
-    private ItemView? _open;
     private RowLabels _labels = RowLabels.None;
 
     public override async ValueTask Load(PageContext c)
@@ -37,7 +36,6 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
         _inbox = _view.Inbox;
         badges.Set(c.Caller?.UserId ?? Guid.Empty, _inbox, _view.TodayOpen);
         _next = _view.Start == _view.Today ? "/upcoming" : "/upcoming?day=" + Days.Text(_view.Start);
-        if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
     }
 
     private static StripDay[] Week(PlanDay[] strip)
@@ -62,7 +60,6 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
         if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var days = new List<IComponent>();
-        var openId = _open?.Item.Id;
         for (var k = 0; k < _view.Days.Length; k++)
         {
             var day = _view.Days[k];
@@ -75,7 +72,6 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
                     LabelKey = "up.table",
                     Explorer = true,
                     Key = "upcoming",
-                    Panel = TodayTable.Panel(_next, openId),
                 }).Class("today-group").Class("later"));
             if (withAdd) parts.Add(new AddDay(day.Day));
             days.Add(new El(Tag.Section, [.. parts]).Class("up-day"));
@@ -85,7 +81,6 @@ public sealed class UpcomingPage(ReadUpcoming read, ReadItem readOne, TodoBadges
         // the next window: this one's last day and one more
         main.Add(new El(Tag.P, new MoreDays(_view.Start.AddDays(UpcomingPlan.Span))).Class("up-more"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));
-        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _canWrite, _next, _next + (_next.Contains('?') ? "&" : "?") + "panel=" + entry.Item.Id.ToString("D")));
     }
 }
 
@@ -124,7 +119,7 @@ internal sealed class AddDay(DateOnly day) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.A); h.Class("up-add"u8); h.Set(Attr.Href, "/items/new?kind=task&day=" + Days.Text(day));
+        h.Open(Tag.A); h.Class("up-add"u8); h.Set(Attr.Href, "/items/new?kind=task&day=" + Days.Text(day)); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog);      // opens as a dialog over the page (decision 483)
         Icon.Write(ref h, Ic.Plus);
         h.T("up.add");
         h.Close(Tag.A);

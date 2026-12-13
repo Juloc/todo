@@ -148,8 +148,8 @@ public class GooglePagesTests
         await using var w = await GoogleWorld.StartAsync(standIn: false);
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         await UploadAsync(w, w.Anna, "client.json", Good());
-        Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Ben.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/settings/google/confirm?what=client", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/remove", w.Ben.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/settings/google/remove", w.Anna.Token))).StatusCode);
         await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "client_remove"));          // a member's post: the service refuses, nothing is removed
         Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients"));
         Assert.Equal(HttpStatusCode.SeeOther, (await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "client_remove"))).StatusCode);
@@ -166,7 +166,7 @@ public class GooglePagesTests
         var html = await open.Content.ReadAsStringAsync();
         Assert.Contains("Privacy", html);
         Assert.DoesNotContain("/settings/google", html);                       // no menu of the app for someone who is not signed in
-        foreach (var path in new[] { "/settings/google", "/settings/google/confirm?what=disconnect", "/settings/google/confirm?what=client", "/" })
+        foreach (var path in new[] { "/settings/google", "/settings/google/disconnect", "/settings/google/remove", "/" })
         {
             var res = await w.Http.GetAsync(path);
             Assert.NotEqual(HttpStatusCode.OK, res.StatusCode);

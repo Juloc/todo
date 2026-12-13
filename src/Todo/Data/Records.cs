@@ -55,7 +55,7 @@ public sealed record AwayRow(Guid Id, Guid UserId, string UserName, DateOnly Fro
 public sealed record PersonCount(Guid? UserId, string? Name, int Last30, int Year);
 
 /// <summary>One completion as a page shows it: when, by whom (null when that account is gone), and how it was entered.</summary>
-public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source, string? Holds = null, bool Repeats = false, bool IsStep = false);
+public sealed record CompletionRow(Guid Id, Guid ItemId, string ItemTitle, DateOnly DoneOn, DateTimeOffset DoneAt, DateOnly? DueOn, Guid? DoneBy, string? DoneByName, string Source, string? Holds = null, bool Repeats = false, bool IsStep = false, string? AreaName = null, string? AreaIcon = null);
 
 /// <summary>What one day of the week strip says: the day, how many things are due on it, whether it is today and whether it is the day shown.</summary>
 public readonly record struct PlanDay(DateOnly Day, int Due, bool IsToday, bool IsShown);

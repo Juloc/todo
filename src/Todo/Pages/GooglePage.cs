@@ -188,7 +188,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             parts.Add(new ClientValues(_client, _callback, _origin));
             parts.Add(_replace ? drop : new El(Tag.Div,
                 new LinkButton(Path + "?replace=1#g-admin", "google.replace", ButtonKind.Tonal) { IconName = Ic.Refresh },
-                new PostButton(Path, "google.remove") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.Trash, ConfirmHref = Path + "/confirm?what=client" }).Class("cluster"));
+                new LinkButton(Path + "/remove", "google.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }).Class("cluster"));
         }
         // the fallback: the two values by hand (the secret is typed again each time and is never shown)
         parts.Add(new El(Tag.Details,

@@ -70,8 +70,8 @@ public class BulkAndKindTests
         Assert.NotEqual(HttpStatusCode.InternalServerError, move.StatusCode);
         Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and due_on = current_date", secret));
 
-        await kit.PostAsync($"/items/bulk/delete?id={secret}", anna.Token, ("id", secret.ToString()));
-        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1", secret));
+        await kit.PostAsync("/items/bulk", anna.Token, ("do", "delete"), ("id", secret.ToString()));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and deleted_at is null", secret));
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public class BulkAndKindTests
         var id = (Guid)(await kit.SqlAsync("select id from item where title = 'Prune roses'"))!;
 
         // the edit dialog shows the values (in "Mehr", which starts open because they are set), and a save that sends them back keeps them
-        var html = await (await kit.Client.SendAsync(kit.Get($"/items?edit={id}", anna.Token))).Content.ReadAsStringAsync();
+        var html = await (await kit.Client.SendAsync(kit.Get($"/items/{id}/edit", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("name=\"min_part\"", html);
         Assert.Contains("value=\"2030-05-01\"", html);
         Assert.Contains("class=\"form-more\" open", html);

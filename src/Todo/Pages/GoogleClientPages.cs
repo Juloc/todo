@@ -45,26 +45,28 @@ public sealed class GoogleClientUploadPage(SaveGoogleClientFile save) : Page
     }
 }
 
-/// <summary>The question before disconnecting Google or removing the set-up (<c>?what=disconnect</c> or <c>?what=client</c>): both change what the sync can do, so they ask once; the answer is a post to the Google page.</summary>
-[Page(GoogleProvider.ReturnPath + "/confirm", "items.read")]
-public sealed class GoogleConfirmPage : Page
+/// <summary>The small question before disconnecting Google (decision 485): it names what is disconnected; the answer is a post to the Google page. It opens as a dialog over that page.</summary>
+[Page(GoogleProvider.ReturnPath + "/disconnect", "items.read")]
+public sealed class GoogleDisconnectPage : Page
 {
-    private bool _client;
-    private bool _allowed;
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
+    public override void Define(PageBody page) =>
+        page.Title("google.disconnect_title").AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath)
+        { IconName = "power", Fields = [("do", "disconnect")], TitleValues = [("name", GoogleProvider.ProductName)] });
+}
+
+/// <summary>The small question before removing the Google set-up (decision 485): administrators only; it names what goes. The answer is a post to the Google page.</summary>
+[Page(GoogleProvider.ReturnPath + "/remove", "items.read")]
+public sealed class GoogleRemovePage : Page
+{
     public override ValueTask Load(PageContext c)
     {
-        _client = c.Query("what") == "client";
-        _allowed = !_client || c.Allows(BasePermissions.Settings);
-        if (!_allowed) c.Fail(Error.Forbidden());
+        if (!c.Allows(BasePermissions.Settings)) c.Fail(Error.Forbidden());
         return ValueTask.CompletedTask;
     }
 
-    public override void Define(PageBody page)
-    {
-        if (_client)
-            page.Title("google.remove_title").AddDialog(new Confirm("google.remove_title", "google.remove_text", null, null, "google.remove", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath + "#g-admin") { IconName = Ic.Trash, Fields = [("do", "client_remove")] });
-        else
-            page.Title("google.disconnect_title").AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath) { IconName = "power", Fields = [("do", "disconnect")] });
-    }
+    public override void Define(PageBody page) =>
+        page.Title("google.remove_title").AddDialog(new Confirm("google.remove_title", "google.remove_text", null, null, "google.remove", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath + "#g-admin")
+        { IconName = Ic.Trash, Fields = [("do", "client_remove")], TitleValues = [("name", GoogleProvider.ProductName)] });
 }

@@ -84,7 +84,7 @@ public static class TodayPlan
         if (otherRows.Count > MaxRows) { otherRows.RemoveRange(MaxRows, otherRows.Count - MaxRows); capped = true; }
         var doneShown = 0;
         foreach (var c in weekDone)
-            if (c.DoneOn == day && doneShown++ < MaxRows) rows.Add(new TodayRow(new ItemRow(c.ItemId, c.ItemTitle, true, null, null, c.Repeats ? new Rule("every", 1, "day", 0) : null, null, null, null, "done", false, 0, c.DoneOn, c.DueOn, Holds: c.Holds, StepOf: c.IsStep ? 1 : 0), c.DoneOn, 0, c));
+            if (c.DoneOn == day && doneShown++ < MaxRows) rows.Add(new TodayRow(new ItemRow(c.ItemId, c.ItemTitle, true, c.AreaName, c.AreaIcon, c.Repeats ? new Rule("every", 1, "day", 0) : null, null, null, null, "done", false, 0, c.DoneOn, c.DueOn, Holds: c.Holds, StepOf: c.IsStep ? 1 : 0), c.DoneOn, 0, c));
         // late first (the latest the most), then due by title, then done by time
         rows.Sort((a, b) =>
         {

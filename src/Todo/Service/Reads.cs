@@ -115,9 +115,10 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today,
                 StepNo = r.GetInt32(ItemSql.Width + 2), StepOf = r.GetInt32(ItemSql.Width + 3), Google = r.GetBoolean(ItemSql.Width + 4) }, userId, reach, Cap + 1);
         var done = batch.Add($"""
-            select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
+            select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null, a.name, a.icon from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by
+              left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
             where {Visible.Item} and k.done_on between $2 and $3 order by k.done_at
-            """, r => ItemSql.ReadCompletion(r) with { Holds = r.IsDBNull(9) ? null : r.GetString(9), Repeats = r.GetBoolean(10), IsStep = r.GetBoolean(11) }, userId, monday, monday.AddDays(6));
+            """, r => ItemSql.ReadCompletion(r) with { Holds = r.IsDBNull(9) ? null : r.GetString(9), Repeats = r.GetBoolean(10), IsStep = r.GetBoolean(11), AreaName = r.IsDBNull(12) ? null : r.GetString(12), AreaIcon = r.IsDBNull(13) ? null : r.GetString(13) }, userId, monday, monday.AddDays(6));
         var seats = batch.Add($"""
             select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
             from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id

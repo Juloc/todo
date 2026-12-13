@@ -39,12 +39,12 @@ public sealed class LabelsPage(ListLabels labels, SaveLabel save) : Page
 
     private static readonly string[] Sorts = ["name", "whose", "items"];
 
-    /// <summary>A coloured dot and the name (a link to the page that changes the label, for a person who may).</summary>
+    /// <summary>A coloured dot and the name (a link to the dialog that changes the label, for a person who may).</summary>
     private static void Name(ref Html h, LabelRow l, bool link)
     {
         h.Open(Tag.Span); h.Class("cell-icon"u8);
         h.Open(Tag.Span); h.Class("cat-dot"u8); h.Class("cat-" + l.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span);
-        if (link) { h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/labels/", l.Id); h.Text(l.Name); h.Close(Tag.A); }
+        if (link) { h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/labels/", l.Id); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); h.Text(l.Name); h.Close(Tag.A); }
         else h.Text(l.Name);
         h.Close(Tag.Span);
     }
@@ -86,11 +86,11 @@ public sealed class LabelsPage(ListLabels labels, SaveLabel save) : Page
             new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax).Required().Hints("off"),
             new FormSelect("colour", "labels.colour", Form, Colours, "0"),
             new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = "label-form" }));
-        page.Add(new ActionBar(null, null, new Button("labels.add", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Plus }) { Pill = true });
+        page.Add(new ActionBar(null, null, new Button("labels.add", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
 
-/// <summary>Renames and recolours a label (a household label by anyone with areas.write, a private one only by its owner: another person's is not found).</summary>
+/// <summary>Renames and recolours a label as a dialog over the list (decision 483; a household label by anyone with areas.write, a private one only by its owner: another person's is not found). Removing it is the button in the foot, which asks first.</summary>
 [Page("/settings/labels/{id:guid}", "areas.write", MaxBody = 4096)]
 public sealed class LabelEditPage(ListLabels labels, SaveLabel save) : Page
 {
@@ -115,25 +115,36 @@ public sealed class LabelEditPage(ListLabels labels, SaveLabel save) : Page
 
     public override void Define(PageBody page)
     {
-        page.TitleOf(_label.Name).Layout("narrow stack");
-        page.Add(new Card("labels.edit", new Form("/settings/labels/" + _label.Id.ToString("D"),
-            new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax, start: _label.Name).Required().Hints("off"),
-            new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, _label.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "label-form" }));
-        // removing is here, one button with what it does said beside it (no undo for a label: its links to the items would be lost)
-        page.Add(new Card("labels.remove", new El(Tag.P, new Say("labels.remove_text", ("n", _label.Items.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("muted"),
-            new Form("/settings/labels/" + _label.Id.ToString("D") + "/delete", new HiddenField("do", "1")) { Id = "label-remove" },
-            new El(Tag.Div, new Button("labels.remove_row", ButtonKind.Danger) { FormId = "label-remove", IconName = Ic.Trash }).Class("remove-row")));
-        page.Add(new ActionBar(null, null, new Button("labels.save", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Check }) { Pill = true });
+        var at = "/settings/labels/" + _label.Id.ToString("D");
+        // no undo for a label (its links to the items would be lost): removing asks first and names the label
+        page.TitleOf(_label.Name).AddDialog(new DialogCard("labels.edit", "/settings/labels",
+            [new Form(at,
+                new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax, start: _label.Name).Required().Hints("off"),
+                new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, _label.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "label-form" }],
+            [new LinkButton(at + "/delete", "labels.remove_row", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }],
+            [new LinkButton("/settings/labels", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("labels.save", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Check }], 's'));
     }
 }
 
-/// <summary>Removes a label (a post of the labels page); its items stay, without it.</summary>
-[Page("/settings/labels/{id:guid}/delete", "areas.write", PostOnly = true, MaxBody = 4096)]
-public sealed class LabelDeletePage(DeleteLabel delete) : Page
+/// <summary>Removing a label: the small question that names it (decision 485), then the post; its items stay, without it.</summary>
+[Page("/settings/labels/{id:guid}/delete", "areas.write", MaxBody = 4096)]
+public sealed class LabelDeletePage(ListLabels labels, DeleteLabel delete) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private LabelRow _label = default!;
 
-    public override void Define(PageBody page) { }
+    public override async ValueTask Load(PageContext c)
+    {
+        var a = await c.Run(labels, new Base.Service.None());
+        if (!a.Ok) { c.Fail(a.Error!); return; }
+        var id = c.RouteGuid("id") ?? Guid.Empty;
+        var found = a.Value.FirstOrDefault(l => l.Id == id);
+        if (found is null) { c.Fail(Error.NotFound()); return; }
+        _label = found;
+    }
+
+    public override void Define(PageBody page) =>
+        page.TitleOf(_label.Name).AddDialog(new Confirm("labels.remove_title", "labels.remove_text", "n", _label.Items.ToString(System.Globalization.CultureInfo.InvariantCulture), "labels.remove_row", "/settings/labels/" + _label.Id.ToString("D") + "/delete", "/settings/labels")
+        { IconName = Ic.Trash, TitleValues = [("name", _label.Name)] });
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {

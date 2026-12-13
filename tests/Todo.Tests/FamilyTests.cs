@@ -174,7 +174,7 @@ public class FamilyTests
         Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", item));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share where item_id = $1", item));
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", (await k.SqlAsync("select version from item where id = $1", item))!.ToString()!))).StatusCode);
-        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where id = $1", item));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where id = $1 and deleted_at is null", item));         // in the bin, not live
     }
 
     [Fact]

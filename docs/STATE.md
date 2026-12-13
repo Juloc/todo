@@ -5,7 +5,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 ## Where To-Do stands
 
 - `dev` = **0.7.0-dev.2** (tag `v0.7.0-dev.2`, image `ghcr.io/juloc/todo:0.7.0-dev.2`). Live release on `main` is still 0.6.1; a release needs the owner's yes.
-- Daily use (plan: [PLAN-daily-use.md](PLAN-daily-use.md), spec: mockup v3 in `docs/mockups/`) is built: tick in place, capture toast, Eingang, Demnächst, the new rows and wide table with side panel, item page, shorter form with day buttons, menu counts, labels (settings, rows, item, form, filter in Alle), the quick-add sheet on a phone.
+- Daily use (plan: [PLAN-daily-use.md](PLAN-daily-use.md), spec: mockup v3 in `docs/mockups/`) is built: tick in place, capture toast, Eingang, Demnächst, the new rows and wide table (a row opens the item's own page, no side panel), item page, shorter form with day buttons, menu counts, labels (settings, rows, item, form, filter in Alle), the quick-add sheet on a phone.
 - Calendar door: `GET /api/v1/plannable`, `PUT .../progress` and new `POST /api/v1/items` (send as task, idempotent by app and ref). Shapes agreed with the Calendar chat; [DATES-WITH-CALENDAR.md](DATES-WITH-CALENDAR.md) (owner: each date has one owner).
 
 ## Open
@@ -18,4 +18,4 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Stopgaps for base (marked `stopgap for base`)
 
-Post-and-swap (`TickInPlace.js`), page title in the phone top bar, add bar above the pill, two-digit pill badge, bottom sheet (quick add). Base gaps were sent to the base chief on 2026-12-12.
+Post-and-swap (`TickInPlace.js`), add bar above the pill, two-digit pill badge, bottom sheet (quick add), the bin for shared rows (`ItemBin`: base's `Bin` checks `user_id`, items belong to the household). Base gaps were sent to the base chief on 2026-12-12.

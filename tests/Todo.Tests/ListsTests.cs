@@ -115,8 +115,9 @@ public class ListsTests
         Assert.Equal(w.Cleo.Id, await k.SqlAsync("select done_by from completion where item_id = $1", steps[1]));
         Assert.Equal(HttpStatusCode.SeeOther, (await LineAsync(w, w.Cleo.Token, list, "delete", lines[1])).StatusCode);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item where id = $1", lines[1]));
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{list}/delete", w.Ben.Token, ("version", "1"))).StatusCode);         // the owner deletes: the children go with it
-        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where parent_id = $1", list));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{list}/delete", w.Ben.Token, ("version", "1"))).StatusCode);         // the owner deletes: into the bin, and the children are not seen without it
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where id = $1 and deleted_at is null", list));
+        Assert.Equal(404, (int)(await k.Client.SendAsync(k.Get($"/items/{lines[0]}", w.Ben.Token))).StatusCode);
     }
 
     [Fact]

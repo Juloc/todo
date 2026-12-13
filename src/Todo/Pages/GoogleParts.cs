@@ -100,7 +100,7 @@ internal sealed class Connection(GoogleCard card) : IComponent
         if (card.LastError is { Length: > 0 } && card.NextSyncAt is { } retry && retry > h.Context.Now)
             new Notice("", new T("google.busy"), new Text(" "), new T("google.busy_next"), new Text(" "), new AgoOf(retry)).Write(ref h);
         GBits.Cluster(GBits.Post("sync", "google.sync", ButtonKind.Tonal, Ic.Refresh),
-            new PostButton(GBits.Page, "google.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = "power", ConfirmHref = GBits.Page + "/confirm?what=disconnect" }).Write(ref h);
+            new LinkButton(GBits.Page + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true }).Write(ref h);
     }
 }
 

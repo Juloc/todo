@@ -14,12 +14,11 @@ namespace Todo.Pages;
 // PERF-04: up to 50 rows at about 1 kB a row
 [Budget(Kb = 100)]
 [Page("/inbox", "items.read")]
-public sealed class InboxPage(ReadInbox read, ReadItem readOne, TodoBadges badges, ReadRowExtras readExtras, ReadToday readToday) : Page
+public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras readExtras, ReadToday readToday) : Page
 {
     private InboxView _view = new([], 0);
     private bool _canWrite;
     private CaptureWords _words = CaptureWords.None;
-    private ItemView? _open;
     private RowLabels _labels = RowLabels.None;
 
     public override async ValueTask Load(PageContext c)
@@ -33,7 +32,6 @@ public sealed class InboxPage(ReadInbox read, ReadItem readOne, TodoBadges badge
         _words = extras.Words;
         badges.SetInbox(c.Caller?.UserId ?? Guid.Empty, _view.Total);
         await badges.Ensure(c, readToday);      // Heute's count too, after a change in place or a delete
-        if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
     }
 
     public override void Define(PageBody page)
@@ -46,7 +44,6 @@ public sealed class InboxPage(ReadInbox read, ReadItem readOne, TodoBadges badge
             // an item here has no day: the rows' day column says "–" (day = today) and the state "planned" (a due day after that "today")
             var today = DateOnly.MinValue;
             var rows = _view.Rows.Select(i => new TodayRow(i, DateOnly.MaxValue, 0, null)).ToArray();
-            var openId = _open?.Item.Id;
             // the look of Today's rows (F16): the same card with its group head and the same table
             main.Add(new El(Tag.Div, new El(Tag.Section,
                 new El(Tag.Div, new El(Tag.Span, new T("inbox.title")), new El(Tag.Span, new Text(_view.Total.ToString(System.Globalization.CultureInfo.InvariantCulture))).Class("count")).Class("today-group-head"),
@@ -55,12 +52,10 @@ public sealed class InboxPage(ReadInbox read, ReadItem readOne, TodoBadges badge
                     LabelKey = "inbox.title",
                     Explorer = true,
                     Key = "inbox",
-                    Panel = TodayTable.Panel("/inbox", openId),
                 }).Class("today-group").Class("first").Class("plain")).Class("today-groups"));
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));
-        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _canWrite, "/inbox", "/inbox?panel=" + entry.Item.Id.ToString("D")));
     }
 }

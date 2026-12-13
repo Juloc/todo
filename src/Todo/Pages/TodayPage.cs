@@ -17,14 +17,13 @@ namespace Todo.Pages;
 // the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips
 [Budget(Kb = 160, Trips = 4)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readOne, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
+public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
     private CaptureWords _words = CaptureWords.None;
     private string _next = "/";
     private AiToday _ai = new(false, null);
-    private ItemView? _open;
     private ItemRow? _added;               // ?added=<id>: the item the capture line just made, for the line under the field
     private DateOnly _addedToday;
     private bool _addedAsked;
@@ -43,8 +42,6 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
         // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
         if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
-        // the panel the address asks for (a click on a row, written by the page itself without script, PAGE-01): the same service and permission as the panel's own part
-        if (c.QueryGuid(TablePanel<TodayRow>.Query) is { } openId && await c.Run(readOne, openId) is { Ok: true } one) _open = one.Value;
         if (_canWrite && c.QueryGuid("added") is { } addedId)
         {
             _addedAsked = true;
@@ -88,8 +85,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
         if (_canWrite) main.Add(new TickInPlace());
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<IComponent>();
-        var openId = _open?.Item.Id;
-        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, openId, groups.Count == 0, _labels)); }
+        void Add(string key, TodayRow[] rows) { if (rows.Length > 0) groups.Add(TodayTable.Group(key, rows, _view.Today, _view.Day, _next, groups.Count == 0, _labels)); }
         Add("today.g.late", late);
         Add(isToday ? "today.g.today" : "today.g.day", due);
         Add("today.g.done", done);
@@ -113,6 +109,5 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItem readO
             new TrioItem(new Text(N(_view.WeekDone)), new T("today.n.week")))));
 
         page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side")).Class("today-grid")).Class("today-wrap"));
-        if (_open is { } entry) page.Add(ItemPanel.Build(entry, _canWrite, _next, _next + (_next.Contains('?') ? "&" : "?") + "panel=" + entry.Item.Id.ToString("D")));
     }
 }

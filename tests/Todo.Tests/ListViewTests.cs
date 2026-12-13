@@ -3,8 +3,8 @@ using System.Net;
 namespace Todo.Tests;
 
 /// <summary>
-/// The list "All" as an explorer table and its panel (UI-17 to UI-22), and the settings overview (UI-12): the order and the search of the list, the panel of an item that is somebody else's private one is not found
-/// (DATA-03), the panel works as a page (<c>?panel=</c>) and as a part, and the settings page names the app's areas.
+/// The list "All" as an explorer table (UI-17 to UI-22), and the settings overview (UI-12): the order and the search of the list, a row opens the item's own page with its way back, an item that is somebody else's private one
+/// is not found (DATA-03), and the settings page names the app's areas.
 /// </summary>
 public class ListViewTests
 {
@@ -40,7 +40,7 @@ public class ListViewTests
     }
 
     [Fact]
-    public async Task The_panel_of_an_item_is_a_part_and_a_page_and_another_persons_private_item_is_not_found()
+    public async Task A_row_opens_the_items_own_page_with_the_way_back_and_another_persons_private_item_is_not_found()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var anna = await kit.AddPersonAsync("anna", "admin");
@@ -49,13 +49,14 @@ public class ListViewTests
         var secret = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Plan the surprise', current_date), ($3, $2, 'Private errand', current_date)", mine, anna.Id, secret);
 
-        var part = await kit.Client.SendAsync(kit.Get($"/items/{mine}/panel", anna.Token));
-        Assert.Equal(HttpStatusCode.OK, part.StatusCode);
-        Assert.Contains("Plan the surprise", await part.Content.ReadAsStringAsync());
-        Assert.Contains("Plan the surprise", await PageAsync(kit, $"/items?panel={mine}", anna.Token));
-
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}/panel", ben.Token))).StatusCode);
-        Assert.DoesNotContain("Private errand", await PageAsync(kit, $"/items?panel={secret}", ben.Token));
+        var list = await PageAsync(kit, "/items", anna.Token);
+        Assert.Contains($"/items/{mine}?from=%2Fitems", list);
+        Assert.DoesNotContain("side-panel", list);
+        var page = await PageAsync(kit, $"/items/{mine}?from=%2Finbox", anna.Token);
+        Assert.Contains("Plan the surprise", page);
+        Assert.Contains("href=\"/inbox\"", page);
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{mine}/panel", anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}", ben.Token))).StatusCode);
     }
 
     [Fact]
@@ -65,8 +66,8 @@ public class ListViewTests
         var ben = await kit.AddPersonAsync("ben", "member");
         var settings = await PageAsync(kit, "/settings", ben.Token);
         foreach (var path in new[] { "/settings/areas", "/settings/away", "/settings/calendar", "/settings/reminders", "/settings/ai-todo" }) Assert.Contains($"href=\"{path}\"", settings);
-        // under an area the side menu is the settings menu: the other areas stand in it, and the person's own sort and search are no part of it
-        Assert.Contains("href=\"/settings/reminders\"", await PageAsync(kit, "/settings/areas", ben.Token));
+        // the areas are in the app's own menu (base dev.71, UI-12): an area page has no menu of its own and its way back is /settings
+        Assert.Contains("href=\"/settings\"", await PageAsync(kit, "/settings/areas", ben.Token));
     }
 
     [Fact]
@@ -78,14 +79,16 @@ public class ListViewTests
         var secret = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Private errand', current_date), ($3, null, 'Mop the floor', current_date)", secret, anna.Id, Guid.CreateVersion7());
 
-        var fresh = await PageAsync(kit, "/items?new=list", anna.Token);
-        Assert.Contains("<dialog class=\"sheet\"", fresh);            // the base's own dialog (not as-page), the list is on the page behind it
-        Assert.Contains("Mop the floor", fresh);
+        // the list's "Neu" opens the dialog page over the list with script (base DialogHost, decision 483) and is a page of its own without it
+        var list = await PageAsync(kit, "/items", anna.Token);
+        Assert.Matches("href=\"/items/new[^\"]*\"[^>]*data-dialog", list);
+        Assert.DoesNotContain("<dialog class=\"sheet\"", list);
+        var fresh = await PageAsync(kit, "/items/new", anna.Token);
+        Assert.Contains("<dialog class=\"sheet", fresh);
         Assert.Contains("action=\"/items/new\"", fresh);
-        Assert.DoesNotContain("<dialog class=\"sheet\"", await PageAsync(kit, "/items", anna.Token));
 
-        var edit = await PageAsync(kit, $"/items?edit={secret}", anna.Token);
-        Assert.Contains($"action=\"/items/{secret}/edit\"", edit);
-        Assert.DoesNotContain("/edit\"", await PageAsync(kit, $"/items?edit={secret}", ben.Token));    // not his: no dialog, no error (DATA-03)
+        Assert.Contains($"action=\"/items/{secret}/edit\"", await PageAsync(kit, $"/items/{secret}/edit", anna.Token));
+        var other = await kit.Client.SendAsync(kit.Get($"/items/{secret}/edit", ben.Token));   // not his: not found, no form (DATA-03)
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
     }
 }

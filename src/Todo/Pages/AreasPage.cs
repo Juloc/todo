@@ -35,7 +35,7 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
     private Column<AreaRow>[] Columns =>
     [
         new("areas.col.name", _canWrite
-            ? static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/areas/", a.Id); h.Text(a.Name); h.Close(Tag.A); h.Close(Tag.Span); }
+            ? static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/areas/", a.Id); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); h.Text(a.Name); h.Close(Tag.A); h.Close(Tag.Span); }
             : static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Text(a.Name); h.Close(Tag.Span); }) { SortKey = "name" },
         new("areas.col.whose", static (ref Html h, AreaRow a) => h.T(Components.Bits.Whose(a.Household))) { SortKey = "whose" },
         new("areas.col.items", static (ref Html h, AreaRow a) => h.Plural("areas.items", a.Items)) { SortKey = "items", End = true },
@@ -74,11 +74,11 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
             new FormSelect("icon", "areas.icon", Form, icons, "home"),
             new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = "area-form" }));
         // one save per area, in the pill (UI-26)
-        page.Add(new ActionBar(null, null, new Button("areas.add", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Plus }) { Pill = true });
+        page.Add(new ActionBar(null, null, new Button("areas.add", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
     }
 }
 
-/// <summary>Renames an area and changes its symbol; removing it is the button of this page.</summary>
+/// <summary>Renames an area and changes its symbol, as a dialog over the list (decision 483); removing it is the button in the dialog's foot, which asks first.</summary>
 [Page("/settings/areas/{id:guid}", "areas.write", MaxBody = 4096)]
 public sealed class AreaEditPage(ListAreas areas, SaveArea save) : Page
 {
@@ -102,26 +102,37 @@ public sealed class AreaEditPage(ListAreas areas, SaveArea save) : Page
 
     public override void Define(PageBody page)
     {
-        page.TitleOf(_area.Name).Layout("narrow stack");
         var icons = new Choice[SaveArea.Icons.Length];
         for (var k = 0; k < icons.Length; k++) icons[k] = new Choice(SaveArea.Icons[k], "icon." + SaveArea.Icons[k], SaveArea.Icons[k]);
-        page.Add(new Card("areas.edit", new Form("/settings/areas/" + _area.Id.ToString("D"),
-            new FormControl("name", "areas.name", Form, maxLength: 60, start: _area.Name).Required().Hints("off"),
-            new FormSelect("icon", "areas.icon", Form, icons, _area.Icon)) { Id = "area-form" }));
-        page.Add(new Card("areas.remove", new El(Tag.P, new Say("areas.remove_text", ("n", _area.Items.ToString(System.Globalization.CultureInfo.InvariantCulture)))).Class("muted"),
-            new Form("/settings/areas/" + _area.Id.ToString("D") + "/delete", new HiddenField("do", "1")) { Id = "area-remove" },
-            new El(Tag.Div, new Button("areas.remove_row", ButtonKind.Danger) { FormId = "area-remove", IconName = Ic.Trash }).Class("remove-row")));
-        page.Add(new ActionBar(null, null, new Button("areas.save", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Check }) { Pill = true });
+        var at = "/settings/areas/" + _area.Id.ToString("D");
+        page.TitleOf(_area.Name).AddDialog(new DialogCard("areas.edit", "/settings/areas",
+            [new Form(at,
+                new FormControl("name", "areas.name", Form, maxLength: 60, start: _area.Name).Required().Hints("off"),
+                new FormSelect("icon", "areas.icon", Form, icons, _area.Icon)) { Id = "area-form" }],
+            [new LinkButton(at + "/delete", "areas.remove_row", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }],
+            [new LinkButton("/settings/areas", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("areas.save", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Check }], 's'));
     }
 }
 
-/// <summary>Removes an area (a post of the areas page); its items stay, without an area.</summary>
-[Page("/settings/areas/{id:guid}/delete", "areas.write", PostOnly = true, MaxBody = 4096)]
-public sealed class AreaDeletePage(DeleteArea delete) : Page
+/// <summary>Removing an area: the small question that names it (decision 485), then the post; its items stay, without an area.</summary>
+[Page("/settings/areas/{id:guid}/delete", "areas.write", MaxBody = 4096)]
+public sealed class AreaDeletePage(ListAreas areas, DeleteArea delete) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private AreaRow _area = default!;
 
-    public override void Define(PageBody page) { }
+    public override async ValueTask Load(PageContext c)
+    {
+        var a = await c.Run(areas, new Base.Service.None());
+        if (!a.Ok) { c.Fail(a.Error!); return; }
+        var id = c.RouteGuid("id") ?? Guid.Empty;
+        var found = a.Value.FirstOrDefault(x => x.Id == id);
+        if (found is null) { c.Fail(Base.Core.Error.NotFound()); return; }
+        _area = found;
+    }
+
+    public override void Define(PageBody page) =>
+        page.TitleOf(_area.Name).AddDialog(new Confirm("areas.remove_title", "areas.remove_text", "n", _area.Items.ToString(System.Globalization.CultureInfo.InvariantCulture), "areas.remove_row", "/settings/areas/" + _area.Id.ToString("D") + "/delete", "/settings/areas")
+        { IconName = Ic.Trash, TitleValues = [("name", _area.Name)] });
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {

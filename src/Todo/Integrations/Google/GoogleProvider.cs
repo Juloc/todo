@@ -14,6 +14,9 @@ public static class GoogleProvider
     /// <summary>Where the person lands after Google sends the browser back (with <c>?outside=google&amp;result=ready|denied|failed|noclient</c>).</summary>
     public const string ReturnPath = "/settings/google";
 
+    /// <summary>What a question names when it asks about this link (a brand, the same in every language).</summary>
+    public const string ProductName = "Google Tasks";
+
     /// <summary>
     /// The account hook: Google's Tasks scope gives no e-mail, so the account is told by the id of its default task list, the same for the same account every time. It asks Google through the base's own client of the network (no redirect, a time limit);
     /// an answer that is not a list makes the account "unknown" and nothing is kept.

@@ -23,7 +23,8 @@ public sealed record BulkInput(Guid[] Ids, Guid? Target = null, DateOnly? Day = 
 
 /// <param name="Changed">How many items the act changed.</param>
 /// <param name="Skipped">How many it left alone: not seen by the person, already done, or not allowed (a private item of another person that is only shared with them).</param>
-public sealed record BulkResult(int Changed, int Skipped);
+/// <param name="At">A bulk delete: the moment the items went into the bin, so its Undo can name them all.</param>
+public sealed record BulkResult(int Changed, int Skipped, DateTimeOffset? At = null);
 
 /// <summary>Ticks the chosen items off for today (the page's bar of the list, "Done"). An item done today already, and a line of a checklist, is left alone.</summary>
 [NoTool("the list's bar acts on what the person chose on the page")]
@@ -124,9 +125,9 @@ public sealed class BulkAssign : Service<BulkInput, BulkResult>
     }
 }
 
-/// <summary>Deletes the chosen items with their history (asked first on the page). A household item any adult may delete; a private item only its owner, so one that is only shared with the person is skipped, like <see cref="DeleteItem"/>.</summary>
-[NoTool("an agent never deletes an item with its history; the person does that on the page")]
-public sealed class BulkDelete : Service<BulkInput, BulkResult>
+/// <summary>Moves the chosen items to the bin (no question; the toast offers Undo, decision 484). A household item any adult may delete; a private item only its owner, so one that is only shared with the person is skipped, like <see cref="DeleteItem"/>.</summary>
+[NoTool("an agent never deletes an item; the person does that on the page, with its Undo")]
+public sealed class BulkDelete(TimeProvider time) : Service<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -135,7 +136,8 @@ public sealed class BulkDelete : Service<BulkInput, BulkResult>
     protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
     {
         var ids = c.In.Ids.Distinct().ToArray();
-        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.parent_id is null and i.id = any($2) and (i.owner_id is null or i.owner_id = $1)", c.Ct, c.UserId, ids);
-        return new BulkResult(gone, ids.Length - gone);
+        var at = ItemBin.Moment(time);
+        var gone = await ItemBin.DeleteAsync(c.Tx, c.UserId, ids, null, at, c.Ct);
+        return new BulkResult(gone, ids.Length - gone, at);
     }
 }

@@ -22,11 +22,11 @@ internal static class BulkIds
 }
 
 /// <summary>
-/// Where the bar of the list posts (the check boxes and the pill's buttons): <c>do=done</c> ticks the chosen items off at once; "move, area, person, delete" need an answer first, so the post leads to the question as a dialog page
-/// (<see cref="BulkPage"/>) with the ids in its address. No page of its own (a get answers 405). Only items the person sees are touched; the services say so.
+/// Where the bar of the list posts (the check boxes and the pill's buttons): <c>do=done</c> ticks the chosen items off at once; "move, area, person" need an answer first, so the post leads to the question as a dialog page
+/// (<see cref="BulkPage"/>) with the ids in its address; <c>do=delete</c> moves them to the bin at once (decision 484) and the toast offers Undo. No page of its own (a get answers 405). Only items the person sees are touched; the services say so.
 /// </summary>
 [Page("/items/bulk", "items.write", PostOnly = true, MaxBody = 16384)]
-public sealed class BulkEntryPage(BulkComplete complete) : Page
+public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -42,17 +42,25 @@ public sealed class BulkEntryPage(BulkComplete complete) : Page
             var result = await c.Run(complete, new BulkInput(ids));
             return result.Ok ? PageResult.Redirect("/items", "hint.done") : PageResult.From(result.Error!);
         }
-        if (act is not ("move" or "area" or "person" or "delete")) return PageResult.Redirect("/items");
+        if (act == "delete")
+        {
+            // into the bin at once, no question (decision 484): the toast says how many, with Undo for all of them
+            var deleted = await c.Run(delete, new BulkInput(ids));
+            if (!deleted.Ok) return PageResult.From(deleted.Error!);
+            var to = Back.Path(form.Get("next"), "/items");
+            return deleted.Value.Changed == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, "hint.deleted_n", [("n", deleted.Value.Changed)], Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to));
+        }
+        if (act is not ("move" or "area" or "person")) return PageResult.Redirect("/items");
         return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))));
     }
 }
 
 /// <summary>
-/// The question of a bulk act that needs one (move to a day, put into an area, give to a person, delete): a small dialog over the list. It stands at its own address, so a single item's menu opens it too (<c>?id=</c> with one id).
+/// The question of a bulk act that needs one (move to a day, put into an area, give to a person): a small dialog over the list. It stands at its own address, so a single item's menu opens it too (<c>?id=</c> with one id).
 /// The post names the ids again, so the dialog and the list never differ. Another person's private item is never touched (every service names the visibility, DATA-03).
 /// </summary>
 [Page("/items/bulk/{act}", "items.write")]
-public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, BulkDelete delete, Zones zones, TimeProvider time) : Page
+public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, Zones zones, TimeProvider time) : Page
 {
     private static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
 
@@ -64,7 +72,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
     public override async ValueTask Load(PageContext c)
     {
         _act = c.Route("act") ?? "";
-        if (_act is not ("move" or "area" or "person" or "delete")) { c.Fail(Error.NotFound()); return; }
+        if (_act is not ("move" or "area" or "person")) { c.Fail(Error.NotFound()); return; }
         _ids = BulkIds.Read([c.Query("id")]);
         if (_act == "area") { var a = await c.Run(areas, new Base.Service.None()); if (!a.Ok) { c.Fail(a.Error!); return; } _areas = a.Value; }
         if (_act == "person") { var p = await c.Run(people, new Base.Service.None()); if (!p.Ok) { c.Fail(p.Error!); return; } _people = p.Value; }
@@ -84,7 +92,6 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
                 return moved.Ok ? PageResult.Redirect("/items", "hint.moved", [("n", moved.Value.Changed)]) : PageResult.From(moved.Error!);
             case "area": return Done(await c.Run(area, new BulkInput(ids, Guid.TryParse(form.Get("area"), out var a) ? a : null)));
             case "person": return Done(await c.Run(assign, new BulkInput(ids, Guid.TryParse(form.Get("person"), out var p) ? p : null)));
-            case "delete": return Done(await c.Run(delete, new BulkInput(ids)), "hint.deleted");
             default: return PageResult.From(Error.NotFound());
         }
     }
@@ -117,10 +124,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
                 foreach (var p in _people) personChoices.Add(new Choice(p.Id.ToString("D"), "form.person_name", null, p.Name));
                 fields.Insert(0, new FormSelect("person", "form.assignee", Form, [.. personChoices], ""));
                 break;
-            default:
-                fields.Insert(0, new El(Tag.P, new Say("bulk.delete_text", ("n", count))));
-                save = "common.delete"; kind = ButtonKind.Danger; icon = Ic.Trash;
-                break;
+            default: break;
         }
         var title = "bulk." + _act + "_title";
         page.Title(title).AddDialog(new DialogCard(title, "/items",

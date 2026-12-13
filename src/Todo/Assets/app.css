@@ -13,7 +13,7 @@
 .today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .today-main, .today-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .day-line { margin: 0; }
-/* by the width of the content, not of the window: with the item panel open the content is narrower and the side column goes under the table */
+/* by the width of the content, not of the window: the side column goes under the table when the content is narrow */
 .today-wrap { container: today / inline-size; }
 @container today (min-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); } }
 
@@ -109,7 +109,7 @@
   .today-group-head .count { color: inherit; font-weight: 600; }
   .today-group-head .count::before { content: "· "; }
 }
-/* a table narrowed by the open item panel: the area column goes first so the title keeps its room */
+/* a narrow table: the area column goes first so the title keeps its room */
 @container t-table (min-width: 640px) and (max-width: 699px) {
   b-table:not([data-key="items"]) .table.rich :is(th, td):nth-child(3), b-table[data-key="items"] .table.rich :is(th, td):nth-child(4) { display: none; }
 }
@@ -197,26 +197,19 @@
 
 .line-list .row.done .line-title { color: var(--text-2); text-decoration: line-through; }
 
-/* the overview under /settings is for a wide screen; a phone has the list of areas the frame writes (UI-12) */
-@media (max-width: 899px) { .settings-wide { display: none; } }
-
 /* an icon and a name in one table cell, side by side (the explorer's cell is block-level) */
 .cell-icon { display: inline-flex; align-items: center; gap: var(--s2); }
 .cell-icon .icon { width: 16px; height: 16px; flex: none; }
-/* ---------- All (the Explorer): the bar with its chips and numbers, a tick that is only a mark, the panel and the twelve months ---------- */
+/* ---------- All (the Explorer): the bar with its chips and numbers, a tick that is only a mark and the twelve months ---------- */
 .table-bar-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
 .tick-button.static { pointer-events: none; display: grid; place-items: center; flex: none; }
 .tick-button.static:not(.done) .icon { visibility: hidden; }
-.panel-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.cluster.panel-foot { flex-wrap: wrap; justify-content: flex-start; gap: var(--s2); }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 0; }
 .facts dt, .facts dd { margin: 0; padding: var(--s2) var(--s3); min-height: 32px; display: flex; align-items: center; }
 .facts dt { color: var(--text-2); font-size: var(--text-s); }
 .facts dt:nth-of-type(odd), .facts dt:nth-of-type(odd) + dd { background: var(--surface-1); }
 .facts dt:first-of-type { border-radius: var(--r-field) 0 0 var(--r-field); }
 .facts dd { font-weight: 600; }
-.panel-history li { padding: 0 var(--s3); }
-.panel-history .history-main { flex-direction: row; align-items: center; gap: var(--s2); }
 
 /* the list's row menu opens by a right click (no "..." button): its column keeps no room, so the title and the columns in words get it */
 b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px; padding: 0; }
@@ -321,15 +314,6 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
   .item-bar { position: static; margin-top: var(--s4); max-width: 520px; }
   .item-bar .btn { height: 40px; }
 }
-/* the panel (v3 ".detail"): denser facts, the actions at the foot with the "..." menu opening upwards */
-.side-panel .facts-i .fr { padding: 9px 0; font-size: 14px; }
-.side-panel .facts-i dt { width: 96px; }
-.side-panel .item-title h2 { font-size: 20px; }
-.side-panel .ring { width: 22px; height: 22px; margin-top: 2px; }
-.side-panel .item-note { font-size: 14px; }
-.side-panel-foot .menu-wrap .menu { top: auto; bottom: calc(100% + 6px); }
-.side-panel-title:empty { display: none; }
-
 /* the short form: the day buttons (the date field shows only for "Datum"), "More" as a fold */
 .item-form:has(input[name="dayq"]:not([value="date"]):checked) .day-date { display: none; }
 .form-more > summary { cursor: pointer; padding: var(--s2) 0; font-weight: 600; color: var(--text-2); }
@@ -376,9 +360,6 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .today-wrap.up-wrap:not(:has(.day-line)) { padding-top: var(--s3); }
 }
 
-/* the panel of an item opens at once (F05): the base fades it in over about a second, and on a phone the list shows through it as a second layer of text */
-.side-panel { animation-duration: 90ms; }
-
 /* All on a phone (F08, F09): the filters wrap in rows (one row per group, an active chip is always in view) instead of three small side-scrolling strips; the add bar above the pill replaces the floating New button, and it steps aside while rows are chosen */
 @media (max-width: 899px) {
   .action-bar:not(.selecting) a.btn[href="/items?new=task"] { display: none; }
@@ -388,10 +369,14 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .t-explorer .table-bar .chips.swipe { flex: 1 1 100%; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .t-explorer .table-bar .chips.swipe .chip { flex: none; }
 }
-/* stopgap for base (kit.css .toasts): a toast sits above the item bar (Erledigt / Verschieben) and above the add bar, never on it (F14). On a wide screen both bars are in the page, the base's place is right. */
-@media (max-width: 899px) {
-  body:has(.item-bar) .toasts { bottom: calc(84px + 48px + var(--s3) + env(safe-area-inset-bottom)); }
-  body:has(.add-bar) .toasts { bottom: calc(84px + 52px + var(--s3) + env(safe-area-inset-bottom)); }
+/* a finger: the filter chips (30 px) and the rings of a project's steps (22 px) keep their look and get a hit area of 44 px; the chip row has room above and below for it (the row clips what reaches out of it) */
+@media (pointer: coarse) {
+  .t-explorer .table-bar .chips.swipe { padding-block: 7px; }
+  .t-explorer .table-bar .chip { position: relative; }
+  .t-explorer .table-bar .chip::after { content: ""; position: absolute; inset: -7px 0; }
+  .lines-table td { height: 44px; }
+  .lines-table .tick-button { position: relative; }
+  .lines-table .tick-button::after { content: ""; position: absolute; inset: -11px; }
 }
 
 /* the move sheet of the bulk bar has the day buttons of the item form; the date field shows only for "Datum" (F13) */
@@ -443,3 +428,9 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 .t-explorer .cell-icon .avatar { width: 24px; height: 24px; font-size: 11px; }
 .share-cell { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--s4); white-space: nowrap; }
 .share-cell .meter-row { flex: 0 0 64px; }
+
+/* One way to add on a phone (C02): where the page has the add bar (Alle), the floating "Neu" of its action bar would lie on top of it (base dev.71 floats a bar's
+   actions above the pill below 900 px); the add bar stays, "Neu" is in the head on a computer (ActionBar.InHeadWide). */
+@media (max-width: 899.98px) {
+  body:has(.add-bar) .action-bar.float-bar.in-head-wide { display: none; }
+}

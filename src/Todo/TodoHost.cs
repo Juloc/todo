@@ -36,7 +36,7 @@ public static class TodoHost
         AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
         // the menu (UI-10, UI-12 to UI-16): Eingang, Today, Upcoming and all items (base cannot leave one place out of the phone's pill: the pill swipes); the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
-        // in the group "Todo", so the side menu switches to them under every settings page and a phone lists them (the base adds System and Me after them)
+        // in the group "Personal" (the people of the household in "Administration", UI-12): the one settings page lists them; the base adds its own after them
         // ONE entry "KI": todo's switches are the first tab of the base's AI area (decision 439)
         AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.Star),
         Places =
@@ -46,13 +46,13 @@ public static class TodoHost
             new("/upcoming", "nav.upcoming", "clock", "items.read"),
             new("/items", "nav.all", "list", "items.read"),
             new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
-            new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.areas"),
-            new("/settings/labels", "nav.labels", "bookmark", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.labels"),
-            new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.google"),
-            new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.todo", SubKey: "settings.sub.calendar"),
-            new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.todo", SubKey: "settings.sub.reminders"),
-            new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.family", SubKey: "settings.sub.people"),
-            new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.family", SubKey: "settings.sub.away"),
+            new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.areas"),
+            new("/settings/labels", "nav.labels", "bookmark", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.labels"),
+            new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.google"),
+            new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.person", SubKey: "settings.sub.calendar"),
+            new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.reminders"),
+            new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.away"),
+            new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.system", SubKey: "settings.sub.people"),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
@@ -83,6 +83,7 @@ public static class TodoHost
         builder.Services.AddHttpContextAccessor();      // the door of calendar asks which connected app's key passed (CreateFromCalendar: the item is delivered per app and ref)
         builder.Services.AddSingleton<Components.TodoBadges>();
         builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (Eingang, Heute), from memory
+        builder.Services.AddBinPurge("item");      // the bin for items (decision 484): what was deleted more than 30 days ago goes for good, once an hour
         builder.AddReminders();         // docs/ARCHITECTURE.md, section 10: the round that queues reminders for the hub, and its worker
         builder.AddAi();                // docs/ARCHITECTURE.md, section 13: the door to the base's HubAi, the weekly card's round and its worker
         builder.AddGoogleSync();        // docs/GOOGLE-SYNC.md: the Tasks client, the sync and its worker (the connect doors are the base's: BaseAppOptions.Outside)

@@ -25,6 +25,10 @@ internal static class Back
     public static HintAction Undo(string act, Guid completion, string? next) =>
         new("/completions/" + completion.ToString("D") + "/" + act + "?next=" + Uri.EscapeDataString(Path(next)), "common.undo", Post: true);
 
+    /// <summary>The Undo of a delete into the bin (decision 484): a button in a small form that posts to <c>/items/restore</c> with what to take back (<paramref name="what"/>: <c>id=…</c> or <c>at=…</c>) and leads back to <paramref name="next"/>.</summary>
+    public static HintAction UndoItems(string what, string? next) =>
+        new("/items/restore?" + what + "&next=" + Uri.EscapeDataString(Path(next, "/items")), "common.undo", Post: true);
+
     /// <summary>The page to lead back to: the form's field, else the address (the undo button posts to an address with it).</summary>
     public static string? Next(PageContext c, FormData form) => form.Get("next") is { Length: > 0 } f ? f : c.Query("next");
 }

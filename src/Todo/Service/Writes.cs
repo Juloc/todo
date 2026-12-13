@@ -152,15 +152,16 @@ public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInp
 
 public sealed record ItemVersion(Guid Id, int Version);
 
-/// <summary>Deletes an item with its history (asked first with how many completions go with it). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
-[NoTool("an agent never deletes an item with its history; the person does that on the page")]
-public sealed class DeleteItem : Service<ItemVersion, None>
+/// <summary>Moves an item to the bin (no question, Undo for 30 days, <see cref="ItemBin"/>). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
+[NoTool("an agent never deletes an item; the person does that on the page, with its Undo")]
+public sealed class DeleteItem(TimeProvider time) : Service<ItemVersion, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override async ValueTask<Result<None>> Run(Call<ItemVersion> c)
     {
-        var gone = await c.Tx.ExecAsync($"delete from item i where {Visible.Item} and i.id = $2 and i.version = $3 and i.parent_id is null and (i.owner_id is null or i.owner_id = $1)", c.Ct, c.UserId, c.In.Id, c.In.Version);
+        // into the bin, not away (decision 484): it stays 30 days and the page's toast offers Undo
+        var gone = await ItemBin.DeleteAsync(c.Tx, c.UserId, [c.In.Id], c.In.Version, ItemBin.Moment(time), c.Ct);
         if (gone == 1) return new None();
         // not deleted: not found, or a private item that is only shared with the person (only its owner deletes it), or an older version
         var found = await Family.LockAsync(c.Tx, c.UserId, c.In.Id, c.Ct);

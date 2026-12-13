@@ -109,8 +109,8 @@ public class OwnerTests
         await CompletionAsync(k, item, w.Anna.Id);
         await CompletionAsync(k, item, w.Ben.Id);
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
-        Assert.Equal(0L, await CountAsync(k, "select count(*) from item"));
-        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));
+        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where deleted_at is null"));
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from completion"));           // in the bin with its history, for 30 days
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class OwnerTests
     }
 
     [Fact]
-    // a refused edit is the error page (409); the delete dialog is shown again with the reason as its notice (422); nothing changes
+    // a refused edit or delete is the error page (409); nothing changes
     public async Task Edit_and_delete_of_an_older_version_are_refused()
     {
         await using var w = await StartAsync();
@@ -176,10 +176,10 @@ public class OwnerTests
         var item = await ItemAsync(k, null);
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()))).StatusCode);   // version 2 now
         Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, Form("Clean the bath", "household", 1))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "1"))).StatusCode);
         Assert.Equal("Clean the bathroom", await k.SqlAsync("select title from item where id = $1", item));
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "2"))).StatusCode);
-        Assert.Equal(0L, await CountAsync(k, "select count(*) from completion"));                                                             // the history went with it
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from completion"));                                                             // the history waits in the bin with it
     }
 
     [Fact]

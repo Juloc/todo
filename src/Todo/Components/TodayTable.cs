@@ -9,16 +9,22 @@ namespace Todo.Components;
 /// <summary>The columns of Today as an explorer table (UI rule A11, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
 internal static class TodayTable
 {
-    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null) =>
+    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null)
+    {
+        var from = "?from=" + Uri.EscapeDataString(next);      // a row opens the item's own page; the way back leads to this list (Back.Path checks it)
+        return Columns(today, day, next, from, labels);
+    }
+
+    private static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, string from, RowLabels? labels) =>
     [
-        new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, today, labels ?? RowLabels.None)) { Wrap = true },
+        new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, labels ?? RowLabels.None)) { Wrap = true },
         new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true },
         new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true },
         new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true },
     ];
 
     /// <summary>The ring (the base's <c>TickButton</c>: a post that leads back to <c>#item-&lt;id&gt;</c>; its colour is the priority, app.css) and the title as a link to the item, then the meta line of a phone (<see cref="RowMeta"/>); on a wide screen the same facts are the columns.</summary>
-    private static void Title(ref Html h, TodayRow r, string next, DateOnly today, RowLabels labels)
+    private static void Title(ref Html h, TodayRow r, string next, string from, DateOnly today, RowLabels labels)
     {
         var item = r.Item;
         h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(Priority(item.Priority));
@@ -26,7 +32,7 @@ internal static class TodayTable
         (string Name, string Value)[] title = [("title", item.Title)];
         if (r.Done is { } done) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + done.Id.ToString("D") + "/remove", title, [("next", next)]);
         else TickButton.Write(ref h, "/items/" + item.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)]);
-        h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", item.Id);
+        h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", item.Id, from);
         h.Open(Tag.Span); h.Class("tick-title"u8); if (r.Done is not null) h.Class("done"u8); h.Text(item.Title); h.Close(Tag.Span);
         if (item.Rule is not null && r.Done is null) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
         if (item.Under is { } project) { h.Open(Tag.Span); h.Class("tick-under"u8); h.Text(" · "); h.Text(project); h.Close(Tag.Span); }
@@ -72,11 +78,8 @@ internal static class TodayTable
         h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); Icon.Write(ref h, Ic.Globe); h.Text("Google"); h.Close(Tag.Span);
     }
 
-    /// <summary>The side panel of a row: the panel part knows which list it opens from (<c>?from=</c>), so its Done and its close stay on that list and never jump to All (F18).</summary>
-    public static TablePanel<TodayRow> Panel(string next, Guid? openId) => new("/items/", "/panel?from=" + Uri.EscapeDataString(next), static r => r.Item.Id) { IsOpen = r => r.Item.Id == openId };
-
     /// <summary>One group: its head (the name and the count) and its table. Only the first table shows its column heads (<paramref name="first"/>).</summary>
-    public static IComponent Group(string titleKey, TodayRow[] rows, DateOnly today, DateOnly day, string next, Guid? openId, bool first, RowLabels? labels = null) =>
+    public static IComponent Group(string titleKey, TodayRow[] rows, DateOnly today, DateOnly day, string next, bool first, RowLabels? labels = null) =>
         new El(Tag.Section,
             new El(Tag.Div, new El(Tag.Span, new T(titleKey)), new El(Tag.Span, new Text(rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))).Class("count")).Class("today-group-head"),
             new Table<TodayRow>(rows, Columns(today, day, next, labels), "today.empty.title")
@@ -84,7 +87,6 @@ internal static class TodayTable
                 LabelKey = titleKey,
                 Explorer = true,
                 Key = "today",
-                Panel = Panel(next, openId),
             }).Class("today-group").Class(first ? "first" : "later").Class(titleKey == "today.g.late" ? "late" : "plain");
 }
 

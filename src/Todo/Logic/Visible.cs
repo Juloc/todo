@@ -9,9 +9,15 @@ namespace Todo.Logic;
 public static class Visible
 {
     /// <summary>The condition on an item of the alias <c>i</c>.</summary>
-    public const string Item =
+    public const string Item = "(i.deleted_at is null and " + ItemInBin + ")";
+
+    /// <summary>
+    /// The same visibility, but of an item that may be in the bin (<c>deleted_at</c> set): only <see cref="ItemBin"/> restores with it (a person restores what they could see; the household's and their own, as they deleted it). A child of an item in the bin
+    /// is not visible either (its parent is not).
+    /// </summary>
+    public const string ItemInBin =
         "(case when i.parent_id is null then (i.owner_id is null or i.owner_id = $1 or exists (select 1 from item_share s where s.item_id = i.id and s.user_id = $1)) "
-        + "else exists (select 1 from item pv where pv.id = i.parent_id and (pv.owner_id is null or pv.owner_id = $1 or exists (select 1 from item_share s where s.item_id = pv.id and s.user_id = $1))) end)";
+        + "else exists (select 1 from item pv where pv.id = i.parent_id and pv.deleted_at is null and (pv.owner_id is null or pv.owner_id = $1 or exists (select 1 from item_share s where s.item_id = pv.id and s.user_id = $1))) end)";
 
     /// <summary>
     /// The same condition for the person that a column names (<c>pp.id</c>) instead of <c>$1</c>: for a statement that reads for several people at once (the door of calendar, one statement for every person who plans with it).

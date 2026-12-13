@@ -141,7 +141,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         var second = c.Sql.Batch();
         var top = second.Add(TopSql, r => Item(r, step: false), (object?)ids);
         var steps = second.Add(StepSql, r => Item(r, step: true), (object?)ids);
-        var gone = ids is null ? null : second.Add("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x)", r => r.GetGuid(0), ids);
+        var gone = ids is null ? null : second.Add("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x and i.deleted_at is null)", r => r.GetGuid(0), ids);
         await second.RunAsync(c.Ct);
         // more than the cap is never cut silently: a read that says "everything" must be everything
         if (top.Items.Count > MaxRows || steps.Items.Count > MaxRows) return TooMany;
@@ -151,7 +151,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
     }
 
     private static async Task<Guid[]> Missing(Call<PlannableQuery> c, Guid[] ids) =>
-        [.. await c.Sql.QueryAsync("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x)", r => r.GetGuid(0), c.Ct, ids)];
+        [.. await c.Sql.QueryAsync("select x from unnest($1::uuid[]) x where not exists (select 1 from item i where i.id = x and i.deleted_at is null)", r => r.GetGuid(0), c.Ct, ids)];
 
     private static (string Sub, PlanItem Item) Item(Npgsql.NpgsqlDataReader r, bool step)
     {

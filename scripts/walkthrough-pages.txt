@@ -6,7 +6,6 @@
 /items/00000000-0000-7000-8000-000000000111
 /items/00000000-0000-7000-8000-000000000111/edit
 /items/00000000-0000-7000-8000-000000000111/later
-/items/00000000-0000-7000-8000-000000000111/delete
 /items/00000000-0000-7000-8000-000000000117
 # the family: a shared private item (its form with the sharing), a rotating chore (the turns), a household task given to a person, the away page
 /items/00000000-0000-7000-8000-000000000121
@@ -28,10 +27,9 @@
 /settings/calendar/import?stage=00000000-0000-7000-8000-000000000151
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
 /items?kind=chores
-# the list as an explorer table (UI-17 to UI-22): ordered by a header, with a search, and with the panel of a row written on the page
+# the list as an explorer table (UI-17 to UI-22): ordered by a header, with a search
 /items?sort=due&dir=desc
 /items?q=clean
-/items?panel=00000000-0000-7000-8000-000000000111
 /settings
 /settings/areas
 /base/catalog
@@ -63,15 +61,13 @@
 /items/00000000-0000-7000-8000-000000000111/steps-ai
 /items/00000000-0000-7000-8000-000000000111/fill-ai
 /settings/ai-todo
-# todo v2 (owner's mockups, 2026-12-09): the form per kind, the bulk questions, the list with its panel open, the people table of the family
+# todo v2 (owner's mockups, 2026-12-09): the form per kind, the bulk questions, the people table of the family
 /items/new?kind=chore
 /items/new?kind=list
 /items/new?kind=project
 /items/bulk/move?id=00000000-0000-7000-8000-000000000111
 /items/bulk/area?id=00000000-0000-7000-8000-000000000111
 /items/bulk/person?id=00000000-0000-7000-8000-000000000111
-/items/bulk/delete?id=00000000-0000-7000-8000-000000000111
-/items?panel=00000000-0000-7000-8000-000000000111
 /people
 # Eingang and Demnächst (slice C): the window moved, and the new-item form started with a day
 /upcoming?day=2026-12-25

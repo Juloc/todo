@@ -19,6 +19,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
     private ItemView _v = default!;
     private bool _canWrite;
     private string _here = "/";
+    private string _back = "/items";      // the list the row was opened from (?from=, a local path, Back.Path)
     private bool _ai;
 
     public override async ValueTask Load(PageContext c)
@@ -28,6 +29,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
         _here = "/items/" + _v.Item.Id.ToString("D");
+        _back = Back.Path(c.Query("from"), "/items");
         // milestone 5: the AI's helps on this page show only when the AI can be used (a failure to ask is no failure of the page)
         if (_canWrite && _v.Item.State == "open" && await c.Run(aiChoice, new Base.Service.None()) is { Ok: true } ai) _ai = ai.Value.Available;
     }
@@ -36,11 +38,11 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
     {
         var item = _v.Item;
         // the way back and the title are in the top bar; edit and "..." (done earlier, delete) at the top; the actions Done and Move at the bottom above the pill (docs/mockups/2026-12-11-daily-use-v3.html, "Eintrag")
-        page.TitleOf(item.Title).Back("/items").Layout("stack");
-        if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true });
+        page.TitleOf(item.Title).Back(_back).Layout("stack");
+        if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true, Dialog = true });
         List<MenuItem> more = [];
-        if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock));
-        if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Link("common.delete", _here + "/delete", Ic.Trash, danger: true));
+        if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock, dialog: true));
+        if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Post("common.delete", _here + "/delete", Ic.Trash, true, ("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("next", _back)));      // at once, into the bin; the toast has Undo (decision 484)
         if (more.Count > 0) page.Action(new Menu("common.more_choices", [.. more]));
         var left = new List<IComponent> { new ItemHead(_v), new ItemFactRows(_v) };
         var right = new List<IComponent>();
@@ -77,7 +79,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
             }
             else if (item.Holds is null)
                 acts.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
-            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock });
+            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
         }
         if (acts.Count > 0) page.Add(new El(Tag.Div, [.. acts]).Class("item-bar"));
     }
@@ -235,32 +237,40 @@ public sealed class LaterPage(ReadItem read) : Page
     }
 }
 
-/// <summary>Deleting an item asks first, saying how many completions go with it; the post names the version the page showed.</summary>
-[Page("/items/{id:guid}/delete", "items.write")]
-public sealed class ItemDeletePage(ReadItem read, DeleteItem delete) : Page
+/// <summary>
+/// Deleting an item (decision 484): a post at once, no question; the item goes to the bin for 30 days and the toast says what, with Undo. The post names the version the page showed. No page of its own (a get answers 405).
+/// </summary>
+[Page("/items/{id:guid}/delete", "items.write", PostOnly = true, MaxBody = 4096)]
+public sealed class ItemDeletePage(DeleteItem delete) : Page
 {
-    private ItemView _v = default!;
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
-    public override async ValueTask Load(PageContext c)
-    {
-        var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _v = result.Value;
-    }
-
-    public override void Define(PageBody page)
-    {
-        var back = "/items/" + _v.Item.Id.ToString("D");
-        page.TitleOf(_v.Item.Title).AddDialog(new DialogCard("delete.title", back,
-            [new El(Tag.P, new Say("delete.text", ("title", _v.Item.Title), ("n", _v.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
-             new Form(back + "/delete", new HiddenField("version", _v.Item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "delete-form", Layout = "" }],
-            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.delete", ButtonKind.Danger) { FormId = "delete-form", IconName = Ic.Trash }], 's'));
-    }
+    public override void Define(PageBody page) { }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
+        var id = c.RouteGuid("id") ?? Guid.Empty;
         var version = int.TryParse(form.Get("version"), out var v) ? v : 0;
-        var result = await c.Run(delete, new ItemVersion(c.RouteGuid("id") ?? Guid.Empty, version));
-        return result.Ok ? PageResult.Redirect("/items", "hint.deleted") : result.Error!.Kind == ErrorKind.Conflict ? PageResult.Again(result.Error!) : PageResult.From(result.Error!);
+        var result = await c.Run(delete, new ItemVersion(id, version));
+        if (!result.Ok) return PageResult.From(result.Error!);
+        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/items"), "hint.deleted", null, Back.UndoItems("id=" + id.ToString("D"), Back.Next(c, form)));
+    }
+}
+
+/// <summary>Takes items out of the bin (the Undo of a delete): by <c>id</c>, or all that went in at one moment (<c>at</c>, a bulk delete). Within 30 days, for what the person could see and may delete. Leads back with "Taken back".</summary>
+[Page("/items/restore", "items.write", PostOnly = true, MaxBody = 4096)]
+public sealed class ItemsRestorePage(RestoreItems restore) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var ids = Guid.TryParse(c.Query("id"), out var one) ? new[] { one } : null;
+        DateTimeOffset? at = long.TryParse(c.Query("at"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+        var result = await c.Run(restore, new RestoreInput(ids, at));
+        if (!result.Ok) return PageResult.From(result.Error!);
+        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/items"), "hint.restored");
     }
 }
