@@ -168,7 +168,7 @@ internal static class ToolDoor
         }
         // 7: the person
         var caller = await HubCallerReader.ReadAsync(scope.Sql, st.Sub, entry.App!.Id, st.ClientName, st.Mode == ToolMode.Approved, ct);
-        return (caller, new ToolStatement(st.Mode, st.Args, st.ClientId, st.Jti, st.ExpiresAt + HubTokens.StatementSkew, st.StepUp, st.Chat, st.ChatEnds), null, false);
+        return (caller, new ToolStatement(st.Mode, st.Args, st.ClientId, st.Jti, st.ExpiresAt + HubTokens.StatementSkew, st.Card, st.Chat, st.ChatEnds), null, false);
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ internal static class ToolDoor
         FreedMode? freed = null;
         if (tool.Op != Op.Read && tool.Danger == Danger.Routine && !caller.ReadOnly && mode == ToolMode.Freed)
             freed = await FreedToolStore.ModeAsync(scope.Sql, caller.UserId, tool.Name, ct);
-        var gate = ToolGate.Decide(caller, tool, mode, statement?.Fingerprint, actual, freed, statement?.StepUp ?? false);
+        var gate = ToolGate.Decide(caller, tool, mode, statement?.Fingerprint, actual, freed, statement?.Card ?? false);
         if (gate.Run) return (gate, null);
         JsonNode? preview = null;
         if (gate.WantsPreview && tool.Preview is { } binder && sp.GetRequiredService<Permissions>().Has(caller.Role, tool.PreviewPermission ?? ""))

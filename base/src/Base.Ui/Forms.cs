@@ -116,10 +116,15 @@ public sealed class FormState
     public string? Error(string name) => _errors is not null && _errors.TryGetValue(name, out var code) ? code : null;
 }
 
+/// <summary>
+/// A file answer that a page may give (decision 586): the one implementation is <c>FileAnswer</c> of the web module, which writes the strict headers; the interface lets the page pipeline run it without knowing the module, and close one that was never written (a page that gave up after it made one).
+/// </summary>
+public interface IFileAnswer : Microsoft.AspNetCore.Http.IResult, IAsyncDisposable;
+
 /// <summary>What a page answers to a post: go to another page, show the form again with its errors, or fail.</summary>
 public sealed class PageResult
 {
-    internal enum Kind { Redirect, ShowAgain, Show, Fail, Resume, RedirectOut }
+    internal enum Kind { Redirect, ShowAgain, Show, Fail, Resume, RedirectOut, HandBack, File }
 
     internal Kind Which { get; }
     internal string? To { get; }
@@ -242,6 +247,35 @@ public sealed class PageResult
     /// (decision 239). The session stays as it is.
     /// </summary>
     public static PageResult RedirectOut(Uri to, params string[] allowedHosts) => new(Kind.RedirectOut) { Out = to, OutHosts = allowedHosts ?? [] };
+
+    /// <summary>
+    /// Hands a sign-in back to a native app (decision 587): the answer is status 200 with <c>Refresh: 0; url=scheme://host?name=value</c> and a page with the same address as one button (a 303 from a form to a custom scheme is refused by the content policy's
+    /// <c>form-action 'self'</c>, and a page without script cannot move on otherwise). The scheme must be on the app's list (<c>BaseAppOptions.HandBackSchemes</c>); a scheme that is not is a mistake of the code, the request ends with a 500 and a line in the log
+    /// (the scheme and the host, never the query). Names and values are percent-encoded. A scheme or a host of the wrong shape, a scheme on the short list of web, browser and dangerous ones (<c>http</c>, <c>javascript</c>, <c>ssh</c> ...), a pair with an empty name or an address over 2000 characters throws here; an empty query is fine and gives <c>scheme://host</c>. The session stays as it is.
+    /// Only for what the person asked for in this request (the pairing code of a native app, with the state it sent).
+    /// </summary>
+    public static PageResult HandBack(string scheme, string host, IReadOnlyList<(string Name, string Value)> query)
+    {
+        if (!HandBackRules.IsCustomScheme(scheme)) throw new ArgumentException("A hand-back goes to the custom scheme of a native app (lower case letters, digits, '+', '-', '.'), never to a scheme on the short list of web, browser and dangerous ones.", nameof(scheme));
+        if (!HandBackRules.IsHost(host)) throw new ArgumentException("The host of a hand-back address is a plain name (letters, digits, '-', '.', '_').", nameof(host));
+        if (query is null || query.Any(q => string.IsNullOrEmpty(q.Name))) throw new ArgumentException("Every value of a hand-back address has a name.", nameof(query));
+        var address = HandBackRules.Build(scheme, host, query);
+        if (address.Length > HandBackRules.MaxLength) throw new ArgumentException("The hand-back address is too long.", nameof(query));
+        return new(Kind.HandBack, address) { HandBackScheme = scheme };
+    }
+
+    /// <summary>
+    /// A file as the answer to a post (decision 586): a download or a picture that the page's own form asks for. The page's guard has already run (the session, the permission, the origin and the form token), and the answer is the strict one of
+    /// <c>FileAnswer</c> of the web module (<c>PageResult.File(FileAnswer.Bytes(data, "text/csv", "export.csv"))</c>): the headers of every file answer, an attachment when it has a name. A page that answers a GET with a
+    /// file does it from its load, with <see cref="PageContext.File"/>.
+    /// </summary>
+    public static PageResult File(IFileAnswer answer) => new(Kind.File) { Answer = answer ?? throw new ArgumentNullException(nameof(answer)) };
+
+    /// <summary>For <see cref="Kind.File"/>: the file to answer.</summary>
+    internal IFileAnswer? Answer { get; private init; }
+
+    /// <summary>For <see cref="Kind.HandBack"/>: the scheme, which the host of the page checks against the app's list.</summary>
+    internal string? HandBackScheme { get; private init; }
 
     /// <summary>The id of the kept post that <see cref="ResumePost"/> runs again.</summary>
     internal string? ResumeId { get; private init; }

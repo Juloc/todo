@@ -131,9 +131,19 @@ public readonly record struct ServiceInfo
 /// <see cref="Ip"/> is the address the connection has after <c>ProxyTrust</c> ran: the forwarded address when the request came from a trusted proxy, else the address of the connection;
 /// never a raw header (an untrusted caller cannot say who it is), null when there is none. A service that must know the real address ("this change would block you out") reads it here.
 /// <see cref="Device"/> is the mark of the device (the cookie of <see cref="DeviceMark"/>, checked for its shape), null when the request has none: it only says which device of a person asks, never who. Set once per request in the <see cref="RequestScope"/>.
+/// <see cref="Host"/> is the host the caller names (the Host header, chosen by the caller: never a ground for a security decision, unlike <see cref="Ip"/>; lower case, the port only when it is not the default of the scheme; the forwarded host already applied by <c>ProxyTrust</c>), null for a job or a call without HTTP.
 /// </summary>
-public readonly record struct ClientInfo(string Address, string? UserAgent, string? Ip = null, string? Device = null)
+public readonly record struct ClientInfo(string Address, string? UserAgent, string? Ip = null, string? Device = null, string? Host = null)
 {
+    /// <summary>The host of a request as <see cref="Host"/> says it, null when the request names none.</summary>
+    public static string? HostOf(Microsoft.AspNetCore.Http.HttpRequest request)
+    {
+        var host = request.Host;
+        if (!host.HasValue || host.Host.Length == 0) return null;
+        var name = host.Host.ToLowerInvariant().TrimEnd('.');          // "example.com." and "example.com" are one host
+        return host.Port is { } port && port != (request.IsHttps ? 443 : 80) ? $"{name}:{port}" : name;
+    }
+
     /// <summary>The text of an address as a person writes it: an IPv4 address inside an IPv6 one (<c>::ffff:192.0.2.1</c>) is the IPv4 address.</summary>
     public static string? Plain(System.Net.IPAddress? address) => address is null ? null : (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
 }

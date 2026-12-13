@@ -247,6 +247,26 @@ public sealed class PageContext
     /// <summary>Gives up: the request ends with this error (a status and a short text).</summary>
     public void Fail(Error error) => Error = error;
 
+    private List<IFileAnswer>? _files;
+
+    /// <summary>Set by <see cref="File"/>: the answer is then this file and nothing is rendered (the last one given, when a page gave several).</summary>
+    internal IFileAnswer? Answered => _files is { Count: > 0 } ? _files[^1] : null;
+
+    /// <summary>Closes every file answer this page made, except the one that was written: one that lost to a failure, a redirect or a step-up, or that the page replaced, must not keep its stream open.</summary>
+    internal async ValueTask DisposeFilesAsync()
+    {
+        if (_files is null) return;
+        foreach (var file in _files) await file.DisposeAsync();
+        _files = null;
+    }
+
+    /// <summary>
+    /// Answers this GET with a file instead of the page (decision 586): a download at <c>/sites/{id}/download?path=...</c>. Call it from <c>Load</c> once the page has checked that the person may have the file (answer <c>NotFound</c> to one they may not read, as to
+    /// one that is not there); the session and the permission of the page were checked before <c>Load</c> ran. The answer is the strict one of <c>FileAnswer</c> (<c>PageContext.File(FileAnswer.Stream(stream, "application/zip", "site.zip"))</c>). A failure, a redirect or
+    /// a step-up that the page also asks for wins, and the stream is closed.
+    /// </summary>
+    public void File(IFileAnswer answer) => (_files ??= []).Add(answer ?? throw new ArgumentNullException(nameof(answer)));
+
     /// <summary>Set by <see cref="Redirect"/>: the answer is then a 303 to this path and nothing is rendered.</summary>
     public string? RedirectTo { get; private set; }
 

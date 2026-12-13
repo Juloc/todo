@@ -159,10 +159,12 @@ public sealed class DeletePerson(PeopleService people, IEnumerable<IPersonDeleti
         var asked = PersonDeleteHooks.Asked(hooks ?? [], c.In.Person);
         var keys = PersonDeleteHooks.Resolve(asked, c.In.Chosen);
         if (!keys.Ok) return keys.Error!;
-        var done = await people.DeleteAsync(CallerIdentity.Of(c), c.In.Person, c.Client.Address, c.Ct);
+        var logger = log ?? (ILogger)Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        // the app's hooks may veto (decision 588): PeopleService asks them, after the cheap refusals and before the row goes
+        var done = await people.DeleteAsync(c.Caller, c.In.Person, c.Client.Address, c.Ct);
         if (!done.Ok) return done.Error!;
         // the delete has committed: each hook is told once with its key (a fault of a hook is logged, the person stays deleted)
-        await PersonDeleteHooks.NotifyAsync(asked, keys.Value, c.In.Person, log ?? (ILogger)Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, CancellationToken.None);
+        await PersonDeleteHooks.NotifyAsync(asked, keys.Value, c.In.Person, logger, CancellationToken.None);
         return new None();
     }
 }

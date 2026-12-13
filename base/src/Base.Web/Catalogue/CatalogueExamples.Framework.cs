@@ -39,7 +39,7 @@ internal static partial class CatalogueExamples
                 },
                 Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog"),
             },
-            new("old.example.net", [Plain[2]]) { Count = 1, Active = new TableSwitch("/base/catalog", false, "table.active", "/base/catalog") },
+            new("old.example.net", [Plain[2]]) { Head = new El(Tag.Span, new Text("old.example.net"), new El(Tag.Span, new T("catalog.p7d.table.mark")).Class("badge").Class("no")), Count = 1, Active = new TableSwitch("/base/catalog", false, "table.active", "/base/catalog") },
             new("a-very-long-name-of-a-domain.internal.subdomain.example.org", [Plain[1]])
             {
                 Count = 1,
@@ -303,6 +303,25 @@ internal static partial class CatalogueExamples
         // show
         var stored = new Dictionary<string, string> { ["proxy.cert_warn_days"] = "30", ["proxy.email"] = "\"ops@example.com\"", ["proxy.hosts"] = "[\"a.example.com\",\"b.example.com\"]" };
         return new SettingsGroup("catalog.p7d.set.title", ProxyFields, stored, FormState.Empty, "/base/catalog");
+        // end
+    }
+
+    [Example("Lists", "Item bar over the pages of one thing", "The bar over the pages of one item (decision 652, from the machine bar of Rechner): a switch between the items (Chips whose chips are links to the same page for another item, so it works without script), a line of facts (a wrapped line under the bar, hidden below 900 px), the Live mark (a dot and the word, never colour alone) and icon buttons that lead somewhere (aria-label and title from a text key, 44 px on a phone). The second bar has no switch: a bold name with an icon and one summary fact that stays on the phone. Empty parts are not written. The words are the app's own texts (here: bar.live of the base and the catalogue's own).", typeof(ItemBar), typeof(Markup), typeof(BarFact), typeof(BarButton))]
+    private static IComponent ItemBarExample()
+    {
+        // show
+        var items = new Chips("catalog.bar_switch",
+            new Chip("/base/catalog", null, true, "Alpha", "monitor"), new Chip("/base/catalog", null, false, "Beta", "monitor"), new Chip("/base/catalog", null, false, "Gamma", "monitor"));
+        var one = new ItemBar
+        {
+            Switch = items,
+            Facts = [new BarFact("catalog.bar_fact", ("what", "Alpha")), new BarFact("catalog.bar_fact", ("what", "8 cores")), new BarFact("catalog.bar_fact", ("what", "16 GB"))],
+            Live = true,
+            Buttons = [new BarButton("/base/catalog", "refresh", "catalog.bar_restart"), new BarButton("/base/catalog", "power", "catalog.bar_stop")],
+        };
+        var all = new ItemBar { NameIcon = "monitor", Name = new BarFact("catalog.bar_all", ("n", "3")), Summary = new BarFact("catalog.bar_fact", ("what", "2 on, 1 off")) };
+        var up = new Markup((ref Html h) => { h.Duration(TimeSpan.FromHours(50)); h.Gap(); h.Rate(1_250_000); });   // a few lines need no class: Markup (decision 651)
+        return new El(Tag.Div, one, all, up).Class("stack");
         // end
     }
 

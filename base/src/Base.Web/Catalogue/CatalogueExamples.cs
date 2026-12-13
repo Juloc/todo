@@ -37,12 +37,12 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Card", "A card with a title and its children stacked. Flush takes the padding away, for a table or a list inside.", typeof(Card))]
+    [Example("Frame", "Card", "A card with a title and its children stacked. Flush takes the padding away, for a table or a list inside. Id gives the card an anchor, so a link inside the page (#new-link) can lead to it.", typeof(Card))]
     private static IComponent CardExample()
     {
         // show
         return new El(Tag.Div,
-            new Card("catalog.card.title", new El(Tag.P, new T("catalog.card.text")).Class("muted")),
+            new Card("catalog.card.title", new El(Tag.P, new T("catalog.card.text")).Class("muted")) { Id = "catalog-card" },
             new Card("catalog.card.flush", new EmptyState(Ic.Inbox, "catalog.empty.title")) { Flush = true }).Class("stack");
         // end
     }
@@ -101,7 +101,7 @@ internal static partial class CatalogueExamples
 
     // ---- Actions ----
 
-    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer).", typeof(Button), typeof(LinkButton), typeof(ButtonKind))]
+    [Example("Actions", "Buttons", "A button sends its form; a link button leads somewhere. Every kind, with an icon, icon only (the label stays for a screen reader), wide (the door) and a link that opens in a new tab (NewTab: with rel noopener noreferrer), and the small size of a row: LinkButton.Mini (default false, full size) and PostButton.Mini (default true), for a small icon link beside a small post button.", typeof(Button), typeof(LinkButton), typeof(PostButton), typeof(ButtonKind))]
     private static IComponent ButtonsExample()
     {
         // show
@@ -119,7 +119,18 @@ internal static partial class CatalogueExamples
                 new Button("common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true },
                 new LinkButton("/base/catalog", "catalog.btn.link", ButtonKind.Tonal) { IconName = Ic.Right },
                 new LinkButton("https://example.com/help", "catalog.btn.new_tab", ButtonKind.Outline) { NewTab = true }).Class("cluster"),
+            new El(Tag.Div,
+                new LinkButton("/base/catalog", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true, Mini = true },
+                new PostButton("/base/catalog", "common.delete") { Kind = ButtonKind.QuietDanger, IconName = Ic.Trash, IconOnly = true }).Class("cluster"),
             new Button("catalog.btn.wide", ButtonKind.Primary) { Wide = true }).Class("stack");
+        // end
+    }
+
+    [Example("Actions", "Speak button", "A quiet icon button that speaks a text with the voice of the device in a given language (a word to learn). It is written hidden and shown by its script only where the browser can speak. It takes the voice of the exact language, else one of the same language (Indonesian also as \"in\"), and with none it says so quietly and speaks nothing: never with a wrong voice.", typeof(SpeakButton))]
+    private static IComponent SpeakButtonExample()
+    {
+        // show
+        return new El(Tag.Div, new T("catalog.speak.word"), new SpeakButton("selamat pagi", "id-ID"), new SpeakButton("guten Morgen", "de-DE")).Class("cluster");
         // end
     }
 
@@ -199,6 +210,17 @@ internal static partial class CatalogueExamples
     {
         // show
         return new Form(Here, new ColorChoice("catalog.colour.label", "catalog.colour.hint", FormState.Empty, current: "#00897b"), new Button("common.save"));
+        // end
+    }
+
+    [Example("Forms", "Mark choice", "A round mark for a category or a collection: one of the ten category colours and one symbol of the app's list, each with \"none\" first, as real radio rows. The page reads the answer with MarkChoice.Read, which refuses anything else.", typeof(MarkChoice))]
+    private static IComponent MarkChoices()
+    {
+        // show
+        string[] symbols = ["bookmark", "key", "user", "bolt"];
+        return new El(Tag.Div,
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), new Button("common.save")) { Id = "mark-chosen" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols), new Button("common.save")) { Id = "mark-none" });
         // end
     }
 
@@ -523,13 +545,13 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Dialogs", "Confirm dialog", "The question before a step that cannot be undone, when the question is made of components (a device name is a text of the page, a person's name is data): the title, the question, an optional Problem that the logic refused (shown on top in words), a cancel link and the button that posts to the action. Muted is the quiet line of help text it uses.", typeof(ConfirmDialog), typeof(Muted))]
+    [Example("Dialogs", "Confirm dialog", "The question before a step that cannot be undone, when the question is made of components (a device name is a text of the page, a person's name is data): the title, the question, an optional Problem that the logic refused (shown on top in words), a cancel link and the button that posts to the action. TitleValues fill places of the title (\"Stop {name}?\"), so the title names the thing. Muted is the quiet line of help text it uses.", typeof(ConfirmDialog), typeof(Muted))]
     private static IComponent ConfirmDialogExample()
     {
         // show
-        return new ConfirmDialog("catalog.confirm.off_title",
+        return new ConfirmDialog("catalog.confirm.named_title",
             [new Muted(new El(Tag.Strong, new Text("Groceries (weekly)"))), new Muted("catalog.confirm.off_question2")],
-            "catalog.confirm.off", "/base/catalog", "/base/catalog", danger: true, icon: Ic.XCircle) { Id = "confirm-dialog-form" };
+            "catalog.confirm.off", "/base/catalog", "/base/catalog", danger: true, icon: Ic.XCircle) { Id = "confirm-dialog-form", TitleValues = [("name", "Groceries")] };
         // end
     }
 

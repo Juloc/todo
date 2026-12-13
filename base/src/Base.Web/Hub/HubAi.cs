@@ -151,11 +151,9 @@ public sealed partial class HubAi : IDisposable
     {
         (_keys, _settings, _db, _clock, _zone, _log) = (keys, settings, db, clock, zone, log);
         // no redirect (the key must not travel on), no proxy, never to a link-local address; the time limit is ours, per call
-        _http = new HttpClient(new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ConnectCallback = HubDirectory.GuardedConnectAsync, ConnectTimeout = TimeSpan.FromSeconds(5),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        var handler = HubDirectory.CreateHandler();
+        handler.PooledConnectionLifetime = TimeSpan.FromMinutes(5);
+        _http = new HttpClient(handler) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public void Dispose() => _http.Dispose();

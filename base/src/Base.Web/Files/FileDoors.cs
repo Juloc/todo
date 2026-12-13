@@ -249,7 +249,7 @@ internal static class FileDoors
         var stream = wants ? disk.OpenThumb(id) : null;
         if (stream is null && !wants) { await Errors(ctx).WriteAsync(ctx, Error.NotFound()); return Results.Empty; }
         var headers = ctx.Response.Headers;
-        headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'";
+        headers.ContentSecurityPolicy = FileHeaders.Policy(ctx);
         headers["X-Content-Type-Options"] = "nosniff";
         // a picture whose thumbnail is not there (not made yet, refused, or a seeded file without bytes): the page already wrote its <img>, so the answer is the picture icon, not a 404 and a broken image; never cached, so the real one shows as soon as it exists
         if (stream is null) return Results.Bytes(PlaceholderThumb, "image/svg+xml");
@@ -272,14 +272,7 @@ internal static class FileDoors
         }
         var type = FileKinds.Served(file.MediaType);
         var inline = wantInline && FileKinds.Inline.Contains(type);
-        var disposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment");
-        disposition.SetHttpFileName(file.Name);
-        var headers = ctx.Response.Headers;
-        headers.ContentDisposition = disposition.ToString();
-        // a PDF is drawn by the browser's own viewer, which a sandbox would stop; everything else is sandboxed with no source at all
-        headers.ContentSecurityPolicy = inline && type == "application/pdf" ? "default-src 'none'; frame-ancestors 'none'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'";
-        headers["X-Content-Type-Options"] = "nosniff";
-        headers.CacheControl = "private, no-store";
+        FileHeaders.Write(ctx, type, inline, file.Name);
         return Results.Stream(stream, type, null, null, new EntityTagHeaderValue("\"" + Convert.ToHexString(file.Sha256).ToLowerInvariant()[..32] + "\""), enableRangeProcessing: true);
     }
 
