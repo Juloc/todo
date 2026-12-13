@@ -373,14 +373,14 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .t-explorer .table-bar .chips.swipe { flex: 1 1 100%; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .t-explorer .table-bar .chips.swipe .chip { flex: none; }
 }
-/* a finger: the filter chips (30 px) and the rings of a project's steps (22 px) keep their look and get a hit area of 44 px; the chip row has room above and below for it (the row clips what reaches out of it) */
-@media (pointer: coarse) {
+/* a finger, or a window of a phone's width (a mouse cannot tell, so the width counts too): the filter chips (30 px) and the rings of a project's steps keep their look and get a hit area of at least 44 px; the chip row has room above and below for it (the row clips what reaches out of it) */
+@media (pointer: coarse), (max-width: 899px) {
   .t-explorer .table-bar .chips.swipe { padding-block: 7px; }
   .t-explorer .table-bar .chip { position: relative; }
   .t-explorer .table-bar .chip::after { content: ""; position: absolute; inset: -7px 0; }
   .lines-table td { height: 44px; }
   .lines-table .tick-button { position: relative; }
-  .lines-table .tick-button::after { content: ""; position: absolute; inset: -11px; }
+  .lines-table .tick-button::after { content: ""; position: absolute; inset: -7px; }
 }
 
 /* the move sheet of the bulk bar has the day buttons of the item form; the date field shows only for "Datum" (F13) */

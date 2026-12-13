@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.7.4 (unreleased)
+
+- A done item on Today keeps its area in the line under its title on a phone, also right after you tick it.
+- On a phone the filter chips on All and the rings of a project's steps are easier to hit (a hit area of at least 44 px); they look the same.
+
 ## 0.7.3 (2026-12-13)
 
 - On a phone the item page's edit and delete (and "done earlier") are in the top bar's one menu; the page no longer draws a second menu of its own.
