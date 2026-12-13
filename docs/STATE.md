@@ -25,6 +25,6 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 - Menu counts live in memory: after an app start a person sees them only after opening Heute, Eingang or Demnächst.
 - The store catalog holds To-Do out of live until the docker-app guard exists; moving the hand-installed stack into the store is a later step.
 
-## Stopgaps for base (marked `stopgap for base`)
+## Stopgaps for base
 
-Five, all sent to the base chief on 13 Dec; each goes when base tags its part: post-and-swap (`TickInPlace.cs/.js`), bottom sheet with quick add (`AddBar.cs`, `QuickAdd.js`, app.css `.qa`), table group with a rich title (`TodayTable.cs`). The two-digit pill badge goes with base 2.0.1-dev.2 (branch `base-2.0.1`).
+None left in `src/Todo`: post-and-swap and the bottom sheet are the base's parts since base 2.0.1-dev.8 (13 Dec). Candidate for base, not a stopgap: the marking of the words a capture line names (`Pages/QuickAdd.js`).

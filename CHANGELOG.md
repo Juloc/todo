@@ -8,7 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Delete on a project step's own page works and goes to the bin with Undo too (before it answered "page not found").
 - Removing the Google client in the settings now runs on the base's part for outside clients.
 - Today's groups (late, today, for others) are one table with the base's group heads.
-- Built on base 2.0.1-dev.6.
+- Built on base 2.0.1-dev.8.
+- Ticking an item and taking a tick back, and the quick-add sheet on a phone, now run on the base's shared parts (post and swap, bottom sheet). They look and work the same: the page does not jump, the counts and the message change in place, and without script a tick is a plain post.
 - Deleting and taking back an item now run on the base's bin (an owner key on each item); who may delete or restore what is the same as before.
 - After a mistake in the item form, the labels you ticked stay ticked.
 - A done item on Today keeps its area in the line under its title on a phone, also right after you tick it.
