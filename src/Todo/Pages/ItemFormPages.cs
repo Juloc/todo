@@ -106,6 +106,13 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
 /// </summary>
 internal static class ItemForm
 {
+    /// <summary>The labels the chooser shows ticked: after a failed post what was ticked (an empty choice when the chooser was on the form and nothing is ticked), else the saved ones.</summary>
+    internal static Guid[] ChosenLabels(FormState state, Guid[] saved)
+    {
+        if (!state.Entered || state.Value("labels_set") != "1") return saved;
+        return [.. state.Values("labels", []).Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+    }
+
     private static readonly Choice[] Kinds = [new("task", "kind.task", Ic.CheckCircle), new("chore", "kind.chore", Ic.Refresh), new("list", "kind.list", Ic.List), new("project", "kind.project", Ic.Folder)];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
@@ -246,7 +253,7 @@ internal static class ItemForm
             col.Add(new FormSelect("area", "form.area", state, areaChoices, v?.AreaId?.ToString("D") ?? ""));
         }
         else col.Add(new FormSelect("assignee", "form.who", state, [.. given], i?.AssigneeId?.ToString("D") ?? ""));
-        if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, v?.Labels?.Select(l => l.LabelId).ToArray() ?? []));
+        if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, ItemForm.ChosenLabels(state, v?.Labels?.Select(l => l.LabelId).ToArray() ?? [])));
         if (i is null)          // a new checklist or project: its lines or steps typed at once (an existing one has its own list on its page)
         {
             col.Add(new El(Tag.Div, new FormControl("lines", "form.lines", state, ControlKind.Multiline, maxLength: 20000, start: "").LabelHidden("form.lines_ph")).Class("when-list"));

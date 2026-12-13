@@ -181,6 +181,35 @@ public class LabelTests
         Assert.DoesNotContain("Annas secret", await PageAsync(k, "/items", w.Ben.Token));
     }
 
+    private static bool Ticked(string html, Guid label)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(html, "<input[^>]*value=\"" + label.ToString("D") + "\"[^>]*>");
+        Assert.True(m.Success, "the label's check box is on the page");
+        return m.Value.Contains("checked");
+    }
+
+    [Fact]
+    public async Task After_a_form_error_the_label_chooser_shows_what_was_ticked_not_the_saved_labels()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await ItemAsync(k, null, "Call the plumber");
+        var a = await LabelAsync(k, null, "Errands");
+        var b = await LabelAsync(k, null, "Phone");
+        await k.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2)", item, a);
+        Assert.True(Ticked(await PageAsync(k, $"/items/{item}/edit", w.Anna.Token), a));
+        // an empty title: the page answers with the error and shows B ticked, A not
+        var bad = await k.PostAsync($"/items/{item}/edit", w.Anna.Token, ("title", ""), ("whose", "household"), ("comes", "after"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("labels_set", "1"), ("labels", b.ToString()));
+        Assert.NotEqual(HttpStatusCode.SeeOther, bad.StatusCode);
+        var html = await bad.Content.ReadAsStringAsync();
+        Assert.True(Ticked(html, b));
+        Assert.False(Ticked(html, a));
+        // the chooser was on the form and nothing is ticked: no box is checked
+        var none = await (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, ("title", ""), ("whose", "household"), ("comes", "after"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("labels_set", "1"))).Content.ReadAsStringAsync();
+        Assert.False(Ticked(none, a));
+        Assert.False(Ticked(none, b));
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>Sets the labels of an item as one person, in a transaction of its own (what the service does); null: written, else the error.</summary>
