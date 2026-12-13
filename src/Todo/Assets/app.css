@@ -438,3 +438,8 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 @media (max-width: 899.98px) {
   body:has(.add-bar) .action-bar.float-bar.in-head-wide { display: none; }
 }
+
+/* One "⋮" per phone screen (decision 523): the item page gives its pencil and menu lines to the bar's "⋮" (PageBody.HeadMenu); its own row is for a computer */
+@media (max-width: 899.98px) {
+  .shell-main:has(.item-title) .page-head > .page-actions { display: none; }
+}

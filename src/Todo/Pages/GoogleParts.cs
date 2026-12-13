@@ -244,7 +244,7 @@ internal sealed class Events(SyncLine[] lines) : IComponent
             GBits.RowStart(ref h, Tag.Li, icon);
             GBits.TextStart(ref h);
             GBits.Line(ref h, "rn", "google.ev." + badge);
-            h.Open(Tag.Span); h.Class("rm"u8); h.T("google.ev." + badge + "_text"); h.Text(" · "); h.At(l.At); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("rm"u8); h.T("google.ev." + badge + "_text"); h.Text(" · "); h.Stamp(l.At); h.Close(Tag.Span);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("row-end"u8); GBits.BadgeWith(ref h, "google.ev." + badge + "_badge", kind, null); h.Close(Tag.Span);
             h.Close(Tag.Li);

@@ -44,6 +44,11 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock, dialog: true));
         if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Post("common.delete", _here + "/delete", Ic.Trash, true, ("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("next", _back)));      // at once, into the bin; the toast has Undo (decision 484)
         if (more.Count > 0) page.Action(new Menu("common.more_choices", [.. more]));
+        // on a phone the same lines are the first group of the bar's one "⋮" (decision 523); the page's own pencil and "⋮" are hidden there (app.css)
+        List<MenuItem> head = [];
+        if (_canWrite) head.Add(MenuItem.Link("common.edit", _here + "/edit", Ic.Edit, dialog: true));
+        head.AddRange(more);
+        if (head.Count > 0) page.HeadMenu([.. head]);
         var left = new List<IComponent> { new ItemHead(_v), new ItemFactRows(_v) };      // the bar of Done and Move follows the facts (below)
         // Done (primary) and Move as one row under the facts on a computer, at the bottom above the base's pill on a phone (app.css); a project's Done is its next step. Not a floating box over the content: the page keeps room for it (app.css)
         List<IComponent> acts = [];
@@ -189,7 +194,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
             foreach (var k in v.History.Length > 8 ? v.History[..8] : v.History)
             {
                 h.Open(Tag.Tr);
-                h.Open(Tag.Td); h.ShortDate(k.DoneOn); if (k.Source == "tap") { h.Text(", "); h.Clock(k.DoneAt); } h.Close(Tag.Td);
+                h.Open(Tag.Td); if (k.Source == "tap") h.Stamp(k.DoneAt); else h.ShortDate(k.DoneOn); h.Close(Tag.Td);
                 h.Open(Tag.Td); h.Open(Tag.Span); h.Class("who"u8);
                 if (k.DoneByName is { } name) { new Avatar(name).Write(ref h); h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span); } else h.T("year.gone");
                 h.Close(Tag.Span); h.Close(Tag.Td);
