@@ -199,6 +199,22 @@ public class AiTests
     }
 
     [Fact]
+    public async Task The_fill_page_asks_on_load_only_when_the_persons_switch_is_on()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title) values ($1, 'Mow the lawn')", item);
+        await k.PostAsync("/settings/ai-todo", w.Anna.Token, ("weekly", "1"));                    // suggest is not posted: off
+        w.Ai.Answers.Enqueue("""{"area":null,"minutes":20}""");
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);
+        Assert.Empty(w.Ai.Asked);                                                                  // switched off: nothing went to the AI
+        await k.PostAsync("/settings/ai-todo", w.Anna.Token, ("suggest", "1"), ("weekly", "1"));
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);
+        Assert.Single(w.Ai.Asked);
+    }
+
+    [Fact]
     public async Task The_weekly_card_is_made_once_per_person_and_week_from_what_the_person_sees_and_the_ai_sees_no_other_persons_private_item()
     {
         await using var w = await StartAsync();

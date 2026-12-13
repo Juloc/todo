@@ -194,6 +194,7 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         var r = await c.Run(choice, new None());
         _available = r.Ok && r.Value.Available;
         if (!_available || c.Query("auto") != "1") return;
+        if (!r.Value.Suggest) return;                     // the person's switch "Propose area and size" is off: nothing is asked on load (the button still asks)
         var result = await c.Run(propose, _item);
         if (result.Ok) _s = result.Value;
         else if (result.Error!.Kind == ErrorKind.NotFound) c.Fail(result.Error!);
