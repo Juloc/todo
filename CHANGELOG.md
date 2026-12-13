@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.4 (unreleased)
 
+- After the app has started, the menu's counts (Eingang, Heute) show on the first page you open, an item or the settings too, not only after you have visited Heute or Eingang.
+- In a quick-capture line the German "am" right before the day goes with it ("Abholen am Montag" keeps no "am"); "Treffen am Bahnhof" keeps it.
 - A step of a project you delete goes to the bin like an item: the same message, with Undo (a line of a checklist is still just removed).
 - Delete on a project step's own page works and goes to the bin with Undo too (before it answered "page not found").
 - Removing the Google client in the settings now runs on the base's part for outside clients.

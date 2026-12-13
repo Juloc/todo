@@ -17,12 +17,10 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 - **Next step:** when base tags 2.0.1-dev.4: sync (`scripts/sync-base.sh ../todo --pre` from base), switch the bin, remove-client and group-title stopgaps to base's parts, build choice (1).
 - **Owner question, not yet asked:** AI-8, what "Today" on the AI weekly card does for a chore (now it does nothing but marks the line done).
-- Small leftover: in "Abholen 10 am Montag" the word "am" stays in the title (no time is guessed; "Montag" is the day).
 - **Only on the old PC, not on GitHub:** walkthrough pictures (`~/.local/share/base-walkthrough/`), check logs (`~/.cache/base-check/`). Nothing else; no keys or accounts were set up for To-Do there.
 
 - **Slice E** (planned slot from Calendar, chip "im Kalender: Do. 14:00"): waits until Calendar plans To-Do items into blocks.
 - **Not checked:** the real Calendar against `POST /api/v1/items`; the quick-add sheet with a real phone keyboard. (Ticked labels after a form error: fixed on `base-2.0.1`.)
-- Menu counts live in memory: after an app start a person sees them only after opening Heute, Eingang or Demnächst.
 - The store catalog holds To-Do out of live until the docker-app guard exists; moving the hand-installed stack into the store is a later step.
 
 ## Stopgaps for base (marked `stopgap for base`)
