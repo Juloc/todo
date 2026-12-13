@@ -122,17 +122,18 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
 
     private static readonly TableMenu<ItemRow> MenuRead = new(static r => r.Id, MenuItem.Link("items.open_page", "/items/" + TableMenu<ItemRow>.IdMark, Ic.Eye)) { Button = false };
 
-    private static readonly TableMenu<ItemRow> MenuWrite = new(static r => r.Id,
+    private TableMenu<ItemRow> MenuWrite(string back) => new(static r => r.Id,
         MenuItem.Link("items.open_page", "/items/" + TableMenu<ItemRow>.IdMark, Ic.Eye),
         MenuItem.Link("common.edit", "/items/" + TableMenu<ItemRow>.IdMark + "/edit", Ic.Edit, dialog: true),
-        MenuItem.Link("bulk.move", "/items/bulk/move?id=" + TableMenu<ItemRow>.IdMark, Ic.Calendar, dialog: true),
-        MenuItem.Link("bulk.area", "/items/bulk/area?id=" + TableMenu<ItemRow>.IdMark, Ic.Grid, dialog: true),
-        MenuItem.Link("bulk.person", "/items/bulk/person?id=" + TableMenu<ItemRow>.IdMark, Ic.User, dialog: true),
+        MenuItem.Link("bulk.move", "/items/bulk/move?id=" + TableMenu<ItemRow>.IdMark + BulkIds.NextPart(back), Ic.Calendar, dialog: true),
+        MenuItem.Link("bulk.area", "/items/bulk/area?id=" + TableMenu<ItemRow>.IdMark + BulkIds.NextPart(back), Ic.Grid, dialog: true),
+        MenuItem.Link("bulk.person", "/items/bulk/person?id=" + TableMenu<ItemRow>.IdMark + BulkIds.NextPart(back), Ic.User, dialog: true),
         MenuItem.Link("later.title", "/items/" + TableMenu<ItemRow>.IdMark + "/later", Ic.Clock, dialog: true),
         MenuItem.Separator(),
         MenuItem.Post("common.delete", "/items/bulk", Ic.Trash, true, ("do", "delete"), ("id", TableMenu<ItemRow>.IdMark), ("next", TableMenu<ItemRow>.HereMark))) { Button = false };
 
-    private static readonly TableSelection<ItemRow> Choose = new("/items/bulk", "id", static (ref Html h, ItemRow r) => h.SetValue(Attr.Value, r.Id),
+    /// <summary>The bar's form leads to <c>?next=</c>, the list with its filters, so every act lands where the person was.</summary>
+    private static TableSelection<ItemRow> ChooseFor(string back) => new("/items/bulk?" + BulkIds.NextPart(back)[1..], "id", static (ref Html h, ItemRow r) => h.SetValue(Attr.Value, r.Id),
         new BulkAction("bulk.done", "done", Ic.Check, ButtonKind.Primary), new BulkAction("bulk.move", "move", Ic.Calendar), new BulkAction("bulk.area", "area", Ic.Grid),
         new BulkAction("bulk.person", "person", Ic.User), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger));
 
@@ -140,6 +141,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
     {
         page.Title("items.title");
         h_summary(page);
+        var back = Address(_kind, _area, null);      // the list as it is (filters, search, order), where the add bar and the bulk acts lead back to
+        var choose = ChooseFor(back);
         var filtered = _area is not null || _label is not null || _kind is not null || _query.Length > 0;
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "items.none.title", "items.none.text", Address(null, null, null, null, withSort: false), "items.none.clear")
@@ -164,7 +167,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         var shown = new El(Tag.Div,
             new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
-        if (_canWrite) { page.Add(new TickInPlace()); page.Add(new AddBar("/", _words)); }      // a phone: the add bar above the pill as on Today (F09); a wide screen hides it and keeps the pill's New
+        if (_canWrite) { page.Add(new TickInPlace()); page.Add(new AddBar("/", _words)); }      // a phone: the add bar above the pill as on Today (F09), leading back here with the new item shown; a wide screen hides it and keeps the pill's New
         page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
         {
             LabelKey = "items.title",
@@ -174,11 +177,11 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             Foot = shown,
             Empty = empty,
             Sort = new TableSort(_sort.Key, _sort.Descending, Address(_kind, _area, null, withSort: false)),
-            RowMenu = _canWrite ? MenuWrite : MenuRead,
-            Selection = _canWrite ? Choose : null,
+            RowMenu = _canWrite ? MenuWrite(back) : MenuRead,
+            Selection = _canWrite ? choose : null,
         });
         if (_canWrite && _list.Items.Items.Count > 0)
-            page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true, SelectionForm = Choose.FormId, SelectionActions = Choose.PillActions() });
+            page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });
     }
 
     private void h_summary(PageBody page)

@@ -19,6 +19,9 @@ internal static class BulkIds
                 if (Guid.TryParse(part, out var id) && !ids.Contains(id) && ids.Count < BulkInput.Max) ids.Add(id);
         return [.. ids];
     }
+
+    /// <summary>The address's part that carries the page to lead back to (<c>&amp;next=</c>, a local path, else All); the question's address, its form and its close link all carry it.</summary>
+    public static string NextPart(string? next) => "&next=" + Uri.EscapeDataString(Back.Path(next, "/items"));
 }
 
 /// <summary>
@@ -35,19 +38,20 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var ids = BulkIds.Read(form.GetAll("id"));
-        if (ids.Length == 0) return PageResult.Redirect("/items", "hint.bulk_none");
+        var back = Back.Path(Back.Next(c, form), "/items");      // the page the acts were chosen on (the item's page, the list with its filters), else All
+        if (ids.Length == 0) return PageResult.Redirect(back, "hint.bulk_none");
         var act = form.Get("do");
         if (act == "done")
         {
             var result = await c.Run(complete, new BulkInput(ids));
-            return result.Ok ? PageResult.Redirect("/items", "hint.done") : PageResult.From(result.Error!);
+            return result.Ok ? PageResult.Redirect(back, "hint.done") : PageResult.From(result.Error!);
         }
         if (act == "delete")
         {
             // into the bin at once, no question (decision 484): the toast says how many, with Undo for all of them
             var deleted = await c.Run(delete, new BulkInput(ids));
             if (!deleted.Ok) return PageResult.From(deleted.Error!);
-            var to = Back.Path(form.Get("next"), "/items");
+            var to = back;
             var gone = deleted.Value.Changed;
             var skipped = deleted.Value.Skipped;
             // what was left alone is said: rows the person may not remove (another person's private item shared with them) are no silent no-op
@@ -56,8 +60,8 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
             if (skipped > 0) return PageResult.Redirect(to, "hint.deleted_skipped", [("n", gone), ("skipped", skipped)], undo);
             return PageResult.Redirect(to, gone == 1 ? "hint.deleted" : "hint.deleted_n", [("n", gone)], undo, gone == 1 && ids.Length == 1 ? new HintItem("item", ids[0]) : null);
         }
-        if (act is not ("move" or "area" or "person")) return PageResult.Redirect("/items");
-        return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))));
+        if (act is not ("move" or "area" or "person")) return PageResult.Redirect(back);
+        return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(back));
     }
 }
 
@@ -70,6 +74,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
 {
     private string _act = "";
     private Guid[] _ids = [];
+    private string _next = "/items";      // ?next=: where the person was, the close link, Cancel and every success lead back to it
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
 
@@ -78,6 +83,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         _act = c.Route("act") ?? "";
         if (_act is not ("move" or "area" or "person")) { c.Fail(Error.NotFound()); return; }
         _ids = BulkIds.Read([c.Query("id")]);
+        _next = Back.Path(c.Query("next"), "/items");
         if (_act == "area") { var a = await c.Run(areas, new Base.Service.None()); if (!a.Ok) { c.Fail(a.Error!); return; } _areas = a.Value; }
         if (_act == "person") { var p = await c.Run(people, new Base.Service.None()); if (!p.Ok) { c.Fail(p.Error!); return; } _people = p.Value; }
     }
@@ -86,6 +92,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
     {
         var act = c.Route("act") ?? "";
         var ids = BulkIds.Read(form.GetAll("id"));
+        var back = Back.Path(Back.Next(c, form), "/items");
         switch (act)
         {
             case "move":
@@ -93,20 +100,21 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
                 var chosen = DayChoice.Resolve(form.Get("dayq"), Days.Today(zones, c.Caller!, time)) ?? Days.Parse(form.Get("day"));
                 if (chosen is not { } day) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Choose a day.", new Dictionary<string, string> { ["day"] = Validator.Required }));
                 var moved = await c.Run(move, new BulkInput(ids, null, day));
-                return moved.Ok ? PageResult.Redirect("/items", "hint.moved", [("n", moved.Value.Changed)]) : PageResult.From(moved.Error!);
-            case "area": return Done(await c.Run(area, new BulkInput(ids, Guid.TryParse(form.Get("area"), out var a) ? a : null)));
-            case "person": return Done(await c.Run(assign, new BulkInput(ids, Guid.TryParse(form.Get("person"), out var p) ? p : null)));
+                return moved.Ok ? PageResult.Redirect(back, "hint.moved", [("n", moved.Value.Changed)]) : PageResult.From(moved.Error!);
+            case "area": return Done(await c.Run(area, new BulkInput(ids, Guid.TryParse(form.Get("area"), out var a) ? a : null)), back);
+            case "person": return Done(await c.Run(assign, new BulkInput(ids, Guid.TryParse(form.Get("person"), out var p) ? p : null)), back);
             default: return PageResult.From(Error.NotFound());
         }
     }
 
-    private static PageResult Done<T>(Result<T> result, string hint = "hint.saved") => result.Ok ? PageResult.Redirect("/items", hint) : PageResult.From(result.Error!);
+    private static PageResult Done<T>(Result<T> result, string back, string hint = "hint.saved") => result.Ok ? PageResult.Redirect(back, hint) : PageResult.From(result.Error!);
 
     public override void Define(PageBody page)
     {
         const string id = "bulk-form";
         var fields = new List<IComponent>();
         foreach (var i in _ids) fields.Add(new HiddenField("id", i.ToString("D")));
+        fields.Add(new HiddenField("next", _next));
         var count = _ids.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string save = "common.save";
         ButtonKind kind = ButtonKind.Primary;
@@ -131,8 +139,8 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
             default: break;
         }
         var title = "bulk." + _act + "_title";
-        page.Title(title).AddDialog(new DialogCard(title, "/items",
-            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))), [.. fields]) { Id = id, Layout = "stack" }],
-            [], [new LinkButton("/items", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
+        page.Title(title).AddDialog(new DialogCard(title, _next,
+            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(_next), [.. fields]) { Id = id, Layout = "stack" }],
+            [], [new LinkButton(_next, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
     }
 }
