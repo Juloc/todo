@@ -21,6 +21,9 @@ public class BulkAndKindTests
         return id;
     }
 
+    // a day the move accepts (from yesterday up to two years ahead), counted from the real today the app uses
+    private static string Ahead(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd");
+
     [Fact]
     public async Task The_kind_switcher_makes_a_checklist_a_project_and_a_chore()
     {
@@ -66,7 +69,7 @@ public class BulkAndKindTests
         Assert.Equal("done", await kit.SqlAsync("select state from item where id = $1", household));
         Assert.Equal("open", await kit.SqlAsync("select state from item where id = $1", secret));
 
-        var move = await kit.PostAsync($"/items/bulk/move?id={secret}", anna.Token, ("id", secret.ToString()), ("day", "2030-01-01"));
+        var move = await kit.PostAsync($"/items/bulk/move?id={secret}", anna.Token, ("id", secret.ToString()), ("day", Ahead(30)));
         Assert.NotEqual(HttpStatusCode.InternalServerError, move.StatusCode);
         Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and due_on = current_date", secret));
 
@@ -102,12 +105,12 @@ public class BulkAndKindTests
 
         // the dialog posts to an address that carries the ids; "Date" with an empty field answers the dialog again, still holding the item
         var dialog = await (await kit.Client.SendAsync(kit.Get($"/items/bulk/move?id={mine}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains($"action=\"/items/bulk/move?id={mine}\"", dialog);
+        Assert.Contains($"action=\"/items/bulk/move?id={mine}&amp;next=%2Fitems\"", dialog);
         var again = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("dayq", "date"), ("day", ""));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, again.StatusCode);
         var html = await again.Content.ReadAsStringAsync();
         Assert.Contains($"value=\"{mine}\"", html);
-        Assert.Contains($"action=\"/items/bulk/move?id={mine}\"", html);
+        Assert.Contains($"action=\"/items/bulk/move?id={mine}&amp;next=%2Fitems\"", html);
     }
 
     [Fact]
@@ -144,18 +147,18 @@ public class BulkAndKindTests
         var page = await (await kit.Client.SendAsync(kit.Get($"/items/{mine}", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains($"/items/bulk/move?id={mine}&amp;next=%2Fitems%2F{mine}", page);
 
-        var onItem = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", "2030-01-01"), ("next", $"/items/{mine}"));
+        var onItem = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", Ahead(30)), ("next", $"/items/{mine}"));
         Assert.Equal(HttpStatusCode.SeeOther, onItem.StatusCode);
         Assert.Equal($"/items/{mine}", onItem.Headers.Location!.OriginalString);
 
-        var filtered = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", "2030-01-02"), ("next", "/items?kind=chore"));
+        var filtered = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", Ahead(31)), ("next", "/items?kind=chore"));
         Assert.Equal("/items?kind=chore", filtered.Headers.Location!.OriginalString);
         var done = await kit.PostAsync("/items/bulk", anna.Token, ("do", "done"), ("id", mine.ToString()), ("next", "/items?kind=chore"));
         Assert.Equal("/items?kind=chore", done.Headers.Location!.OriginalString);
         var ask = await kit.PostAsync("/items/bulk", anna.Token, ("do", "area"), ("id", mine.ToString()), ("next", "/items?kind=chore"));
         Assert.Equal($"/items/bulk/area?id={mine}&next=" + Uri.EscapeDataString("/items?kind=chore"), ask.Headers.Location!.OriginalString);
 
-        var foreign = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", "2030-01-03"), ("next", "https://evil.example"));
+        var foreign = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", Ahead(32)), ("next", "https://evil.example"));
         Assert.Equal("/items", foreign.Headers.Location!.OriginalString);
         var foreignBar = await kit.PostAsync("/items/bulk", anna.Token, ("do", "done"), ("id", mine.ToString()), ("next", "https://evil.example"));
         Assert.Equal("/items", foreignBar.Headers.Location!.OriginalString);

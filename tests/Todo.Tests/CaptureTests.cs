@@ -148,12 +148,21 @@ public class CaptureTests
     [InlineData("Call um den Block")]
     [InlineData("Call 6:3")]
     [InlineData("Treffen um 3 am Bahnhof")]
-    [InlineData("Abholen 10 am Montag")]
     public void Something_that_is_not_a_time_stays_in_the_title(string line)
     {
         var c = P(line);
         Assert.Null(c.Time);
         Assert.Equal(line, c.Title);
+    }
+
+    [Fact]
+    public void A_German_am_before_a_day_invents_no_time()
+    {
+        // "10" may be a count, so no 10:00 is guessed (LOGIC-4); "Montag" is still read as the day
+        var c = P("Abholen 10 am Montag");
+        Assert.Null(c.Time);
+        Assert.Equal(DayOfWeek.Monday, c.Day!.Value.DayOfWeek);
+        Assert.StartsWith("Abholen 10", c.Title);
     }
 
     [Fact]
