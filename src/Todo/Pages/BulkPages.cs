@@ -57,7 +57,7 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
 
 /// <summary>
 /// The question of a bulk act that needs one (move to a day, put into an area, give to a person): a small dialog over the list. It stands at its own address, so a single item's menu opens it too (<c>?id=</c> with one id).
-/// The post names the ids again, so the dialog and the list never differ. Another person's private item is never touched (every service names the visibility, DATA-03).
+/// The post names the ids again, in its hidden fields and in the form's address, so an answer that shows the dialog again (a field error) loads the same ids. Another person's private item is never touched (every service names the visibility, DATA-03).
 /// </summary>
 [Page("/items/bulk/{act}", "items.write")]
 public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, Zones zones, TimeProvider time) : Page
@@ -128,7 +128,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, 
         }
         var title = "bulk." + _act + "_title";
         page.Title(title).AddDialog(new DialogCard(title, "/items",
-            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act, [.. fields]) { Id = id, Layout = "stack" }],
+            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))), [.. fields]) { Id = id, Layout = "stack" }],
             [], [new LinkButton("/items", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
     }
 }
