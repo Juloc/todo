@@ -78,7 +78,7 @@ public sealed class ApplyFill : Service<ApplyFillInput, None>
 }
 
 /// <summary>
-/// What the person does with one line of the weekly card (docs/ARCHITECTURE.md, section 13), each a plain edit of the item they see: "today" (a task is due today; a chore that starts later starts today), "later" (a week from today: a task's day, a chore's
+/// What the person does with one line of the weekly card (docs/ARCHITECTURE.md, section 13), each a plain edit of the item they see: "today" (a task is due today; a chore has none, it is refused), "later" (a week from today: a task's day, a chore's
 /// start), "drop" (the item is archived, not deleted: its state is "dropped" and "restore" brings it back, the card keeps the line for that), "restore". The entry must be the caller's own.
 /// </summary>
 [NoTool("the person's own choice on their card")]
