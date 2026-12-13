@@ -309,6 +309,20 @@ public class AiTests
     }
 
     [Fact]
+    public async Task An_archived_line_stays_on_the_card_after_its_week_until_it_is_put_back()
+    {
+        var (w, item, entry) = await CardAsync();
+        await using var _ = w;
+        var k = w.Kit;
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "drop"), ("next", "/"))).StatusCode);
+        await k.SqlAsync("insert into ai_week_card (user_id, week_start) select user_id, week_start - 14 from ai_week_card where user_id = $1", w.Anna.Id);
+        await k.SqlAsync("update ai_week_entry set week_start = week_start - 14 where id = $1", entry);                // a week ago: the week is over
+        Assert.Contains("Zurückholen", await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token))));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "restore"), ("next", "/"))).StatusCode);
+        Assert.Equal("open", await k.SqlAsync("select state from item where id = $1", item));
+    }
+
+    [Fact]
     public async Task A_person_who_switched_the_card_off_gets_none_and_the_switches_are_their_own()
     {
         await using var w = await StartAsync();
