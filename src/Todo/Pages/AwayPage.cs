@@ -111,7 +111,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
             Empty = new EmptyState("plane", "away.empty.title", "away.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/away"),
             Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-            Actions = _canWrite ? static (ref Html h, AwayRow a) => RowAction.Post(ref h, "/settings/away/", a.Id, "/delete", "areas.remove_row", Ic.Trash, RowKind.Main, "do", "1", "/settings/away") : null,
+            Actions = _canWrite ? static (ref Html h, AwayRow a) => RowAction.Post(ref h, "/settings/away/", a.Id, "/delete", "away.remove", Ic.Trash, RowKind.Main, "do", "1", "/settings/away") : null,
         });
         if (_rota.Rows.Length > 0)
         {
