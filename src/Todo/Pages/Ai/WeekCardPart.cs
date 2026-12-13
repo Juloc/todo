@@ -5,7 +5,7 @@ namespace Todo.Ai;
 
 /// <summary>
 /// The weekly card on Today (docs/ARCHITECTURE.md, section 13): what has been lying around or is late again and again, each with the AI's sentence (when it gave one) and three buttons that edit the item itself: today, in a week, or archive. An archived line stays on the card
-/// until the week is over, with a button to put it back. Plain markup of the base's classes; no script, every button is a form post that leads back to <c>next</c>.
+/// until it is put back (also after its week), with a button to put it back. Plain markup of the base's classes; no script, every button is a form post that leads back to <c>next</c>.
 /// </summary>
 internal sealed class WeekCardPart(WeekEntry[] entries, string next) : IComponent
 {

@@ -54,7 +54,7 @@ public sealed class SaveAiChoice : Service<AiChoiceInput, None>
 }
 
 /// <summary>
-/// What Today needs of the AI in one batch: whether to show its entry points, and this week's card (the person's own entries that are still open, or archived and not yet put back, of items they still see; an archived line stays on the card after its week until it is put back, so nothing the card archived is lost). A person who
+/// What Today needs of the AI in one batch: whether to show its entry points, and this week's card (the person's own entries that are still open, or archived and not yet put back, of items they still see and may remove (a line made before that rule for an item only shared with them is left out); an archived line stays on the card after its week until it is put back, so nothing the card archived is lost). A person who
 /// switched the card off gets none. Nothing is made here: the card is made by the round (<see cref="WeekCardRound"/>).
 /// </summary>
 [NoTool("the card of Today is a page's part")]
@@ -71,7 +71,7 @@ public sealed class ReadAiToday(HubKeyStore keys, Zones zones, TimeProvider time
         var entries = batch.Add($"""
             select e.id, e.item_id, i.title, e.reason, e.days, e.hint, e.state
             from ai_week_entry e join item i on i.id = e.item_id
-            where e.user_id = $1 and {Visible.Item}
+            where e.user_id = $1 and {Visible.Item} and {Visible.ItemRemovable}
               and ((e.week_start = $2 and e.state in ('open', 'dropped')) or (e.week_start < $2 and e.state = 'dropped' and i.state = 'dropped'))
             order by e.week_start = $2 desc, e.week_start desc, e.position limit 50
             """, static r => new WeekEntry(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6)), c.UserId, week);

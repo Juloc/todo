@@ -49,6 +49,13 @@ public class AiTests
         return w;
     }
 
+    /// <summary>Makes the AI usable for a person the way the page reads it: the AI's connection is complete and the person switched the AI on (the fake client's own flag is not what the pages read).</summary>
+    private static async Task UseAiAsync(World w, Guid person)
+    {
+        await w.Kit.App.Services.GetRequiredService<HubKeyStore>().SaveAiAsync("https://ai.example.com", null, "test-key", Ct);
+        await w.Kit.SqlAsync("insert into user_settings (user_id, key, value) values ($1, 'ai.enabled', 'true'::jsonb)", person);
+    }
+
     private static async Task<string> BodyAsync(HttpResponseMessage r) => await r.Content.ReadAsStringAsync(Ct);
 
     private static async Task<long> CountAsync(AppKit k, string sql, params object?[] args) => Convert.ToInt64(await k.SqlAsync(sql, args));
@@ -205,7 +212,9 @@ public class AiTests
         var k = w.Kit;
         var item = Guid.NewGuid();
         await k.SqlAsync("insert into item (id, title) values ($1, 'Mow the lawn')", item);
+        await UseAiAsync(w, w.Anna.Id);
         await k.PostAsync("/settings/ai-todo", w.Anna.Token, ("weekly", "1"));                    // suggest is not posted: off
+        Assert.DoesNotContain("nicht zur Verfügung", await BodyAsync(await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai", w.Anna.Token))));          // the AI is usable for her now
         w.Ai.Answers.Enqueue("""{"area":null,"minutes":20}""");
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);
         Assert.Empty(w.Ai.Asked);                                                                  // switched off: nothing went to the AI
@@ -294,13 +303,13 @@ public class AiTests
         await k.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Bens shared matter', current_date - 40)", shared, w.Ben.Id);
         await k.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", shared, w.Anna.Id);
         // a candidate: Anna sees it (shared) but may not remove it, so the card of a new week never names it
-        await k.SqlAsync("delete from ai_week_card where user_id = $1", w.Anna.Id);
+        await k.SqlAsync("delete from ai_week_card where user_id = $1", w.Anna.Id);                 // the lines go with it (cascade)
         w.Ai.Answers.Enqueue("""{"hints":[]}""");
         await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, shared));
         Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_week_entry where user_id = $1", w.Anna.Id));
         // the act itself: a line that names the shared item (an older card) still cannot drop it
-        var week = await k.SqlAsync("select week_start from ai_week_entry where id = $1", entry);
+        var week = await k.SqlAsync("select week_start from ai_week_card where user_id = $1", w.Anna.Id);
         var stale = Guid.NewGuid();
         await k.SqlAsync("insert into ai_week_entry (id, user_id, week_start, item_id, reason, days, position) values ($1, $2, $3, $4, 'late', 40, 9)", stale, w.Anna.Id, week!, shared);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/ai/week/{stale}", w.Anna.Token, ("act", "drop"), ("next", "/"))).StatusCode);
