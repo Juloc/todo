@@ -225,6 +225,26 @@ public class CalendarDoorTests
     }
 
     [Fact]
+    public async Task A_task_that_becomes_a_project_is_told_to_the_calendar_as_waiting()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = await TaskAsync(k, w.Anna.Id, "Becomes a project");
+        await AgeAsync(k);
+        var full = await ReadAsync(w);
+        Assert.Equal("open", Person(full.Body, "sub-anna").GetProperty("items")[0].GetProperty("state").GetString());
+        var cursor = full.Body.GetProperty("cursor").GetString()!;
+
+        await k.SqlAsync("update item set holds = 'project', version = version + 1 where id = $1", item);
+        var delta = await ReadAsync(w, cursor);
+        Assert.Equal(HttpStatusCode.OK, delta.Status);
+        var told = Person(delta.Body, "sub-anna").GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == item.ToString());
+        Assert.Equal("waiting", told.GetProperty("state").GetString());
+        // a full read never lists a project itself
+        Assert.Empty(Titles((await ReadAsync(w)).Body, "sub-anna"));
+    }
+
+    [Fact]
     public async Task A_finished_item_comes_back_once_as_done_and_a_new_item_is_found()
     {
         await using var w = await StartAsync();

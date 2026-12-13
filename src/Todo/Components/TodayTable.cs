@@ -75,7 +75,6 @@ internal static class TodayTable
     /// <summary>Where an item comes from: the mark of a linked Google list (a mark in words, C2). Todo keeps no record of a calendar block yet, so no calendar chip is written (docs/DECISIONS.md).</summary>
     private static void Origin(ref Html h, TodayRow r)
     {
-        if (!r.Item.Google) { h.Text("–"); return; }
         h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); Icon.Write(ref h, Ic.Globe); h.Text("Google"); h.Close(Tag.Span);
     }
 

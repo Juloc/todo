@@ -49,18 +49,6 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
         }
     }
 
-    /// <summary>The week as the base's <c>WeekStrip</c> wants it: each day a link to that day (<c>/?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
-    private static StripDay[] Week(PlanDay[] strip)
-    {
-        var days = new StripDay[strip.Length];
-        for (var k = 0; k < days.Length; k++)
-        {
-            var d = strip[k];
-            days[k] = new StripDay(new DayHead(Recurrence.DayBit(d.Day) + 1, d.Day.Day, d.IsToday), d.Due, d.IsShown, "/?day=" + Days.Text(d.Day));
-        }
-        return days;
-    }
-
     private static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -100,7 +88,7 @@ public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow re
 
         var side = new List<IComponent>
         {
-            new Card("today.week", new WeekStrip("today.week_label", Week(_view.Strip)), new El(Tag.P, new T("today.week_hint")).Class("muted small")),      // F02: a plain title, the dots explained under it
+            new Card("today.week", new WeekStrip("today.week_label", Bits.Week(_view.Strip, "/")), new El(Tag.P, new T("today.week_hint")).Class("muted small")),      // F02: a plain title, the dots explained under it
         };
         if (_canWrite && _ai.Card is { } card) side.Add(new WeekCardPart(card, "/"));
         side.Add(new Card("today.numbers", new NumberTrio(

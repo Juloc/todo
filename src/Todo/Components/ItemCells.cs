@@ -8,19 +8,6 @@ namespace Todo.Components;
 /// <summary>What the list All, its panel and the item's page write alike: the kind in words, how it comes back or how far it is, who it is for. Written straight into the buffer, like the base's tables.</summary>
 internal static class ItemCells
 {
-    public static string KindKey(ItemRow i) => i.Kind switch { "list" => "kind.list", "project" => "kind.project", "chore" => "kind.chore", _ => "kind.task" };
-
-    public static string KindIcon(ItemRow i) => i.Kind switch { "list" => Ic.List, "project" => Ic.Folder, "chore" => Ic.Refresh, _ => Ic.CheckCircle };
-
-    /// <summary>The kind as a tag with its symbol and its word (UI rule C2: a word, never a symbol alone).</summary>
-    public static void KindBadge(ref Html h, ItemRow i)
-    {
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); h.Class("fixed"u8);
-        Icon.Write(ref h, KindIcon(i));
-        h.T(KindKey(i));
-        h.Close(Tag.Span);
-    }
-
     /// <summary>How a chore comes back ("every 7 days", "turn by turn, every 2 days"), how far a checklist is ("4 of 9") or a project ("step 2 of 7"); a task has none.</summary>
     public static void Progress(ref Html h, ItemRow i)
     {

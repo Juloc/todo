@@ -157,7 +157,7 @@ internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, 
 /// <param name="Kind">"tasks", "chores", "lists", "projects", or null for all (see <see cref="ItemRow.Kind"/>).</param>
 /// <param name="Search">Words in the title, or null.</param>
 /// <param name="Label">Only items with this label, or null. A label the caller may not use matches nothing (it is no error, the list is empty).</param>
-/// <param name="Sort">One of <see cref="ListItems.Sorts"/>; anything else is the due day. The title is ordered by the database and paged by cursor; the other keys depend on the next due day (a rule, not a column), so they order up to <see cref="ListItems.SortCap"/> rows in memory, with no next page.</param>
+/// <param name="Sort">One of <see cref="ListItems.Sorts"/>; anything else is the due day. The title is ordered by the database and paged by cursor; the other keys depend on the next due day (a rule, not a column), so they order up to <see cref="ListItems.SortCap"/> rows in memory and page by an offset (the cursor is the number of rows already shown, docs/DECISIONS.md, 2026-12-13).</param>
 public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Search = null, string? Sort = null, bool Ascending = true, Guid? Label = null);
 
 /// <summary>How many items of each kind the list holds (before a kind is chosen): the numbers on the chips.</summary>
@@ -166,7 +166,9 @@ public readonly record struct KindCounts(int Tasks, int Chores, int Lists, int P
     public int Of(string? kind) => kind switch { "tasks" => Tasks, "chores" => Chores, "lists" => Lists, "projects" => Projects, _ => Tasks + Chores + Lists + Projects };
 }
 
-public sealed record ItemList(Page<ItemRow> Items, DateOnly Today, bool Capped = false, KindCounts Counts = default);
+/// <param name="AreaCounts">How many items of each area the list shows (the same condition as the rows: open or done today), for the chips; an area without any is not in it.</param>
+/// <param name="Late">How many of the items the list shows are late, over all of them and not only the page's rows (the head's number).</param>
+public sealed record ItemList(Page<ItemRow> Items, DateOnly Today, bool Capped = false, KindCounts Counts = default, IReadOnlyDictionary<Guid, int>? AreaCounts = null, int Late = 0);
 
 /// <summary>
 /// Every visible item that is open, or was done today, one bounded page by cursor (LIST-01) with the area, the history and the lines that the next due day, the kind and the progress need. Two statements in one batch:
@@ -188,6 +190,13 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
 
     /// <summary>The condition of a kind (<c>$n</c> is its word): what an item holds wins over its rule.</summary>
     private const string KindIs = "case $3 when 'tasks' then i.holds is null and i.rule_kind is null when 'chores' then i.holds is null and i.rule_kind is not null when 'lists' then i.holds = 'checklist' when 'projects' then i.holds = 'project' end";
+
+    protected override Error? Validate(ItemsQuery input)
+    {
+        var v = new Validator();
+        v.Int("limit", input.Limit, 1, PageRequest.MaxLimit);
+        return v.Error;
+    }
 
     protected override async ValueTask<Result<ItemList>> Run(Call<ItemsQuery> c)
     {
@@ -217,13 +226,24 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
                    count(*) filter (where i.holds = 'checklist')::int, count(*) filter (where i.holds = 'project')::int
             from item i where {Visible.Item} and {shown.Replace("$8", "$2")}
             """, r => new KindCounts(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)), c.UserId, today);
+        // the area chips count what the list shows, not everything the area holds (the settings page counts that: ListAreas)
+        var byArea = batch.Add($"select i.area_id, count(*)::int from item i where {Visible.Item} and i.area_id is not null and {shown.Replace("$8", "$2")} group by i.area_id", r => (Area: r.GetGuid(0), Count: r.GetInt32(1)), c.UserId, today);
+        // the late ones over all that is shown (the rows are only a page): the due day is worked out in code, so the open ones are read whole
+        var open = batch.Add($"""
+            select {ItemSql.Columns}
+            from item i {ItemSql.CallerJoins}
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused
+            limit {SortCap * 7}
+            """, ItemSql.Read, c.UserId);
         await batch.RunAsync(c.Ct);
         var kinds = counts.Items.Count > 0 ? counts.Items[0] : default;
+        var areaCounts = byArea.Items.ToDictionary(a => a.Area, a => a.Count);
+        var late = open.Items.Count(r => Rank(r, today) == 0);
         var list = rows.Items;
-        if (byTitle) return new ItemList(Page<ItemRow>.From(list, c.In.Limit, r => Cursor.Encode(r.Title.ToLowerInvariant(), r.Id.ToString("N"))), today, Counts: kinds);
+        if (byTitle) return new ItemList(Page<ItemRow>.From(list, c.In.Limit, r => Cursor.Encode(r.Title.ToLowerInvariant(), r.Id.ToString("N"))), today, Counts: kinds, AreaCounts: areaCounts, Late: late);
         var capped = list.Count > SortCap;
         if (capped) list.RemoveAt(list.Count - 1);
-        var offset = int.TryParse(c.In.After, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var skip) && skip < SortCap ? skip : 0;
+        var offset = int.TryParse(c.In.After, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var skip) && skip < SortCap ? Math.Min(skip, list.Count) : 0;
         var key = sort;
         list.Sort((x, y) =>
         {
@@ -242,7 +262,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
         // the order is made in memory, so its pages are too: the offset is the cursor of every order but the title's
         var more = list.Count > offset + c.In.Limit;
         var pageRows = list.GetRange(offset, Math.Min(c.In.Limit, list.Count - offset));
-        return new ItemList(new Page<ItemRow>(pageRows, more ? (offset + c.In.Limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null), today, capped, kinds);
+        return new ItemList(new Page<ItemRow>(pageRows, more ? (offset + c.In.Limit).ToString(System.Globalization.CultureInfo.InvariantCulture) : null), today, capped, kinds, areaCounts, late);
     }
 
     /// <summary>Whether the row was done today: a one-off item that is done, or a chore whose newest completion is today.</summary>

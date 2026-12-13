@@ -10,6 +10,18 @@ namespace Todo.Components;
 /// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
 internal static class Bits
 {
+    /// <summary>The week as the base's <c>WeekStrip</c> wants it, for Today and Upcoming: each day a link to that day (<paramref name="address"/> and <c>?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
+    public static StripDay[] Week(PlanDay[] strip, string address)
+    {
+        var days = new StripDay[strip.Length];
+        for (var k = 0; k < days.Length; k++)
+        {
+            var d = strip[k];
+            days[k] = new StripDay(new DayHead(Recurrence.DayBit(d.Day) + 1, d.Day.Day, d.IsToday), d.Due, d.IsShown, address + "?day=" + Days.Text(d.Day));
+        }
+        return days;
+    }
+
     /// <summary>The id <c>item-&lt;id&gt;</c> of a row, so a redirect to <c>#item-&lt;id&gt;</c> keeps the place without script.</summary>
     public static void RowId(ref Html h, Guid id)
     {
@@ -41,7 +53,6 @@ internal static class Bits
     }
 
     public static readonly string[] WeekdayKeys = ["fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];
-    public static readonly string[] MonthKeys = ["fmt.month.1", "fmt.month.2", "fmt.month.3", "fmt.month.4", "fmt.month.5", "fmt.month.6", "fmt.month.7", "fmt.month.8", "fmt.month.9", "fmt.month.10", "fmt.month.11", "fmt.month.12"];
 
     private static string Key(string kind, string unit) => (kind, unit) switch
     {
