@@ -410,6 +410,22 @@ public class GoogleSyncTests
         Assert.Equal(writes, w.Stand.Writes());
     }
 
+    [Fact]
+    public async Task A_tick_in_todo_does_not_cut_a_long_google_note_or_title()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        var task = w.Stand.Add(list, new string('t', 300), notes: new string('n', 5000));
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // read cut to 200 and 2000 characters
+        var item = (Guid)(await w.Kit.SqlAsync("select id from item where owner_id = $1", w.Anna.Id))!;
+        Assert.Equal(2000, ((string)(await ItemOf(w, item, "note"))!).Length);
+        await w.Kit.SqlAsync("update item set state = 'done', updated_at = now() where id = $1", item);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("completed", task.Status);                                                                                  // the tick went out
+        Assert.Equal(5000, task.Notes.Length);                                                                                   // and the text Todo did not change stayed whole
+        Assert.Equal(300, task.Title.Length);
+    }
+
     // ---- links ----
 
     [Fact]

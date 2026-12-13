@@ -25,8 +25,8 @@ A **link** joins one Google list to one **private area of the person** (`google_
 |---|---|---|
 | task list (chosen by the person) | a private area of the person | a new list makes a new private area with the list's title; an existing own area can be chosen instead. Several lists, one area each |
 | task | an item in that area, **private** (`owner_id` = the person) | one link row per item (`google_link`) |
-| `title` (1024) | `title` (200) | cut at 200 characters, control characters removed |
-| `notes` (8192) | `note` (2000) | cut at 2000 |
+| `title` (1024) | `title` (200) | cut at 200 characters, control characters removed (the zero-width joiner and non-joiner stay, they join emoji) |
+| `notes` (8192) | `note` (2000) | cut at 2000. A push sends the title or the note **only when Todo changed it** since both sides agreed (`google_link.title_hash`, `note_hash`), so a tick never shortens a longer text in Google |
 | `due` (a date) | `due_on` of a one-off item | only the date; the first ten characters of Google's text, never moved by a time zone |
 | `status: completed` | a one-off item `done` (one completion, source `google`) | ticking either side ticks the other |
 | a deeper task (`parent`) | an item with `parent_id` (one level) | Google to Todo and insert from Todo; see subtasks below |

@@ -9,6 +9,20 @@ public class GoogleLogicTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void The_zero_width_joiner_stays_in_a_text_and_the_patch_leaves_out_a_text_that_was_not_changed()
+    {
+        var family = "\U0001F469\u200D\U0001F467";
+        Assert.Equal(family, GoogleText.Clean(family, 50));
+        Assert.Equal("a\u200Cb", GoogleText.Clean("a\u200Cb", 50));
+        var fields = new SyncFields("T", "N", null, true);
+        Assert.True(TaskJson.Body(fields).ContainsKey("notes"));
+        var body = TaskJson.Body(fields, title: false, note: false);
+        Assert.False(body.ContainsKey("title"));
+        Assert.False(body.ContainsKey("notes"));
+        Assert.True(body.ContainsKey("status"));
+    }
+
+    [Fact]
     public void The_fingerprint_changes_with_every_synced_field_and_with_nothing_else()
     {
         var a = new SyncFields("Milk", "2 litres", new DateOnly(2026, 12, 5), false);

@@ -201,8 +201,8 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
             """, ct, id, userId, list.AreaId, parent, title, t.Notes, t.Due, t.Completed ? "done" : "open", t.Updated);
         if (parent is { } holder) await q.ExecAsync("update item set holds = 'checklist' where id = $1 and holds is null", ct, holder);
         if (t.Completed) await AddCompletionAsync(q, userId, id, t, zone, null, ct);
-        await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated) values ($1, $2, $3, $4, $5, $6, $7)",
-            ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated);
+        await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated, title_hash, note_hash) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
         return true;
     }
 
@@ -247,7 +247,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
                 await q.ExecAsync("update item set state = 'open' where id = $1", ct, id);
             }
         }
-        await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3 where item_id = $1", ct, id, t.Fields.Fingerprint(), t.Updated);
+        await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3, title_hash = $4, note_hash = $5 where item_id = $1", ct, id, t.Fields.Fingerprint(), t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
         // whatever Todo still derives differently (a chore's next day, a chore that is not "done") goes back out
         var after = await ItemSnapshot.LoadAsync(q, id, ct);
         if (after is not null && after.Fields.Fingerprint() != t.Fields.Fingerprint())
