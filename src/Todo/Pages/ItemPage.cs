@@ -14,7 +14,7 @@ namespace Todo.Pages;
 /// The actions are one pill with words (done, edit, move, delete). One service call (one batch of seven statements).
 /// </summary>
 [Page("/items/{id:guid}", "items.read")]
-public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
+public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges badges, ReadToday readToday) : Page
 {
     private ItemView _v = default!;
     private bool _canWrite;
@@ -29,6 +29,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
+        await badges.Ensure(c, readToday);      // the first page after a start (a link from a reminder) shows the menu's counts too
         _here = "/items/" + _v.Item.Id.ToString("D");
         _back = Back.Path(c.Query("from"), "/items");
         _fromGiven = Base.Service.RequestChecks.LocalOrNull(c.Query("from")) is not null;

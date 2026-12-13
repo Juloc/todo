@@ -40,6 +40,17 @@ public class ListViewTests
     }
 
     [Fact]
+    public async Task After_a_start_the_first_page_that_is_not_Heute_shows_the_menu_counts()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var ben = await kit.AddPersonAsync("ben", "member");
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, 'Due one', current_date), ($2, null, 'Due two', current_date), ($3, null, 'Due three', current_date)", Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        // no count is noted yet (a fresh start): the item page and the settings are not Heute, Eingang or Demnaechst, and still show Heute's number
+        var settings = await PageAsync(kit, "/settings", ben.Token);
+        Assert.Matches("""<span[^>]*>3</span>""", settings);
+    }
+
+    [Fact]
     public async Task A_row_opens_the_items_own_page_with_the_way_back_and_another_persons_private_item_is_not_found()
     {
         await using var kit = await AppKit.StartAsync(background: false);
