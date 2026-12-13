@@ -62,9 +62,20 @@ public class FormLogicTests
     public void The_chooser_starts_on_what_the_item_is()
     {
         Assert.Equal("household", ForWhom.Start(true, null, false));
-        Assert.Equal("mine", ForWhom.Start(false, Sam, false));
+        Assert.Equal("mine", ForWhom.Start(false, null, false));
+        Assert.Equal("mine:" + Sam.ToString("D"), ForWhom.Start(false, Sam, false));
+        Assert.Equal("mine-rota", ForWhom.Start(false, null, true));
         Assert.Equal(Sam.ToString("D"), ForWhom.Start(true, Sam, false));
         Assert.Equal("rota", ForWhom.Start(true, Sam, true));
+    }
+
+    [Fact]
+    public void A_private_item_given_to_a_person_or_rotating_stays_private_and_keeps_its_assignment()
+    {
+        var given = ItemForm.Read(Post(F("title", "x"), F("kind", "task"), F("who", ForWhom.Start(false, Sam, false))), null, 0, Today);
+        Assert.False(given.Household); Assert.Equal(Sam, given.ForWhom!.Assignee); Assert.Empty(given.ForWhom.Rotation);
+        var rota = ItemForm.Read(Post(F("title", "x"), F("kind", "chore"), F("comes", "every"), F("n", "7"), F("unit", "day"), F("who", ForWhom.Start(false, null, true)), F("rota", Sam.ToString("D"), Alex.ToString("D"))), null, 0, Today);
+        Assert.False(rota.Household); Assert.Null(rota.ForWhom!.Assignee); Assert.Equal([Sam, Alex], rota.ForWhom.Rotation);
     }
 
     [Fact]

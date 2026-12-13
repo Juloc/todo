@@ -45,6 +45,23 @@ public static class TodayPlan
     }
 
     /// <summary>
+    /// The coming occurrences of an item from <paramref name="today"/> to <paramref name="to"/> with their person: for a rotating chore the rotation advances one step per occurrence (the first is who is
+    /// next now, the second the one after, and so on, skipping people away on that day); otherwise as <see cref="Turn"/>.
+    /// </summary>
+    public static List<(DateOnly Day, Guid? Id, string? Name)> Forecast(ItemRow i, RotationBook book, DateOnly today, DateOnly to)
+    {
+        var days = DueDays(i, today, today, to).ToList();
+        var list = new List<(DateOnly, Guid?, string?)>(days.Count);
+        var seq = i.AssigneeId is null && i.Rotates ? book.Sequence(i.Id, days) : null;
+        for (var k = 0; k < days.Count; k++)
+        {
+            var (id, name) = seq is not null ? (seq[k]?.User, seq[k]?.Name) : Turn(i, book, days[k]);
+            list.Add((days[k], id, name));
+        }
+        return list;
+    }
+
+    /// <summary>
     /// Today's strip and rows. An item that is another person's turn (<paramref name="me"/> is the caller) stands apart in <see cref="TodayView.Others"/> and counts neither in the strip nor in
     /// <see cref="TodayView.Open"/>; everything that is the person's own or nobody's in particular stays in <see cref="TodayView.Rows"/>.
     /// </summary>
@@ -55,8 +72,8 @@ public static class TodayPlan
         var sunday = monday.AddDays(6);
         var counts = new int[7];
         foreach (var i in all)
-            foreach (var d in DueDays(i, today, monday < today ? today : monday, sunday))
-                if (Turn(i, book, d).Id is not { } who || who == me) counts[d.DayNumber - monday.DayNumber]++;
+            foreach (var (d, turnId, _) in Forecast(i, book, today, sunday))
+                if (d >= monday && (turnId is not { } who || who == me)) counts[d.DayNumber - monday.DayNumber]++;
         var strip = new PlanDay[7];
         for (var k = 0; k < 7; k++) strip[k] = new PlanDay(monday.AddDays(k), counts[k], monday.AddDays(k) == today, monday.AddDays(k) == day);
 
@@ -68,7 +85,7 @@ public static class TodayPlan
                 if (Due(i) is not { } due) continue;
                 var shownOn = due < today ? today : due;
                 if (shownOn != day && !DueDays(i, today, day, day).Any()) continue;
-                var turn = Turn(i, book, day);
+                var turn = Forecast(i, book, today, day).Where(f => f.Day == day).Select(f => (f.Id, f.Name)).FirstOrDefault();
                 var row = new TodayRow(i, due, day == today && due < today ? today.DayNumber - due.DayNumber : 0, null, turn.Id, turn.Name);
                 if (turn.Id is { } who && who != me) otherRows.Add(row); else rows.Add(row);
             }

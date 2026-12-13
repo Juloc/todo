@@ -21,6 +21,17 @@ public class FamilyLogicTests
     }
 
     [Fact]
+    public void The_forecast_advances_one_step_per_occurrence_and_skips_who_is_away_on_that_day()
+    {
+        var days = new[] { D("2026-12-07"), D("2026-12-08"), D("2026-12-09"), D("2026-12-10") };
+        var away = new[] { new AwaySpan(Alex, D("2026-12-08"), D("2026-12-08")) };
+        var turns = Rotation.Sequence(Seats(0, 0, 0), away, days);
+        Assert.Equal([Sam, Robin, Alex, Sam], turns.Select(t => t!.User));          // the second occurrence skips Alex, who is then first in line on the third
+        Assert.Equal(Rotation.Next(Seats(0, 0, 0), away, days[0])!.User, turns[0]!.User);       // the first is who is next now
+        Assert.Empty(Rotation.Sequence([], [], days).Where(t => t is not null));
+    }
+
+    [Fact]
     public void A_tie_goes_to_the_first_in_the_fixed_order_whatever_the_order_the_list_comes_in()
     {
         Assert.Equal(Sam, Rotation.Next(Seats(3, 3, 3), [], Day)!.User);
@@ -80,7 +91,7 @@ public class FamilyLogicTests
         var alexView = TodayPlan.Plan([bins], [], Day, Day, false, Alex, book);
         Assert.Single(alexView.Rows);
         Assert.Equal("alex", alexView.Rows[0].ForName);
-        Assert.Equal([1, 0, 0, 1, 1, 1, 1], alexView.Strip.Select(d => d.Due));                // not Tuesday or Wednesday: Alex is away
+        Assert.Equal([1, 0, 0, 1, 0, 0, 1], alexView.Strip.Select(d => d.Due));                // the turn goes round day by day (Alex, Robin, Sam, Alex, Robin, Sam, Alex), Alex is away on Tuesday and Wednesday
         var samView = TodayPlan.Plan([bins], [], Day, Day, false, Sam, book);
         Assert.Empty(samView.Rows);
         Assert.Equal("alex", samView.Others[0].ForName);
