@@ -75,6 +75,25 @@ public class BulkAndKindTests
     }
 
     [Fact]
+    public async Task A_bulk_delete_that_skips_items_says_so_in_its_hint()
+    {
+        var (kit, anna, ben) = await StartAsync();
+        await using var _ = kit;
+        var mine = await ItemAsync(kit, anna.Id, "Anna's own");
+        var secret = await ItemAsync(kit, ben.Id, "Ben's private");
+        static string Cookies(HttpResponseMessage r) => string.Join(";", r.Headers.TryGetValues("Set-Cookie", out var v) ? v : []);
+
+        var none = await kit.PostAsync("/items/bulk", anna.Token, ("do", "delete"), ("id", secret.ToString()));
+        Assert.Equal(HttpStatusCode.SeeOther, none.StatusCode);
+        Assert.Contains("hint.skipped_one", Cookies(none));
+
+        var mixed = await kit.PostAsync("/items/bulk", anna.Token, ("do", "delete"), ("id", mine.ToString()), ("id", secret.ToString()));
+        Assert.Equal(HttpStatusCode.SeeOther, mixed.StatusCode);
+        Assert.Contains("hint.deleted_skipped", Cookies(mixed));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and deleted_at is not null", mine));
+    }
+
+    [Fact]
     public async Task The_bulk_dialog_keeps_its_items_when_a_field_error_shows_it_again()
     {
         var (kit, anna, _) = await StartAsync();

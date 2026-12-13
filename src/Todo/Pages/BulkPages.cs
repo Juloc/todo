@@ -48,7 +48,13 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
             var deleted = await c.Run(delete, new BulkInput(ids));
             if (!deleted.Ok) return PageResult.From(deleted.Error!);
             var to = Back.Path(form.Get("next"), "/items");
-            return deleted.Value.Changed == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, deleted.Value.Changed == 1 ? "hint.deleted" : "hint.deleted_n", [("n", deleted.Value.Changed)], Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to), deleted.Value.Changed == 1 && ids.Length == 1 ? new HintItem("item", ids[0]) : null);
+            var gone = deleted.Value.Changed;
+            var skipped = deleted.Value.Skipped;
+            // what was left alone is said: rows the person may not remove (another person's private item shared with them) are no silent no-op
+            if (gone == 0) return skipped == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, skipped == 1 ? "hint.skipped_one" : "hint.skipped", [("n", skipped)]);
+            var undo = Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to);
+            if (skipped > 0) return PageResult.Redirect(to, "hint.deleted_skipped", [("n", gone), ("skipped", skipped)], undo);
+            return PageResult.Redirect(to, gone == 1 ? "hint.deleted" : "hint.deleted_n", [("n", gone)], undo, gone == 1 && ids.Length == 1 ? new HintItem("item", ids[0]) : null);
         }
         if (act is not ("move" or "area" or "person")) return PageResult.Redirect("/items");
         return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))));

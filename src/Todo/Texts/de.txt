@@ -35,6 +35,9 @@ hint.saved = Gespeichert.
 hint.deleted = „{name}“ gelöscht.
 hint.deleted.plain = Eintrag gelöscht.
 hint.deleted_n = {n} Einträge gelöscht.
+hint.skipped = {n} Einträge übersprungen: nur ihr Besitzer kann sie löschen.
+hint.skipped_one = Ein Eintrag übersprungen: nur sein Besitzer kann ihn löschen.
+hint.deleted_skipped = Gelöscht: {n}. Übersprungen: {skipped}, nur der Besitzer kann sie löschen.
 hint.moved = Verschoben: {n}.
 hint.removed_area = Bereich entfernt. Seine Einträge bleiben, ohne Bereich.
 

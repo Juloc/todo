@@ -35,6 +35,9 @@ hint.saved = Saved.
 hint.deleted = “{name}” deleted.
 hint.deleted.plain = Item deleted.
 hint.deleted_n = {n} items deleted.
+hint.skipped = {n} items skipped: only their owner can delete them.
+hint.skipped_one = 1 item skipped: only its owner can delete it.
+hint.deleted_skipped = Deleted: {n}. Skipped: {skipped}, only their owner can delete them.
 hint.moved = Moved: {n}.
 hint.removed_area = Area removed. Its items stay, without an area.
 
