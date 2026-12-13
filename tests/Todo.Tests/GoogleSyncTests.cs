@@ -483,6 +483,28 @@ public class GoogleSyncTests
         Assert.DoesNotContain(list.Tasks, t => !t.Deleted);                                                                      // and no task made for it
     }
 
+    [Fact]
+    public async Task A_task_that_is_over_the_limit_is_told_once_not_at_every_run()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var listId = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        await w.Kit.SqlAsync("insert into item (id, owner_id, area_id, title) select gen_random_uuid(), $1, $2, 'x' || n from generate_series(1, 2000) n", w.Anna.Id, area);
+        await w.Kit.SqlAsync("insert into google_link (item_id, user_id, list_id, google_id, synced_hash) select id, $1, $2, 'g' || row_number() over (), 'h' from item where owner_id = $1", w.Anna.Id, listId);
+        await w.Kit.SqlAsync("delete from google_outbox");
+        w.Stand.Add(list, "One too many");
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'skipped'"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_skipped"));
+        // deleted at Google: the mark goes
+        var task = list.Tasks.Single();
+        task.Deleted = true; w.Stand.Touch(task);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_skipped"));
+    }
+
     // ---- links ----
 
     [Fact]

@@ -133,6 +133,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
 
             if (t.Deleted)
             {
+                await q.ExecAsync("delete from google_skipped where list_id = $1 and google_id = $2", ct, list.Id, t.Id);
                 if (link is null || link.Closed) return false;
                 await RemoveInTxAsync(q, userId, link.ItemId, ct);
                 return true;
@@ -185,7 +186,14 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         // its item was deleted (or left the link) here and the delete is still waiting in the outbox: the task is on its way out, not new
         if ((await q.QueryAsync("select 1 from google_outbox where op = 'delete' and list_id = $1 and google_id = $2", r => r.GetInt32(0), ct, list.Id, t.Id)).Count > 0) return false;
         var count = (await q.QueryAsync("select count(*) from google_link where user_id = $1", r => r.GetInt64(0), ct, userId))[0];
-        if (count >= MaxLinks) { await LogAsync(q, userId, "skipped", "Too many linked items; a new task was not taken over.", ct); return false; }
+        if (count >= MaxLinks)
+        {
+            // Google sends the task again at every run (the cursor rests on its own time): it is told once, not at every run
+            if (await q.ExecAsync("insert into google_skipped (list_id, google_id, reason) values ($1, $2, 'limit') on conflict do nothing", ct, list.Id, t.Id) == 1)
+                await LogAsync(q, userId, "skipped", "Too many linked items; a new task was not taken over.", ct);
+            return false;
+        }
+        await q.ExecAsync("delete from google_skipped where list_id = $1 and google_id = $2", ct, list.Id, t.Id);
         Guid? parent = null;
         if (t.ParentId is { } pg)
         {

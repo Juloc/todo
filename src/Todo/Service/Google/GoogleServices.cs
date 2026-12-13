@@ -313,6 +313,7 @@ public sealed class UnlinkGoogleList : Service<Guid, None>
         // what waits to be looked at stops; a delete that waits (the person deleted the item) stays and runs, so the task does not come back as a new item when the list is linked again
         await c.Tx.ExecAsync("delete from google_outbox where user_id = $1 and op = 'upsert' and item_id in (select id from item where area_id = $2)", c.Ct, c.UserId, list[0]);
         await c.Tx.ExecAsync(GoogleStore.KeepPairsSql, c.Ct, c.In);
+        await c.Tx.ExecAsync("delete from google_skipped where list_id = $1", c.Ct, c.In);
         await c.Tx.ExecAsync("delete from google_link where list_id = $1", c.Ct, c.In);
         await c.Tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", c.Ct, c.In);
         return new None();

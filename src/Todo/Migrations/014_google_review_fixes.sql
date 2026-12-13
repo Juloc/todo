@@ -19,3 +19,11 @@ create table google_unlinked (
   closed_at        timestamptz
 );
 create index google_unlinked_list on google_unlinked (user_id, list_google_id);
+
+-- google-9: a task of a list that could not be taken over (the limit of linked items): it is told once in the log; the row goes when the task is taken over or deleted, or the list is unlinked
+create table google_skipped (
+  list_id   uuid not null references google_list (id) on delete cascade,
+  google_id text not null,
+  reason    text not null,
+  primary key (list_id, google_id)
+);
