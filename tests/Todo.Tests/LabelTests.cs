@@ -40,6 +40,24 @@ public class LabelTests
     private static async Task<long> CountAsync(AppKit kit, string sql, params object?[] args) => (long)(await kit.SqlAsync(sql, args))!;
 
     [Fact]
+    public async Task The_edit_dialog_of_a_label_and_of_an_area_has_its_own_form_id_so_its_save_never_meets_the_add_form_under_it()
+    {
+        // the dialog is put into the page it opens over (base DialogHost); a button names its form by id, so two forms with one id sent "Save" to the add form (13 Dec)
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var label = await LabelAsync(k, null, "Errands");
+        var area = Guid.CreateVersion7();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        foreach (var (list, edit, id) in new[] { ("/settings/labels", $"/settings/labels/{label}", "label-form"), ("/settings/areas", $"/settings/areas/{area}", "area-form") })
+        {
+            Assert.Contains($"id=\"{id}\"", await PageAsync(k, list, w.Anna.Token));
+            var dialog = await PageAsync(k, edit, w.Anna.Token);
+            Assert.DoesNotContain($"id=\"{id}\"", dialog);
+            Assert.DoesNotContain($"form=\"{id}\"", dialog);
+        }
+    }
+
+    [Fact]
     public async Task Another_persons_private_label_is_never_listed_and_never_changed_or_removed()
     {
         await using var w = await StartAsync();

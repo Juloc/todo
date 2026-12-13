@@ -191,3 +191,4 @@ Small decisions, one sentence each with its reason (C-11).
 - **On a coarse pointer the filter chips and the rings of a project's steps get a 44 px hit area without changing their look (night 12 Dec, decided for the owner).**
 - **On a phone, Alle keeps the add bar and hides the floating "Neu" of its action bar:** both lay on top of each other, and one way to add is enough (C02); on a computer "Neu" stays in the head (night 12 Dec, decided for the owner).
 - **Abwesenheit stands before Personen in the places,** so the app's personal settings form one group (night 12 Dec, decided for the owner).
+- **An edit dialog's form never shares its id with a form of the page it opens over** (`label-edit-form`, `area-edit-form`), because the base puts the dialog into that page and a button finds its form by id (night 13 Dec, decided for the owner).

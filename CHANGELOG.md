@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Fixed: renaming a label or an area in its dialog saves again (Save did nothing in 0.7.0).
+- On base 2.0.0-dev.72: a button inside a dialog posts to its own form, never to the page under it.
+
 ## 0.7.0 (2026-12-13)
 
 - **Each item has its own page.** A row opens the item's page (on a phone and on a computer); the side panel beside the list is gone.

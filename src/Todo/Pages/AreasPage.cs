@@ -108,9 +108,9 @@ public sealed class AreaEditPage(ListAreas areas, SaveArea save) : Page
         page.TitleOf(_area.Name).AddDialog(new DialogCard("areas.edit", "/settings/areas",
             [new Form(at,
                 new FormControl("name", "areas.name", Form, maxLength: 60, start: _area.Name).Required().Hints("off"),
-                new FormSelect("icon", "areas.icon", Form, icons, _area.Icon)) { Id = "area-form" }],
+                new FormSelect("icon", "areas.icon", Form, icons, _area.Icon)) { Id = "area-edit-form" }],
             [new LinkButton(at + "/delete", "areas.remove_row", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }],
-            [new LinkButton("/settings/areas", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("areas.save", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Check }], 's'));
+            [new LinkButton("/settings/areas", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("areas.save", ButtonKind.Primary) { FormId = "area-edit-form", IconName = Ic.Check }], 's'));
     }
 }
 

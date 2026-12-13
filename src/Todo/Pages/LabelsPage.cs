@@ -120,9 +120,9 @@ public sealed class LabelEditPage(ListLabels labels, SaveLabel save) : Page
         page.TitleOf(_label.Name).AddDialog(new DialogCard("labels.edit", "/settings/labels",
             [new Form(at,
                 new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax, start: _label.Name).Required().Hints("off"),
-                new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, _label.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "label-form" }],
+                new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, _label.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Id = "label-edit-form" }],
             [new LinkButton(at + "/delete", "labels.remove_row", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }],
-            [new LinkButton("/settings/labels", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("labels.save", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Check }], 's'));
+            [new LinkButton("/settings/labels", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("labels.save", ButtonKind.Primary) { FormId = "label-edit-form", IconName = Ic.Check }], 's'));
     }
 }
 
