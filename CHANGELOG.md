@@ -8,6 +8,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - A done item on Today keeps its area in the line under its title on a phone, also right after you tick it.
 - Built on base 2.0.0 (stacked charts and small fixes of the shared parts).
 - On a phone the filter chips on All and the rings of a project's steps are easier to hit (a hit area of at least 44 px); they look the same.
+- An item you open from Today keeps Today marked in the menu; before, All was marked.
+- The message after deleting an item names it ("Milch kaufen" deleted), as long as you may see that item.
 
 ## 0.7.3 (2026-12-13)
 

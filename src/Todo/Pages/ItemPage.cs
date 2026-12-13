@@ -20,6 +20,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
     private bool _canWrite;
     private string _here = "/";
     private string _back = "/items";      // the list the row was opened from (?from=, a local path, Back.Path)
+    private bool _fromGiven;              // ?from= was a local path that Back.Path accepted: the page then names that place (decision 570)
     private bool _ai;
 
     public override async ValueTask Load(PageContext c)
@@ -30,6 +31,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         _v = result.Value;
         _here = "/items/" + _v.Item.Id.ToString("D");
         _back = Back.Path(c.Query("from"), "/items");
+        _fromGiven = Base.Service.RequestChecks.LocalOrNull(c.Query("from")) is not null;
         // milestone 5: the AI's helps on this page show only when the AI can be used (a failure to ask is no failure of the page)
         if (_canWrite && _v.Item.State == "open" && await c.Run(aiChoice, new Base.Service.None()) is { Ok: true } ai) _ai = ai.Value.Available;
     }
@@ -39,6 +41,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         var item = _v.Item;
         // the way back and the title are in the top bar; edit and "..." (done earlier, delete) at the top; the actions Done and Move at the bottom above the pill (docs/mockups/2026-12-11-daily-use-v3.html, "Eintrag")
         page.TitleOf(item.Title).Back(_back).Layout("stack");
+        if (_fromGiven) page.Place(_back.Split('?')[0]);      // opened from Today, Today stays marked in the pill and the side list (the shell ignores a place this person cannot see)
         if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true, Dialog = true });
         List<MenuItem> more = [];
         if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock, dialog: true));
@@ -258,7 +261,7 @@ public sealed class ItemDeletePage(DeleteItem delete) : Page
         var version = int.TryParse(form.Get("version"), out var v) ? v : 0;
         var result = await c.Run(delete, new ItemVersion(id, version));
         if (!result.Ok) return PageResult.From(result.Error!);
-        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/items"), "hint.deleted", null, Back.UndoItems("id=" + id.ToString("D"), Back.Next(c, form)));
+        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/items"), "hint.deleted", null, Back.UndoItems("id=" + id.ToString("D"), Back.Next(c, form)), new HintItem("item", id));
     }
 }
 
