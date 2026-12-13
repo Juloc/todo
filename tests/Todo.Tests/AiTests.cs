@@ -235,6 +235,58 @@ public class AiTests
         await k.PostAsync("/settings/ai-todo", w.Anna.Token, ("suggest", "1"), ("weekly", "1"));
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);
         Assert.Single(w.Ai.Asked);
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);          // a reload or a typed address: remembered, not asked again
+        Assert.Single(w.Ai.Asked);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_fill_asked where item_id = $1 and user_id = $2", item, w.Anna.Id));
+    }
+
+    [Fact]
+    public async Task A_chore_line_on_the_weekly_card_has_no_today_button_and_a_posted_today_changes_nothing()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var chore = Guid.NewGuid();
+        var task = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'Water the plants', 'every', 30, 'day', current_date - 90)", chore);
+        await k.SqlAsync("insert into item (id, title, due_on) values ($1, 'Fix the shelf', current_date - 30)", task);
+        w.Ai.Answers.Enqueue("""{"hints":[]}""");
+        await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        var choreEntry = (Guid)(await k.SqlAsync("select id from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, chore))!;
+        var taskEntry = (Guid)(await k.SqlAsync("select id from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, task))!;
+        var body = await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token)));
+        Assert.Equal(3, body.Split($"/ai/week/{taskEntry}").Length - 1);                             // the task keeps today, later, drop
+        Assert.Equal(2, body.Split($"/ai/week/{choreEntry}").Length - 1);                            // the chore: later, drop
+        var before = await k.SqlAsync("select starts_on from item where id = $1", chore);
+        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/ai/week/{choreEntry}", w.Anna.Token, ("act", "today"), ("next", "/"))).StatusCode);
+        Assert.Equal(before, await k.SqlAsync("select starts_on from item where id = $1", chore));
+        Assert.Equal("open", await k.SqlAsync("select state from ai_week_entry where id = $1", choreEntry));
+    }
+
+    [Fact]
+    public async Task The_cards_later_and_a_bulk_move_to_the_same_day_give_the_same_columns_for_a_task_and_a_chore()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (taskA, taskB, choreA, choreB) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        foreach (var id in new[] { taskA, taskB })
+            await k.SqlAsync("insert into item (id, title, due_on, not_before) values ($1, 'Fix the shelf', current_date - 30, current_date + 60)", id);
+        foreach (var id in new[] { choreA, choreB })
+            await k.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'Water the plants', 'every', 30, 'day', current_date - 90)", id);
+        w.Ai.Answers.Enqueue("""{"hints":[]}""");
+        await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        foreach (var id in new[] { taskA, choreA })           // the card's "later" on one of each kind
+        {
+            var entry = (Guid)(await k.SqlAsync("select id from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, id))!;
+            Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "later"), ("next", "/"))).StatusCode);
+        }
+        var day = ((DateOnly)(await k.SqlAsync("select due_on from item where id = $1", taskA))!).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        // the bulk move of the other two to that same day
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/bulk/move?id={taskB}", w.Anna.Token, ("id", taskB.ToString()), ("id", choreB.ToString()), ("day", day))).StatusCode);
+        const string cols = "select coalesce(due_on::text, '-') || '|' || coalesce(starts_on::text, '-') || '|' || coalesce(not_before::text, '-') || '|' || version::text from item where id = $1";
+        Assert.Equal(await k.SqlAsync(cols, taskA), await k.SqlAsync(cols, taskB));
+        Assert.Equal(await k.SqlAsync(cols, choreA), await k.SqlAsync(cols, choreB));
+        Assert.Equal(day, ((DateOnly)(await k.SqlAsync("select starts_on from item where id = $1", choreB))!).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.StartsWith(day + "|-|" + day, (string)(await k.SqlAsync(cols, taskB))!);          // the task's not-before is pulled back to the day
     }
 
     [Fact]

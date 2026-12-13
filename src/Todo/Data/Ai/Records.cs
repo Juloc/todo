@@ -36,7 +36,7 @@ public sealed record TakeStepsInput(Guid Item, StepProposal[] Steps);
 public sealed record ApplyFillInput(Guid Item, Guid? AreaId, int? Minutes);
 
 /// <summary>One line of the weekly card. <see cref="Reason"/> is "late" (due long ago) or "lying" (open for weeks, untouched); <see cref="Days"/> says how long; <see cref="Hint"/> is the AI's sentence (may be null).</summary>
-public sealed record WeekEntry(Guid Id, Guid ItemId, string Title, string Reason, int Days, string? Hint, string State);
+public sealed record WeekEntry(Guid Id, Guid ItemId, string Title, string Reason, int Days, string? Hint, string State, bool Chore);
 
 /// <summary>What Today needs of the AI: whether to show its entry points, and this week's card (null when there is none, or the person switched it off).</summary>
 public sealed record AiToday(bool Available, WeekEntry[]? Card);

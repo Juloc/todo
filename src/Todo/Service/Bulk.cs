@@ -26,6 +26,17 @@ public sealed record BulkInput(Guid[] Ids, Guid? Target = null, DateOnly? Day = 
 /// <param name="At">A bulk delete: the moment the items went into the bin, so its Undo can name them all.</param>
 public sealed record BulkResult(int Changed, int Skipped, DateTimeOffset? At = null);
 
+/// <summary>The one meaning of "move to a day" (review AI-7): of the given items the person sees, the open top-level ones move to the day. A task gets its due day (and its "not before" is pulled back to it), a chore its start day; the version goes up. The bulk move and the weekly card's "today" and "later" both call it, so a rule about the day is made once.</summary>
+public static class ItemDay
+{
+    /// <returns>How many items moved; one the person does not see, or that is not open, is left alone.</returns>
+    public static async ValueTask<int> MoveAsync(SqlTx tx, Guid userId, Guid[] ids, DateOnly day, CancellationToken ct) => await tx.ExecAsync($"""
+        update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end,
+               not_before = case when i.rule_kind is null and i.not_before > $3 then $3 else i.not_before end, version = i.version + 1, updated_at = now()
+        where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.id = any($2)
+        """, ct, userId, ids, day);
+}
+
 /// <summary>Ticks the chosen items off for today (the page's bar of the list, "Done"). An item done today already, and a line of a checklist, is left alone.</summary>
 [NoTool("the list's bar acts on what the person chose on the page")]
 public sealed class BulkComplete(Zones zones, TimeProvider time) : Service<BulkInput, BulkResult>
@@ -69,11 +80,7 @@ public sealed class BulkMove(Zones zones, TimeProvider time) : Service<BulkInput
         var day = c.In.Day!.Value;
         var today = Days.Today(zones, c.Caller, time);
         if (day < today.AddDays(-1) || day > today.AddDays(730)) return new Error(ErrorKind.Invalid, "invalid", "The day is out of range.", new Dictionary<string, string> { ["day"] = Validator.OutOfRange });
-        var changed = await c.Tx.ExecAsync($"""
-            update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end,
-                   not_before = case when i.rule_kind is null and i.not_before > $3 then $3 else i.not_before end, version = i.version + 1, updated_at = now()
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.id = any($2)
-            """, c.Ct, c.UserId, c.In.Ids.Distinct().ToArray(), day);
+        var changed = await ItemDay.MoveAsync(c.Tx, c.UserId, c.In.Ids.Distinct().ToArray(), day, c.Ct);
         return new BulkResult(changed, c.In.Ids.Distinct().Count() - changed);
     }
 }

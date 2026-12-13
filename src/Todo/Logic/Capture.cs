@@ -25,7 +25,7 @@ public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOn
 /// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>+</c> (or the old <c>@</c>) makes the item the household's, so then only a household area counts.
 /// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6am</c>, <c>6:30 pm</c> (a separate "am" is not a time: it is the German word), <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
 /// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names of that language, full or short, joined by und/and/comma; "every so often" is no repeat).
-/// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood.
+/// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood (a German "am" right before the day word that was taken goes with it: "am Montag").
 /// </summary>
 public static class Capture
 {
@@ -81,7 +81,7 @@ public static class Capture
         for (var i = 0; i < words.Length && time is null; i++)
             if (!used[i] && TimeAt(words, i, used) is { } t) { time = t.Time; for (var k = 0; k < t.Words; k++) used[i + k] = true; }
         for (var i = 0; i < words.Length && day is null; i++)
-            if (!used[i] && Day(words[i], today) is { } d) { day = d; used[i] = true; }
+            if (!used[i] && Day(words[i], today) is { } d) { day = d; used[i] = true; if (i > 0 && !used[i - 1] && words[i - 1].Equals("am", StringComparison.OrdinalIgnoreCase)) used[i - 1] = true; }      // the German "am" right before the day goes with it (am Montag); elsewhere it stays
         if (time is not null && day is null && repeat is null) day = today;
         var title = string.Join(' ', words.Where((_, i) => !used[i]));
         return new Captured(title, area, person, day, time, repeat, labelIds?.ToArray(), priority);

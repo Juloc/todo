@@ -69,12 +69,12 @@ public sealed class ReadAiToday(HubKeyStore keys, Zones zones, TimeProvider time
         var available = AiAvailability.Queue(batch, keys, c.UserId);
         var weekly = batch.Add("select weekly from person_ai where user_id = $1", static r => r.GetBoolean(0), c.UserId);
         var entries = batch.Add($"""
-            select e.id, e.item_id, i.title, e.reason, e.days, e.hint, e.state
+            select e.id, e.item_id, i.title, e.reason, e.days, e.hint, e.state, i.rule_kind is not null
             from ai_week_entry e join item i on i.id = e.item_id
             where e.user_id = $1 and {Visible.Item} and {Visible.ItemRemovable}
               and ((e.week_start = $2 and e.state in ('open', 'dropped')) or (e.week_start < $2 and e.state = 'dropped' and i.state = 'dropped'))
             order by e.week_start = $2 desc, e.week_start desc, e.position limit 50
-            """, static r => new WeekEntry(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6)), c.UserId, week);
+            """, static r => new WeekEntry(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), r.GetBoolean(7)), c.UserId, week);
         await batch.RunAsync(c.Ct);
         var on = weekly.Items.Count == 0 || weekly.Items[0];
         return new AiToday(available(), on && entries.Items.Count > 0 ? [.. entries.Items] : null);

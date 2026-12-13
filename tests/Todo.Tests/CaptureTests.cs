@@ -162,7 +162,10 @@ public class CaptureTests
         var c = P("Abholen 10 am Montag");
         Assert.Null(c.Time);
         Assert.Equal(DayOfWeek.Monday, c.Day!.Value.DayOfWeek);
-        Assert.StartsWith("Abholen 10", c.Title);
+        Assert.Equal("Abholen 10", c.Title);      // the "am" before the taken day goes with it
+        Assert.Equal("Treffen am Bahnhof", P("Treffen am Bahnhof").Title);      // an "am" that is not before a day stays
+        Assert.Equal("Treffen", P("Treffen am Montag").Title);
+        Assert.Equal(new TimeOnly(6, 0), P("Wecker 6am").Time);      // "6am" is still a time
     }
 
     [Fact]

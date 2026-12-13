@@ -29,7 +29,7 @@ internal sealed class WeekCardPart(WeekEntry[] entries, string next) : IComponen
             if (e.State == "dropped") Act(ref h, e, "restore", "tai.week.restore", null);
             else
             {
-                Act(ref h, e, "today", "tai.week.today", Ic.Check);
+                if (!e.Chore) Act(ref h, e, "today", "tai.week.today", Ic.Check);          // a chore has no "today" (owner, 13 Dec): only "later" and "drop"
                 Act(ref h, e, "later", "tai.week.later", Ic.Clock);
                 Act(ref h, e, "drop", "tai.week.drop", Ic.Trash);
             }
