@@ -264,8 +264,6 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 .plan-group .form-trio { align-items: end; }
 
 /* ---------- slice B: the phone's top bar, the add bar and row, the item, the short form (docs/mockups/2026-12-11-daily-use-v3.html) ---------- */
-/* stopgap for base: a two-digit count in the phone's pill stood on two lines ("1" over "0"): the badge is absolutely placed in a narrow box */
-.tab .nav-badge.count { white-space: nowrap; width: max-content; }
 
 /* the add bar above the base's pill (phone) and the add row at the top of the list (wide) */
 .add-bar { position: fixed; z-index: 15; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-radius: 16px; background: var(--surface-2); color: var(--text-2); font-size: 15px; text-decoration: none; }
