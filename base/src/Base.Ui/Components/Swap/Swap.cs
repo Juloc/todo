@@ -11,6 +11,9 @@ public static class Swap
     /// <summary>The attribute that names a part of a page (<c>data-swap="today"</c>): written by the server, stable between two loads of the page.</summary>
     public static readonly Attr PartAttr = Attr.Data("swap");
 
+    /// <summary>An optional key an app puts on a control (<c>data-swap-focus="item-7"</c>) so that <c>Swap.js</c> finds the same control again when a post moves its row elsewhere in the swapped part and keeps the focus on it.</summary>
+    public static readonly Attr FocusAttr = Attr.Data("swap-focus");
+
     private static readonly Attr Parts = Attr.Data("parts");
 
     /// <summary>The most parts one form names.</summary>

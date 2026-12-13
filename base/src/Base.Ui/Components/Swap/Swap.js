@@ -49,6 +49,27 @@ function showToast(next) {
   announce((toast.querySelector('.toast-text')?.textContent ?? '').trim());
 }
 
+// the focus goes back to the same control: by its place in the part, when the node there is the same control (same id, key or form action); else by id, by data-swap-focus, by the action of its form (a row that moved);
+// else the swapped part itself gets the focus, so it stays in place
+function keepFocus(place, swapped) {
+  const ok = (n) => n && typeof n.focus === 'function' && n.tabIndex >= 0;
+  const same = (n) => (place.id ? n.id === place.id : place.key ? n.getAttribute?.('data-swap-focus') === place.key : place.action ? n.form?.getAttribute('action') === place.action : true);
+  const at = nodeAt(place.copy, place.path);
+  let target = ok(at) && same(at) ? at : null;
+  const find = (test) => { for (const part of swapped) for (const n of part.querySelectorAll('*')) if (ok(n) && test(n)) return n; return null; };
+  if (!target && place.id) target = find((n) => n.id === place.id);
+  if (!target && place.key) target = find((n) => n.getAttribute('data-swap-focus') === place.key);
+  if (!target && place.action) target = find((n) => n.matches('button:not([type=button]):not([type=reset]), input[type=submit]') && n.form?.getAttribute('action') === place.action);
+  if (target) { target.focus({ preventScroll: true }); return; }
+  // nothing found: the swapped part holds the focus (a part with display: contents cannot, so its first element does)
+  for (const n of [place.copy, place.copy.firstElementChild]) {
+    if (!n) continue;
+    n.setAttribute('tabindex', '-1');
+    n.focus({ preventScroll: true });
+    if (document.activeElement === n) return;
+  }
+}
+
 function swapIn(next, names, form, had) {
   const pairs = [];
   for (const name of names) {
@@ -65,13 +86,12 @@ function swapIn(next, names, form, had) {
     const path = active && active !== document.body ? pathTo(old, active) : null;
     const copy = take(fresh);
     old.replaceWith(copy);
-    if (path) place = { copy, path };
+    if (path) place = { copy, path, id: active.id, key: active.getAttribute?.('data-swap-focus'), action: active.form?.getAttribute('action') };
     swapped.push(copy);
   }
   syncBadges(next);
   showToast(next);
-  const was = place && nodeAt(place.copy, place.path);
-  if (was && typeof was.focus === 'function' && was.tabIndex >= 0) was.focus({ preventScroll: true });
+  if (place) keepFocus(place, swapped);
   (form.isConnected ? form : swapped[0]).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
   return true;
 }
