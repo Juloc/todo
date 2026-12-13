@@ -218,17 +218,21 @@ internal static class ItemForm
         var others = new List<CheckRow>(people.Length);
         var every = new List<CheckRow>(people.Length);
         var rotaNow = v?.Rota ?? [];
+        var mayHave = 0;
         var whoChoices = new List<Choice> { new(ForWhom.HouseholdValue, "form.household"), new(ForWhom.MineValue, "form.who.me") };
+        var privateItem = i is not null && !i.Household;      // its owner's chooser: only me, the people it may be given to (the owner and who it is shared with), rotation
         var given = new List<Choice> { new("", "form.assignee.nobody") };       // a shared person's dialog (foreign): only who it is given to
         foreach (var p in people)
         {
             var pid = p.Id.ToString("D");
             if (p.Id != me) others.Add(new CheckRow(pid, null, v is not null && Array.Exists(v.Shared, x => x.Id == p.Id), p.Name));
-            every.Add(new CheckRow(pid, null, rotaNow.Length == 0 || Array.Exists(rotaNow, x => x.User == p.Id), p.Name));      // a new rotation starts with everybody
-            whoChoices.Add(new Choice(pid, "form.person_name", null, p.Name));
             given.Add(new Choice(pid, "form.person_name", null, p.Name));
+            if (privateItem && p.Id != me && !Array.Exists(v!.Shared, x => x.Id == p.Id)) continue;      // a private item is given only to its owner and the people it is shared with (Who.MayHave)
+            mayHave++;
+            every.Add(new CheckRow(pid, null, rotaNow.Length == 0 || Array.Exists(rotaNow, x => x.User == p.Id), p.Name));      // a new rotation starts with everybody
+            whoChoices.Add(new Choice(privateItem ? ForWhom.MinePersonPrefix + pid : pid, "form.person_name", null, p.Name));
         }
-        if (people.Length > 1) whoChoices.Add(new Choice(ForWhom.RotaValue, "form.who.rota"));
+        if (mayHave > 1) whoChoices.Add(new Choice(privateItem ? ForWhom.MineRotaValue : ForWhom.RotaValue, "form.who.rota"));
 
         // one calm column (F22), the short form (docs/PLAN-daily-use.md, slice B 5): kind, title, for a chore "how often" at once (F34), the day, time, area, for whom, labels; "More" holds the rest
         var dayFirst = i is null && dayAsked is { } asked ? asked : i?.Kind == "chore" ? i.StartsOn : i?.DueOn;
