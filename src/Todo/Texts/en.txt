@@ -32,8 +32,8 @@ hint.done = Done.
 hint.removed = Taken back.
 hint.restored = Put back.
 hint.saved = Saved.
-hint.deleted = Deleted.
-hint.deleted_n = Deleted: {n}.
+hint.deleted = Item deleted.
+hint.deleted_n = {n} items deleted.
 hint.moved = Moved: {n}.
 hint.removed_area = Area removed. Its items stay, without an area.
 

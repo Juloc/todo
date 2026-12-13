@@ -2,6 +2,12 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- An item's page shows its title once: on a computer beside its ring, on a phone only in the top bar.
+- On a computer "Done" and "Move" stand together in one row under the details of an item.
+- Deleting says "Item deleted." (one) or "3 items deleted." (several), with Undo.
+
 ## 0.7.1 (2026-12-13)
 
 - Fixed: renaming a label or an area in its dialog saves again (Save did nothing in 0.7.0).

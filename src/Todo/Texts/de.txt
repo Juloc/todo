@@ -32,8 +32,8 @@ hint.done = Erledigt.
 hint.removed = Zurückgenommen.
 hint.restored = Wiederhergestellt.
 hint.saved = Gespeichert.
-hint.deleted = Gelöscht.
-hint.deleted_n = Gelöscht: {n}.
+hint.deleted = Eintrag gelöscht.
+hint.deleted_n = {n} Einträge gelöscht.
 hint.moved = Verschoben: {n}.
 hint.removed_area = Bereich entfernt. Seine Einträge bleiben, ohne Bereich.
 
