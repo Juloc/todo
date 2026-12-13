@@ -30,6 +30,25 @@ public static class Rotation
         }
         return best ?? first;
     }
+
+    /// <summary>
+    /// The people of the coming occurrences on <paramref name="days"/> (in order), as a forecast: the first is exactly <see cref="Next"/>; after each occurrence is given to a person that person counts
+    /// one more before the next day is asked, so the chore goes round (the people away on a day are skipped as in <see cref="Next"/>). Null entries for an empty rotation.
+    /// </summary>
+    public static Seat?[] Sequence(IReadOnlyList<Seat> seats, IReadOnlyList<AwaySpan> away, IReadOnlyList<DateOnly> days)
+    {
+        var counted = new List<Seat>(seats);
+        var turns = new Seat?[days.Count];
+        for (var k = 0; k < days.Count; k++)
+        {
+            var next = Next(counted, away, days[k]);
+            turns[k] = next;
+            if (next is null) continue;
+            var at = counted.FindIndex(x => x.User == next.User);
+            counted[at] = next with { Times = next.Times + 1 };
+        }
+        return turns;
+    }
 }
 
 /// <summary>
@@ -42,4 +61,7 @@ public sealed class RotationBook(IReadOnlyDictionary<Guid, List<Seat>> seats, IR
 
     /// <summary>The next person of the item's rotation on the day, or null when the item does not rotate.</summary>
     public Seat? Next(Guid item, DateOnly day) => seats.TryGetValue(item, out var list) ? Rotation.Next(list, away, day) : null;
+
+    /// <summary>The people of the item's coming occurrences on <paramref name="days"/> in turn (<see cref="Rotation.Sequence"/>); null when the item does not rotate.</summary>
+    public Seat?[]? Sequence(Guid item, IReadOnlyList<DateOnly> days) => seats.TryGetValue(item, out var list) ? Rotation.Sequence(list, away, days) : null;
 }

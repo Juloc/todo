@@ -47,15 +47,14 @@ public static class UpcomingPlan
         foreach (var i in items)
         {
             if (TodayPlan.Due(i) is not { } due) continue;
-            foreach (var d in TodayPlan.DueDays(i, today, today < monday ? today : monday, end > monday.AddDays(6) ? end : monday.AddDays(6)))
+            foreach (var (d, turnId, turnName) in TodayPlan.Forecast(i, book, today, end > monday.AddDays(6) ? end : monday.AddDays(6)))
             {
-                var turn = TodayPlan.Turn(i, book, d);
-                var mine = turn.Id is not { } who || who == me;
+                var mine = turnId is not { } who || who == me;
                 if (d == today && mine) todayOpen++;
                 if (d >= monday && d <= monday.AddDays(6) && mine) counts[d.DayNumber - monday.DayNumber]++;
                 // a late chore stands on Today; here it shows once, on its next day (not again today as late)
                 if (d == today && due < today && i.Rule is not null) continue;
-                if (d >= start && d <= end) rows[d.DayNumber - start.DayNumber].Add(new TodayRow(i, d == today && due < today ? due : d, d == today && due < today ? today.DayNumber - due.DayNumber : 0, null, turn.Id, turn.Name));
+                if (d >= start && d <= end) rows[d.DayNumber - start.DayNumber].Add(new TodayRow(i, d == today && due < today ? due : d, d == today && due < today ? today.DayNumber - due.DayNumber : 0, null, turnId, turnName));
             }
         }
         var strip = new PlanDay[7];
