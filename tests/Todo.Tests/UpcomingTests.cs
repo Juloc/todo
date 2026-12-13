@@ -31,6 +31,20 @@ public class UpcomingTests
     }
 
     [Fact]
+    public void A_daily_chore_reaches_every_day_of_a_window_far_ahead()
+    {
+        var daily = Chore("Feed the cat", new Rule("every", 1, "day", 0), "2026-12-11");
+        var third = UpcomingPlan.Plan([daily], Today, Today.AddDays(28), false);        // the third page of "more days"
+        Assert.All(third.Days, d => Assert.Equal(["Feed the cat"], Titles(third, d.Day.ToString("yyyy-MM-dd"))));
+        Assert.Equal(["2027-01-08", "2027-01-21"], [third.Days[0].Day.ToString("yyyy-MM-dd"), third.Days[13].Day.ToString("yyyy-MM-dd")]);
+        var far = UpcomingPlan.Plan([daily], Today, Today.AddDays(366), false);          // the furthest start
+        Assert.All(far.Days, d => Assert.Single(d.Rows));
+        Assert.Equal(Enumerable.Range(60, 3).Select(n => Today.AddDays(n)), TodayPlan.DueDays(daily, Today, Today.AddDays(60), Today.AddDays(62)));
+        var every2 = Chore("Water", new Rule("every", 2, "day", 0), "2026-12-11");
+        Assert.Equal([Today.AddDays(100), Today.AddDays(102)], TodayPlan.DueDays(every2, Today, Today.AddDays(99), Today.AddDays(103)));
+    }
+
+    [Fact]
     public void A_late_task_keeps_its_row_today()
     {
         var view = UpcomingPlan.Plan([Task("Pay the invoice", "2026-12-08")], Today, Today, false);

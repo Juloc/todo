@@ -120,6 +120,24 @@ public class CaptureTests
         Assert.Equal("Call", c.Title);
     }
 
+    [Fact]
+    public void Weekday_names_of_a_repeat_follow_the_language_of_its_word()
+    {
+        Assert.Equal(new CaptureRepeat("weekdays", 1, "week", 64), P("Bins jeden So").Repeat);
+        Assert.Equal(new CaptureRepeat("weekdays", 1, "week", 64), P("Bins every sun").Repeat);
+        Assert.Null(P("Bins every Mo").Repeat);
+        Assert.Null(P("Bins jeden Mon").Repeat);
+    }
+
+    [Fact]
+    public void The_German_am_after_a_number_stays_in_the_title()
+    {
+        var c = P("Treffen um 3 am Bahnhof");
+        Assert.Equal("Treffen um 3 am Bahnhof", c.Title);
+        Assert.Null(c.Day);
+        Assert.Equal(new TimeOnly(3, 0), P("Treffen um 3am Bahnhof").Time);        // the joined form is still a.m.
+    }
+
     [Theory]
     [InlineData("Buy 18 eggs")]
     [InlineData("Room 24:00")]
@@ -129,6 +147,8 @@ public class CaptureTests
     [InlineData("Version 2.10")]
     [InlineData("Call um den Block")]
     [InlineData("Call 6:3")]
+    [InlineData("Treffen um 3 am Bahnhof")]
+    [InlineData("Abholen 10 am Montag")]
     public void Something_that_is_not_a_time_stays_in_the_title(string line)
     {
         var c = P(line);
@@ -195,6 +215,8 @@ public class CaptureTests
     [InlineData("every 0 days")]
     [InlineData("every 400 days")]
     [InlineData("jeden und")]
+    [InlineData("Check tyres every so often")]
+    [InlineData("Check tyres every do it")]
     public void A_word_that_only_looks_like_a_repeat_stays_in_the_title(string line)
     {
         var c = P(line);
