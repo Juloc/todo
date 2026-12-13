@@ -24,7 +24,7 @@ public sealed record GoogleTask(string Id, string Title, string Notes, DateOnly?
     public SyncFields Fields => new(Title, Notes, Due, Completed);
 }
 
-/// <summary>Text from outside: control, format (bidi) and separator characters removed, cut by whole characters (never in the middle of a surrogate pair).</summary>
+/// <summary>Text from outside: control, format (bidi) and separator characters removed, cut by whole characters (never in the middle of a surrogate pair). The zero-width joiner and non-joiner stay: they join emoji and letters, so removing them would change the text.</summary>
 public static class GoogleText
 {
     public static string Clean(string? text, int max, bool multiline = false)
@@ -38,6 +38,7 @@ public static class GoogleText
             if (count >= max) break;
             var cat = Rune.GetUnicodeCategory(rune);
             if (multiline && (rune.Value == '\n' || rune.Value == '\t')) { sb.Append(rune.ToString()); count++; continue; }
+            if (rune.Value is 0x200C or 0x200D) { sb.Append(rune.ToString()); count++; continue; }
             if (cat is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate) continue;
             sb.Append(rune.ToString());
             count++;
@@ -101,19 +102,21 @@ public static class TaskJson
 
     public static string DueText(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00.000Z";
 
+    /// <summary>The hash of one text as both sides last agreed it (<c>google_link.title_hash</c>, <c>note_hash</c>): what tells a push whether Todo changed the text.</summary>
+    public static string TextHash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..32];
+
     /// <summary>
-    /// The body of an insert or a patch. A patch sets every synced field (a cleared due is sent as null; a task that is open again loses its completion time), so one call brings the task to exactly
-    /// these fields. A task that is done carries no "completed": Google stamps it itself.
+    /// The body of an insert or a patch. The due day and the state are always set (a cleared due is sent as null; a task that is open again loses its completion time). A text is left out when
+    /// <paramref name="title"/> or <paramref name="note"/> is false: Todo did not change it, and Google may hold more of it than Todo read (a long note is cut on read), which a patch must not shorten.
+    /// A task that is done carries no "completed": Google stamps it itself.
     /// </summary>
-    public static JsonObject Body(SyncFields f)
+    public static JsonObject Body(SyncFields f, bool title = true, bool note = true)
     {
-        var body = new JsonObject
-        {
-            ["title"] = f.Title,
-            ["notes"] = f.Note,
-            ["due"] = f.Due is { } d ? DueText(d) : null,
-            ["status"] = f.Done ? "completed" : "needsAction",
-        };
+        var body = new JsonObject();
+        if (title) body["title"] = f.Title;
+        if (note) body["notes"] = f.Note;
+        body["due"] = f.Due is { } d ? DueText(d) : null;
+        body["status"] = f.Done ? "completed" : "needsAction";
         if (!f.Done) body["completed"] = null;
         return body;
     }

@@ -128,7 +128,15 @@ internal static class FakeTasksRoutes
         api.MapGet("/users/@me/lists", (HttpContext ctx, FakeTasks s) =>
         {
             lock (s.Gate)
-                return Json(200, new JsonObject { ["items"] = new JsonArray(Lists(ctx, s).Select(l => (JsonNode)new JsonObject { ["id"] = l.Id, ["title"] = l.Title }).ToArray()) });
+            {
+                var all = Lists(ctx, s);
+                var q = ctx.Request.Query;
+                var size = int.TryParse(q["maxResults"], out var mr) ? Math.Clamp(mr, 1, 100) : 20;
+                var start = int.TryParse(q["pageToken"], out var pt) ? pt : 0;
+                var body = new JsonObject { ["items"] = new JsonArray(all.Skip(start).Take(size).Select(l => (JsonNode)new JsonObject { ["id"] = l.Id, ["title"] = l.Title }).ToArray()) };
+                if (start + size < all.Count) body["nextPageToken"] = (start + size).ToString(CultureInfo.InvariantCulture);
+                return Json(200, body);
+            }
         });
         api.MapGet("/users/@me/lists/@default", (HttpContext ctx, FakeTasks s) =>
         {

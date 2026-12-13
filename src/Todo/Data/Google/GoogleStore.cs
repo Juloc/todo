@@ -4,9 +4,6 @@ using Npgsql;
 
 namespace Todo.Google;
 
-/// <summary>What the sync keeps for one person (<c>google_sync</c>); the account and its tokens are the base's (<c>outside_accounts</c>).</summary>
-public sealed record SyncRow(Guid UserId, DateTimeOffset NextSyncAt, DateTimeOffset? LastSyncAt, DateTimeOffset? LastOkAt, int FailStreak, string? LastError);
-
 public sealed record ListRow(Guid Id, Guid UserId, string GoogleId, string Title, Guid? AreaId, bool Chosen, DateTimeOffset? Cursor, DateTimeOffset? SyncedAt, string State,
     string? ResumeToken, DateTimeOffset? ResumeMin, DateTimeOffset? ResumeNewest, int SkipRuns);
 
@@ -18,12 +15,6 @@ public sealed record SyncLine(DateTimeOffset At, string Kind, string Detail);
 /// </summary>
 public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
 {
-    private const string SyncColumns = "user_id, next_sync_at, last_sync_at, last_ok_at, fail_streak, last_error";
-
-    public Task<SyncRow?> GetSyncAsync(Guid userId, CancellationToken ct = default) =>
-        db.FirstAsync($"select {SyncColumns} from google_sync where user_id = $1",
-            r => new SyncRow(r.GetGuid(0), r.Time(1), r.IsDBNull(2) ? null : r.Time(2), r.IsDBNull(3) ? null : r.Time(3), r.GetInt32(4), r.TextOrNull(5)), ct, userId);
-
     /// <summary>
     /// The people whose turn it is: connected (the base's state), active, and their time has come. One at a time, the oldest first. A person whose connection says "connect again" is not run; a person with a sync row and no connection
     /// (it ended while the rows were being removed) is not either.
@@ -79,7 +70,8 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
         with a as (delete from google_outbox where user_id = $1),
              b as (delete from google_link where user_id = $1),
              c as (delete from google_list where user_id = $1),
-             d as (delete from google_log where user_id = $1)
+             d as (delete from google_log where user_id = $1),
+             e as (delete from google_unlinked where user_id = $1)
         delete from google_sync where user_id = $1
         """;
 
@@ -91,9 +83,36 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
     public Task SwitchAccountRowsAsync(Guid userId, CancellationToken ct = default) =>
         db.ExecAsync("""
             with a as (delete from google_outbox where user_id = $1),
-                 b as (delete from google_link where user_id = $1)
+                 b as (delete from google_link where user_id = $1),
+                 c as (delete from google_unlinked where user_id = $1)
             delete from google_list where user_id = $1
             """, ct, userId);
+
+    /// <summary>
+    /// An unlink keeps who is paired with whom (no text): the links of the list ($1, its row id) move to <c>google_unlinked</c>, keyed by Google's list id. Linking the same list to the same area again takes
+    /// them back (<see cref="RestorePairsSql"/>), so nothing is made twice. Run in the caller's transaction, before the links go.
+    /// </summary>
+    public const string KeepPairsSql = """
+        insert into google_unlinked (item_id, user_id, list_google_id, google_id, parent_google_id, synced_hash, title_hash, note_hash, google_updated, closed_at)
+        select k.item_id, k.user_id, l.google_id, k.google_id, k.parent_google_id, k.synced_hash, k.title_hash, k.note_hash, k.google_updated, k.closed_at
+        from google_link k join google_list l on l.id = k.list_id where k.list_id = $1
+        on conflict (item_id) do update set list_google_id = excluded.list_google_id, google_id = excluded.google_id, parent_google_id = excluded.parent_google_id, synced_hash = excluded.synced_hash,
+            title_hash = excluded.title_hash, note_hash = excluded.note_hash, google_updated = excluded.google_updated, closed_at = excluded.closed_at
+        """;
+
+    /// <summary>
+    /// Linking a list ($1, its row id) to an area ($4) of the person ($2) takes up the pairs kept for Google's list ($3) whose item is still the person's, in that area, not dropped and not in the bin; the rest
+    /// of the kept pairs of that list are forgotten, except those of items in the bin (they may come back; the pull does not take their tasks as new items). A pair is decided by its fingerprint at the first pull, as always.
+    /// </summary>
+    public const string RestorePairsSql = """
+        with back as (
+          insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, title_hash, note_hash, google_updated, closed_at)
+          select u.item_id, u.user_id, $1, u.google_id, u.parent_google_id, u.synced_hash, u.title_hash, u.note_hash, u.google_updated, u.closed_at
+          from google_unlinked u join item i on i.id = u.item_id
+          where u.user_id = $2 and u.list_google_id = $3 and i.owner_id = $2 and i.area_id = $4 and i.state <> 'dropped' and i.deleted_at is null
+          on conflict do nothing)
+        delete from google_unlinked u where u.user_id = $2 and u.list_google_id = $3 and not exists (select 1 from item i where i.id = u.item_id and i.deleted_at is not null)
+        """;
 
     // ---------- lists ----------
 
@@ -108,19 +127,19 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
         db.QueryAsync($"select {ListColumns} from google_list where user_id = $1 and chosen and area_id is not null and state <> 'gone' order by id", ReadList, ct, userId);
 
     /// <summary>
-    /// Takes over the lists Google answered: new ones are added (not chosen), titles are kept current, and a list Google no longer has is marked gone. A list id another person holds is left out. Returns how many lists the person has now.
+    /// Takes over the lists Google answered: new ones are added (not chosen), titles are kept current, and a list Google no longer has is marked gone, but only when the answer was read to its end (<paramref name="complete"/>): a cut answer says nothing about the lists it lacks. A list id another person holds is left out. Returns how many lists the person has now.
     /// </summary>
-    public async Task<int> UpsertListsAsync(Guid userId, IReadOnlyList<GoogleListInfo> lists, CancellationToken ct = default)
+    public async Task<int> UpsertListsAsync(Guid userId, IReadOnlyList<GoogleListInfo> lists, bool complete, CancellationToken ct = default)
     {
         await db.InTransactionAsync(async (conn, tx) =>
         {
-            foreach (var l in lists.Take(GoogleClient.MaxLists * 5))
+            foreach (var l in lists.Take(GoogleClient.MaxListPages * GoogleClient.PageSize))
                 await conn.ExecAsync(tx, """
                     insert into google_list (id, user_id, google_id, title) values ($1, $2, $3, $4)
                     on conflict (google_id) do update set title = $4, state = case when google_list.state = 'gone' then 'ok' else google_list.state end
                     where google_list.user_id = $2
                     """, ct, Ids.New(), userId, l.Id, l.Title);
-            await conn.ExecAsync(tx, "update google_list set state = 'gone' where user_id = $1 and not (google_id = any($2))", ct, userId, lists.Select(l => l.Id).ToArray());
+            if (complete) await conn.ExecAsync(tx, "update google_list set state = 'gone' where user_id = $1 and not (google_id = any($2))", ct, userId, lists.Select(l => l.Id).ToArray());
         }, ct);
         return (await ListsOfAsync(userId, ct)).Count;
     }
@@ -135,7 +154,4 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
         await db.ExecAsync("insert into google_log (user_id, kind, detail) values ($1, $2, $3)", ct, userId, kind, detail);
         await db.ExecAsync(TrimLogSql, ct, userId);
     }
-
-    public Task<List<SyncLine>> LogOfAsync(Guid userId, int max, CancellationToken ct = default) =>
-        db.QueryAsync("select at, kind, detail from google_log where user_id = $1 order by id desc limit $2", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), ct, userId, max);
 }

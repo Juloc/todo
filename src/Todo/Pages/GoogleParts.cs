@@ -10,8 +10,6 @@ namespace Todo.Pages;
 /// <summary>The small pieces every part writes.</summary>
 internal static class GBits
 {
-    public const string Page = "/settings/google";
-
     /// <summary>The start of a row of a list: the round icon at the left.</summary>
     public static void RowStart(ref Html h, Tag row, string icon)
     {
@@ -100,7 +98,7 @@ internal sealed class Connection(GoogleCard card) : IComponent
         if (card.LastError is { Length: > 0 } && card.NextSyncAt is { } retry && retry > h.Context.Now)
             new Notice("", new T("google.busy"), new Text(" "), new T("google.busy_next"), new Text(" "), new AgoOf(retry)).Write(ref h);
         GBits.Cluster(GBits.Post("sync", "google.sync", ButtonKind.Tonal, Ic.Refresh),
-            new LinkButton(GBits.Page + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true }).Write(ref h);
+            new LinkButton(GoogleProvider.ReturnPath + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true }).Write(ref h);
     }
 }
 
@@ -142,11 +140,11 @@ internal sealed class Lists(GoogleCard card) : IComponent
                 if (l.State == "gone") GBits.BadgeWith(ref h, "google.badge.gone", "gone", Ic.Alert);
                 else if (l.State == "catching_up") GBits.BadgeWith(ref h, "google.badge.reading", "wait", Ic.Clock);
                 else GBits.BadgeWith(ref h, "google.badge.in_step", "ok", Ic.Check);
-                PostButton.Write(ref h, GBits.Page, "google.unlink", ButtonKind.Quiet, null, false, ("do", "unlink"), ("list", l.Id.ToString("D")));
+                PostButton.Write(ref h, GoogleProvider.ReturnPath, "google.unlink", ButtonKind.Quiet, null, false, ("do", "unlink"), ("list", l.Id.ToString("D")));
             }
             else
             {
-                h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.SetUrl(Attr.Href, GBits.Page + "?link=", l.Id, "#g-link"); h.T("google.link"); h.Close(Tag.A);
+                h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.SetUrl(Attr.Href, GoogleProvider.ReturnPath + "?link=", l.Id, "#g-link"); h.T("google.link"); h.Close(Tag.A);
             }
             h.Close(Tag.Span);
             h.Close(Tag.Li);
@@ -212,7 +210,7 @@ internal sealed class Removed(RemovedView[] rows) : IComponent
             h.Close(Tag.Span);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("row-end"u8);
-            PostButton.Write(ref h, GBits.Page, "common.undo", ButtonKind.Tonal, null, false, ("do", "restore"), ("item", r.ItemId.ToString("D")));
+            PostButton.Write(ref h, GoogleProvider.ReturnPath, "common.undo", ButtonKind.Tonal, null, false, ("do", "restore"), ("item", r.ItemId.ToString("D")));
             h.Close(Tag.Span);
             h.Close(Tag.Li);
         }

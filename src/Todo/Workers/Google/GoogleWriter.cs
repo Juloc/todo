@@ -5,7 +5,7 @@ namespace Todo.Google;
 
 public enum WriteResult { Done, Postponed, Refused }
 
-internal sealed record LinkInfo(Guid ListId, string GoogleId, bool Closed);
+internal sealed record LinkInfo(Guid ListId, string GoogleId, bool Closed, string? TitleHash, string? NoteHash);
 internal sealed record ListInfo(Guid Id, string GoogleId);
 internal sealed record UpsertContext(ItemSnapshot? Item, LinkInfo? Link, ListInfo? List, string? ParentGoogleId, int LinkCount);
 
@@ -19,7 +19,7 @@ internal sealed record OutboxRow(long Id, Guid UserId, Guid? ItemId, string Op, 
 /// </summary>
 internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, GoogleStore store)
 {
-    public const int MaxAttempts = 5;
+    public const int MaxAttempts = 5, MaxParentWaits = 20;
 
     /// <summary>The columns of <see cref="OutboxRow"/>.</summary>
     public const string Columns = "id, user_id, item_id, op, list_id, google_id, attempts, next_at";
@@ -63,7 +63,7 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
         {
             var snap = await ItemSnapshot.LoadAsync(q, row.ItemId!.Value, ct);
             if (snap is null) return new UpsertContext(null, null, null, null, 0);
-            var l = await q.FirstAsync("select list_id, google_id, closed_at from google_link where item_id = $1", r => new LinkInfo(r.GetGuid(0), r.GetString(1), !r.IsDBNull(2)), ct, snap.Row.Id);
+            var l = await q.FirstAsync("select list_id, google_id, closed_at, title_hash, note_hash from google_link where item_id = $1", r => new LinkInfo(r.GetGuid(0), r.GetString(1), !r.IsDBNull(2), r.TextOrNull(3), r.TextOrNull(4)), ct, snap.Row.Id);
             var gl = snap.AreaId is { } area && snap.OwnerId == row.UserId
                 ? await q.FirstAsync("select id, google_id from google_list where area_id = $1 and user_id = $2 and chosen and state <> 'gone'", r => new ListInfo(r.GetGuid(0), r.GetString(1)), ct, area, row.UserId)
                 : null;
@@ -74,14 +74,15 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
         }, ct);
         var (item, link, list, parentGoogleId, linkCount) = ctx;
 
-        // not eligible any more (dropped, moved out of the area, made the household's, the list unlinked): the trigger took care of the task, nothing to send
-        if (item is null || item.Row.State == "dropped" || list is null || (link is { } lk && (lk.Closed || lk.ListId != list.Id)))
+        // not eligible any more (dropped, in the bin, moved out of the area, made the household's, the list unlinked): the trigger took care of the task, nothing to send
+        if (item is null || item.Row.State == "dropped" || item.Binned || list is null || (link is { } lk && (lk.Closed || lk.ListId != list.Id)))
         {
             await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
             return WriteResult.Done;
         }
         var fields = item.Fields;
-        var body = TaskJson.Body(fields);
+        var titleHash = TaskJson.TextHash(fields.Title);
+        var noteHash = TaskJson.TextHash(fields.Note);
 
         GoogleTask task;
         if (link is null)
@@ -94,25 +95,34 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
             }
             if (item.ParentId is not null && parentGoogleId is null)
             {
-                // the parent's task is not made yet: this one waits a minute (the parent's own row goes first, by its smaller id)
-                await db.ExecAsync("update google_outbox set next_at = now() + interval '1 minute', attempts = attempts + 1 where id = $1 and attempts < 20", ct, row.Id);
-                return WriteResult.Postponed;
+                // the parent has no open task. Only a parent that is itself waiting in the outbox may still get one: this line waits a minute for it (a bounded number of times). A parent that never will
+                // (dropped, its link closed, not eligible) ends this row with a log line: a line is not sent as a task of its own (children are not sent, docs/GOOGLE-SYNC.md, section 1)
+                var parentWaits = await db.ScalarAsync<bool>("select exists (select 1 from google_outbox where item_id = $1 and op = 'upsert' and not failed)", ct, item.ParentId);
+                if (parentWaits && row.Attempts < MaxParentWaits)
+                {
+                    await db.ExecAsync("update google_outbox set next_at = now() + interval '1 minute', attempts = attempts + 1 where id = $1", ct, row.Id);
+                    return WriteResult.Postponed;
+                }
+                if (parentWaits) await db.ExecAsync("update google_outbox set failed = true, last_error = 'parent' where id = $1", ct, row.Id);
+                else await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
+                await store.LogAsync(row.UserId, "skipped", "A line was not sent: its parent has no task in Google.", ct);
+                return WriteResult.Refused;
             }
-            task = await client.InsertTask(token, list.GoogleId, body, parentGoogleId, ct);
+            task = await client.InsertTask(token, list.GoogleId, TaskJson.Body(fields), parentGoogleId, ct);
             // The link is written at once with the answer: a crash between the call and this line leaves a duplicate in Google, never in Todo (docs/GOOGLE-SYNC.md, section 2). The item is locked and its
             // eligibility looked at again first: it may have become the household's (or left the area) while the call was out, and then the trigger had no link to queue a delete for. The task would
             // keep the item's title in Google; so a delete is queued for it instead of the link.
             await Q.InTxAsync(db, async q =>
             {
                 var again = await ItemSnapshot.LoadAsync(q, item.Row.Id, ct, forUpdate: true);
-                var stillEligible = again is { Row.State: not "dropped" } && again.OwnerId == row.UserId && again.AreaId is { } a
+                var stillEligible = again is { Row.State: not "dropped", Binned: false } && again.OwnerId == row.UserId && again.AreaId is { } a
                     && (await q.QueryAsync("select 1 from google_list where id = $1 and area_id = $2 and chosen and state <> 'gone'", r => r.GetInt32(0), ct, list.Id, a)).Count > 0;
                 if (stillEligible)
                 {
                     await q.ExecAsync("""
-                        insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated) values ($1, $2, $3, $4, $5, $6, $7)
-                        on conflict (item_id) do update set list_id = $3, google_id = $4, parent_google_id = $5, synced_hash = $6, google_updated = $7, closed_at = null
-                        """, ct, item.Row.Id, row.UserId, list.Id, task.Id, parentGoogleId, fields.Fingerprint(), task.Updated);
+                        insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated, title_hash, note_hash) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                        on conflict (item_id) do update set list_id = $3, google_id = $4, parent_google_id = $5, synced_hash = $6, google_updated = $7, title_hash = $8, note_hash = $9, closed_at = null
+                        """, ct, item.Row.Id, row.UserId, list.Id, task.Id, parentGoogleId, fields.Fingerprint(), task.Updated, titleHash, noteHash);
                     await DoneAsync(q, row, ct);
                 }
                 else
@@ -124,17 +134,21 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
             }, ct);
             return WriteResult.Done;
         }
-        try { task = await client.PatchTask(token, list.GoogleId, link.GoogleId, body, ct); }
+        // a text is sent only when Todo changed it since both sides agreed: Google may hold more than Todo read (a long note or title is cut on read), and that must not be shortened by a tick
+        var sendTitle = link.TitleHash != titleHash;
+        var sendNote = link.NoteHash != noteHash;
+        try { task = await client.PatchTask(token, list.GoogleId, link.GoogleId, TaskJson.Body(fields, sendTitle, sendNote), ct); }
         catch (GoogleException e) when (e.Failure is GoogleFailure.NotFound or GoogleFailure.Gone)
         {
             // the task is gone at Google: the item is removed with its Undo, as for a deleted task
-            await GoogleSync.RemoveByGoogleAsync(db, store, row.UserId, item.Row.Id, ct);
+            await GoogleSync.RemoveByGoogleAsync(db, row.UserId, item.Row.Id, ct);
             await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
             return WriteResult.Done;
         }
         await Q.InTxAsync(db, async q =>
         {
-            await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3 where item_id = $1", ct, item.Row.Id, fields.Fingerprint(), task.Updated);
+            await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3, title_hash = case when $4::boolean then $5 else title_hash end, note_hash = case when $6::boolean then $7 else note_hash end where item_id = $1",
+                ct, item.Row.Id, fields.Fingerprint(), task.Updated, sendTitle, titleHash, sendNote, noteHash);
             await DoneAsync(q, row, ct);
             return 0;
         }, ct);

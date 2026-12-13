@@ -187,7 +187,11 @@ public sealed class FinishGoogle(OutsideConnect connect, OutsideRegistry registr
         var count = 0;
         try
         {
-            if (await tokens.AccessTokenAsync(user, GoogleProvider.Name, c.Ct) is { } token) count = await store.UpsertListsAsync(user, await client.ListListsAsync(token, c.Ct), c.Ct);
+            if (await tokens.AccessTokenAsync(user, GoogleProvider.Name, c.Ct) is { } token)
+            {
+                var answer = await client.ListListsAsync(token, c.Ct);
+                count = await store.UpsertListsAsync(user, answer.Lists, answer.Complete, c.Ct);
+            }
         }
         catch (Exception e) when (e is GoogleException or OutsideException) { /* the lists come with the first run */ }
         await store.LogAsync(user, "connected", "Connected to Google Tasks.", c.Ct);
@@ -225,7 +229,11 @@ public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, 
         {
             var token = await tokens.AccessTokenAsync(c.UserId, GoogleProvider.Name, c.Ct);
             if (token is null) return Error.Conflict("google.not_connected", "Google is not connected.");
-            try { return await store.UpsertListsAsync(c.UserId, await client.ListListsAsync(token, c.Ct), c.Ct); }
+            try
+            {
+                var answer = await client.ListListsAsync(token, c.Ct);
+                return await store.UpsertListsAsync(c.UserId, answer.Lists, answer.Complete, c.Ct);
+            }
             catch (GoogleException e) when (e.Failure == GoogleFailure.Auth)
             {
                 await tokens.RejectedAsync(c.UserId, GoogleProvider.Name, token, c.Ct);          // the base decides: ask again, or the person must connect again
@@ -249,7 +257,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
 
     protected override async ValueTask<Result<Guid>> Run(Call<LinkInput> c)
     {
-        var list = await c.Tx.QueryAsync("select title, chosen from google_list where id = $2 and user_id = $1 and state <> 'gone'", r => (Title: r.GetString(0), Chosen: r.GetBoolean(1)), c.Ct, c.UserId, c.In.ListId);
+        var list = await c.Tx.QueryAsync("select title, chosen, google_id from google_list where id = $2 and user_id = $1 and state <> 'gone'", r => (Title: r.GetString(0), Chosen: r.GetBoolean(1), GoogleId: r.GetString(2)), c.Ct, c.UserId, c.In.ListId);
         if (list.Count == 0) return Error.NotFound();
         if (list[0].Chosen) return Error.Conflict("google.already_linked", "This list is linked already.");
         var chosen = await c.Tx.QueryAsync("select count(*) from google_list where user_id = $1 and chosen", r => r.GetInt64(0), c.Ct, c.UserId);
@@ -279,9 +287,12 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
             }
         }
         await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
-        // what is in the area already goes to Google; what is in the list comes in with the first pull
+        // the same list linked to the same area again: the pairs an unlink kept come back, so the first pull decides each pair by its fingerprint and nothing is made twice
+        await c.Tx.ExecAsync(GoogleStore.RestorePairsSql, c.Ct, c.In.ListId, c.UserId, list[0].GoogleId, area);
+        // what is in the area already goes to Google (an item that is paired already is left to the pull); what is in the list comes in with the first pull
         await c.Tx.ExecAsync("""
-            insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped'
+            insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped' and deleted_at is null
+              and not exists (select 1 from google_link k where k.item_id = item.id)
             on conflict (item_id) where op = 'upsert' do update set next_at = now(), attempts = 0, failed = false, last_error = null
             """, c.Ct, c.UserId, area);
         await c.Tx.ExecAsync("update google_sync set next_sync_at = least(next_sync_at, now()) where user_id = $1", c.Ct, c.UserId);
@@ -289,7 +300,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
     }
 }
 
-/// <summary>Takes a list out of the sync. Nothing is deleted on either side: the items stay in Todo, the tasks stay in Google, the links end.</summary>
+/// <summary>Takes a list out of the sync. Nothing is deleted on either side: the items stay in Todo, the tasks stay in Google, the links end (the pairs are kept for a new link of the same list to the same area).</summary>
 [NoTool("Unlinking is the person's own decision.")]
 public sealed class UnlinkGoogleList : Service<Guid, None>
 {
@@ -299,7 +310,10 @@ public sealed class UnlinkGoogleList : Service<Guid, None>
     {
         var list = await c.Tx.QueryAsync("select area_id from google_list where id = $2 and user_id = $1 and chosen", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, c.In);
         if (list.Count == 0) return Error.NotFound();
-        await c.Tx.ExecAsync("delete from google_outbox where user_id = $1 and (list_id = $2 or (op = 'upsert' and item_id in (select id from item where area_id = $3)))", c.Ct, c.UserId, c.In, list[0]);
+        // what waits to be looked at stops; a delete that waits (the person deleted the item) stays and runs, so the task does not come back as a new item when the list is linked again
+        await c.Tx.ExecAsync("delete from google_outbox where user_id = $1 and op = 'upsert' and item_id in (select id from item where area_id = $2)", c.Ct, c.UserId, list[0]);
+        await c.Tx.ExecAsync(GoogleStore.KeepPairsSql, c.Ct, c.In);
+        await c.Tx.ExecAsync("delete from google_skipped where list_id = $1", c.Ct, c.In);
         await c.Tx.ExecAsync("delete from google_link where list_id = $1", c.Ct, c.In);
         await c.Tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", c.Ct, c.In);
         return new None();

@@ -133,6 +133,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
 
             if (t.Deleted)
             {
+                await q.ExecAsync("delete from google_skipped where list_id = $1 and google_id = $2", ct, list.Id, t.Id);
                 if (link is null || link.Closed) return false;
                 await RemoveInTxAsync(q, userId, link.ItemId, ct);
                 return true;
@@ -152,12 +153,14 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
             var (winner, conflict) = Conflicts.Decide(link.SyncedHash, t.Fields, item.Fields, t.Updated, item.UpdatedAt);
             if (winner == Winner.Nobody)
             {
-                await q.ExecAsync("update google_link set google_updated = $2 where item_id = $1", ct, link.ItemId, t.Updated);
+                // Google's fields are what both agreed on: a link made before the hashes existed learns them here
+                await q.ExecAsync("update google_link set google_updated = $2, title_hash = coalesce(title_hash, $3), note_hash = coalesce(note_hash, $4) where item_id = $1", ct, link.ItemId, t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
                 return false;
             }
             if (winner == Winner.Todo)
             {
-                if (conflict) await LogAsync(q, userId, "conflict", "Both sides changed item " + link.ItemId + "; Todo's change was newer and is sent.", ct);
+                if (conflict) await LogAsync(q, userId, "conflict", "Both sides changed item " + link.ItemId + "; Todo's change was newer; the fields Todo changed are sent, the title and note it did not change stay as Google has them.", ct);
+                else await q.ExecAsync("update google_link set title_hash = coalesce(title_hash, $2), note_hash = coalesce(note_hash, $3) where item_id = $1", ct, link.ItemId, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
                 await q.ExecAsync(EnqueueSql, ct, userId, link.ItemId);
                 return false;
             }
@@ -184,8 +187,17 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         if (t.Hidden && t.Completed) return false;                    // history that Google already hid: not imported
         // its item was deleted (or left the link) here and the delete is still waiting in the outbox: the task is on its way out, not new
         if ((await q.QueryAsync("select 1 from google_outbox where op = 'delete' and list_id = $1 and google_id = $2", r => r.GetInt32(0), ct, list.Id, t.Id)).Count > 0) return false;
+        // its item is unlinked but paired (in the bin when the list was linked again): the task is not a new item
+        if ((await q.QueryAsync("select 1 from google_unlinked where user_id = $1 and list_google_id = $2 and google_id = $3", r => r.GetInt32(0), ct, userId, list.GoogleId, t.Id)).Count > 0) return false;
         var count = (await q.QueryAsync("select count(*) from google_link where user_id = $1", r => r.GetInt64(0), ct, userId))[0];
-        if (count >= MaxLinks) { await LogAsync(q, userId, "skipped", "Too many linked items; a new task was not taken over.", ct); return false; }
+        if (count >= MaxLinks)
+        {
+            // Google sends the task again at every run (the cursor rests on its own time): it is told once, not at every run
+            if (await q.ExecAsync("insert into google_skipped (list_id, google_id, reason) values ($1, $2, 'limit') on conflict do nothing", ct, list.Id, t.Id) == 1)
+                await LogAsync(q, userId, "skipped", "Too many linked items; a new task was not taken over.", ct);
+            return false;
+        }
+        await q.ExecAsync("delete from google_skipped where list_id = $1 and google_id = $2", ct, list.Id, t.Id);
         Guid? parent = null;
         if (t.ParentId is { } pg)
         {
@@ -201,8 +213,8 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
             """, ct, id, userId, list.AreaId, parent, title, t.Notes, t.Due, t.Completed ? "done" : "open", t.Updated);
         if (parent is { } holder) await q.ExecAsync("update item set holds = 'checklist' where id = $1 and holds is null", ct, holder);
         if (t.Completed) await AddCompletionAsync(q, userId, id, t, zone, null, ct);
-        await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated) values ($1, $2, $3, $4, $5, $6, $7)",
-            ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated);
+        await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated, title_hash, note_hash) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
         return true;
     }
 
@@ -247,7 +259,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
                 await q.ExecAsync("update item set state = 'open' where id = $1", ct, id);
             }
         }
-        await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3 where item_id = $1", ct, id, t.Fields.Fingerprint(), t.Updated);
+        await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3, title_hash = $4, note_hash = $5 where item_id = $1", ct, id, t.Fields.Fingerprint(), t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
         // whatever Todo still derives differently (a chore's next day, a chore that is not "done") goes back out
         var after = await ItemSnapshot.LoadAsync(q, id, ct);
         if (after is not null && after.Fields.Fingerprint() != t.Fields.Fingerprint())
@@ -269,7 +281,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
     }
 
     /// <summary>The task is gone at Google (a write found it deleted): the item is removed with its Undo.</summary>
-    internal static Task RemoveByGoogleAsync(NpgsqlDataSource db, GoogleStore store, Guid userId, Guid itemId, CancellationToken ct) =>
+    internal static Task RemoveByGoogleAsync(NpgsqlDataSource db, Guid userId, Guid itemId, CancellationToken ct) =>
         Q.InSyncAsync(db, async q => { await RemoveInTxAsync(q, userId, itemId, ct); return 0; }, ct);
 
     // ---------- push ----------

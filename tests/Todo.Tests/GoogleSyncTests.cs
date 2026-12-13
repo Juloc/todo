@@ -118,7 +118,7 @@ public class GoogleSyncTests
         await w.RunSyncAsync(w.Anna.Id);
         Assert.Equal("gone", await w.ScalarAsync<string>("select state from google_list where title = 'Groceries'"));
         Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Buy stamps'"));                            // the other list was read
-        Assert.Equal(0, (await w.Store.GetSyncAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
+        Assert.Equal(0, (await w.SyncRowAsync(w.Anna.Id))!.FailStreak);                                             // no back-off for the person
         Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'error'"));
     }
 
@@ -410,7 +410,210 @@ public class GoogleSyncTests
         Assert.Equal(writes, w.Stand.Writes());
     }
 
+    [Fact]
+    public async Task A_tick_in_todo_does_not_cut_a_long_google_note_or_title()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        var task = w.Stand.Add(list, new string('t', 300), notes: new string('n', 5000));
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // read cut to 200 and 2000 characters
+        var item = (Guid)(await w.Kit.SqlAsync("select id from item where owner_id = $1", w.Anna.Id))!;
+        Assert.Equal(2000, ((string)(await ItemOf(w, item, "note"))!).Length);
+        await w.Kit.SqlAsync("update item set state = 'done', updated_at = now() where id = $1", item);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("completed", task.Status);                                                                                  // the tick went out
+        Assert.Equal(5000, task.Notes.Length);                                                                                   // and the text Todo did not change stayed whole
+        Assert.Equal(300, task.Title.Length);
+    }
+
+    [Fact]
+    public async Task An_item_in_the_bin_is_not_sent_when_its_area_is_linked_or_while_its_insert_is_out()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, "Groceries")).Ok);
+        var list = w.ListOf(Acc, "Groceries");
+        var area = Guid.CreateVersion7();
+        await w.Kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Mine')", area, w.Anna.Id);
+        await w.ItemAsync(w.Anna.Id, area, "Live");
+        var binned = await w.ItemAsync(w.Anna.Id, area, "Deleted last week");
+        await w.Kit.SqlAsync("update item set deleted_at = now() where id = $1", binned);
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("Live", Assert.Single(list.Tasks).Title);                                                                   // the binned item did not go to Google
+        // second way: the item goes into the bin while its insert is out; the task must not stay
+        var late = await w.ItemAsync(w.Anna.Id, area, "Binned meanwhile");
+        w.Stand.OnInsert = () => w.Kit.SqlAsync("update item set deleted_at = now() where id = $1", late).GetAwaiter().GetResult();
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link where item_id = $1", late));
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("Live", Assert.Single(list.Tasks, t => !t.Deleted).Title);
+    }
+
+    [Fact]
+    public async Task An_account_with_more_than_a_hundred_lists_keeps_every_list_and_marks_none_gone()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, Enumerable.Range(0, 130).Select(n => "L" + n).ToArray())).Ok);
+        Assert.Equal(130, await w.CountAsync("select count(*) from google_list where user_id = $1", w.Anna.Id));
+        await w.LinkAsync(w.Anna, "L125");                                                                                       // beyond the first hundred
+        w.Stand.List(Acc, "Another");
+        await w.RunAsync(w.Anna.Token, w.Svc<RefreshGoogleLists>(), new None());
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where state = 'gone'"));
+        Assert.Equal("ok", await w.ScalarAsync<string>("select state from google_list where title = 'L125'"));
+    }
+
+    [Fact]
+    public async Task A_restored_line_whose_parent_has_no_task_ends_its_push_and_is_not_pending_for_ever()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        var parent = w.Stand.Add(list, "Party");
+        var line = w.Stand.Add(list, "Balloons", parent: parent.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        parent.Deleted = true; w.Stand.Touch(parent); line.Deleted = true; w.Stand.Touch(line);
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // both removed, each with its Undo
+        var lineItem = (Guid)(await w.Kit.SqlAsync("select id from item where title = 'Balloons'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RestoreSyncRemoval>(), lineItem)).Ok);                                 // only the line comes back
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_outbox"));
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_outbox"));                                               // no row that is read again and counted for ever
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'skipped'"));
+        Assert.DoesNotContain(list.Tasks, t => !t.Deleted);                                                                      // and no task made for it
+    }
+
+    [Fact]
+    public async Task A_task_that_is_over_the_limit_is_told_once_not_at_every_run()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var listId = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        await w.Kit.SqlAsync("insert into item (id, owner_id, area_id, title) select gen_random_uuid(), $1, $2, 'x' || n from generate_series(1, 2000) n", w.Anna.Id, area);
+        await w.Kit.SqlAsync("insert into google_link (item_id, user_id, list_id, google_id, synced_hash) select id, $1, $2, 'g' || row_number() over (), 'h' from item where owner_id = $1", w.Anna.Id, listId);
+        await w.Kit.SqlAsync("delete from google_outbox");
+        w.Stand.Add(list, "One too many");
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'skipped'"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_skipped"));
+        // deleted at Google: the mark goes
+        var task = list.Tasks.Single();
+        task.Deleted = true; w.Stand.Touch(task);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_skipped"));
+    }
+
+    [Fact]
+    public async Task A_link_without_hashes_learns_them_at_the_first_pull_and_a_tick_does_not_cut_the_note()
+    {
+        var (w, _, list) = await LinkedAsync();
+        await using var _ = w;
+        var task = w.Stand.Add(list, "Long", notes: new string('n', 5000));
+        await w.RunSyncAsync(w.Anna.Id);
+        // a link made before the hashes existed: none, and the migration reset the cursor
+        await w.Kit.SqlAsync("update google_link set title_hash = null, note_hash = null");
+        await w.Kit.SqlAsync("update google_list set cursor = null");
+        var item = (Guid)(await w.Kit.SqlAsync("select id from item where owner_id = $1", w.Anna.Id))!;
+        await w.Kit.SqlAsync("update item set state = 'done', updated_at = now() where id = $1", item);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("completed", task.Status);
+        Assert.Equal(5000, task.Notes.Length);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_link where title_hash is not null and note_hash is not null"));
+    }
+
+    [Fact]
+    public async Task Google_changed_the_title_and_todo_ticked_later_so_todo_ends_with_googles_title_and_google_keeps_it()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Old title");
+        await w.RunSyncAsync(w.Anna.Id);
+        var task = list.Tasks.Single();
+        task.Title = "Google title"; w.Stand.Touch(task);
+        await Task.Delay(20);
+        await w.Kit.SqlAsync("update item set state = 'done', updated_at = now() where id = $1", item);
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // both changed, Todo is newer: its tick is sent, its old title is not
+        await w.RunSyncAsync(w.Anna.Id);                                                                                         // the pull takes Google's title into the item
+        Assert.Equal("Google title", task.Title);
+        Assert.Equal("completed", task.Status);
+        Assert.Equal("Google title", await ItemOf(w, item, "title"));
+        Assert.Equal("done", await ItemOf(w, item, "state"));
+    }
+
+    [Fact]
+    public async Task A_list_answer_that_hits_the_page_cap_marks_nothing_gone()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, "Keep")).Ok);
+        await w.LinkAsync(w.Anna, "Keep");
+        var lists = w.Stand.Accounts[Acc];
+        var keep = lists.Single(l => l.Title == "Keep");
+        lists.Remove(keep);
+        for (var n = 0; n < GoogleClient.MaxListPages * GoogleClient.PageSize + 50; n++) lists.Add(new StandList { Id = "bulk-" + n, Title = "B" + n });
+        lists.Add(keep);                                                                                                         // beyond the pages the client reads
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<RefreshGoogleLists>(), new None())).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where state = 'gone'"));
+        Assert.Equal("ok", await w.ScalarAsync<string>("select state from google_list where title = 'Keep'"));
+    }
+
+    [Fact]
+    public async Task The_pair_of_an_item_in_the_bin_survives_a_new_link_and_its_task_is_not_taken_as_new()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Binned later");
+        await w.RunSyncAsync(w.Anna.Id);
+        var groceries = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<UnlinkGoogleList>(), groceries)).Ok);
+        await w.Kit.SqlAsync("update item set deleted_at = now() where id = $1", item);
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_unlinked where item_id = $1", item));
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                       // no second item for its task
+        Assert.Single(list.Tasks, t => !t.Deleted);
+    }
+
     // ---- links ----
+
+    [Fact]
+    public async Task Unlinking_and_linking_the_same_list_to_the_same_area_again_makes_nothing_twice()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        await w.ItemAsync(w.Anna.Id, area, "Mine");
+        w.Stand.Add(list, "Theirs");
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(2, await w.CountAsync("select count(*) from google_link"));
+        var groceries = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<UnlinkGoogleList>(), groceries)).Ok);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link"));
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(2, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                       // no second item for "Theirs"
+        Assert.Equal(2, list.Tasks.Count(t => !t.Deleted));                                                                      // no second task for "Mine"
+        Assert.Equal(2, await w.CountAsync("select count(*) from google_link"));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_unlinked"));
+    }
+
+    [Fact]
+    public async Task A_delete_that_waits_when_the_list_is_unlinked_still_runs_and_the_task_does_not_come_back()
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var item = await w.ItemAsync(w.Anna.Id, area, "Old");
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.Kit.SqlAsync("delete from item where id = $1", item);                                                            // a delete is queued for its task
+        var groceries = (Guid)(await w.Kit.SqlAsync("select id from google_list where title = 'Groceries'"))!;
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<UnlinkGoogleList>(), groceries)).Ok);
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.DoesNotContain(list.Tasks, t => !t.Deleted);
+        Assert.Equal(0, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));                       // "Old" did not come back as a new item
+    }
 
     [Fact]
     public async Task Only_ones_own_private_unlinked_area_can_be_linked_and_an_unlink_deletes_nothing()
@@ -466,13 +669,13 @@ public class GoogleSyncTests
         w.Stand.Add(list, "x");
         w.Stand.FailNext = "429";
         await w.RunSyncAsync(w.Anna.Id);
-        var conn = (await w.Store.GetSyncAsync(w.Anna.Id))!;
+        var conn = (await w.SyncRowAsync(w.Anna.Id))!;
         Assert.Equal(1, conn.FailStreak);
         Assert.Equal("RateLimited", conn.LastError);
         Assert.True(conn.NextSyncAt > DateTimeOffset.UtcNow.AddSeconds(50));
         Assert.Equal("connected", (await w.Svc<OutsideStore>().ViewAsync(w.Anna.Id, GoogleProvider.Name)).State);
         await w.RunSyncAsync(w.Anna.Id);
-        conn = (await w.Store.GetSyncAsync(w.Anna.Id))!;
+        conn = (await w.SyncRowAsync(w.Anna.Id))!;
         Assert.Equal(0, conn.FailStreak);
         Assert.Null(conn.LastError);
         Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'x'"));

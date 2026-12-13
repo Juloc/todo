@@ -27,6 +27,10 @@ public sealed class GoogleException(GoogleFailure failure, string code) : Except
 }
 
 public sealed record GoogleListInfo(string Id, string Title);
+
+/// <summary>The task lists Google answered. <c>Complete</c>: the answer was read to its end, so a list that is not in it is really not there (a cut answer proves nothing about the lists it lacks).</summary>
+public sealed record GoogleListAnswer(List<GoogleListInfo> Lists, bool Complete);
+
 /// <summary>Up to <see cref="GoogleClient.MaxPages"/> pages of tasks. <c>NextPageToken</c> is null when the list was read to its end; else the next run goes on with it. <c>SkippedIds</c>: tasks that could not be read (the id when there was one, never text).</summary>
 public sealed record TaskPage(List<GoogleTask> Tasks, List<string?> SkippedIds, string? NextPageToken)
 {
@@ -42,7 +46,7 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
 {
     public GoogleUrls Endpoints => endpoints;
 
-    public const int PageSize = 100, MaxPages = 10, MaxBodyBytes = 8 << 20, MaxLists = 20;
+    public const int PageSize = 100, MaxPages = 10, MaxBodyBytes = 8 << 20, MaxLists = 20, MaxListPages = 25;
 
     // ---------- reads ----------
 
@@ -57,7 +61,8 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
         catch (GoogleException e) when (e.Failure is GoogleFailure.NotFound or GoogleFailure.Other or GoogleFailure.Forbidden) { return null; }
     }
 
-    public async Task<List<GoogleListInfo>> ListListsAsync(string token, CancellationToken ct)
+    /// <summary>All the person's task lists (Google's own maximum is 2000, twenty pages of a hundred; at most <see cref="MaxListPages"/> pages are read).</summary>
+    public async Task<GoogleListAnswer> ListListsAsync(string token, CancellationToken ct)
     {
         var all = new List<GoogleListInfo>();
         string? page = null;
@@ -70,8 +75,8 @@ public sealed class GoogleClient(HttpClient http, GoogleUrls endpoints)
                     if (i.ValueKind == JsonValueKind.Object && i.TryGetProperty("id", out var id) && id.GetString() is { Length: > 0 and <= TaskJson.IdMax } ident)
                         all.Add(new(ident, GoogleText.Clean(i.TryGetProperty("title", out var t) ? t.GetString() : "", 200) is { Length: > 0 } title ? title : "(no name)"));
             page = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("nextPageToken", out var np) ? np.GetString() : null;
-        } while (page is not null && ++pages < MaxPages && all.Count < 100);
-        return all.Take(100).ToList();
+        } while (page is not null && ++pages < MaxListPages);
+        return new(all, page is null);
     }
 
     /// <summary>

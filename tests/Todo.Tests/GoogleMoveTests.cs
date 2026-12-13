@@ -58,7 +58,7 @@ public class GoogleMoveTests
         Assert.DoesNotContain("real-secret-value", (string)(await w.Kit.SqlAsync("select secret_sealed from outside_clients"))!);
         Assert.DoesNotContain("refresh-anna", (string)(await w.Kit.SqlAsync("select refresh_sealed from outside_accounts"))!);
         // the sync's own columns kept their values (the migration copied them); the person is due as before
-        var sync = (await w.Store.GetSyncAsync(w.Anna.Id))!;
+        var sync = (await w.SyncRowAsync(w.Anna.Id))!;
         Assert.Equal(2, sync.FailStreak);
         Assert.Equal("RateLimited", sync.LastError);
         // the base hands the moved access token out while it is fresh, and the revoke waits in the base's queue with its attempts
