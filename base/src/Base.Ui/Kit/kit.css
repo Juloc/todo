@@ -560,6 +560,39 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 }
 @keyframes window-in { from { opacity: 0; scale: 0.96; } }
 
+/* ---------- post and swap (decision 731): the element and the named part have no box of their own; they must not change the layout of what they wrap ---------- */
+b-swap, .swap-part { display: contents; }
+
+/* ---------- bottom sheet and add bar (decision 732; Todo's quick-add sheet and add bar, class names and values from there, in the kit's tokens) ----------
+ * A link to #id shows the sheet by :target, so it works without script: the scrim is a link back to #, the page behind is locked by :has. On a phone the card rises from the bottom edge, over the pill, with room for the
+ * safe area; from 600 px it is a centred card like .sheet. The add bar is one wide link fixed above the pill on a phone and a plain bar in the page on a wide window. */
+.quick-sheet { display: none; }
+.quick-sheet:target { display: block; position: fixed; inset: 0; z-index: 60; }
+html:has(.quick-sheet:target) { overflow: hidden; }
+.qa-scrim { position: absolute; inset: 0; background: var(--scrim-block); animation: fade-in var(--dur-m) linear; }
+.qa-card {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 94dvh; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-3); animation: sheet-in var(--dur-l) var(--ease-out);
+}
+.qa-card::before { content: ""; position: absolute; left: 50%; top: 8px; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
+.qa-card .sheet-head { cursor: default; touch-action: auto; }
+.qa-card .sheet-body { padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
+@media (min-width: 600px) {
+  .quick-sheet:target { display: grid; place-items: center; }
+  .qa-card { position: relative; inset: auto; width: min(560px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); border-radius: var(--r-xl); animation-name: window-in; }
+  .qa-card::before { display: none; }
+  .qa-card .sheet-head { padding: var(--s5) var(--s3) var(--s2) var(--s6); }
+  .qa-card .sheet-body { padding: var(--s2) var(--s6) var(--s5); }
+}
+.add-bar { display: flex; align-items: center; gap: var(--s3); height: var(--control-h); padding: 0 var(--s4); border-radius: var(--r-l); background: var(--surface-2); color: var(--text-2); font-size: var(--text-s); text-decoration: none; }
+.add-bar .plus { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-fill); color: var(--on-accent); display: grid; place-items: center; }
+.add-bar .plus .icon { width: 16px; height: 16px; stroke-width: 2.5; }
+@media (max-width: 899px) {
+  .add-bar { position: fixed; z-index: 15; left: var(--s3); right: var(--s3); bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .shell-main.shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + var(--control-h) + var(--s3) + env(safe-area-inset-bottom)); }
+  body:has(.add-bar) .toasts { bottom: calc(var(--pill-h) + var(--s3) * 3 + var(--control-h) + env(safe-area-inset-bottom)); }
+}
+
 /* ---------- menu ---------- */
 .menu { position: fixed; z-index: 50; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); padding: var(--s1); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); border: 1px solid var(--glass-edge); border-radius: var(--r-l); box-shadow: var(--shadow-float); animation: window-in var(--dur) var(--ease); }
 .menu-item { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--control-h); padding: 0 var(--s3); border: 0; background: none; border-radius: var(--r-m); text-align: left; color: var(--text); text-decoration: none; font: 500 var(--text-s)/1.3 var(--font); letter-spacing: 0.1px; }
@@ -2527,6 +2560,7 @@ body:has(.sheet.as-page) .shell-main { padding-bottom: var(--s6); }
 .look-sheet { position: relative; max-width: 360px; padding: var(--s5); border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface-2); box-shadow: var(--shadow-3); }
 .look-sheet::before { content: ""; position: absolute; left: 50%; top: 8px; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); opacity: 0.6; }
 .cat-demo .shell-tabs { position: static; margin-inline: 0; }
+.cat-demo .add-bar { position: static; }     /* in the catalogue the bar stands in the flow (in an app it is fixed above the pill on a phone), so the long page stays readable */
 @media (min-width: 900px) { .cat-item.wide .cat-pair { grid-template-columns: minmax(0, 1fr); } }
 /* the category colours */
 .cat-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s4) var(--s3); }

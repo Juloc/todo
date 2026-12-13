@@ -92,6 +92,7 @@ catalog.btn.new_tab = Hilfe in neuem Tab
 catalog.btn.wide = Wide button
 catalog.field.title = Title
 catalog.field.title_ph = What is it about?
+catalog.mark.symbol = Icon (symbols only)
 catalog.field.amount = Amount
 catalog.field.date = Date
 catalog.field.note = Note
@@ -1176,3 +1177,12 @@ catalog.bar_stop = Herunterfahren
 catalog.job.step.copy = Die Dateien werden kopiert
 catalog.job.step.copy.n = Datei {done} von {total} wird kopiert
 catalog.job.step.check = Das Ergebnis wird geprüft
+
+# post and swap, bottom sheet and add bar (decisions 731, 732)
+catalog.swap.refresh = Neu schreiben
+catalog.swap.tick = Abhaken (tauscht auch)
+catalog.swap.written = {count} Mal geschrieben seit dem Start der App
+catalog.sheet.open = Das Blatt öffnen
+catalog.sheet.title = Ein Blatt über der Seite
+catalog.sheet.send = Senden
+catalog.addbar.label = Etwas hinzufügen

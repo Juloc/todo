@@ -1,8 +1,12 @@
 name: build
 
+# The full test run on GitHub happens before a merge into dev and on dev and main (decision 730): tools/check-gh.sh starts it for a work branch
+# (workflow_dispatch); a plain push to a work branch starts nothing.
 on:
   push:
+    branches: [dev, main]
   pull_request:
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
