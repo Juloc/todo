@@ -46,24 +46,6 @@ public class BinTests
         var two = await ItemAsync(kit, null, "Second thing");
         var three = await ItemAsync(kit, null, "Third thing");
 
-        static string Cookies(HttpResponseMessage r) => string.Join(";", r.Headers.TryGetValues("Set-Cookie", out var v) ? v : []);
-        var many = Cookies(await kit.PostAsync("/items/bulk", anna.Token, ("do", "delete"), ("id", one.ToString()), ("id", two.ToString()), ("next", "/items")));
-        Assert.Contains("hint.deleted_n", many);
-        Assert.Contains("n%3D2", many.Replace("=2", "%3D2"));      // the count travels as a number
-        var single = Cookies(await kit.PostAsync("/items/bulk", anna.Token, ("do", "delete"), ("id", three.ToString()), ("next", "/items")));
-        Assert.Contains("hint.deleted", single);
-        Assert.DoesNotContain("hint.deleted_n", single);      // "1 items deleted" would be wrong
-    }
-
-    [Fact]
-    public async Task The_toast_of_a_bulk_delete_counts_and_one_item_says_it_plainly()
-    {
-        await using var kit = await AppKit.StartAsync(background: false);
-        var anna = await kit.AddPersonAsync("anna", "admin");
-        var one = await ItemAsync(kit, null, "First thing");
-        var two = await ItemAsync(kit, null, "Second thing");
-        var three = await ItemAsync(kit, null, "Third thing");
-
         static string Cookies(HttpResponseMessage r) => Uri.UnescapeDataString(string.Join(";", r.Headers.TryGetValues("Set-Cookie", out var v) ? v : []));
         var many = Cookies(await kit.PostAsync("/items/bulk", anna.Token, ("do", "delete"), ("id", one.ToString()), ("id", two.ToString()), ("next", "/items")));
         Assert.Contains("hint.deleted_n|n=2", many);      // the count travels as a number
