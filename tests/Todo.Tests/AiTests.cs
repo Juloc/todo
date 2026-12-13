@@ -263,6 +263,33 @@ public class AiTests
     }
 
     [Fact]
+    public async Task The_cards_later_and_a_bulk_move_to_the_same_day_give_the_same_columns_for_a_task_and_a_chore()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (taskA, taskB, choreA, choreB) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        foreach (var id in new[] { taskA, taskB })
+            await k.SqlAsync("insert into item (id, title, due_on, not_before) values ($1, 'Fix the shelf', current_date - 30, current_date + 60)", id);
+        foreach (var id in new[] { choreA, choreB })
+            await k.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'Water the plants', 'every', 30, 'day', current_date - 90)", id);
+        w.Ai.Answers.Enqueue("""{"hints":[]}""");
+        await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        foreach (var id in new[] { taskA, choreA })           // the card's "later" on one of each kind
+        {
+            var entry = (Guid)(await k.SqlAsync("select id from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, id))!;
+            Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/ai/week/{entry}", w.Anna.Token, ("act", "later"), ("next", "/"))).StatusCode);
+        }
+        var day = ((DateOnly)(await k.SqlAsync("select due_on from item where id = $1", taskA))!).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        // the bulk move of the other two to that same day
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/bulk/move?id={taskB}", w.Anna.Token, ("id", taskB.ToString()), ("id", choreB.ToString()), ("day", day))).StatusCode);
+        const string cols = "select coalesce(due_on::text, '-') || '|' || coalesce(starts_on::text, '-') || '|' || coalesce(not_before::text, '-') || '|' || version::text from item where id = $1";
+        Assert.Equal(await k.SqlAsync(cols, taskA), await k.SqlAsync(cols, taskB));
+        Assert.Equal(await k.SqlAsync(cols, choreA), await k.SqlAsync(cols, choreB));
+        Assert.Equal(day, ((DateOnly)(await k.SqlAsync("select starts_on from item where id = $1", choreB))!).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.StartsWith(day + "|-|" + day, (string)(await k.SqlAsync(cols, taskB))!);          // the task's not-before is pulled back to the day
+    }
+
+    [Fact]
     public async Task The_weekly_card_is_made_once_per_person_and_week_from_what_the_person_sees_and_the_ai_sees_no_other_persons_private_item()
     {
         await using var w = await StartAsync();

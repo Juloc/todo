@@ -107,13 +107,12 @@ public sealed class WeekCardAct(Zones zones, TimeProvider time) : Service<WeekAc
             case "today":
                 if (f.Entry != "open" || f.State != "open") return Error.Conflict("ai.week_state", "The line is not open.");
                 if (f.Chore) return Error.Conflict("ai.week_chore_today", "A chore has no day to set.");          // the card shows no "today" for a chore (owner, 13 Dec); nothing is written, the line stays open
-                await c.Tx.ExecAsync("update item set due_on = $2, version = version + 1, updated_at = now() where id = $1", c.Ct, f.Item, today);
+                if (await ItemDay.MoveAsync(c.Tx, c.UserId, [f.Item], today, c.Ct) == 0) return Error.NotFound();
                 await Entry(c, "today");
                 break;
             case "later":
                 if (f.Entry != "open" || f.State != "open") return Error.Conflict("ai.week_state", "The line is not open.");
-                if (f.Chore) await c.Tx.ExecAsync("update item set starts_on = $2, version = version + 1, updated_at = now() where id = $1", c.Ct, f.Item, today.AddDays(7));
-                else await c.Tx.ExecAsync("update item set due_on = $2, version = version + 1, updated_at = now() where id = $1", c.Ct, f.Item, today.AddDays(7));
+                if (await ItemDay.MoveAsync(c.Tx, c.UserId, [f.Item], today.AddDays(7), c.Ct) == 0) return Error.NotFound();
                 await Entry(c, "later");
                 break;
             case "drop":
