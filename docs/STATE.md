@@ -14,7 +14,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Open
 
-- **Next step:** when base tags the branch `todo-swap-focus` (decision 734: Swap.js keeps the focus when a ticked row moves; sent to the base chief 13 Dec 22:50), sync and set `TickButton.SwapFocus` to the item id. Checklist lines and the item page's tick are plain posts (no swap yet). Eingang shows a group head "Eingang 3" under the page title (one group, like Today): fine or drop the head, the owner's look call.
+- **Next step:** when base tags the branch `todo-swap-focus` (decision 734: Swap.js keeps the focus when a ticked row moves; sent to the base chief 13 Dec 22:50), sync and set `TickButton.SwapFocus` to the item id. Eingang shows a group head "Eingang 3" under the page title (one group, like Today): fine or drop the head, the owner's look call.
 - **Only on the old PC, not on GitHub:** walkthrough pictures (`~/.local/share/base-walkthrough/`), check logs (`~/.cache/base-check/`). Nothing else; no keys or accounts were set up for To-Do there.
 
 - **Slice E** (planned slot from Calendar, chip "im Kalender: Do. 14:00"): waits until Calendar plans To-Do items into blocks.

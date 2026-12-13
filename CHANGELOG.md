@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.4 (unreleased)
 
+- On an item's page, ticking a checklist line or a project step, and the page's own Done, now work in place (no page reload): the lines, the progress, the head and facts change and the scroll place stays.
 - Demnächst shows its days as one table with a head for each day; the "+" to add a task for a day now stands at the right of the day's head. Eingang's head is the same kind of head as Heute's.
 - On the AI's weekly card a recurring chore no longer has a "Today" button (it did nothing useful); "Later" and "Drop" stay.
 - After you save a new item the AI is asked for its area and size only once; reloading the page does not ask again.

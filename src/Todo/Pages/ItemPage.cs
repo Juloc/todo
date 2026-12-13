@@ -55,7 +55,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         if (_canWrite) head.Add(MenuItem.Link("common.edit", _here + "/edit", Ic.Edit, dialog: true));
         head.AddRange(more);
         if (head.Count > 0) page.HeadMenu([.. head]);
-        var left = new List<IComponent> { new ItemHead(_v), new ItemFactRows(_v) };      // the bar of Done and Move follows the facts (below)
+        var left = new List<IComponent> { new SwapPart("item-head", new ItemHead(_v)), new SwapPart("item-facts", new ItemFactRows(_v)) };      // the bar of Done and Move follows the facts (below)
         // Done (primary) and Move as one row under the facts on a computer, at the bottom above the base's pill on a phone (app.css); a project's Done is its next step. Not a floating box over the content: the page keeps room for it (app.css)
         List<IComponent> acts = [];
         if (_canWrite && item.State == "open")
@@ -63,13 +63,13 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             if (item.Holds == "project")
             {
                 if (Array.Find(_v.Lines, l => l.State != "done") is { } next)
-                    acts.Add(new PostButton("/items/" + next.Id.ToString("D") + "/done", "item.step_done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+                    acts.Add(DoneForm("/items/" + next.Id.ToString("D") + "/done", "item.step_done"));
             }
             else if (item.Holds is null)
-                acts.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+                acts.Add(DoneForm(_here + "/done", "bulk.done"));
             acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
         }
-        if (acts.Count > 0) left.Add(new El(Tag.Div, [.. acts]).Class("item-bar"));
+        left.Add(new SwapPart("item-bar", acts.Count > 0 ? new IComponent[] { new El(Tag.Div, [.. acts]).Class("item-bar") } : []));      // always written, so a bar that goes (the last step done) goes in the swap too
         var right = new List<IComponent>();
         if (item.Holds is { } holds)
         {
@@ -77,8 +77,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
                 new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).LabelHidden(holds == "project" ? "lines.new_step" : "lines.new_line").Hints("off"),
                 new HiddenField("do", "add"), new HiddenField("next", _here),
                 new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "line-form", Layout = "line" };
-            IComponent body = holds == "project" ? new StepsTable(_v, _canWrite, _here) : new Lines(_v, _canWrite, _here);
-            left.Add(new Card(holds == "project" ? "lines.steps" : "lines.checklist", _canWrite ? [body, add] : [body]));
+            IComponent body = holds == "project" ? new StepsTable(_v, _canWrite, _here) : new Lines(_v, _canWrite, _here);      // the ticks of both swap the parts of Swaps.Item (the add form stays outside, so what is typed stays)
+            left.Add(new Card(holds == "project" ? "lines.steps" : "lines.checklist", _canWrite ? [new SwapPart("item-lines", body), add] : [new SwapPart("item-lines", body)]));
         }
         if (_ai)
         {
@@ -87,13 +87,17 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             if (item.AreaName is null || item.Minutes is null) helps.Add(new LinkButton(_here + "/fill-ai", "tai.fill.link", ButtonKind.Tonal) { IconName = Ic.Star });
             if (helps.Count > 0) left.Add(new El(Tag.Div, [.. helps]).Class("item-actions"));
         }
-        if (_v.History.Length > 0 || item.Holds is null) left.Add(new HistoryFold(_v, _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v, _canWrite, _here)));
+        left.Add(new SwapPart("item-history", _v.History.Length > 0 || item.Holds is null ? new IComponent[] { new HistoryFold(_v, _v.History.Length == 0 ? new EmptyState(Ic.Clock, "item.history.empty", null) : new History(_v, _canWrite, _here)) } : []));
         if (item.Kind == "chore" && _v.Months is { } months) right.Add(new Card("panel.months", new MonthSquares(months)));
         if (_v.Rota.Length > 0 || _v.Shared.Length > 0) right.Add(new Card(item.Kind == "chore" && _v.Rota.Length > 0 ? "item.who_did" : "item.people", new PeopleRows(_v)));
         var cols = new List<IComponent> { new El(Tag.Div, [.. left]).Class("item-left") };
-        if (right.Count > 0) cols.Add(new El(Tag.Aside, [.. right]).Class("item-right"));
+        if (right.Count > 0) cols.Add(new SwapPart("item-side", new El(Tag.Aside, [.. right]).Class("item-right")));
         page.Add(new El(Tag.Div, new El(Tag.Div, [.. cols]).Class("item-grid")).Class("item-wrap"));
     }
+
+    /// <summary>The item's own Done (a project's next step): a form that posts in the background and swaps the parts of the page the tick changes; without script the plain post (PAGE-01).</summary>
+    private Base.Ui.Form DoneForm(string action, string labelKey) =>
+        new(action, new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", _here), new Button(labelKey, ButtonKind.Primary) { IconName = Ic.Check }) { Layout = "", SwapParts = Swaps.Item };
 
     /// <summary>
     /// The people: who it is given to, who takes turns (with how often each did it, whose turn is next, who is away), who a private item is shared with. A round mark with the initial, the name, and a word at the right (never a colour for a person).
@@ -161,8 +165,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
                 (string Name, string Value)[] title = [("title", line.Title)];
                 h.Open(Tag.Span); h.Class("tick-cell"u8);
                 if (!canWrite) { h.Open(Tag.Span); h.Class("tick-button"u8); h.Class("static"u8); if (done) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
-                else if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)]);
-                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)]);
+                else if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)], Swaps.Item);
+                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)], Swaps.Item);
                 h.Open(Tag.Span); h.Class("line-title"u8); h.Text(line.Title); h.Close(Tag.Span);
                 h.Close(Tag.Span);
                 h.Close(Tag.Td);
