@@ -99,7 +99,7 @@ public static class BaseApp
             services.AddSingleton<Base.Ui.IAppSymbols>(sp => sp.GetRequiredService<Base.Web.Desk.DeskIcons>());       // the desk fills the symbols of foreign apps itself (decision 468)
         }
         services.AddSingleton(sp => new Base.Web.Desk.SearchSources(sp.GetServices<Base.Web.Desk.ISearchSource>()));
-        services.AddSingleton(new SettingRules([.. SettingRules.OfTheBase, .. (options.Files is null ? [] : SettingRules.OfFiles), .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. (options.Registration is null ? [] : SettingRules.OfRegistration), .. options.Settings]));
+        services.AddSingleton(new SettingRules([.. SettingRules.OfTheBaseFor(options.Languages), .. (options.Files is null ? [] : SettingRules.OfFiles), .. (options.Desk is null ? [] : Base.Web.Desk.DeskRules.All), .. (options.Registration is null ? [] : SettingRules.OfRegistration), .. options.Settings]));
         services.AddSingleton<SettingsStore>();
         services.AddServices<SessionAccess>(options.Id, PermissionTable(options.Roles), typeof(AccountsModule).Assembly, typeof(BaseApp).Assembly, options.Assembly);
         services.AddSingleton<IClientReader, WebClientReader>();
@@ -139,7 +139,7 @@ public static class BaseApp
         services.AddSingleton<AiChangeJob>();
         services.AddHostedService(sp => sp.GetRequiredService<AiChangeJob>());           // the batched notices and the purge of the archive (decision 375)
         services.AddHostedService<IdleTrim>();   // memory back after work, once the app is quiet: the hash of a sign-in needs 64 MiB (LESSONS, 0.4.7)
-        services.AddUi(typeof(BaseApp).Assembly, options.Assembly);
+        services.AddUi(options.Languages, typeof(BaseApp).Assembly, options.Assembly);
         if (options.IconPack is not ("outline" or "filled")) throw new ArgumentException($"The icon pack '{options.IconPack}' is not one of outline and filled.", nameof(options));
         // the shell: the app's name, its mark (the same drawing as at the door), the places of its menu and its icon pack; a place with an icon the base does not have stops the start
         services.AddSingleton(sp => new ShellInfo(options.Name, sp.GetRequiredService<DoorBrand>().Mark, WithBasePlaces(options), options.IconPack == "filled", options.Installable) { Badges = sp.GetService<IMenuBadges>(), Look = options.Look, Frame = options.Frame, Dock = options.Dock });
@@ -297,6 +297,14 @@ public static class BaseApp
             app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
     }
 
+    /// <summary>Every language the app offers has its own name (<c>lang.&lt;code&gt;</c>) for the language choice: one that is missing stops the start, not the first person who opens the menu (decision 561).</summary>
+    private static void CheckLanguageNames(WebApplication app)
+    {
+        var texts = app.Services.GetRequiredService<TextCatalog>();
+        foreach (var language in texts.Languages)
+            if (!texts.For("en").Has("lang." + language)) throw new InvalidOperationException($"The app offers the language '{language}' but has no text 'lang.{language}' (the language's own name, in de and en) for the language choice.");
+    }
+
     /// <summary>The consent page shows each scope with a text of the app: one that is missing in German or English stops the start, not the first person who connects an app.</summary>
     private static void CheckConnectTexts(WebApplication app, ConnectOptions connect)
     {
@@ -341,6 +349,7 @@ public static class BaseApp
         var info = app.Services.GetRequiredService<AppInfo>();
         app.MapPages(t => Shown(t, options), typeof(BaseApp).Assembly, options.Assembly);
         CheckToolTexts(app);
+        CheckLanguageNames(app);
         _ = app.Services.GetRequiredService<ToolCatalog>();      // the descriptions, the schemas: a tool with no description (Texts/tools.en.txt) stops the start here, not at the first call
         app.MapToolDoor();               // POST /api/mcp/v1 in every app: the tools as one person, by an access token (RawDoors.All)
         app.MapHealth(info);

@@ -116,7 +116,8 @@ body:has(.action-bar, .selection-bar) .shell-main { padding-bottom: calc(var(--p
 /* the pill of a phone (Lavender crisp): ONE fixed box, never wider than the screen, above the gesture bar. In it: the places, swiped sideways (no snapping: a swipe stays free; a script scrolls it once at load, Dock.js),
  * and at its end the "+" and "⋯" of the page (.pill-act). It replaces the flat bottom bar and the floating bar of actions of 1.0. The page leaves room for it by --pill-h. On a wide screen the box is only a frame (below). */
 /* while a text field has focus the pill steps aside (0.4.7): with interactive-widget=resizes-content it would otherwise sit on the keyboard */
-body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])):focus) .pill { display: none; }
+/* only below 900 px, where the keyboard is (decision 569): on a PC the pill holds the Save of a ShowOnChangeOf bar, which must stay while a field is being typed in */
+@media (max-width: 899px) { body:has(:is(textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])):focus) .pill { display: none; } }
 .shell-tabs { flex: 1 1 auto; min-width: 0; height: 100%; }
 /* the soft edges of the row: static masks (nothing runs on scroll); the row has room at both ends (the padding of .tabs-scroll > a), so the first and the last place are clear of them */
 .tabs-scroll {

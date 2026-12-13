@@ -105,7 +105,9 @@ function inside(e) {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   if (a.hasAttribute('data-dialog')) { e.preventDefault(); open(null, a.href); return; }
-  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href)) { e.preventDefault(); close(); }
+  // only the way back closes: the cross of the head and a link to the same address (Cancel); another link of the foot (Calendar's "More options") is followed (decision 568)
+  const cross = a.closest('dialog')?.querySelector('.sheet-head a[href]');
+  if (a.closest('.sheet-head, .sheet-foot') && dialogUrl(a.href, location.href) && (!cross || a === cross || a.href === cross.href)) { e.preventDefault(); close(); }
 }
 
 async function post(e) {

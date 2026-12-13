@@ -275,6 +275,19 @@ public sealed class PageBody
     internal bool IsDialog { get; private set; }
     internal bool NoHead { get; private set; }
 
+    /// <summary>The place this page says it belongs to (<see cref="Place"/>); null when it says none.</summary>
+    internal string? NamedPlace { get; private set; }
+
+    /// <summary>
+    /// The page names the place that holds it (decision 570): a detail page opened from "Today" (<c>/items/{id}?from=/today</c>) calls <c>Place("/today")</c> after checking <c>from</c> itself, and the phone's pill, the side list and the desk window mark
+    /// that place instead of the one the address would give. The shell uses it only when it equals the path of a place this person may see; a hidden or unknown path is ignored (never marks a hidden place, never throws).
+    /// </summary>
+    public PageBody Place(string path)
+    {
+        NamedPlace = path;
+        return this;
+    }
+
     /// <summary>The page keeps its own title on a phone (Caddy 7): the calm bar hides it there, because the bar says it already; a deep page whose bar says only the way back (an item, a person) asks for it.</summary>
     internal bool KeepsTitle { get; private set; }
 

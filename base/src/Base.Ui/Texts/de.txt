@@ -21,6 +21,7 @@ settings.scheme_light = Hell
 settings.scheme_dark = Dunkel
 lang.de = Deutsch
 lang.en = English
+lang.id = Bahasa Indonesia
 lang.system = System
 toast.region = Meldungen
 bar.actions = Aktionen

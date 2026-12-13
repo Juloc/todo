@@ -195,7 +195,8 @@ var skippedBehaviours = new List<string>();
     }
     foreach (var t in timings)
     {
-        if (t.Status != t.Expect) faults.Add((t.Page, $"{t.Page}: asked ten times it answered {t.Status}, not {t.Expect}"));
+        if (t.Note is { } failed) faults.Add((t.Page, $"{t.Page}: {failed}"));
+        else if (t.Status != t.Expect) faults.Add((t.Page, $"{t.Page}: asked ten times it answered {t.Status}, not {t.Expect}"));
         if (t.Median is { } ms && ms > t.Limit) faults.Add((t.Page, $"{t.Page}: the server needs {ms:0.0} ms (median of {MeasuredRuns} warm requests), over {t.Limit:0} ms (PERF-01)"));
         if (t.Budget is { } b)
         {
@@ -1336,7 +1337,9 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
     // requests, the counts of the last answer and the budgets the page declared. An answer without the headers (the error card of an unknown address) is not measured.
     async Task Measure(string page, string path, int expect, bool part = false)
     {
-        var raw = await Eval($$"""
+        string raw;
+        // a fetch the browser cannot make ("Failed to fetch": the app dropped the connection, or the tab is on another origin) is a fault of this page, named, and the walk goes on (decision 572)
+        try { raw = await Eval($$"""
             (async () => {
               const out = [];
               for (let i = 0; i < {{WarmRuns + MeasuredRuns}}; i++) {
@@ -1346,7 +1349,13 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
               }
               return JSON.stringify(out);
             })()
-            """);
+            """); }
+        catch (InvalidOperationException e)
+        {
+            var where = await Eval("location.href").ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : "?");
+            timings.Add(new Timing(page, null, 0, 0, 0, 0, null, 0, expect) { Note = $"{path} could not be fetched from {where}: {e.Message}" });
+            return;
+        }
         var runs = JsonNode.Parse(raw)!.AsArray();
         var last = runs[^1]!.AsArray();
         var status = (int)last[0]!;
@@ -1449,7 +1458,10 @@ sealed class View(string page, string name, int width)
 }
 
 /// <summary>What the server said of a page in its answer headers: the median of its server time over the warm requests, and the counts of the last one, with the budgets the page declared.</summary>
-sealed record Timing(string Page, double? Median, int Calls, int Trips, int Statements, int Bytes, (int Calls, int Trips, int Kb)? Budget, int Status, int Expect, double Limit = 30);
+sealed record Timing(string Page, double? Median, int Calls, int Trips, int Statements, int Bytes, (int Calls, int Trips, int Kb)? Budget, int Status, int Expect, double Limit = 30)
+{
+    public string? Note { get; init; }
+}
 
 /// <summary>The DevTools protocol over one WebSocket: a call gets its answer by its id, everything else is an event.</summary>
 sealed class Cdp : IDisposable

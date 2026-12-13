@@ -21,6 +21,7 @@ settings.scheme_light = Light
 settings.scheme_dark = Dark
 lang.de = Deutsch
 lang.en = English
+lang.id = Bahasa Indonesia
 lang.system = System
 toast.region = Messages
 bar.actions = Actions
