@@ -48,7 +48,7 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
             var deleted = await c.Run(delete, new BulkInput(ids));
             if (!deleted.Ok) return PageResult.From(deleted.Error!);
             var to = Back.Path(form.Get("next"), "/items");
-            return deleted.Value.Changed == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, deleted.Value.Changed == 1 ? "hint.deleted" : "hint.deleted_n", [("n", deleted.Value.Changed)], Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to));
+            return deleted.Value.Changed == 0 ? PageResult.Redirect(to) : PageResult.Redirect(to, deleted.Value.Changed == 1 ? "hint.deleted" : "hint.deleted_n", [("n", deleted.Value.Changed)], Back.UndoItems("at=" + deleted.Value.At!.Value.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), to), deleted.Value.Changed == 1 && ids.Length == 1 ? new HintItem("item", ids[0]) : null);
         }
         if (act is not ("move" or "area" or "person")) return PageResult.Redirect("/items");
         return PageResult.Redirect("/items/bulk/" + act + "?" + string.Join('&', ids.Select(i => "id=" + i.ToString("D"))));
