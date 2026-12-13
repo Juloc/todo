@@ -38,24 +38,13 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
         _next = _view.Start == _view.Today ? "/upcoming" : "/upcoming?day=" + Days.Text(_view.Start);
     }
 
-    private static StripDay[] Week(PlanDay[] strip)
-    {
-        var days = new StripDay[strip.Length];
-        for (var k = 0; k < days.Length; k++)
-        {
-            var d = strip[k];
-            days[k] = new StripDay(new DayHead(Recurrence.DayBit(d.Day) + 1, d.Day.Day, d.IsToday), d.Due, d.IsShown, "/upcoming?day=" + Days.Text(d.Day));
-        }
-        return days;
-    }
-
     public override void Define(PageBody page)
     {
         page.Title("up.title").Layout("stack");
         var main = new List<IComponent>
         {
             new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line"),
-            new WeekStrip("up.week_label", Week(_view.Strip)),
+            new WeekStrip("up.week_label", Bits.Week(_view.Strip, "/upcoming")),
         };
         if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new AddBar("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
