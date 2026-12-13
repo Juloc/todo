@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.7.2 (2026-12-13)
 
 - An item's page shows its title once: on a computer beside its ring, on a phone only in the top bar.
 - On a computer "Done" and "Move" stand together in one row under the details of an item.
