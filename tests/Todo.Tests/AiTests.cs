@@ -84,6 +84,20 @@ public class AiTests
     }
 
     [Fact]
+    public async Task A_proposal_without_an_area_starts_on_household_and_with_a_private_area_on_mine()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Annas corner')", Guid.NewGuid(), w.Anna.Id);
+        w.Ai.Answers.Enqueue("""{"title":"Water the plants","minutes":10,"kind":"chore","rhythm":{"type":"weekdays","days":["sat"]}}""");
+        var none = await BodyAsync(await k.PostAsync("/ai/new", w.Anna.Token, ("step", "ask"), ("text", "Water the plants")));
+        Assert.Matches("value=\"household\"[^>]*checked", none);
+        w.Ai.Answers.Enqueue("""{"title":"Tidy my desk","area":"Annas corner","minutes":10,"kind":"chore","rhythm":{"type":"weekdays","days":["sat"]}}""");
+        var priv = await BodyAsync(await k.PostAsync("/ai/new", w.Anna.Token, ("step", "ask"), ("text", "Tidy my desk")));
+        Assert.Matches("value=\"mine\"[^>]*checked", priv);
+    }
+
+    [Fact]
     public async Task A_wrong_answer_gives_a_short_message_and_saves_nothing()
     {
         await using var w = await StartAsync();

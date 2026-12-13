@@ -94,7 +94,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
 
     public override void Define(PageBody page)
     {
-        page.Title("family.title").Sub("family.sub").Layout("stack");
+        page.Title("nav.away").Sub("family.sub").Layout("stack");
         page.Add(new Table<FamilyRow>(_people, FamilyColumns(), "family.title") { LabelKey = "family.card", Explorer = true, Key = "family" });
         var sort = TableSort.Parse(_sortKey, _sortDir, Sorts, "from", false);
         var rows = (AwayRow[])_away.Spans.Clone();

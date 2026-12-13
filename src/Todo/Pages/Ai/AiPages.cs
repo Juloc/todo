@@ -86,7 +86,8 @@ public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveIte
         var areas = _s.Areas;
         var weekdays = new IComponent[7];
         for (var d = 0; d < 7; d++) weekdays[d] = new FormCheck("d" + (d + 1), Bits.WeekdayKeys[d], Form, (p.Days & (1 << d)) != 0);
-        var household = p.AreaId is { } id && Array.Find(areas, a => a.Id == id)?.Household == true;
+        // household unless the AI proposed a private area
+        var household = !(p.AreaId is { } id && Array.Find(areas, a => a.Id == id)?.Household == false);
         page.Add(new Notice("info", new T("tai.proposal_hint")));
         page.Add(new Card("tai.proposal", new Form("/ai/new",
             new FormControl("title", "form.title", Form, maxLength: 200, start: p.Title).Required().Hints("off"),

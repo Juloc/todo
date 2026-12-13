@@ -70,6 +70,14 @@ public class FamilyTests
     }
 
     [Fact]
+    public async Task The_away_page_carries_the_name_of_its_place_as_its_heading()
+    {
+        await using var w = await StartAsync();
+        var page = await PageAsync(w, "/settings/away", w.Anna.Token);
+        Assert.Contains(">Abwesenheit</h1>", page);
+    }
+
+    [Fact]
     public async Task A_person_a_private_item_is_shared_with_reads_ticks_and_edits_it_and_the_owner_stays_the_owner()
     {
         await using var w = await StartAsync();
