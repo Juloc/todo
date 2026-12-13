@@ -62,7 +62,7 @@ internal sealed class ItemHead(ItemView v) : IComponent
     {
         h.Open(Tag.Div); h.Class("item-title"u8);
         h.Open(Tag.Span); h.Class("ring"u8); h.Class(TodayTable.Priority(v.Item.Priority)); if (ListItems.IsDone(v.Item, v.Today)) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); if (ListItems.IsDone(v.Item, v.Today)) Icon.Write(ref h, Ic.Check); h.Close(Tag.Span);
-        h.Open(Tag.H2); h.Text(v.Item.Title); h.Close(Tag.H2);
+        h.Open(Tag.P); h.Class("item-title-text"u8); h.Text(v.Item.Title); h.Close(Tag.P);      // not a heading: the page's one h1 is the page head's (PAGE-01); on a computer it is hidden for the eye and this stands beside the ring
         h.Close(Tag.Div);
         if (v.Note.Length > 0) { h.Open(Tag.P); h.Class("item-note"u8); h.Text(v.Note); h.Close(Tag.P); }
     }

@@ -44,7 +44,21 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         if (_canWrite && item.State == "open" && item.Kind == "chore") more.Add(MenuItem.Link("item.done_earlier", _here + "/later", Ic.Clock, dialog: true));
         if (_canWrite && (item.Household || _v.Mine)) more.Add(MenuItem.Post("common.delete", _here + "/delete", Ic.Trash, true, ("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("next", _back)));      // at once, into the bin; the toast has Undo (decision 484)
         if (more.Count > 0) page.Action(new Menu("common.more_choices", [.. more]));
-        var left = new List<IComponent> { new ItemHead(_v), new ItemFactRows(_v) };
+        var left = new List<IComponent> { new ItemHead(_v), new ItemFactRows(_v) };      // the bar of Done and Move follows the facts (below)
+        // Done (primary) and Move as one row under the facts on a computer, at the bottom above the base's pill on a phone (app.css); a project's Done is its next step. Not a floating box over the content: the page keeps room for it (app.css)
+        List<IComponent> acts = [];
+        if (_canWrite && item.State == "open")
+        {
+            if (item.Holds == "project")
+            {
+                if (Array.Find(_v.Lines, l => l.State != "done") is { } next)
+                    acts.Add(new PostButton("/items/" + next.Id.ToString("D") + "/done", "item.step_done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+            }
+            else if (item.Holds is null)
+                acts.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
+            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
+        }
+        if (acts.Count > 0) left.Add(new El(Tag.Div, [.. acts]).Class("item-bar"));
         var right = new List<IComponent>();
         if (item.Holds is { } holds)
         {
@@ -68,20 +82,6 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice) : Page
         var cols = new List<IComponent> { new El(Tag.Div, [.. left]).Class("item-left") };
         if (right.Count > 0) cols.Add(new El(Tag.Aside, [.. right]).Class("item-right"));
         page.Add(new El(Tag.Div, new El(Tag.Div, [.. cols]).Class("item-grid")).Class("item-wrap"));
-        // Done (primary) and Move at the bottom, above the base's pill; a project's Done is its next step. Not a floating box over the content: the page keeps room for it (app.css)
-        List<IComponent> acts = [];
-        if (_canWrite && item.State == "open")
-        {
-            if (item.Holds == "project")
-            {
-                if (Array.Find(_v.Lines, l => l.State != "done") is { } next)
-                    acts.Add(new PostButton("/items/" + next.Id.ToString("D") + "/done", "item.step_done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
-            }
-            else if (item.Holds is null)
-                acts.Add(new PostButton(_here + "/done", "bulk.done") { Kind = ButtonKind.Primary, IconName = Ic.Check, Mini = false, Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", _here)] });
-            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D"), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
-        }
-        if (acts.Count > 0) page.Add(new El(Tag.Div, [.. acts]).Class("item-bar"));
     }
 
     /// <summary>
