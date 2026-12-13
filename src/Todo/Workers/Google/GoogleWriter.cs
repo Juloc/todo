@@ -74,8 +74,8 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
         }, ct);
         var (item, link, list, parentGoogleId, linkCount) = ctx;
 
-        // not eligible any more (dropped, moved out of the area, made the household's, the list unlinked): the trigger took care of the task, nothing to send
-        if (item is null || item.Row.State == "dropped" || list is null || (link is { } lk && (lk.Closed || lk.ListId != list.Id)))
+        // not eligible any more (dropped, in the bin, moved out of the area, made the household's, the list unlinked): the trigger took care of the task, nothing to send
+        if (item is null || item.Row.State == "dropped" || item.Binned || list is null || (link is { } lk && (lk.Closed || lk.ListId != list.Id)))
         {
             await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
             return WriteResult.Done;
@@ -106,7 +106,7 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
             await Q.InTxAsync(db, async q =>
             {
                 var again = await ItemSnapshot.LoadAsync(q, item.Row.Id, ct, forUpdate: true);
-                var stillEligible = again is { Row.State: not "dropped" } && again.OwnerId == row.UserId && again.AreaId is { } a
+                var stillEligible = again is { Row.State: not "dropped", Binned: false } && again.OwnerId == row.UserId && again.AreaId is { } a
                     && (await q.QueryAsync("select 1 from google_list where id = $1 and area_id = $2 and chosen and state <> 'gone'", r => r.GetInt32(0), ct, list.Id, a)).Count > 0;
                 if (stillEligible)
                 {

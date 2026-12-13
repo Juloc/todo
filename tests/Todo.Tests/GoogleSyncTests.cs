@@ -426,6 +426,30 @@ public class GoogleSyncTests
         Assert.Equal(300, task.Title.Length);
     }
 
+    [Fact]
+    public async Task An_item_in_the_bin_is_not_sent_when_its_area_is_linked_or_while_its_insert_is_out()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, "Groceries")).Ok);
+        var list = w.ListOf(Acc, "Groceries");
+        var area = Guid.CreateVersion7();
+        await w.Kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Mine')", area, w.Anna.Id);
+        await w.ItemAsync(w.Anna.Id, area, "Live");
+        var binned = await w.ItemAsync(w.Anna.Id, area, "Deleted last week");
+        await w.Kit.SqlAsync("update item set deleted_at = now() where id = $1", binned);
+        await w.LinkAsync(w.Anna, "Groceries", area);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("Live", Assert.Single(list.Tasks).Title);                                                                   // the binned item did not go to Google
+        // second way: the item goes into the bin while its insert is out; the task must not stay
+        var late = await w.ItemAsync(w.Anna.Id, area, "Binned meanwhile");
+        w.Stand.OnInsert = () => w.Kit.SqlAsync("update item set deleted_at = now() where id = $1", late).GetAwaiter().GetResult();
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_link where item_id = $1", late));
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal("Live", Assert.Single(list.Tasks, t => !t.Deleted).Title);
+    }
+
     // ---- links ----
 
     [Fact]

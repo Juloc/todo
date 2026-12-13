@@ -281,7 +281,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
         await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
         // what is in the area already goes to Google; what is in the list comes in with the first pull
         await c.Tx.ExecAsync("""
-            insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped'
+            insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped' and deleted_at is null
             on conflict (item_id) where op = 'upsert' do update set next_at = now(), attempts = 0, failed = false, last_error = null
             """, c.Ct, c.UserId, area);
         await c.Tx.ExecAsync("update google_sync set next_sync_at = least(next_sync_at, now()) where user_id = $1", c.Ct, c.UserId);
