@@ -136,19 +136,19 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
         db.QueryAsync($"select {ListColumns} from google_list where user_id = $1 and chosen and area_id is not null and state <> 'gone' order by id", ReadList, ct, userId);
 
     /// <summary>
-    /// Takes over the lists Google answered: new ones are added (not chosen), titles are kept current, and a list Google no longer has is marked gone. A list id another person holds is left out. Returns how many lists the person has now.
+    /// Takes over the lists Google answered: new ones are added (not chosen), titles are kept current, and a list Google no longer has is marked gone, but only when the answer was read to its end (<paramref name="complete"/>): a cut answer says nothing about the lists it lacks. A list id another person holds is left out. Returns how many lists the person has now.
     /// </summary>
-    public async Task<int> UpsertListsAsync(Guid userId, IReadOnlyList<GoogleListInfo> lists, CancellationToken ct = default)
+    public async Task<int> UpsertListsAsync(Guid userId, IReadOnlyList<GoogleListInfo> lists, bool complete, CancellationToken ct = default)
     {
         await db.InTransactionAsync(async (conn, tx) =>
         {
-            foreach (var l in lists.Take(GoogleClient.MaxLists * 5))
+            foreach (var l in lists.Take(GoogleClient.MaxListPages * GoogleClient.PageSize))
                 await conn.ExecAsync(tx, """
                     insert into google_list (id, user_id, google_id, title) values ($1, $2, $3, $4)
                     on conflict (google_id) do update set title = $4, state = case when google_list.state = 'gone' then 'ok' else google_list.state end
                     where google_list.user_id = $2
                     """, ct, Ids.New(), userId, l.Id, l.Title);
-            await conn.ExecAsync(tx, "update google_list set state = 'gone' where user_id = $1 and not (google_id = any($2))", ct, userId, lists.Select(l => l.Id).ToArray());
+            if (complete) await conn.ExecAsync(tx, "update google_list set state = 'gone' where user_id = $1 and not (google_id = any($2))", ct, userId, lists.Select(l => l.Id).ToArray());
         }, ct);
         return (await ListsOfAsync(userId, ct)).Count;
     }

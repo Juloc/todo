@@ -450,6 +450,20 @@ public class GoogleSyncTests
         Assert.Equal("Live", Assert.Single(list.Tasks, t => !t.Deleted).Title);
     }
 
+    [Fact]
+    public async Task An_account_with_more_than_a_hundred_lists_keeps_every_list_and_marks_none_gone()
+    {
+        var w = await GoogleWorld.StartAsync();
+        await using var _ = w;
+        Assert.True((await w.ConnectAsync(w.Anna, Acc, Enumerable.Range(0, 130).Select(n => "L" + n).ToArray())).Ok);
+        Assert.Equal(130, await w.CountAsync("select count(*) from google_list where user_id = $1", w.Anna.Id));
+        await w.LinkAsync(w.Anna, "L125");                                                                                       // beyond the first hundred
+        w.Stand.List(Acc, "Another");
+        await w.RunAsync(w.Anna.Token, w.Svc<RefreshGoogleLists>(), new None());
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where state = 'gone'"));
+        Assert.Equal("ok", await w.ScalarAsync<string>("select state from google_list where title = 'L125'"));
+    }
+
     // ---- links ----
 
     [Fact]

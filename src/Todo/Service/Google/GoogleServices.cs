@@ -187,7 +187,11 @@ public sealed class FinishGoogle(OutsideConnect connect, OutsideRegistry registr
         var count = 0;
         try
         {
-            if (await tokens.AccessTokenAsync(user, GoogleProvider.Name, c.Ct) is { } token) count = await store.UpsertListsAsync(user, await client.ListListsAsync(token, c.Ct), c.Ct);
+            if (await tokens.AccessTokenAsync(user, GoogleProvider.Name, c.Ct) is { } token)
+            {
+                var answer = await client.ListListsAsync(token, c.Ct);
+                count = await store.UpsertListsAsync(user, answer.Lists, answer.Complete, c.Ct);
+            }
         }
         catch (Exception e) when (e is GoogleException or OutsideException) { /* the lists come with the first run */ }
         await store.LogAsync(user, "connected", "Connected to Google Tasks.", c.Ct);
@@ -225,7 +229,11 @@ public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, 
         {
             var token = await tokens.AccessTokenAsync(c.UserId, GoogleProvider.Name, c.Ct);
             if (token is null) return Error.Conflict("google.not_connected", "Google is not connected.");
-            try { return await store.UpsertListsAsync(c.UserId, await client.ListListsAsync(token, c.Ct), c.Ct); }
+            try
+            {
+                var answer = await client.ListListsAsync(token, c.Ct);
+                return await store.UpsertListsAsync(c.UserId, answer.Lists, answer.Complete, c.Ct);
+            }
             catch (GoogleException e) when (e.Failure == GoogleFailure.Auth)
             {
                 await tokens.RejectedAsync(c.UserId, GoogleProvider.Name, token, c.Ct);          // the base decides: ask again, or the person must connect again
