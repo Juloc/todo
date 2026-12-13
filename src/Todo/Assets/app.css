@@ -306,7 +306,7 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 .item-fold[open] > summary > .icon:last-child { rotate: 90deg; }
 .item-fold > :not(summary) { margin-top: var(--s2); }
 /* the title is written once: on a computer the head's h1 stays for screen readers and the tab, the ring's row shows it; on a phone the top bar carries it (base: the head's title is hidden there) */
-@media (max-width: 899px) { .item-title .item-title-text { display: none; } }
+@media (max-width: 899px) { .item-title { display: none; } }   /* the ring only shows the state, "Erledigt" is the action; a lone ring under the bar reads as a broken control */
 @media (min-width: 900px) { .page-head:has(+ .page .item-wrap) .page-title { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; } }
 .item-wrap { padding-bottom: 150px; }
 .item-bar { position: fixed; z-index: 15; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
