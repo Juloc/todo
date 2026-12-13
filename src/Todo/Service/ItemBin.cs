@@ -21,13 +21,13 @@ internal static class ItemBin
 
     /// <summary>Moves the live, top-level items of the person's sight (that they may delete) to the bin; the children go with their parent (they are not seen without it). Returns how many.</summary>
     public static async ValueTask<int> DeleteAsync(SqlTx tx, Guid person, Guid[] ids, int? version, DateTimeOffset at, CancellationToken ct) =>
-        await tx.ExecAsync($"update item i set deleted_at = $3 where {Visible.Item} and i.parent_id is null and i.id = any($2) and ($4::int is null or i.version = $4) and (i.owner_id is null or i.owner_id = $1)", ct, person, ids, at, version);
+        await tx.ExecAsync($"update item i set deleted_at = $3 where {Visible.Item} and i.parent_id is null and i.id = any($2) and ($4::int is null or i.version = $4) and {Visible.ItemRemovable}", ct, person, ids, at, version);
 
     /// <summary>
     /// Takes items out of the bin: the ones named, or all that went in at <paramref name="at"/> (a bulk delete's undo); only within <see cref="Bin.Keep"/>, only ones the person could see and may delete. Returns how many.
     /// </summary>
     public static async ValueTask<int> RestoreAsync(SqlTx tx, Guid person, Guid[]? ids, DateTimeOffset? at, DateTimeOffset now, CancellationToken ct) =>
-        await tx.ExecAsync($"update item i set deleted_at = null where i.deleted_at is not null and i.deleted_at > $4 and {Visible.ItemInBin} and i.parent_id is null and (i.owner_id is null or i.owner_id = $1) and (($2::uuid[] is not null and i.id = any($2)) or ($3::timestamptz is not null and i.deleted_at = $3))",
+        await tx.ExecAsync($"update item i set deleted_at = null where i.deleted_at is not null and i.deleted_at > $4 and {Visible.ItemInBin} and i.parent_id is null and {Visible.ItemRemovable} and (($2::uuid[] is not null and i.id = any($2)) or ($3::timestamptz is not null and i.deleted_at = $3))",
             ct, person, ids, at, now - Bin.Keep);
 }
 

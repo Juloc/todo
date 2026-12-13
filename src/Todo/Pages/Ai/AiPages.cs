@@ -115,6 +115,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
     private string _title = "";
     private Guid _item;
     private StepProposal[]? _steps;
+    private int[]? _rowNumbers;                          // after a failed take: the number each row had when it was posted (the controls keep their names, so the posted values stay in their rows)
 
     public override async ValueTask Load(PageContext c)
     {
@@ -133,19 +134,38 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
         if (form.Get("step") == "take")
         {
             var kept = new List<StepProposal>();
+            var keptRows = new List<int>();
             for (var k = 1; k <= AiAnswers.MaxSteps; k++)
                 if (form.Get("k" + k) is "1" or "on" or "true")
+                {
                     kept.Add(new StepProposal(form.Get("t" + k), int.TryParse(form.Get("m" + k), NumberStyles.None, CultureInfo.InvariantCulture, out var m) ? m : null));
+                    keptRows.Add(k);
+                }
             var made = await c.Run(take, new TakeStepsInput(_item, [.. kept]));
             if (made.Ok) return PageResult.Redirect("/items/" + _item.ToString("D"), "hint.steps_taken");
             _title = form.Get("title");
-            _steps = Enumerable.Range(1, AiAnswers.MaxSteps).Where(k => form.Get("t" + k).Length > 0 || form.Get("k" + k).Length > 0).Select(_ => new StepProposal("", null)).ToArray();
-            return PageResult.Again(made.Error!);
+            _rowNumbers = [.. Enumerable.Range(1, AiAnswers.MaxSteps).Where(k => form.Get("t" + k).Length > 0 || form.Get("k" + k).Length > 0)];
+            _steps = [.. _rowNumbers.Select(_ => new StepProposal("", null))];
+            return PageResult.Again(OnRows(made.Error!, keptRows));
         }
         var result = await c.Run(propose, _item);
         if (!result.Ok) return AiBits.Failed(result.Error!);
         (_title, _steps) = (result.Value.Title, result.Value.Steps);
         return PageResult.Render();
+    }
+
+    /// <summary>The service names a wrong field by the position among the kept steps (<c>title2</c>); the page's controls are named by the row's own number, so the name is mapped to the control that holds the value.</summary>
+    private static Error OnRows(Error error, List<int> keptRows)
+    {
+        if (error.Fields is null) return error;
+        var fields = new Dictionary<string, string>();
+        foreach (var (name, why) in error.Fields)
+        {
+            var stem = name.StartsWith("title", StringComparison.Ordinal) ? "t" : name.StartsWith("minutes", StringComparison.Ordinal) ? "m" : null;
+            var at = stem is null ? 0 : int.TryParse(name.AsSpan(stem == "t" ? 5 : 7), NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : 0;
+            fields[at >= 1 && at <= keptRows.Count ? stem + AiBits.Num(keptRows[at - 1]) : name] = why;
+        }
+        return error with { Fields = fields };
     }
 
     public override void Define(PageBody page)
@@ -162,7 +182,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
         var rows = new List<IComponent>();
         for (var k = 0; k < _steps.Length; k++)
         {
-            var n = AiBits.Num(k + 1);
+            var n = AiBits.Num(_rowNumbers?[k] ?? k + 1);
             rows.Add(new El(Tag.Div,
                 new FormCheck("k" + n, "tai.steps.keep", Form, true),
                 new FormControl("t" + n, "tai.steps.step", Form, maxLength: 200, start: _steps[k].Title).Hints("off"),
@@ -181,7 +201,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
 /// here without it and asks only on the button. "Take over" saves the two fields as they stand and only where the item still has none.
 /// </summary>
 [Page("/items/{id:guid}/fill-ai", "items.write", MaxBody = 4096)]
-public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFill apply) : Page
+public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
 {
     private bool _available = true, _posted;
     private Guid _item;
@@ -194,6 +214,7 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         var r = await c.Run(choice, new None());
         _available = r.Ok && r.Value.Available;
         if (!_available || c.Query("auto") != "1") return;
+        if (!r.Value.Suggest) return;                     // the person's switch "Propose area and size" is off: nothing is asked on load (the button still asks)
         var result = await c.Run(propose, _item);
         if (result.Ok) _s = result.Value;
         else if (result.Error!.Kind == ErrorKind.NotFound) c.Fail(result.Error!);
@@ -208,7 +229,14 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         {
             var minutes = int.TryParse(form.Get("minutes"), NumberStyles.None, CultureInfo.InvariantCulture, out var m) ? m : (int?)null;
             var made = await c.Run(apply, new ApplyFillInput(_item, Guid.TryParse(form.Get("area"), out var a) ? a : null, minutes));
-            return made.Ok ? PageResult.Redirect("/items/" + _item.ToString("D"), "hint.saved") : PageResult.From(made.Error!);
+            if (made.Ok) return PageResult.Redirect("/items/" + _item.ToString("D"), "hint.saved");
+            if (made.Error!.Fields is null) return PageResult.From(made.Error!);
+            // a wrong field: the two fields show again with what was posted (the fields that were there are named by the hidden values; the areas are read again, no call to the AI)
+            var areas = await c.Run(listAreas, new None());
+            var household = form.Get("household") == "1";
+            _s = new FillSuggestion(_item, "", null, null, form.Get("needs_area") == "1", form.Get("needs_minutes") == "1",
+                areas.Ok ? [.. areas.Value.Where(a => a.Household || !household).Select(a => new AiArea(a.Id, a.Name, a.Icon, a.Household))] : []);
+            return PageResult.Again(made.Error!);
         }
         var result = await c.Run(propose, _item);
         if (!result.Ok) return AiBits.Failed(result.Error!);
@@ -231,6 +259,9 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         if (_s.NeedsArea) fields.Add(new FormSelect("area", "form.area", Form, AiBits.AreaChoices(_s.Areas), _s.AreaId?.ToString("D") ?? ""));
         if (_s.NeedsMinutes) fields.Add(new FormControl("minutes", "form.minutes", Form, ControlKind.Number, start: _s.Minutes is { } m ? AiBits.Num(m) : "").Range("1", "600"));
         fields.Add(new HiddenField("step", "take"));
+        fields.Add(new HiddenField("needs_area", _s.NeedsArea ? "1" : "0"));
+        fields.Add(new HiddenField("needs_minutes", _s.NeedsMinutes ? "1" : "0"));
+        fields.Add(new HiddenField("household", _s.Areas.Length > 0 && _s.Areas.All(a => a.Household) ? "1" : "0"));          // only to name the same areas again after a wrong field
         fields.Add(new El(Tag.Div, new LinkButton(back, "tai.fill.skip", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tai.take", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster"));
         page.Add(new Notice("info", new T("tai.proposal_hint")));
         page.Add(new Card("tai.fill.proposal", new Form(back + "/fill-ai", [.. fields])));

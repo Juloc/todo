@@ -118,7 +118,7 @@ public sealed class WeekCardAct(Zones zones, TimeProvider time) : Service<WeekAc
                 break;
             case "drop":
                 if (f.Entry != "open" || f.State != "open") return Error.Conflict("ai.week_state", "The line is not open.");
-                await c.Tx.ExecAsync("update item set state = 'dropped', version = version + 1, updated_at = now() where id = $1", c.Ct, f.Item);
+                if (await c.Tx.ExecAsync($"update item i set state = 'dropped', version = version + 1, updated_at = now() where i.id = $2 and {Visible.ItemRemovable}", c.Ct, c.UserId, f.Item) == 0) return Error.NotFound();
                 await Entry(c, "dropped");
                 break;
             default:
