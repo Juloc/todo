@@ -37,7 +37,7 @@ internal static class GBits
     public static IComponent Tip(string id, string key) => Todo.Components.Tip.Alone(id, key);
 
     public static IComponent Post(string action, string labelKey, ButtonKind kind, string icon, params (string, string)[] fields) =>
-        new PostButton(Page, labelKey) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", action), .. fields] };
+        new PostButton(GoogleProvider.ReturnPath, labelKey) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", action), .. fields] };
 
     public static IComponent Section(string id, string titleKey, params IComponent[] body) =>
         new El(Tag.Section, [new El(Tag.H2, new T(titleKey)).Class("ct").Set(Attr.Id, id), .. body]).Class("card").Class("pad").Class("stack").Set(Attr.AriaLabelledBy, id);
