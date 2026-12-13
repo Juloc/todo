@@ -120,6 +120,15 @@ public class CaptureTests
         Assert.Equal("Call", c.Title);
     }
 
+    [Fact]
+    public void The_German_am_after_a_number_stays_in_the_title()
+    {
+        var c = P("Treffen um 3 am Bahnhof");
+        Assert.Equal("Treffen um 3 am Bahnhof", c.Title);
+        Assert.Null(c.Day);
+        Assert.Equal(new TimeOnly(3, 0), P("Treffen um 3am Bahnhof").Time);        // the joined form is still a.m.
+    }
+
     [Theory]
     [InlineData("Buy 18 eggs")]
     [InlineData("Room 24:00")]
@@ -129,6 +138,8 @@ public class CaptureTests
     [InlineData("Version 2.10")]
     [InlineData("Call um den Block")]
     [InlineData("Call 6:3")]
+    [InlineData("Treffen um 3 am Bahnhof")]
+    [InlineData("Abholen 10 am Montag")]
     public void Something_that_is_not_a_time_stays_in_the_title(string line)
     {
         var c = P(line);

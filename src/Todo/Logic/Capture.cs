@@ -23,7 +23,7 @@ public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOn
 /// <c>!1</c>, <c>!2</c>, <c>!3</c> the priority (1 high, 2 normal, 3 low; the first counts). The old <c>@person</c> still names a person, but only where no label of that name exists. A day word is <c>today</c>, <c>tomorrow</c>, <c>heute</c>,
 /// <c>morgen</c>, a weekday name in German or English (the next such day, never today), <c>d.m.</c> (the next such day, today included) or <c>yyyy-mm-dd</c>. The first of each kind counts; a
 /// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>+</c> (or the old <c>@</c>) makes the item the household's, so then only a household area counts.
-/// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6:30 pm</c>, <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
+/// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6am</c>, <c>6:30 pm</c> (a separate "am" is not a time: it is the German word), <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
 /// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names, full or short, joined by und/and/comma).
 /// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood.
 /// </summary>
@@ -151,11 +151,11 @@ public static class Capture
     /// <summary>The time of day the words from <paramref name="at"/> on say (with an "um" or "at" before it), and how many words; null when they say none.</summary>
     private static (TimeOnly Time, int Words)? TimeAt(string[] words, int at, bool[] used)
     {
-        if (words[at].ToLowerInvariant() is "um" or "at" && at + 1 < words.Length && !used[at + 1] && TimeCore(words, at + 1) is { } after) return (after.Time, after.Words + 1);
-        return TimeCore(words, at);
+        if (words[at].ToLowerInvariant() is "um" or "at" && at + 1 < words.Length && !used[at + 1] && TimeCore(words, at + 1, used) is { } after) return (after.Time, after.Words + 1);
+        return TimeCore(words, at, used);
     }
 
-    private static (TimeOnly Time, int Words)? TimeCore(string[] words, int at)
+    private static (TimeOnly Time, int Words)? TimeCore(string[] words, int at, bool[] used)
     {
         var w = words[at].ToLowerInvariant().TrimEnd(',');
         var cut = 0;
@@ -164,7 +164,8 @@ public static class Capture
         var number = w[..cut];
         var suffix = w[cut..];
         var words1 = 1;
-        if (suffix.Length == 0 && at + 1 < words.Length && words[at + 1].ToLowerInvariant().TrimEnd(',') is "uhr" or "am" or "pm") { suffix = words[at + 1].ToLowerInvariant().TrimEnd(','); words1 = 2; }
+        // a separate "am" is never the suffix: in German it is the preposition ("um 3 am Bahnhof"); "3am", "6 pm" and "6 Uhr" stay times
+        if (suffix.Length == 0 && at + 1 < words.Length && !used[at + 1] && words[at + 1].ToLowerInvariant().TrimEnd(',') is "uhr" or "pm") { suffix = words[at + 1].ToLowerInvariant().TrimEnd(','); words1 = 2; }
         if (suffix is not ("" or "uhr" or "am" or "pm")) return null;
         int hour, minute = 0;
         var parts = number.Split(':');
