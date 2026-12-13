@@ -199,10 +199,10 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
 
 /// <summary>
 /// An area and a size for an item that has none. After a new item is saved without both (and the person's switch is on) the form leads here with <c>?auto=1</c> and the proposal is asked at once; from the item's page "Propose area and size" leads
-/// here without it and asks only on the button. "Take over" saves the two fields as they stand and only where the item still has none.
+/// here without it and asks only on the button. The automatic ask is made once per person and item (<see cref="NoteAutoFill"/>). "Take over" saves the two fields as they stand and only where the item still has none.
 /// </summary>
 [Page("/items/{id:guid}/fill-ai", "items.write", MaxBody = 4096)]
-public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
+public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
 {
     private bool _available = true, _posted;
     private Guid _item;
@@ -216,6 +216,9 @@ public sealed class AiFillPage(ReadAiChoice choice, ProposeFill propose, ApplyFi
         _available = r.Ok && r.Value.Available;
         if (!_available || c.Query("auto") != "1") return;
         if (!r.Value.Suggest) return;                     // the person's switch "Propose area and size" is off: nothing is asked on load (the button still asks)
+        var first = await c.Run(noteAsked, _item);                // remembered per person and item: a reload or a typed address never asks again
+        if (!first.Ok) { if (first.Error!.Kind == ErrorKind.NotFound) c.Fail(first.Error!); else _error = first.Error; return; }
+        if (!first.Value) return;
         var result = await c.Run(propose, _item);
         if (result.Ok) _s = result.Value;
         else if (result.Error!.Kind == ErrorKind.NotFound) c.Fail(result.Error!);

@@ -235,6 +235,31 @@ public class AiTests
         await k.PostAsync("/settings/ai-todo", w.Anna.Token, ("suggest", "1"), ("weekly", "1"));
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);
         Assert.Single(w.Ai.Asked);
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/fill-ai?auto=1", w.Anna.Token))).StatusCode);          // a reload or a typed address: remembered, not asked again
+        Assert.Single(w.Ai.Asked);
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from ai_fill_asked where item_id = $1 and user_id = $2", item, w.Anna.Id));
+    }
+
+    [Fact]
+    public async Task A_chore_line_on_the_weekly_card_has_no_today_button_and_a_posted_today_changes_nothing()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var chore = Guid.NewGuid();
+        var task = Guid.NewGuid();
+        await k.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'Water the plants', 'every', 30, 'day', current_date - 90)", chore);
+        await k.SqlAsync("insert into item (id, title, due_on) values ($1, 'Fix the shelf', current_date - 30)", task);
+        w.Ai.Answers.Enqueue("""{"hints":[]}""");
+        await k.App.Services.GetRequiredService<WeekCardRound>().RunAsync(DateTimeOffset.UtcNow, Ct);
+        var choreEntry = (Guid)(await k.SqlAsync("select id from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, chore))!;
+        var taskEntry = (Guid)(await k.SqlAsync("select id from ai_week_entry where user_id = $1 and item_id = $2", w.Anna.Id, task))!;
+        var body = await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token)));
+        Assert.Equal(3, body.Split($"/ai/week/{taskEntry}").Length - 1);                             // the task keeps today, later, drop
+        Assert.Equal(2, body.Split($"/ai/week/{choreEntry}").Length - 1);                            // the chore: later, drop
+        var before = await k.SqlAsync("select starts_on from item where id = $1", chore);
+        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/ai/week/{choreEntry}", w.Anna.Token, ("act", "today"), ("next", "/"))).StatusCode);
+        Assert.Equal(before, await k.SqlAsync("select starts_on from item where id = $1", chore));
+        Assert.Equal("open", await k.SqlAsync("select state from ai_week_entry where id = $1", choreEntry));
     }
 
     [Fact]

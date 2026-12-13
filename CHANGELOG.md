@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.4 (unreleased)
 
+- On the AI's weekly card a recurring chore no longer has a "Today" button (it did nothing useful); "Later" and "Drop" stay.
+- After you save a new item the AI is asked for its area and size only once; reloading the page does not ask again.
 - A step of a project you delete goes to the bin like an item: the same message, with Undo (a line of a checklist is still just removed).
 - Delete on a project step's own page works and goes to the bin with Undo too (before it answered "page not found").
 - Removing the Google client in the settings now runs on the base's part for outside clients.
