@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.7.1 (2026-12-13)
 
 - Fixed: renaming a label or an area in its dialog saves again (Save did nothing in 0.7.0).
 - On base 2.0.0-dev.72: a button inside a dialog posts to its own form, never to the page under it.
