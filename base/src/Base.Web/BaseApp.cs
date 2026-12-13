@@ -117,6 +117,7 @@ public static class BaseApp
         services.AddSingleton<RateLimit>();
         services.AddSingleton(new Base.Web.Files.FileDisk(cfg["BASE_DATA"] ?? "data"));      // where the bytes of the files are (FILE-01): the data folder's own subfolder
         services.AddSingleton<Base.Web.Files.FileUploads>();
+        services.AddSingleton<Base.Web.Files.FileSaver>();      // a save of the server: the app's own bytes become a person's file by the road of an upload (decision 547)
         if (options.Files is not null)
         {
             services.AddSingleton<Base.Web.Files.FileThumbnails>();      // the thumbnails of pictures (FILE-06): an observer with its own background worker

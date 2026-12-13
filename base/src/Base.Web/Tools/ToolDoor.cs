@@ -483,8 +483,18 @@ internal static class ToolDoor
             if (note is not null) { w.WriteStartObject(); w.WriteString("type", "text"); w.WriteString("text", note); w.WriteEndObject(); }
             w.WriteEndArray();
             w.WriteBoolean("isError", !run.Ok);
+            WriteMeta(w, tool.Transient);
             w.WriteEndObject();
         });
+    }
+
+    /// <summary>The <c>_meta</c> of a result: <c>"transient": true</c> for a tool whose answer is only for the moment (<see cref="ServiceInfo.Transient"/>), so a client keeps only the name, the state and a short line; nothing for any other tool.</summary>
+    internal static void WriteMeta(Utf8JsonWriter w, bool transient)
+    {
+        if (!transient) return;
+        w.WriteStartObject("_meta");
+        w.WriteBoolean("transient", true);
+        w.WriteEndObject();
     }
 
     /// <summary>What the call asked of the database, in the header the pages use (the walkthrough and the tests read it; the door is counted like a service endpoint).</summary>

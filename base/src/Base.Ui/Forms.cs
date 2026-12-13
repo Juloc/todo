@@ -78,7 +78,7 @@ public sealed class FormState
     public const string FormField = "_form";
 
     /// <summary>The id of the form that was posted; empty when the page's forms have no ids or nothing was posted.</summary>
-    internal string PostedId => _entered is { } e ? e.Get(FormField) : "";
+    public string PostedId => _entered is { } e ? e.Get(FormField) : "";
 
     /// <summary>
     /// The value to show in a field: what was entered, else the starting value. When the posted form said which form it was (a <see cref="Form"/> with an <see cref="Form.Id"/>), a name that form did not send is the starting value,

@@ -159,7 +159,8 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private static double Ms(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
 
     /// <summary>The texts of this request: the person's language, else the browser's.</summary>
-    private TextSet SetFor(HttpContext ctx, Caller? caller) => texts.For(caller?.Language, ctx.Request.Headers.AcceptLanguage);
+    private TextSet SetFor(HttpContext ctx, Caller? caller) =>
+        texts.For(caller?.Language ?? (caller is null ? Cookies.LanguageValue(ctx.Request.Cookies[Cookies.LanguageName(app, ctx.Request.IsHttps)]) : null), ctx.Request.Headers.AcceptLanguage);
 
     /// <summary>
     /// The zone and the moment "now" of this request, for the server's formats (<c>h.At</c>, <c>h.Ago</c>, ...). The clock is the app's (CODE-05). The zone is the person's (<see cref="Zones"/>: their choice, else the zone their device told, else the
@@ -429,7 +430,11 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 if (result.SessionToken is { } session)
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), session, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
                 else if (result.EndSession)
+                {
                     ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), "", Cookies.Options(request, TimeSpan.Zero));
+                    // the sign-in that follows speaks the language this device used (decision 553): a plain cookie of de or en, nothing else
+                    if (Cookies.LanguageValue(SetFor(ctx, caller).Language) is { } used) ctx.Response.Cookies.Append(Cookies.LanguageName(app, request.IsHttps), used, Cookies.LanguageOptions(request));
+                }
                 if (result.DeviceToken is { } device)
                     ctx.Response.Cookies.Append(Cookies.DeviceName(app, request.IsHttps), device, Cookies.DeviceOptions(request, TimeSpan.FromDays(Cookies.DeviceDays)));
                 if (result.StepToken is { } step)

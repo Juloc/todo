@@ -85,6 +85,12 @@ public readonly record struct ServiceInfo
     /// </summary>
     public Type? Restore { get; init; }
 
+    /// <summary>
+    /// The answer of this service is only for the moment (mail, the AI: a body, a page, a long text), not for the AI to keep (TOOL-01). The tool door marks the tool's description and its result with <c>"transient": true</c> (in <c>_meta</c>), so a client keeps
+    /// only the tool's name, the state and a short line of it in the conversation, and reads the rest again when it is needed. It changes nothing about what the tool may do or what is written to the history.
+    /// </summary>
+    public bool Transient { get; init; }
+
     /// <summary>The service shows or handles a secret (a key, a password of a connection). It is never a tool (TOOL-04), whatever mark it carries.</summary>
     public bool Secret { get; init; }
 

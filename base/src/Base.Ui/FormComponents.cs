@@ -86,7 +86,8 @@ public enum ControlKind { Text, Multiline, Password, Number, Date, Search, Month
 public sealed class FormControl : IComponent
 {
     private static readonly Attr PwControls = Attr.Of("aria-controls");
-    private readonly string _name, _labelKey, _id, _start;
+    private readonly string _name, _labelKey, _start;
+    private string _id;
     private readonly FormState _state;
     private readonly ControlKind _kind;
     private int _maxLength;
@@ -110,6 +111,9 @@ public sealed class FormControl : IComponent
         _start = start;
         _id = "f-" + name;
     }
+
+    /// <summary>The id of the input, when two forms of one page have a field of the same name (both would be <c>f-name</c>, and a label would name the wrong input). Also the id the hint and the error refer to.</summary>
+    public FormControl Id(string id) { _id = id; return this; }
 
     /// <summary>
     /// The label is only for screen readers and the field shows it as its placeholder (FORM-01 as the door has always done it); <paramref name="placeholderKey"/> names a longer
