@@ -44,15 +44,14 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
             // an item here has no day: the rows' day column says "–" (day = today) and the state "planned" (a due day after that "today")
             var today = DateOnly.MinValue;
             var rows = _view.Rows.Select(i => new TodayRow(i, DateOnly.MaxValue, 0, null)).ToArray();
-            // the look of Today's rows (F16): the same card with its group head and the same table
-            main.Add(new El(Tag.Div, new El(Tag.Section,
-                new El(Tag.Div, new El(Tag.Span, new T("inbox.title")), new El(Tag.Span, new Text(_view.Total.ToString(System.Globalization.CultureInfo.InvariantCulture))).Class("count")).Class("today-group-head"),
-                new Table<TodayRow>(rows, TodayTable.Columns(today, today, "/inbox", _labels), "inbox.empty.title")
-                {
-                    LabelKey = "inbox.title",
-                    Explorer = true,
-                    Key = "inbox",
-                }).Class("today-group").Class("first").Class("plain")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
+            // the look of Today's rows (F16): one group of the same table, its head and count from the base (TableGroup.Head, decision 600)
+            var group = new TableGroup<TodayRow>("inbox.title", rows) { Head = new El(Tag.Span, new T("inbox.title")), Count = _view.Total };
+            main.Add(new El(Tag.Div, new Table<TodayRow>(new TableGroups<TodayRow>([group]), TodayTable.Columns(today, today, "/inbox", _labels), "inbox.empty.title")
+            {
+                LabelKey = "inbox.title",
+                Explorer = true,
+                Key = "inbox",
+            }).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));

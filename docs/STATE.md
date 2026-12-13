@@ -14,7 +14,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Open
 
-- **Next step:** Eingang and Demnächst still write their own group heads; switch them to base's `TableGroup.Head` like Today. The focus after a tick that moves its row (Today: a row goes to "Done") falls to the page body; a base improvement (Swap.js keeps the focus by node path only), to report to the base chief. Checklist lines and the item page's tick are plain posts (no swap yet).
+- **Next step:** The focus after a tick that moves its row (Today: a row goes to "Done") falls to the page body; a base improvement (Swap.js keeps the focus by node path only), to report to the base chief. Checklist lines and the item page's tick are plain posts (no swap yet).
 - **Only on the old PC, not on GitHub:** walkthrough pictures (`~/.local/share/base-walkthrough/`), check logs (`~/.cache/base-check/`). Nothing else; no keys or accounts were set up for To-Do there.
 
 - **Slice E** (planned slot from Calendar, chip "im Kalender: Do. 14:00"): waits until Calendar plans To-Do items into blocks.

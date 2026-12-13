@@ -20,12 +20,8 @@
 /* ---------- the rows of Today, Eingang, Demnächst and Alle (docs/mockups/2026-12-11-daily-use-v3.html: ".gh", ".r", ".ck", ".m", ".dr") ---------- */
 /* a phone: no card, a hairline under each row; the heads of the groups are small coloured words with their count */
 .today-groups { display: flex; flex-direction: column; }
-.today-group .table-panel.t-explorer, b-table.t-explorer { border-radius: 0; background: none; box-shadow: none; }
-.today-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 16px 18px 6px; font-size: 13px; font-weight: 600; color: var(--accent-ink); }
-.today-group.late .today-group-head { color: var(--danger); }
+b-table.t-explorer { border-radius: 0; background: none; box-shadow: none; }
 .today-groups .t-gname .late { color: var(--danger); }
-.today-group-head .count { color: var(--text-3); font-weight: 500; }
-.today-group.later .table.rich thead th { height: 0; padding-block: 0; font-size: 0; line-height: 0; overflow: hidden; }
 .tick-cell { display: flex; align-items: flex-start; gap: 14px; min-width: 0; scroll-margin-top: calc(var(--head-h) + var(--s4)); }
 .tick-cell:target { background: var(--surface-2); border-radius: var(--r-field); }
 /* the row just changed (:target) or opened must stay readable in dark: theme tokens only, no second layer of the soft accent on top of the opened row (F20) */
@@ -105,10 +101,6 @@
 }
 @container today (min-width: 640px) {
   .today-groups { padding: var(--s2) 0; border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--sh); }
-  .today-group-head { padding: 14px 24px 4px; font-size: 12px; color: var(--text-2); justify-content: flex-start; gap: 6px; }
-  .today-group.late .today-group-head { color: var(--danger); }
-  .today-group-head .count { color: inherit; font-weight: 600; }
-  .today-group-head .count::before { content: "· "; }
 }
 /* a narrow table: the area column goes first so the title keeps its room */
 @container t-table (min-width: 640px) and (max-width: 699px) {

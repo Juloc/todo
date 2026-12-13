@@ -48,25 +48,28 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
         };
         if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
-        var days = new List<IComponent>();
+        var groups = new List<TableGroup<TodayRow>>();
         for (var k = 0; k < _view.Days.Length; k++)
         {
             var day = _view.Days[k];
             var withAdd = _canWrite && k < 7;
             if (day.Rows.Length == 0 && !withAdd) continue;
-            var parts = new List<IComponent> { new DayHeading(day.Day, _view.Today) };
-            if (day.Rows.Length > 0)
-                parts.Add(new El(Tag.Div, new Table<TodayRow>(day.Rows, TodayTable.Columns(_view.Today, day.Day, _next, _labels), "today.empty.title")
-                {
-                    LabelKey = "up.table",
-                    Explorer = true,
-                    Key = "upcoming",
-                }).Class("today-group").Class("later"));
-            if (withAdd) parts.Add(new AddDay(day.Day));
-            days.Add(new El(Tag.Section, [.. parts]).Class("up-day"));
+            // one group a day: the head says the day in words, the "+" at its right opens the new-item form with that day set
+            groups.Add(new TableGroup<TodayRow>(Days.Text(day.Day), day.Rows)
+            {
+                Head = new DayHeading(day.Day, _view.Today),
+                Actions = withAdd ? (ref Html h) => AddDay.Write(ref h, day.Day) : null,
+            });
         }
-        if (days.Count == 0) days.Add(new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null));
-        main.Add(new El(Tag.Div, [.. days]).Class("up-days").Set(Swap.PartAttr, "up-days"));
+        IComponent body = groups.Count > 0
+            ? new Table<TodayRow>(new TableGroups<TodayRow>(groups), TodayTable.Columns(_view.Today, _view.Today, _next, _labels), "up.empty.title")
+            {
+                LabelKey = "up.table",
+                Explorer = true,
+                Key = "upcoming",
+            }
+            : new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null);
+        main.Add(new El(Tag.Div, body).Class("today-groups").Class("up-days").Set(Swap.PartAttr, "up-days"));
         // the next window: this one's last day and one more
         main.Add(new El(Tag.P, new MoreDays(_view.Start.AddDays(UpcomingPlan.Span))).Class("up-more"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));
@@ -92,25 +95,24 @@ internal sealed class DayHeading(DateOnly day, DateOnly today) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("up-dayh"u8);
+        h.Open(Tag.Span); h.Class("up-dayh"u8);
         h.Open(Tag.Time); h.Set(Attr.Of("datetime"), Days.Text(day)); h.T("up.dnum", [("d", day.Day)]); h.Text(" "); h.T(Months[day.Month - 1]); h.Close(Tag.Time);
         h.Open(Tag.Span);
         if (day == today) { h.Text("· "); h.T("fmt.today"); h.Text(" "); }
         else if (day == today.AddDays(1)) { h.Text("· "); h.T("fmt.tomorrow"); h.Text(" "); }
         h.Text("· "); h.T(Weekdays[Recurrence.DayBit(day)]);
         h.Close(Tag.Span);
-        h.Close(Tag.Div);
+        h.Close(Tag.Span);
     }
 }
 
-/// <summary>"Aufgabe hinzufügen" under a day: the new-item form of its own address with that day set (<c>/items/new?kind=task&amp;day=…</c>).</summary>
-internal sealed class AddDay(DateOnly day) : IComponent
+/// <summary>"Aufgabe hinzufügen" in a day's head: a quiet "+" link to the new-item form with that day set (<c>/items/new?kind=task&amp;day=…</c>); the words are its name for a screen reader.</summary>
+internal static class AddDay
 {
-    public void Write(ref Html h)
+    public static void Write(ref Html h, DateOnly day)
     {
-        h.Open(Tag.A); h.Class("up-add"u8); h.Set(Attr.Href, "/items/new?kind=task&day=" + Days.Text(day)); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog);      // opens as a dialog over the page (decision 483)
+        h.Open(Tag.A); h.Class("up-add"u8); h.Set(Attr.Href, "/items/new?kind=task&day=" + Days.Text(day)); h.AttrT(Attr.AriaLabel, "up.add"); h.AttrT(Attr.Title, "up.add"); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog);      // opens as a dialog over the page (decision 483)
         Icon.Write(ref h, Ic.Plus);
-        h.T("up.add");
         h.Close(Tag.A);
     }
 }
