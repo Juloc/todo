@@ -138,6 +138,14 @@ public sealed class CapturePage(CaptureItem capture) : Page
 /// </summary>
 internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
 {
+    /// <summary>What a page shows for <c>?added=&lt;id&gt;</c> (Today and All share it): the line of the item just made, the plain toast when the item cannot be read, nothing when the address has no <c>added</c>.</summary>
+    public static async ValueTask<IComponent?> Read(PageContext c, ReadItemRow readRow)
+    {
+        if (c.QueryGuid("added") is not { } id) return null;
+        if (await c.Run(readRow, id) is { Ok: true } read && read.Value.Items.Items.Count > 0) return new CapturedLine(read.Value.Items.Items[0], read.Value.Today);
+        return new Toast(new T("hint.captured"));
+    }
+
     public void Write(ref Html h)
     {
         new Toast(new What(row, today), new HintAction("/items/" + row.Id.ToString("D"), "hint.captured_view")).Write(ref h);

@@ -18,7 +18,7 @@ namespace Todo.Pages;
 // the rows' labels and the label chips are one more trip (ReadRowExtras), so the page may make four trips
 [Budget(Kb = 140, Calls = 4, Trips = 5)]
 [Page("/items", "items.read")]
-public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras readExtras, TodoBadges badges, ReadToday readToday) : Page
+public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras readExtras, TodoBadges badges, ReadToday readToday, ReadItemRow readRow) : Page
 {
     public const int Limit = 50;
     private ItemList _list = new(new Page<ItemRow>([], null), default);
@@ -31,6 +31,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
     private string _query = "";
     private (string Key, bool Descending) _sort = ("due", false);
     private bool _canWrite;
+    private IComponent? _added;      // ?added=<id>: the item the add bar just made, shown as on Today
     private string _here = "/items";
     private CaptureWords _words = CaptureWords.None;
 
@@ -103,6 +104,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         _rowLabels = RowLabels.Of(extras.Labels);
         _labels = extras.List;
         _words = extras.Words;
+        if (_canWrite) _added = await CapturedLine.Read(c, readRow);
     }
 
     /// <summary>The address of the list with its filters, search and order kept; the table's own header links add the order, so a link to a header leaves <paramref name="withSort"/> off.</summary>
@@ -167,7 +169,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         var shown = new El(Tag.Div,
             new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
-        if (_canWrite) { page.Add(new TickInPlace()); page.Add(new AddBar("/", _words)); }      // a phone: the add bar above the pill as on Today (F09), leading back here with the new item shown; a wide screen hides it and keeps the pill's New
+        if (_canWrite) { page.Add(new TickInPlace()); page.Add(new AddBar(back, _words)); }      // a phone: the add bar above the pill as on Today (F09), leading back here with the new item shown; a wide screen hides it and keeps the pill's New
+        if (_added is not null) page.Add(_added);
         page.Add(new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
         {
             LabelKey = "items.title",
