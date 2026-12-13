@@ -303,8 +303,8 @@ internal static class Items
         var item = await LockAsync(tx, user, itemId, doneOn, later, ct);
         if (item is null) return Error.NotFound();
         var (row, before) = item.Value;
-        // a task that is done or dropped is not ticked again today (a second completion would count twice); the same post twice (same completion id) is the idempotent path of AddCompletionAsync
-        if (row.Rule is null && !later && row.State != "open"
+        // a task that is done or dropped is not ticked again, today or for an earlier day (a second completion would count twice); the same post twice (same completion id) is the idempotent path of AddCompletionAsync
+        if (row.Rule is null && row.State != "open"
             && (await tx.QueryAsync("select 1 from completion where id = $1", r => r.GetInt32(0), ct, completionId)).Count == 0)
             return Error.Conflict("item.changed", "The item changed meanwhile.");
         // the due day it settles: for a tick the day it is due now; for a day before, the day it was due as the history stood before that day; nothing before the first day
@@ -424,6 +424,7 @@ internal static class Items
     /// </summary>
     public static async ValueTask HistoryChangedAsync(SqlTx tx, Guid item, CancellationToken ct, bool restored = false)
     {
+        await tx.ExecAsync("select 1 from item where id = (select parent_id from item where id = $1) for update", ct, item);      // the parent first, then the item (one order of locks)
         await tx.ExecAsync("""
             update item set version = version + 1, updated_at = now(),
                    state = case when rule_kind is not null or state = 'dropped' then state

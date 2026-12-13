@@ -41,9 +41,9 @@ public class WriteFixesTests
         await kit.SqlAsync("insert into item (id, owner_id, area_id, title, due_on) values ($1, $2, $3, 'Annas private', current_date)", item, anna.Id, annasArea);
         await kit.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", item, ben.Id);
 
-        await kit.PostAsync("/items/bulk/area", ben.Token, ("id", item.ToString()), ("area", bensArea.ToString()));
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync("/items/bulk/area", ben.Token, ("id", item.ToString()), ("area", bensArea.ToString()))).StatusCode);
         Assert.Equal(annasArea, (Guid)(await kit.SqlAsync("select area_id from item where id = $1", item))!);
-        await kit.PostAsync("/items/bulk/area", ben.Token, ("id", item.ToString()), ("area", ""));
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync("/items/bulk/area", ben.Token, ("id", item.ToString()), ("area", ""))).StatusCode);
         Assert.Equal(annasArea, (Guid)(await kit.SqlAsync("select area_id from item where id = $1", item))!);
 
         // the owner still files it
@@ -94,7 +94,7 @@ public class WriteFixesTests
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on, state) values ($1, $2, 'Was a task', current_date, 'done')", done, anna.Id);
         await CompletionAsync(kit, done, anna.Id);
         var version = (int)(await kit.SqlAsync("select version from item where id = $1", done))!;
-        var edit = await kit.PostAsync($"/items/{done}/edit", anna.Token, ("title", "Was a task"), ("whose", "private"), ("comes", "every"), ("n", "3"), ("unit", "day"), ("area", ""), ("version", version.ToString()), ("priority", "2"));
+        var edit = await kit.PostAsync($"/items/{done}/edit", anna.Token, ("title", "Was a task"), ("whose", "mine"), ("comes", "every"), ("n", "3"), ("unit", "day"), ("area", ""), ("version", version.ToString()), ("priority", "2"));
         Assert.Equal(HttpStatusCode.SeeOther, edit.StatusCode);
         Assert.NotNull(await kit.SqlAsync("select rule_kind from item where id = $1", done));
         Assert.Equal("open", await kit.SqlAsync("select state from item where id = $1", done));
@@ -106,9 +106,12 @@ public class WriteFixesTests
         var (kit, anna, _) = await StartAsync();
         await using var _ = kit;
         var item = Guid.CreateVersion7();
+        var plain = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on, not_before) values ($1, $2, 'Planned', current_date + 5, current_date + 4)", item, anna.Id);
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'No not-before', current_date + 5)", plain, anna.Id);
         var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd");
-        await kit.PostAsync("/items/bulk/move", anna.Token, ("id", item.ToString()), ("day", day));
+        await kit.PostAsync("/items/bulk/move", anna.Token, ("id", item.ToString()), ("id", plain.ToString()), ("day", day));
+        Assert.Equal(DBNull.Value, await kit.SqlAsync("select not_before from item where id = $1", plain));
         Assert.Equal(true, await kit.SqlAsync("select not_before <= due_on and due_on = $2::date from item where id = $1", item, day));
     }
 
@@ -123,6 +126,8 @@ public class WriteFixesTests
         await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", cid), ("next", "/"));
         await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", cid), ("next", "/"));                                  // the same post twice: still one
         await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));      // a stale page with a new id
+        var yesterday = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1).ToString("yyyy-MM-dd");
+        await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("on", yesterday), ("next", "/"));   // an earlier day is refused too
         Assert.Equal(1L, await kit.SqlAsync("select count(*) from completion where item_id = $1", item));
     }
 
@@ -140,7 +145,7 @@ public class WriteFixesTests
         await using var tx = await other.BeginTransactionAsync();
         await using (var hold = new NpgsqlCommand("select 1 from item where id = $1 for update", other, tx) { Parameters = { new() { Value = project } } }) await hold.ExecuteScalarAsync();
         var tick = kit.PostAsync($"/items/{step}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
-        await Task.Delay(500);
+        for (var k = 0; k < 100 && (long)(await kit.SqlAsync("select count(*) from pg_locks where not granted"))! == 0; k++) await Task.Delay(100);
         Assert.False(tick.IsCompleted);                                                                                       // it waits for the project ...
         await using (var probe = new NpgsqlCommand("select 1 from item where id = $1 for update nowait", other, tx) { Parameters = { new() { Value = step } } })
             Assert.Equal(1, await probe.ExecuteScalarAsync());                                                                // ... and has not locked the step yet

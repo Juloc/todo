@@ -71,7 +71,7 @@ public sealed class BulkMove(Zones zones, TimeProvider time) : Service<BulkInput
         if (day < today.AddDays(-1) || day > today.AddDays(730)) return new Error(ErrorKind.Invalid, "invalid", "The day is out of range.", new Dictionary<string, string> { ["day"] = Validator.OutOfRange });
         var changed = await c.Tx.ExecAsync($"""
             update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end,
-                   not_before = case when i.rule_kind is null then least(i.not_before, $3) else i.not_before end, version = i.version + 1, updated_at = now()
+                   not_before = case when i.rule_kind is null and i.not_before > $3 then $3 else i.not_before end, version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.id = any($2)
             """, c.Ct, c.UserId, c.In.Ids.Distinct().ToArray(), day);
         return new BulkResult(changed, c.In.Ids.Distinct().Count() - changed);
