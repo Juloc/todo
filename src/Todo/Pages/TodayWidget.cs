@@ -7,7 +7,7 @@ namespace Todo.Pages;
 
 /// <summary>
 /// The widget "Due today" (SHELL-04, decision 402), a part at <c>/widgets/today</c> that the desk frames at the tile's size: 1x1 the number due today for the person and the next one, 2x1 up to three rows with their tick, 2x2 up to six
-/// and how many are late. One service call, the same <see cref="ReadToday"/> as the page (the one visibility condition; what is another person's turn is not in the person's rows). A tick is the page's own post to
+/// and, in one line, how many more there are and how many are late (both when both apply). One service call, the same <see cref="ReadToday"/> as the page (the one visibility condition; what is another person's turn is not in the person's rows). A tick is the page's own post to
 /// <c>/items/&lt;id&gt;/done</c> (the completion's id made here, <c>next</c> leading back to this widget), so it settles like a tick on Today and works without script. No colour value: only kit classes.
 /// </summary>
 [Part(Address, "items.read")]
@@ -53,8 +53,17 @@ public sealed class TodayWidget(ReadToday read) : Widget
             for (var k = 0; k < open.Length && k < take; k++) Row(ref h, open[k]);
             h.Close(Tag.Div);
             var late = open.Count(r => r.LateDays > 0);
-            if (size == WidgetSize.Large && late > 0) { h.Open(Tag.P); h.Class("muted small"u8); h.Plural("widget.late", late); h.Close(Tag.P); }
-            else if (open.Length > take) { h.Open(Tag.P); h.Class("muted small"u8); h.Plural("widget.more", open.Length - take); h.Close(Tag.P); }
+            var showLate = size == WidgetSize.Large && late > 0;
+            var more = open.Length - take;
+            if (showLate || more > 0)
+            {
+                // one line for both, so the large tile keeps its height
+                h.Open(Tag.P); h.Class("muted small"u8);
+                if (more > 0) h.Plural("widget.more", more);
+                if (more > 0 && showLate) h.Text(" · ");
+                if (showLate) h.Plural("widget.late", late);
+                h.Close(Tag.P);
+            }
         }
 
         private void Row(ref Html h, TodayRow r)

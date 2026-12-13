@@ -29,6 +29,18 @@ public class WidgetTests
     }
 
     [Fact]
+    public async Task The_large_widget_with_more_than_six_items_and_some_late_shows_both_how_many_more_and_how_many_late()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        for (var n = 0; n < 8; n++)
+            await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, $2, current_date - $3)", Guid.NewGuid(), "Chore " + n, n < 2 ? 2 : 0);
+        var large = await WidgetAsync(kit, anna.Token, "2x2");
+        Assert.Contains("2 weitere", large);
+        Assert.Contains("2 überfällig", large);
+    }
+
+    [Fact]
     public async Task The_widget_shows_what_is_due_for_the_person_only_per_size_and_a_tick_in_it_completes_the_item()
     {
         await using var kit = await AppKit.StartAsync(background: false);
