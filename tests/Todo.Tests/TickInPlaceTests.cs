@@ -45,6 +45,23 @@ public class TickInPlaceTests
     }
 
     [Fact]
+    public async Task A_done_row_keeps_its_area_in_the_meta_line_of_a_phone_in_the_page_that_a_tick_swaps_in()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var area = Guid.CreateVersion7();
+        var item = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on, area_id) values ($1, $2, 'Water the plants', current_date, $3)", item, anna.Id, area);
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"))).StatusCode);
+        // the script swaps the groups of the page the post leads back to, so the row a tick makes is this one
+        var html = await (await kit.Client.SendAsync(kit.Get("/", anna.Token))).Content.ReadAsStringAsync();
+        var done = html[html.IndexOf("tick-title done", StringComparison.Ordinal)..];
+        var sub = done[done.IndexOf("class=\"tick-sub\"", StringComparison.Ordinal)..];
+        Assert.Contains("Garden", sub[..sub.IndexOf("</a>", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
     public async Task The_undo_button_of_the_toast_posts_to_the_completion_with_the_session_and_only_for_the_own_completion()
     {
         await using var kit = await AppKit.StartAsync(background: false);
