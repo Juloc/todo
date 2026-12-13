@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.4 (unreleased)
 
+- After you tick something off with the keyboard, the focus stays on that item even when it moves to "Done" (built on base 2.0.1-dev.10).
 - On an item's page, ticking a checklist line or a project step, and the page's own Done, now work in place (no page reload): the lines, the progress, the head and facts change and the scroll place stays.
 - Demnächst shows its days as one table with a head for each day; the "+" to add a task for a day now stands at the right of the day's head. Eingang's head is the same kind of head as Heute's.
 - On the AI's weekly card a recurring chore no longer has a "Today" button (it did nothing useful); "Later" and "Drop" stay.

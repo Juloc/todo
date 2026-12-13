@@ -27,8 +27,8 @@ internal static class TodayTable
         h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(Priority(item.Priority));
         Bits.RowId(ref h, item.Id);
         (string Name, string Value)[] title = [("title", item.Title)];
-        if (r.Done is { } done) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + done.Id.ToString("D") + "/remove", title, [("next", next)], Swaps.Days);
-        else TickButton.Write(ref h, "/items/" + item.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)], Swaps.Days);
+        if (r.Done is { } done) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + done.Id.ToString("D") + "/remove", title, [("next", next)], Swaps.Days, swapFocus: item.Id.ToString("D"));
+        else TickButton.Write(ref h, "/items/" + item.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)], Swaps.Days, swapFocus: item.Id.ToString("D"));
         h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", item.Id, from);
         h.Open(Tag.Span); h.Class("tick-title"u8); if (r.Done is not null) h.Class("done"u8); h.Text(item.Title); h.Close(Tag.Span);
         if (item.Rule is not null && r.Done is null) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }

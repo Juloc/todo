@@ -165,8 +165,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
                 (string Name, string Value)[] title = [("title", line.Title)];
                 h.Open(Tag.Span); h.Class("tick-cell"u8);
                 if (!canWrite) { h.Open(Tag.Span); h.Class("tick-button"u8); h.Class("static"u8); if (done) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
-                else if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)], Swaps.Item);
-                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)], Swaps.Item);
+                else if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)], Swaps.Item, swapFocus: line.Id.ToString("D"));
+                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)], Swaps.Item, swapFocus: line.Id.ToString("D"));
                 h.Open(Tag.Span); h.Class("line-title"u8); h.Text(line.Title); h.Close(Tag.Span);
                 h.Close(Tag.Span);
                 h.Close(Tag.Td);
