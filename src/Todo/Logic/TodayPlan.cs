@@ -17,13 +17,13 @@ public static class TodayPlan
 
     /// <summary>
     /// The days in <paramref name="from"/>..<paramref name="to"/> on which an item is due: its next due day, then, for a rule, the days that would follow if each were done on its day.
-    /// A late item counts on <paramref name="today"/> (it is due today too) and not before.
+    /// The walk is bounded by <paramref name="to"/>, not by a count. A late item counts on <paramref name="today"/> (it is due today too) and not before.
     /// </summary>
     public static IEnumerable<DateOnly> DueDays(ItemRow i, DateOnly today, DateOnly from, DateOnly to)
     {
         if (Due(i) is not { } due) yield break;
         var day = due < today ? today : due;
-        for (var n = 0; n < 31 && day <= to; n++)
+        while (day <= to)
         {
             if (day >= from) yield return day;
             if (i.Rule is not { } r || i.StartsOn is not { } s) yield break;
