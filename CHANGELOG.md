@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## 0.7.4 (unreleased)
+## 0.7.4 (2026-12-14)
 
 - After you tick something off with the keyboard, the focus stays on that item even when it moves to "Done" (built on base 2.0.1-dev.10).
 - On an item's page, ticking a checklist line or a project step, and the page's own Done, now work in place (no page reload): the lines, the progress, the head and facts change and the scroll place stays.
