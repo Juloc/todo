@@ -1,0 +1,601 @@
+class	src/Todo/Components/ItemCells.cs	(expression)
+class	src/Todo/Components/ItemCells.cs	done
+class	src/Todo/Components/ItemCells.cs	facts-i
+class	src/Todo/Components/ItemCells.cs	fr
+class	src/Todo/Components/ItemCells.cs	item-fold
+class	src/Todo/Components/ItemCells.cs	item-note
+class	src/Todo/Components/ItemCells.cs	item-title
+class	src/Todo/Components/ItemCells.cs	item-title-text
+class	src/Todo/Components/ItemCells.cs	k
+class	src/Todo/Components/ItemCells.cs	label-chips
+class	src/Todo/Components/ItemCells.cs	late-text
+class	src/Todo/Components/ItemCells.cs	ring
+class	src/Todo/Components/ItemCells.cs	v
+class	src/Todo/Components/ItemCells.cs	who
+class	src/Todo/Components/Parts.cs	tip-row
+class	src/Todo/Components/QuickAdd.cs	qa-chips
+class	src/Todo/Components/QuickAdd.cs	qa-data
+class	src/Todo/Components/QuickAdd.cs	qa-field
+class	src/Todo/Components/QuickAdd.cs	qa-icons
+class	src/Todo/Components/QuickAdd.cs	qa-input
+class	src/Todo/Components/QuickAdd.cs	sr-only
+class	src/Todo/Components/RowLabels.cs	(expression)
+class	src/Todo/Components/RowLabels.cs	cat-soft
+class	src/Todo/Components/RowLabels.cs	label-chip
+class	src/Todo/Components/RowLabels.cs	tick-labels
+class	src/Todo/Components/RowMeta.cs	(expression)
+class	src/Todo/Components/RowMeta.cs	cat-dot
+class	src/Todo/Components/RowMeta.cs	late-text
+class	src/Todo/Components/RowMeta.cs	tick-sub
+class	src/Todo/Components/RowMeta.cs	tm
+class	src/Todo/Components/TodayTable.cs	(expression)
+class	src/Todo/Components/TodayTable.cs	badge
+class	src/Todo/Components/TodayTable.cs	done
+class	src/Todo/Components/TodayTable.cs	late
+class	src/Todo/Components/TodayTable.cs	late-text
+class	src/Todo/Components/TodayTable.cs	muted
+class	src/Todo/Components/TodayTable.cs	no
+class	src/Todo/Components/TodayTable.cs	tick-cell
+class	src/Todo/Components/TodayTable.cs	tick-main
+class	src/Todo/Components/TodayTable.cs	tick-origin
+class	src/Todo/Components/TodayTable.cs	tick-rule
+class	src/Todo/Components/TodayTable.cs	tick-title
+class	src/Todo/Components/TodayTable.cs	tick-under
+class	src/Todo/Components/TodayTable.cs	tm
+class	src/Todo/Components/TodayTable.cs	who
+class	src/Todo/Pages/Ai/AiPages.cs	comes-choice
+class	src/Todo/Pages/Ai/AiPages.cs	field
+class	src/Todo/Pages/Ai/AiPages.cs	field-label
+class	src/Todo/Pages/Ai/AiPages.cs	form-row
+class	src/Todo/Pages/Ai/AiPages.cs	muted
+class	src/Todo/Pages/Ai/AiPages.cs	weekday-checks
+class	src/Todo/Pages/Ai/AiPages.cs	when-once
+class	src/Todo/Pages/Ai/AiPages.cs	when-rule
+class	src/Todo/Pages/Ai/AiPages.cs	when-unit
+class	src/Todo/Pages/Ai/AiPages.cs	when-weekdays
+class	src/Todo/Pages/Ai/WeekCardPart.cs	card
+class	src/Todo/Pages/Ai/WeekCardPart.cs	lines
+class	src/Todo/Pages/Ai/WeekCardPart.cs	list
+class	src/Todo/Pages/Ai/WeekCardPart.cs	muted
+class	src/Todo/Pages/Ai/WeekCardPart.cs	muted
+class	src/Todo/Pages/Ai/WeekCardPart.cs	row
+class	src/Todo/Pages/Ai/WeekCardPart.cs	small
+class	src/Todo/Pages/Ai/WeekCardPart.cs	small
+class	src/Todo/Pages/AreasPage.cs	cell-icon
+class	src/Todo/Pages/AreasPage.cs	cell-icon
+class	src/Todo/Pages/AwayPage.cs	cell-icon
+class	src/Todo/Pages/AwayPage.cs	muted
+class	src/Todo/Pages/AwayPage.cs	share-cell
+class	src/Todo/Pages/AwayPage.cs	small
+class	src/Todo/Pages/BulkPages.cs	bulk-day
+class	src/Todo/Pages/BulkPages.cs	day-choice
+class	src/Todo/Pages/BulkPages.cs	day-date
+class	src/Todo/Pages/BulkPages.cs	muted
+class	src/Todo/Pages/CalendarPages.cs	danger
+class	src/Todo/Pages/CalendarPages.cs	muted
+class	src/Todo/Pages/CalendarPages.cs	muted
+class	src/Todo/Pages/CalendarPages.cs	muted
+class	src/Todo/Pages/CalendarPages.cs	notice
+class	src/Todo/Pages/CalendarPages.cs	notice-text
+class	src/Todo/Pages/CalendarPages.cs	small
+class	src/Todo/Pages/GooglePage.cs	card
+class	src/Todo/Pages/GooglePage.cs	card
+class	src/Todo/Pages/GooglePage.cs	ct
+class	src/Todo/Pages/GooglePage.cs	ct
+class	src/Todo/Pages/GooglePage.cs	field-hint
+class	src/Todo/Pages/GooglePage.cs	pad
+class	src/Todo/Pages/GooglePage.cs	pad
+class	src/Todo/Pages/GooglePage.cs	rn
+class	src/Todo/Pages/GooglePage.cs	when-mine
+class	src/Todo/Pages/GooglePage.cs	when-new
+class	src/Todo/Pages/GoogleParts.cs	(expression)
+class	src/Todo/Pages/GoogleParts.cs	(expression)
+class	src/Todo/Pages/GoogleParts.cs	badge
+class	src/Todo/Pages/GoogleParts.cs	block
+class	src/Todo/Pages/GoogleParts.cs	btn
+class	src/Todo/Pages/GoogleParts.cs	card
+class	src/Todo/Pages/GoogleParts.cs	card
+class	src/Todo/Pages/GoogleParts.cs	card
+class	src/Todo/Pages/GoogleParts.cs	card
+class	src/Todo/Pages/GoogleParts.cs	card
+class	src/Todo/Pages/GoogleParts.cs	ct
+class	src/Todo/Pages/GoogleParts.cs	ct
+class	src/Todo/Pages/GoogleParts.cs	ct
+class	src/Todo/Pages/GoogleParts.cs	ct
+class	src/Todo/Pages/GoogleParts.cs	ct
+class	src/Todo/Pages/GoogleParts.cs	danger
+class	src/Todo/Pages/GoogleParts.cs	dot
+class	src/Todo/Pages/GoogleParts.cs	g
+class	src/Todo/Pages/GoogleParts.cs	list
+class	src/Todo/Pages/GoogleParts.cs	list
+class	src/Todo/Pages/GoogleParts.cs	list
+class	src/Todo/Pages/GoogleParts.cs	list
+class	src/Todo/Pages/GoogleParts.cs	list
+class	src/Todo/Pages/GoogleParts.cs	muted
+class	src/Todo/Pages/GoogleParts.cs	notice
+class	src/Todo/Pages/GoogleParts.cs	notice-text
+class	src/Todo/Pages/GoogleParts.cs	pad
+class	src/Todo/Pages/GoogleParts.cs	pad
+class	src/Todo/Pages/GoogleParts.cs	pad
+class	src/Todo/Pages/GoogleParts.cs	pad
+class	src/Todo/Pages/GoogleParts.cs	pad
+class	src/Todo/Pages/GoogleParts.cs	rm
+class	src/Todo/Pages/GoogleParts.cs	rm
+class	src/Todo/Pages/GoogleParts.cs	rm
+class	src/Todo/Pages/GoogleParts.cs	rm
+class	src/Todo/Pages/GoogleParts.cs	rm
+class	src/Todo/Pages/GoogleParts.cs	rn
+class	src/Todo/Pages/GoogleParts.cs	rn
+class	src/Todo/Pages/GoogleParts.cs	row
+class	src/Todo/Pages/GoogleParts.cs	row
+class	src/Todo/Pages/GoogleParts.cs	row-end
+class	src/Todo/Pages/GoogleParts.cs	row-end
+class	src/Todo/Pages/GoogleParts.cs	row-end
+class	src/Todo/Pages/GoogleParts.cs	row-end
+class	src/Todo/Pages/GoogleParts.cs	row-end
+class	src/Todo/Pages/GoogleParts.cs	sm
+class	src/Todo/Pages/GoogleParts.cs	vals
+class	src/Todo/Pages/InboxPage.cs	day-line
+class	src/Todo/Pages/InboxPage.cs	muted
+class	src/Todo/Pages/InboxPage.cs	today-groups
+class	src/Todo/Pages/InboxPage.cs	today-wrap
+class	src/Todo/Pages/InboxPage.cs	up-wrap
+class	src/Todo/Pages/ItemFormPages.cs	(expression)
+class	src/Todo/Pages/ItemFormPages.cs	cat-dot
+class	src/Todo/Pages/ItemFormPages.cs	check
+class	src/Todo/Pages/ItemFormPages.cs	comes-choice
+class	src/Todo/Pages/ItemFormPages.cs	day-choice
+class	src/Todo/Pages/ItemFormPages.cs	day-date
+class	src/Todo/Pages/ItemFormPages.cs	field
+class	src/Todo/Pages/ItemFormPages.cs	field
+class	src/Todo/Pages/ItemFormPages.cs	field-label
+class	src/Todo/Pages/ItemFormPages.cs	field-label
+class	src/Todo/Pages/ItemFormPages.cs	form-col
+class	src/Todo/Pages/ItemFormPages.cs	form-more
+class	src/Todo/Pages/ItemFormPages.cs	form-row
+class	src/Todo/Pages/ItemFormPages.cs	form-trio
+class	src/Todo/Pages/ItemFormPages.cs	kind-choice
+class	src/Todo/Pages/ItemFormPages.cs	label-checks
+class	src/Todo/Pages/ItemFormPages.cs	plan-group
+class	src/Todo/Pages/ItemFormPages.cs	plan-switches
+class	src/Todo/Pages/ItemFormPages.cs	section-label
+class	src/Todo/Pages/ItemFormPages.cs	weekday-checks
+class	src/Todo/Pages/ItemFormPages.cs	when-chore
+class	src/Todo/Pages/ItemFormPages.cs	when-chore
+class	src/Todo/Pages/ItemFormPages.cs	when-list
+class	src/Todo/Pages/ItemFormPages.cs	when-notchore
+class	src/Todo/Pages/ItemFormPages.cs	when-notchore
+class	src/Todo/Pages/ItemFormPages.cs	when-private
+class	src/Todo/Pages/ItemFormPages.cs	when-project
+class	src/Todo/Pages/ItemFormPages.cs	when-rota
+class	src/Todo/Pages/ItemFormPages.cs	when-rule
+class	src/Todo/Pages/ItemFormPages.cs	when-unit
+class	src/Todo/Pages/ItemFormPages.cs	when-weekdays
+class	src/Todo/Pages/ItemFormPages.cs	with-tip
+class	src/Todo/Pages/ItemPage.cs	(expression)
+class	src/Todo/Pages/ItemPage.cs	done
+class	src/Todo/Pages/ItemPage.cs	history-table
+class	src/Todo/Pages/ItemPage.cs	item-actions
+class	src/Todo/Pages/ItemPage.cs	item-bar
+class	src/Todo/Pages/ItemPage.cs	item-grid
+class	src/Todo/Pages/ItemPage.cs	item-left
+class	src/Todo/Pages/ItemPage.cs	item-right
+class	src/Todo/Pages/ItemPage.cs	item-wrap
+class	src/Todo/Pages/ItemPage.cs	line-title
+class	src/Todo/Pages/ItemPage.cs	lines-table
+class	src/Todo/Pages/ItemPage.cs	lines-table
+class	src/Todo/Pages/ItemPage.cs	muted
+class	src/Todo/Pages/ItemPage.cs	muted
+class	src/Todo/Pages/ItemPage.cs	muted
+class	src/Todo/Pages/ItemPage.cs	muted
+class	src/Todo/Pages/ItemPage.cs	num
+class	src/Todo/Pages/ItemPage.cs	person-list
+class	src/Todo/Pages/ItemPage.cs	person-name
+class	src/Todo/Pages/ItemPage.cs	person-name
+class	src/Todo/Pages/ItemPage.cs	person-row
+class	src/Todo/Pages/ItemPage.cs	person-row
+class	src/Todo/Pages/ItemPage.cs	person-row
+class	src/Todo/Pages/ItemPage.cs	row-btns
+class	src/Todo/Pages/ItemPage.cs	row-btns
+class	src/Todo/Pages/ItemPage.cs	small
+class	src/Todo/Pages/ItemPage.cs	small
+class	src/Todo/Pages/ItemPage.cs	small
+class	src/Todo/Pages/ItemPage.cs	static
+class	src/Todo/Pages/ItemPage.cs	step-title
+class	src/Todo/Pages/ItemPage.cs	steps-table
+class	src/Todo/Pages/ItemPage.cs	steps-wrap
+class	src/Todo/Pages/ItemPage.cs	table-wrap
+class	src/Todo/Pages/ItemPage.cs	tick-button
+class	src/Todo/Pages/ItemPage.cs	tick-cell
+class	src/Todo/Pages/ItemPage.cs	who
+class	src/Todo/Pages/ItemsPage.cs	(expression)
+class	src/Todo/Pages/ItemsPage.cs	day-line
+class	src/Todo/Pages/ItemsPage.cs	done
+class	src/Todo/Pages/ItemsPage.cs	done
+class	src/Todo/Pages/ItemsPage.cs	late-text
+class	src/Todo/Pages/ItemsPage.cs	muted
+class	src/Todo/Pages/ItemsPage.cs	muted
+class	src/Todo/Pages/ItemsPage.cs	static
+class	src/Todo/Pages/ItemsPage.cs	table-bar-head
+class	src/Todo/Pages/ItemsPage.cs	table-foot-row
+class	src/Todo/Pages/ItemsPage.cs	tick-button
+class	src/Todo/Pages/ItemsPage.cs	tick-cell
+class	src/Todo/Pages/ItemsPage.cs	tick-main
+class	src/Todo/Pages/ItemsPage.cs	tick-rule
+class	src/Todo/Pages/ItemsPage.cs	tick-title
+class	src/Todo/Pages/LabelsPage.cs	(expression)
+class	src/Todo/Pages/LabelsPage.cs	cat-dot
+class	src/Todo/Pages/LabelsPage.cs	cell-icon
+class	src/Todo/Pages/LinePages.cs	add-row
+class	src/Todo/Pages/LinePages.cs	done
+class	src/Todo/Pages/LinePages.cs	g
+class	src/Todo/Pages/LinePages.cs	g
+class	src/Todo/Pages/LinePages.cs	hint
+class	src/Todo/Pages/LinePages.cs	line-list
+class	src/Todo/Pages/LinePages.cs	line-title
+class	src/Todo/Pages/LinePages.cs	lines
+class	src/Todo/Pages/LinePages.cs	list
+class	src/Todo/Pages/LinePages.cs	muted
+class	src/Todo/Pages/LinePages.cs	rn
+class	src/Todo/Pages/LinePages.cs	rn
+class	src/Todo/Pages/LinePages.cs	row
+class	src/Todo/Pages/LinePages.cs	small
+class	src/Todo/Pages/PrivacyPage.cs	btile
+class	src/Todo/Pages/PrivacyPage.cs	head-brand
+class	src/Todo/Pages/PrivacyPage.cs	page-head
+class	src/Todo/Pages/TodayPage.cs	day-line
+class	src/Todo/Pages/TodayPage.cs	muted
+class	src/Todo/Pages/TodayPage.cs	muted
+class	src/Todo/Pages/TodayPage.cs	small
+class	src/Todo/Pages/TodayPage.cs	today-grid
+class	src/Todo/Pages/TodayPage.cs	today-groups
+class	src/Todo/Pages/TodayPage.cs	today-main
+class	src/Todo/Pages/TodayPage.cs	today-side
+class	src/Todo/Pages/TodayPage.cs	today-wrap
+class	src/Todo/Pages/TodayPage.cs	up-folded
+class	src/Todo/Pages/TodayWidget.cs	d-big
+class	src/Todo/Pages/TodayWidget.cs	d-big
+class	src/Todo/Pages/TodayWidget.cs	late
+class	src/Todo/Pages/TodayWidget.cs	muted
+class	src/Todo/Pages/TodayWidget.cs	small
+class	src/Todo/Pages/TodayWidget.cs	tick-main
+class	src/Todo/Pages/TodayWidget.cs	tick-row
+class	src/Todo/Pages/TodayWidget.cs	tick-rows
+class	src/Todo/Pages/TodayWidget.cs	tick-title
+class	src/Todo/Pages/UpcomingPage.cs	day-line
+class	src/Todo/Pages/UpcomingPage.cs	muted
+class	src/Todo/Pages/UpcomingPage.cs	today-groups
+class	src/Todo/Pages/UpcomingPage.cs	today-wrap
+class	src/Todo/Pages/UpcomingPage.cs	up-add
+class	src/Todo/Pages/UpcomingPage.cs	up-dayh
+class	src/Todo/Pages/UpcomingPage.cs	up-days
+class	src/Todo/Pages/UpcomingPage.cs	up-more
+class	src/Todo/Pages/UpcomingPage.cs	up-wrap
+css	src/Todo/Assets/app.css	.action-bar:not(.selecting) a.btn[href="/items?new=task"]
+css	src/Todo/Assets/app.css	.action-pill
+css	src/Todo/Assets/app.css	.add-bar
+css	src/Todo/Assets/app.css	.add-row
+css	src/Todo/Assets/app.css	.add-row
+css	src/Todo/Assets/app.css	.add-row .hint
+css	src/Todo/Assets/app.css	.add-row .input
+css	src/Todo/Assets/app.css	.add-row > .icon
+css	src/Todo/Assets/app.css	.add-row form
+css	src/Todo/Assets/app.css	.add-row form .btn
+css	src/Todo/Assets/app.css	.ar-js
+css	src/Todo/Assets/app.css	.ar-js .input
+css	src/Todo/Assets/app.css	.ar-js .input::placeholder
+css	src/Todo/Assets/app.css	.ar-mirror
+css	src/Todo/Assets/app.css	.ar-mirror .tok
+css	src/Todo/Assets/app.css	.bulk-day:has(input[name="dayq"]:not([value="date"]):checked) .day-date
+css	src/Todo/Assets/app.css	.cell-icon
+css	src/Todo/Assets/app.css	.cell-icon .icon
+css	src/Todo/Assets/app.css	.comes-choice .mini
+css	src/Todo/Assets/app.css	.comes-choice .mini
+css	src/Todo/Assets/app.css	.comes-choice .mini .thumb, .holds-choice .mini .thumb
+css	src/Todo/Assets/app.css	.comes-choice .mini > label > input:checked + span, .holds-choice .mini > label > input:checked + span
+css	src/Todo/Assets/app.css	.comes-choice .mini > label > span, .holds-choice .mini > label > span
+css	src/Todo/Assets/app.css	.day-choice .mini
+css	src/Todo/Assets/app.css	.day-choice .mini .thumb
+css	src/Todo/Assets/app.css	.day-choice .mini .thumb
+css	src/Todo/Assets/app.css	.day-choice .mini > label > input:checked + span
+css	src/Todo/Assets/app.css	.day-choice .mini > label > input:checked + span
+css	src/Todo/Assets/app.css	.day-choice .mini > label > span
+css	src/Todo/Assets/app.css	.day-line
+css	src/Todo/Assets/app.css	.facts
+css	src/Todo/Assets/app.css	.facts .bar, .facts .meter
+css	src/Todo/Assets/app.css	.facts dd
+css	src/Todo/Assets/app.css	.facts dt
+css	src/Todo/Assets/app.css	.facts dt, .facts dd
+css	src/Todo/Assets/app.css	.facts dt:first-of-type
+css	src/Todo/Assets/app.css	.facts dt:nth-of-type(odd), .facts dt:nth-of-type(odd) + dd
+css	src/Todo/Assets/app.css	.facts-i
+css	src/Todo/Assets/app.css	.facts-i .fr .icon, .item-fold > summary .icon
+css	src/Todo/Assets/app.css	.facts-i .fr, .item-fold > summary
+css	src/Todo/Assets/app.css	.facts-i dd
+css	src/Todo/Assets/app.css	.facts-i dt
+css	src/Todo/Assets/app.css	.form-more > summary
+css	src/Todo/Assets/app.css	.form-more[open] > summary
+css	src/Todo/Assets/app.css	.form-pair
+css	src/Todo/Assets/app.css	.form-pair, .form-trio
+css	src/Todo/Assets/app.css	.form-row
+css	src/Todo/Assets/app.css	.form-trio
+css	src/Todo/Assets/app.css	.history
+css	src/Todo/Assets/app.css	.history li
+css	src/Todo/Assets/app.css	.history li:nth-child(even)
+css	src/Todo/Assets/app.css	.history-main
+css	src/Todo/Assets/app.css	.history-table
+css	src/Todo/Assets/app.css	.history-table .row-btns
+css	src/Todo/Assets/app.css	.history-table .row-btns .btn
+css	src/Todo/Assets/app.css	.history-table :is(th, td)
+css	src/Todo/Assets/app.css	.history-table :is(th, td):nth-child(2)
+css	src/Todo/Assets/app.css	.history-table td
+css	src/Todo/Assets/app.css	.history-table td:not(.row-btns)
+css	src/Todo/Assets/app.css	.holds-choice .mini
+css	src/Todo/Assets/app.css	.item-actions
+css	src/Todo/Assets/app.css	.item-actions .done-today
+css	src/Todo/Assets/app.css	.item-actions .done-today .btn
+css	src/Todo/Assets/app.css	.item-actions > .btn
+css	src/Todo/Assets/app.css	.item-bar
+css	src/Todo/Assets/app.css	.item-bar
+css	src/Todo/Assets/app.css	.item-bar .btn
+css	src/Todo/Assets/app.css	.item-bar .btn
+css	src/Todo/Assets/app.css	.item-bar > :first-child
+css	src/Todo/Assets/app.css	.item-bar > :first-child
+css	src/Todo/Assets/app.css	.item-fold > :not(summary)
+css	src/Todo/Assets/app.css	.item-fold > summary
+css	src/Todo/Assets/app.css	.item-fold > summary .k
+css	src/Todo/Assets/app.css	.item-fold > summary .v
+css	src/Todo/Assets/app.css	.item-fold > summary > .icon:last-child
+css	src/Todo/Assets/app.css	.item-fold > summary::-webkit-details-marker
+css	src/Todo/Assets/app.css	.item-fold[open] > summary > .icon:last-child
+css	src/Todo/Assets/app.css	.item-form
+css	src/Todo/Assets/app.css	.item-form .day-choice .mini
+css	src/Todo/Assets/app.css	.item-form .form-col
+css	src/Todo/Assets/app.css	.item-form .sheet-col:last-child > .when-list, .item-form .sheet-col:last-child > .when-project
+css	src/Todo/Assets/app.css	.item-form .when-list .textarea, .item-form .when-project .textarea
+css	src/Todo/Assets/app.css	.item-form .when-list > .field, .item-form .when-project > .field
+css	src/Todo/Assets/app.css	.item-form:has(input[name="comes"][value="once"]:checked) .when-rule, .item-form:has(input[name="comes"][value="once"]:checked) .when-weekdays, .item-form:has(input[name="comes"][value="after"]:checked) .when-weekdays, .item-form:has(input[name="comes"][value="every"]:checked) .when-weekdays, .item-form:has(input[name="comes"][value="weekdays"]:checked) .when-unit, .item-form:has(input[name="comes"]:not([value="once"]):checked) .when-once
+css	src/Todo/Assets/app.css	.item-form:has(input[name="comes"][value="weekdays"]:checked) .form-row
+css	src/Todo/Assets/app.css	.item-form:has(input[name="dayq"]:not([value="date"]):checked) .day-date
+css	src/Todo/Assets/app.css	.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore, .item-form:has(input[name="kind"]:not([value="list"]):checked) .when-list, .item-form:has(input[name="kind"]:not([value="project"]):checked) .when-project, .item-form:has(input[name="kind"][value="chore"]:checked) .when-notchore, .item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore-only
+css	src/Todo/Assets/app.css	.item-form:not(:has(input[name="kind"][value="chore"]:checked)) .when-rota
+css	src/Todo/Assets/app.css	.item-form:not(:has(select[name="who"] option[value="mine"]:checked)) .when-private
+css	src/Todo/Assets/app.css	.item-form:not(:has(select[name="who"] option[value="rota"]:checked)) .when-rota
+css	src/Todo/Assets/app.css	.item-grid
+css	src/Todo/Assets/app.css	.item-grid
+css	src/Todo/Assets/app.css	.item-head p
+css	src/Todo/Assets/app.css	.item-head p + p
+css	src/Todo/Assets/app.css	.item-left, .item-right
+css	src/Todo/Assets/app.css	.item-note
+css	src/Todo/Assets/app.css	.item-title
+css	src/Todo/Assets/app.css	.item-title
+css	src/Todo/Assets/app.css	.item-title .item-title-text
+css	src/Todo/Assets/app.css	.item-values
+css	src/Todo/Assets/app.css	.item-values dd
+css	src/Todo/Assets/app.css	.item-values dt
+css	src/Todo/Assets/app.css	.item-wrap
+css	src/Todo/Assets/app.css	.item-wrap
+css	src/Todo/Assets/app.css	.item-wrap
+css	src/Todo/Assets/app.css	.kind-choice .mini
+css	src/Todo/Assets/app.css	.kind-choice .mini .icon
+css	src/Todo/Assets/app.css	.kind-choice .mini > label > span
+css	src/Todo/Assets/app.css	.label-checks
+css	src/Todo/Assets/app.css	.label-checks
+css	src/Todo/Assets/app.css	.label-checks .cat-dot
+css	src/Todo/Assets/app.css	.label-checks .check
+css	src/Todo/Assets/app.css	.label-checks .check input
+css	src/Todo/Assets/app.css	.label-checks .check:has(input:checked)
+css	src/Todo/Assets/app.css	.label-checks .check:has(input:focus-visible)
+css	src/Todo/Assets/app.css	.label-chip
+css	src/Todo/Assets/app.css	.label-chips
+css	src/Todo/Assets/app.css	.late-text
+css	src/Todo/Assets/app.css	.line-list .row, .steps-table tr
+css	src/Todo/Assets/app.css	.line-list .row.done .line-title
+css	src/Todo/Assets/app.css	.lines-table
+css	src/Todo/Assets/app.css	.lines-table .line-title
+css	src/Todo/Assets/app.css	.lines-table .num
+css	src/Todo/Assets/app.css	.lines-table .row-btns
+css	src/Todo/Assets/app.css	.lines-table .row-btns .btn
+css	src/Todo/Assets/app.css	.lines-table .row-btns .btn:hover
+css	src/Todo/Assets/app.css	.lines-table .row-btns .btn:hover, .line-list .btn:hover
+css	src/Todo/Assets/app.css	.lines-table .row-btns > *
+css	src/Todo/Assets/app.css	.lines-table .step-done .line-title
+css	src/Todo/Assets/app.css	.lines-table .step-later
+css	src/Todo/Assets/app.css	.lines-table .step-next .line-title
+css	src/Todo/Assets/app.css	.lines-table .step-title
+css	src/Todo/Assets/app.css	.lines-table .step-title .tick-cell
+css	src/Todo/Assets/app.css	.lines-table .tick-button
+css	src/Todo/Assets/app.css	.lines-table .tick-button
+css	src/Todo/Assets/app.css	.lines-table .tick-button::after
+css	src/Todo/Assets/app.css	.lines-table tbody tr > td:first-child
+css	src/Todo/Assets/app.css	.lines-table tbody tr > td:last-child
+css	src/Todo/Assets/app.css	.lines-table tbody tr:nth-child(even) > td
+css	src/Todo/Assets/app.css	.lines-table td
+css	src/Todo/Assets/app.css	.lines-table td
+css	src/Todo/Assets/app.css	.lines-table td.row-btns > form
+css	src/Todo/Assets/app.css	.lines-table td:not(.step-title)
+css	src/Todo/Assets/app.css	.lines-table th
+css	src/Todo/Assets/app.css	.link-form:has(input[name="mode"][value="new"]:checked) .when-mine, .link-form:has(input[name="mode"][value="mine"]:checked) .when-new
+css	src/Todo/Assets/app.css	.page-head:has(+ .page .item-wrap) .page-title
+css	src/Todo/Assets/app.css	.person-list
+css	src/Todo/Assets/app.css	.person-row
+css	src/Todo/Assets/app.css	.person-row .person-name
+css	src/Todo/Assets/app.css	.person-row:nth-child(even)
+css	src/Todo/Assets/app.css	.plan-group
+css	src/Todo/Assets/app.css	.plan-group .form-trio
+css	src/Todo/Assets/app.css	.plan-switches
+css	src/Todo/Assets/app.css	.qa-card form
+css	src/Todo/Assets/app.css	.qa-card form .btn
+css	src/Todo/Assets/app.css	.qa-chips
+css	src/Todo/Assets/app.css	.qa-chips .chip
+css	src/Todo/Assets/app.css	.qa-chips .chip .icon
+css	src/Todo/Assets/app.css	.qa-chips:empty
+css	src/Todo/Assets/app.css	.qa-field
+css	src/Todo/Assets/app.css	.qa-input
+css	src/Todo/Assets/app.css	.qa-js .qa-input
+css	src/Todo/Assets/app.css	.qa-js .qa-input::placeholder
+css	src/Todo/Assets/app.css	.qa-mirror
+css	src/Todo/Assets/app.css	.qa-mirror .tok
+css	src/Todo/Assets/app.css	.remove-row
+css	src/Todo/Assets/app.css	.ring
+css	src/Todo/Assets/app.css	.ring .icon
+css	src/Todo/Assets/app.css	.ring.done
+css	src/Todo/Assets/app.css	.ring.p1
+css	src/Todo/Assets/app.css	.ring.p3
+css	src/Todo/Assets/app.css	.section-label
+css	src/Todo/Assets/app.css	.share-cell
+css	src/Todo/Assets/app.css	.share-cell .meter-row
+css	src/Todo/Assets/app.css	.shell-main:has(.item-title) .page-head > .page-actions
+css	src/Todo/Assets/app.css	.steps-table .row-btns .menu-wrap
+css	src/Todo/Assets/app.css	.steps-table :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5))
+css	src/Todo/Assets/app.css	.steps-wrap
+css	src/Todo/Assets/app.css	.t-explorer .cell-icon .avatar
+css	src/Todo/Assets/app.css	.t-explorer .table-bar .chip
+css	src/Todo/Assets/app.css	.t-explorer .table-bar .chip::after
+css	src/Todo/Assets/app.css	.t-explorer .table-bar .chips.swipe
+css	src/Todo/Assets/app.css	.t-explorer .table-bar .chips.swipe
+css	src/Todo/Assets/app.css	.t-explorer .table-bar .chips.swipe .chip
+css	src/Todo/Assets/app.css	.t-explorer .table-wrap
+css	src/Todo/Assets/app.css	.t-explorer .table-wrap
+css	src/Todo/Assets/app.css	.t-explorer .table.rich
+css	src/Todo/Assets/app.css	.t-explorer .table.rich
+css	src/Todo/Assets/app.css	.t-explorer .table.rich :is(th, td):not(.c-title, .c-sel)
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td ~ td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td.c-col
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td.c-col .late-text, .t-explorer .table.rich td.c-col .tm
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td.c-sel
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td.c-title
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td.c-title .t-text
+css	src/Todo/Assets/app.css	.t-explorer .table.rich td.c-title, .t-explorer .table.rich th.c-title
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th.c-title
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th.c-title
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th.c-title
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th:nth-child(2)
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th:nth-child(3)
+css	src/Todo/Assets/app.css	.t-explorer .table.rich th:nth-child(4)
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row > td:first-child, .t-explorer .table.rich tr.t-row > td:last-child
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row > td:first-child, .t-explorer .table.rich tr.t-row > td:last-child
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row:hover > td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row:is(.opened, .selected) > td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row:is(.opened, .selected) > td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row:nth-child(even) > td
+css	src/Todo/Assets/app.css	.t-explorer .table.rich tr.t-row:nth-child(even) > td
+css	src/Todo/Assets/app.css	.t-row.opened .tick-cell:target
+css	src/Todo/Assets/app.css	.table-bar-head
+css	src/Todo/Assets/app.css	.table.rich tr.t-row
+css	src/Todo/Assets/app.css	.table.rich tr.t-row .tick-cell
+css	src/Todo/Assets/app.css	.table.rich tr.t-row .tick-cell
+css	src/Todo/Assets/app.css	.table.rich tr.t-row .tick-cell:not(:has(.tick-sub:not(:empty)))
+css	src/Todo/Assets/app.css	.table.rich tr.t-row.opened
+css	src/Todo/Assets/app.css	.table.rich tr.t-row:last-child
+css	src/Todo/Assets/app.css	.tick-button
+css	src/Todo/Assets/app.css	.tick-button
+css	src/Todo/Assets/app.css	.tick-button .icon
+css	src/Todo/Assets/app.css	.tick-button .icon
+css	src/Todo/Assets/app.css	.tick-button.done::before
+css	src/Todo/Assets/app.css	.tick-button.static
+css	src/Todo/Assets/app.css	.tick-button.static::before
+css	src/Todo/Assets/app.css	.tick-button.static:not(.done) .icon
+css	src/Todo/Assets/app.css	.tick-button::after
+css	src/Todo/Assets/app.css	.tick-button::after
+css	src/Todo/Assets/app.css	.tick-button::after
+css	src/Todo/Assets/app.css	.tick-button::before
+css	src/Todo/Assets/app.css	.tick-button::before
+css	src/Todo/Assets/app.css	.tick-button:not(.done):hover::before
+css	src/Todo/Assets/app.css	.tick-cell
+css	src/Todo/Assets/app.css	.tick-cell
+css	src/Todo/Assets/app.css	.tick-cell.p1 .tick-button:not(.done)::before
+css	src/Todo/Assets/app.css	.tick-cell.p1 .tick-button:not(.done)::before
+css	src/Todo/Assets/app.css	.tick-cell.p3 .tick-button:not(.done)::before
+css	src/Todo/Assets/app.css	.tick-cell.p3 .tick-button:not(.done)::before
+css	src/Todo/Assets/app.css	.tick-cell:not(:has(.tick-sub:not(:empty)))
+css	src/Todo/Assets/app.css	.tick-cell:target
+css	src/Todo/Assets/app.css	.tick-cell:target .tick-title.done
+css	src/Todo/Assets/app.css	.tick-labels
+css	src/Todo/Assets/app.css	.tick-labels
+css	src/Todo/Assets/app.css	.tick-labels
+css	src/Todo/Assets/app.css	.tick-main
+css	src/Todo/Assets/app.css	.tick-main
+css	src/Todo/Assets/app.css	.tick-main:hover .tick-title
+css	src/Todo/Assets/app.css	.tick-origin
+css	src/Todo/Assets/app.css	.tick-origin .icon
+css	src/Todo/Assets/app.css	.tick-rule
+css	src/Todo/Assets/app.css	.tick-rule .icon
+css	src/Todo/Assets/app.css	.tick-sub
+css	src/Todo/Assets/app.css	.tick-sub
+css	src/Todo/Assets/app.css	.tick-sub .icon
+css	src/Todo/Assets/app.css	.tick-sub > span
+css	src/Todo/Assets/app.css	.tick-sub:empty
+css	src/Todo/Assets/app.css	.tick-title
+css	src/Todo/Assets/app.css	.tick-title
+css	src/Todo/Assets/app.css	.tick-title.done
+css	src/Todo/Assets/app.css	.tick-title.done:hover
+css	src/Todo/Assets/app.css	.tick-under
+css	src/Todo/Assets/app.css	.tick-under, .tick-rule
+css	src/Todo/Assets/app.css	.tm
+css	src/Todo/Assets/app.css	.today-grid
+css	src/Todo/Assets/app.css	.today-grid
+css	src/Todo/Assets/app.css	.today-groups
+css	src/Todo/Assets/app.css	.today-groups
+css	src/Todo/Assets/app.css	.today-groups .t-gname .late
+css	src/Todo/Assets/app.css	.today-groups .table.rich thead, .up-days .table.rich thead, .up-wrap .table.rich thead
+css	src/Todo/Assets/app.css	.today-main, .today-side
+css	src/Todo/Assets/app.css	.today-wrap
+css	src/Todo/Assets/app.css	.today-wrap.up-wrap:not(:has(.day-line))
+css	src/Todo/Assets/app.css	.weekday-checks
+css	src/Todo/Assets/app.css	.who
+css	src/Todo/Assets/app.css	.who .avatar
+css	src/Todo/Assets/app.css	.with-tip
+css	src/Todo/Assets/app.css	@container item (min-width: 900px)
+css	src/Todo/Assets/app.css	@container t-table (max-width: 639px)
+css	src/Todo/Assets/app.css	@container t-table (max-width: 639px)
+css	src/Todo/Assets/app.css	@container t-table (min-width: 640px)
+css	src/Todo/Assets/app.css	@container t-table (min-width: 640px)
+css	src/Todo/Assets/app.css	@container t-table (min-width: 640px)
+css	src/Todo/Assets/app.css	@container t-table (min-width: 640px) and (max-width: 699px)
+css	src/Todo/Assets/app.css	@container today (min-width: 1000px)
+css	src/Todo/Assets/app.css	@container today (min-width: 640px)
+css	src/Todo/Assets/app.css	@media (hover: hover)
+css	src/Todo/Assets/app.css	@media (max-width: 599px)
+css	src/Todo/Assets/app.css	@media (max-width: 599px)
+css	src/Todo/Assets/app.css	@media (max-width: 599px)
+css	src/Todo/Assets/app.css	@media (max-width: 599px)
+css	src/Todo/Assets/app.css	@media (max-width: 899.98px)
+css	src/Todo/Assets/app.css	@media (max-width: 899.98px)
+css	src/Todo/Assets/app.css	@media (max-width: 899px)
+css	src/Todo/Assets/app.css	@media (max-width: 899px)
+css	src/Todo/Assets/app.css	@media (max-width: 899px)
+css	src/Todo/Assets/app.css	@media (max-width: 899px)
+css	src/Todo/Assets/app.css	@media (min-width: 600px)
+css	src/Todo/Assets/app.css	@media (min-width: 760px)
+css	src/Todo/Assets/app.css	@media (min-width: 900px)
+css	src/Todo/Assets/app.css	@media (min-width: 900px)
+css	src/Todo/Assets/app.css	@media (min-width: 900px)
+css	src/Todo/Assets/app.css	@media (min-width: 900px)
+css	src/Todo/Assets/app.css	@media (pointer: coarse)
+css	src/Todo/Assets/app.css	@media (pointer: coarse), (max-width: 899px)
+css	src/Todo/Assets/app.css	@media not (pointer: coarse)
+css	src/Todo/Assets/app.css	@media not (pointer: coarse)
+css	src/Todo/Assets/app.css	b-table.t-explorer
+css	src/Todo/Assets/app.css	b-table:not([data-key="items"]) .table.rich :is(th, td):nth-child(3), b-table[data-key="items"] .table.rich :is(th, td):nth-child(4)
+css	src/Todo/Assets/app.css	b-table[data-key="items"] .table.rich th:nth-child(2)
+css	src/Todo/Assets/app.css	b-table[data-key="items"] .table.rich th:nth-child(3)
+css	src/Todo/Assets/app.css	b-table[data-key="items"] .table.rich th:nth-child(4)
+css	src/Todo/Assets/app.css	b-table[data-key="items"] .table.rich th:nth-child(5)
+css	src/Todo/Assets/app.css	b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act
+css	src/Todo/Assets/app.css	body, .shell-main, .today-wrap
+css	src/Todo/Assets/app.css	body:has(.add-bar) .action-bar.float-bar.in-head-wide
+css	src/Todo/Assets/app.css	body:has(b-table.selecting) .add-bar
+css	src/Todo/Pages/TodayPage.css	.up-folded
+css	src/Todo/Pages/TodayPage.css	.up-folded .icon, .up-folded svg
+css	src/Todo/Pages/TodayPage.css	.up-folded:hover
+css	src/Todo/Pages/UpcomingPage.css	.up-add
+css	src/Todo/Pages/UpcomingPage.css	.up-add .icon, .up-add svg
+css	src/Todo/Pages/UpcomingPage.css	.up-add:hover
+css	src/Todo/Pages/UpcomingPage.css	.up-dayh
+css	src/Todo/Pages/UpcomingPage.css	.up-dayh span
+css	src/Todo/Pages/UpcomingPage.css	.up-more

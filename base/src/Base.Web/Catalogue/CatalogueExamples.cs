@@ -47,7 +47,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Action bar", "The main step of a page or something that waits for a decision. On a phone it is folded into the pill (the first primary link is the plus, the other actions are in the three-dots menu), on a wide screen it floats at the bottom of the content (here it is held in its box).", typeof(ActionBar))]
+    [Example("Frame", "Action bar", "The page's actions, the same in every app (decision of 2026-12-14): a page adds an ActionBar and the frame writes it in the top bar, the page itself keeps nothing. The first primary action is the one main action (on a phone an icon beside the title, on a computer a button with its text in the page's head), every other action stands behind the three dots (a popover: it opens without script). Never more than the main action and the three dots on a phone. Nothing floats over the content. This page's own bar (the check mark and the three dots above) is the live example; here the bar is written in place, held in its box, as it looks where a page is outside the frame.", typeof(ActionBar))]
     private static IComponent ActionBarExample()
     {
         // show
@@ -57,13 +57,23 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Action pill", "The page's main actions as a round, soft pill at the bottom centre of the content (on a phone above the bar of places): ActionBar with Pill. Every action stands in it as it is, a button may send a form that stands elsewhere on the page (Button.FormId). SelectionForm and SelectionActions turn it into \"N selected, actions, clear\" while a check box of that form is ticked; without script the pill stays as it is. Here it is held in its box.", typeof(ActionBar))]
+    [Example("Frame", "Action bar with selection and save", "The same ActionBar with its two extras, which the frame also puts in the top bar. SelectionForm and SelectionActions (with Pill) turn the top bar into the selection bar while a check box of that form is ticked: clear, \"n selected\", the actions as icons (more than three: two and the three dots), on a computer the floating bar at the bottom. ShowOnChangeOf names a form whose Save and Cancel stand in the top bar once something in it has changed (without script they stay). A button may send a form that stands elsewhere on the page (Button.FormId). Here the bar is held in its box.", typeof(ActionBar))]
     private static IComponent ActionPillExample()
     {
         // show
         return new ActionBar(null, null,
             new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X },
             new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check }) { Pill = true };
+        // end
+    }
+
+    [Example("Frame", "Foot bar of a step flow", "The bar at the foot of a step flow (decision 768): the first action on the left (the way back), an optional text in the middle, the step's main action on the right. On a phone it is fixed above the tab pill, on a computer at the foot of the content, so the main button is never below long content; the frame leaves it where the page wrote it (it is no ActionBar, which the frame moves into the top bar), and a spacer lets the page's last line scroll clear of it. Here the bar is held in its box.", typeof(FootBar))]
+    private static IComponent FootBarExample()
+    {
+        // show
+        return new FootBar(new Text("Step 2 of 4"),
+            new LinkButton("/base/catalog", "catalog.btn.quiet", ButtonKind.Quiet) { IconName = Ic.X },
+            new LinkButton("/base/catalog", "catalog.btn.primary", ButtonKind.Primary) { IconName = Ic.Check });
         // end
     }
 
@@ -532,6 +542,24 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Messages", "Step card", "One step of a wizard: \"Step n of m\" on one line with what the step is called beside it and the bar under it (StepHeader), a title and the body (StepCard), and one end row that stays on one line at 375 px (StepEnd, the way back quiet at the left, the main action at the right). The first start of an app and the guided setup use this very card, so the numbers run on from step 1 to the last.", typeof(StepCard), typeof(StepHeader), typeof(StepEnd))]
+    private static IComponent StepCardExample()
+    {
+        // show
+        return new StepCard(new StepHeader(3, 7, "catalog.step.name"), "catalog.step.title", null,
+            new Muted("catalog.step.line"),
+            new StepEnd(new LinkButton("/", "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton("/", "common.next", ButtonKind.Primary) { IconName = Ic.Right }));
+        // end
+    }
+
+    [Example("Forms", "Time zone pick", "A select of the zones a person is likely to need, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
+    private static IComponent ZonePickExample()
+    {
+        // show
+        return new ZonePick("zone", FormState.Empty, "Europe/Berlin");
+        // end
+    }
+
     // ---- Dialogs ----
 
     [Example("Dialogs", "Dialog page", "A dialog is a page of its own address: head, body and foot. Delete stands bottom left, cancel and the main action bottom right; a button outside the form names it with FormId, and a secondary one may send the form to an address of its own (FormAction; the form's token travels with it). On a phone the foot is fixed (held here). A link to a dialog page marked Dialog = true (LinkButton, MenuItem.Link(dialog: true), TableSelection.Dialog) opens this card as a modal dialog over the page with script, and the form posts by fetch; without script it is a page (decision 483). Delete is a danger button set apart at the left of the one-row foot (decision 490). A dialog's form id is made unique by the host; prefer ids of your own.", typeof(DialogCard))]
@@ -604,7 +632,7 @@ internal static partial class CatalogueExamples
 
     // ---- Parts with script (step 5): script only where a view is live or the browser lacks a control; every one works without it ----
 
-    [Example("Parts with script", "Dropdown with search", "A real select that works without script. With script the base's own list takes the browser's place: a sheet on a phone, hanging at the button on a wide screen, a search field that filters as you type (Search), arrows, Enter, Escape and type-ahead. The select stays the value of the form and holds the same room.", typeof(FormSelect))]
+    [Example("Parts with script", "Dropdown with search", "A real select that works without script. A choice may carry a second line (Sub), a quiet tag (Badge) and a group (Group, shown as a header; search matches label and second line). With script the base's own list takes the browser's place: a sheet on a phone, hanging at the button on a wide screen, a search field that filters as you type (Search), arrows, Enter, Escape and type-ahead. The select stays the value of the form and holds the same room.", typeof(FormSelect))]
     private static IComponent DropdownExample()
     {
         // show
@@ -612,6 +640,14 @@ internal static partial class CatalogueExamples
         return new Form(Here,
             new FormSelect("month", "catalog.dd.month", FormState.Empty, months, start: "6") { Search = true }.Hint("catalog.dd.hint"),
             new FormSelect("view", "catalog.dd.view", FormState.Empty, [new("list", "catalog.field.list_view"), new("grid", "catalog.field.grid_view")], start: "list") { Dropdown = true },
+            // a second line (Sub), a quiet tag (Badge) and headers (Group, equal groups next to each other); without script it is the native select with optgroups and the label alone
+            new FormSelect("plan", "catalog.dd.plan", FormState.Empty,
+            [
+                new("free", "", Text: "Free", Sub: "One person, 3 projects", Group: "Personal"),
+                new("plus", "", Text: "Plus", Sub: "Unlimited projects", Badge: "Popular", Group: "Personal"),
+                new("team", "", Text: "Team", Sub: "Shared space, roles", Group: "Work"),
+                new("org", "", Text: "Organisation", Sub: "Single sign-on, audit log", Badge: "New", Group: "Work"),
+            ], start: "plus") { Search = true },
             new Button("common.save"));
         // end
     }
