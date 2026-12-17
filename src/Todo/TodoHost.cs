@@ -52,7 +52,7 @@ public static class TodoHost
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.person", SubKey: "settings.sub.calendar"),
             new("/settings/reminders", "nav.reminders", "bell", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.reminders"),
             new("/settings/away", "nav.away", "plane", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.away"),
-            new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.system", SubKey: "settings.sub.people"),
+            new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.system", SubKey: "todo.settings.sub.people"),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
         // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
