@@ -10,7 +10,7 @@ namespace Todo.Pages;
 /// session's token come first). The file is read here only as far as the cap allows, decoded as strict UTF-8 and handed to <see cref="SaveGoogleClientFile"/>, which parses it with strict limits. Nothing of the file is ever sent back:
 /// a failure leads to the card with a code that has a text. A step-up is not repeated for an upload (the file is not kept).
 /// </summary>
-[Page(GoogleProvider.ReturnPath + "/client", BasePermissions.Settings, PostOnly = true, MaxBody = 64 * 1024, ResumeOnStepUp = false)]
+[Page(GoogleProvider.ReturnPath + "/client", BasePermissions.Settings, PostOnly = true, MaxBody = 64 * 1024)]
 public sealed class GoogleClientUploadPage(SaveGoogleClientFile save) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;

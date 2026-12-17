@@ -137,7 +137,7 @@ internal sealed class CalendarError(string code) : IComponent
 }
 
 /// <summary>The upload of the file of calendar's export (the card of the import page): administrators only, JSON only, the cap of <see cref="CalendarFile.MaxBytes"/>, strict UTF-8. The file is checked and kept for the preview by <see cref="StageCalendarImport"/>; a failure leads back with a code that has a text.</summary>
-[Page("/settings/calendar/import/file", BasePermissions.Settings, PostOnly = true, MaxBody = CalendarFile.MaxBytes + 64 * 1024, ResumeOnStepUp = false)]
+[Page("/settings/calendar/import/file", BasePermissions.Settings, PostOnly = true, MaxBody = CalendarFile.MaxBytes + 64 * 1024)]
 public sealed class CalendarImportUploadPage(StageCalendarImport stage) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
