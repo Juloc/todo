@@ -20,15 +20,29 @@ public class GooglePagesTests
         $$$"""{"web":{"client_id":"{{{Id}}}","project_id":"p","client_secret":"{{{Secret}}}","redirect_uris":["{{{redirect}}}"],"auth_uri":"https://accounts.example.com/o"}}""";
 
     /// <summary>A multipart post as the page's file drop sends it: the session's token first, then the file.</summary>
-    private static async Task<HttpResponseMessage> UploadAsync(GoogleWorld w, (Guid Id, string Token) who, string fileName, string content, bool token = true, bool origin = true)
+    private static async Task<HttpResponseMessage> UploadAsync(GoogleWorld w, (Guid Id, string Token) who, string fileName, string content, bool token = true, bool origin = true, bool confirm = true)
     {
         var caller = await w.CallerOfAsync(who.Token);
         var body = new MultipartFormDataContent();
         if (token) body.Add(new StringContent(caller.FormToken), "_token");
+        if (confirm) body.Add(new StringContent("outside.client"), Base.Service.StepUpRule.ButtonField);     // the drop form writes it: its send button is the confirmation
         body.Add(new StringContent(content, Encoding.UTF8, "application/json"), "file", fileName);
         var req = new HttpRequestMessage(HttpMethod.Post, "/settings/google/client") { Content = body };
         req.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), false) + "=" + who.Token);
         if (origin) req.Headers.Add("Origin", "http://localhost");
+        return await w.Http.SendAsync(req);
+    }
+
+    /// <summary>The two values typed by hand, as the page's form posts them after "Really?" (the same text fields and the press's confirm field: a critical step runs only through a page's post, AUTH-15).</summary>
+    private static async Task<HttpResponseMessage> PostClientAsync(GoogleWorld w, (Guid Id, string Token) who, string clientId, string secret)
+    {
+        var caller = await w.CallerOfAsync(who.Token);
+        var req = new HttpRequestMessage(HttpMethod.Post, "/settings/google")
+        {
+            Content = new FormUrlEncodedContent([new("_token", caller.FormToken), new(Base.Service.StepUpRule.ButtonField, "outside.client"), new("do", "client"), new("client_id", clientId), new("client_secret", secret)])
+        };
+        req.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), false) + "=" + who.Token);
+        req.Headers.Add("Origin", "http://localhost");
         return await w.Http.SendAsync(req);
     }
 
@@ -83,6 +97,18 @@ public class GooglePagesTests
         var shown = await PageAsync(w, w.Anna, "/settings/google?google_error=" + code);
         Assert.Contains("notice danger", shown);
         Assert.DoesNotContain(content, shown);
+    }
+
+    [Fact]
+    public async Task An_upload_nobody_confirmed_asks_Really_and_stores_nothing()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var res = await UploadAsync(w, w.Anna, "client.json", Good(), confirm: false);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);                                                   // the question on the same page (AUTH-15), not a redirect
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
+        // the page's own drop form carries the confirmation, so a real upload is not asked twice
+        Assert.Contains("name=\"" + Base.Service.StepUpRule.ButtonField + "\"", await PageAsync(w, w.Anna));
     }
 
     [Fact]
@@ -216,11 +242,11 @@ public class GooglePagesTests
         Assert.True((await w.ConnectAsync(w.Anna, "acc-a", "L1")).Ok);
         var refresh = w.OAuth.Refresh.Keys.Single();
         // the same id with a new secret: nobody is disconnected
-        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-client", "standin-secret"))).Ok);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostClientAsync(w, w.Anna, "standin-client", "standin-secret")).StatusCode);
         Assert.Equal(1, await w.CountAsync("select count(*) from outside_accounts"));
         Assert.DoesNotContain(refresh, w.OAuth.Revoked);
         // another id: the old grant is revoked and the connection is gone
-        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClient>(), new GoogleClientInput("standin-other", "standin-secret"))).Ok);
+        Assert.Equal(HttpStatusCode.SeeOther, (await PostClientAsync(w, w.Anna, "standin-other", "standin-secret")).StatusCode);
         Assert.Contains(refresh, w.OAuth.Revoked);
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_accounts"));
         Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients where client_id = 'standin-other'"));

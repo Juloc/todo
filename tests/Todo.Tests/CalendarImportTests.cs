@@ -51,11 +51,15 @@ public class CalendarImportTests
 
     private static string Location(HttpResponseMessage r) => r.Headers.Location?.ToString() ?? "";
 
-    private static Task<HttpResponseMessage> RunAsync(World w, (Guid Id, string Token) who, string stage, params (Guid From, Guid? To)[] map)
+    /// <summary>The post of the import form: with the press of the "Really?" button (the confirm field and the session's token) unless <paramref name="confirmed"/> is false (AUTH-15).</summary>
+    private static async Task<HttpResponseMessage> RunAsync(World w, (Guid Id, string Token) who, string stage, params (Guid From, Guid? To)[] map) => await RunAsync(w, who, stage, true, map);
+
+    private static async Task<HttpResponseMessage> RunAsync(World w, (Guid Id, string Token) who, string stage, bool confirmed, params (Guid From, Guid? To)[] map)
     {
-        var fields = new List<(string, string)> { ("stage", stage), ("n", map.Length.ToString()) };
+        var fields = new List<(string, string)> { ("_token", await FormTokenAsync(w, who.Token)), ("stage", stage), ("n", map.Length.ToString()) };
+        if (confirmed) fields.Add((StepUpRule.ButtonField, "calendar.import"));
         for (var k = 0; k < map.Length; k++) { fields.Add(("from_" + k, map[k].From.ToString())); fields.Add(("to_" + k, map[k].To?.ToString() ?? "")); }
-        return w.Kit.PostAsync("/settings/calendar/import", who.Token, [.. fields]);
+        return await w.Kit.PostAsync("/settings/calendar/import", who.Token, [.. fields]);
     }
 
     private static async Task<string> StageAsync(World w, string file)
@@ -67,8 +71,6 @@ public class CalendarImportTests
     }
 
     private static async Task<long> CountAsync(World w, string sql, params object?[] args) => (long)(await w.Kit.SqlAsync(sql, args))!;
-
-    private static Task ConfirmAsync(World w) => w.Kit.SqlAsync("update sessions set confirmed_at = now()");
 
     // ---- the pages ----
 
@@ -82,7 +84,6 @@ public class CalendarImportTests
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Kit.Client.SendAsync(w.Kit.Get("/settings/calendar/import", w.Ben.Token))).StatusCode);
 
         var stage = await StageAsync(w, file);
-        await ConfirmAsync(w);
         Assert.Equal(HttpStatusCode.Forbidden, (await RunAsync(w, w.Ben, stage, (CalendarFileTests.Anna, w.Ben.Id))).StatusCode);
         Assert.Equal(0L, await CountAsync(w, "select count(*) from item"));
         // the settings page of a member shows the switch and not the import
@@ -143,17 +144,16 @@ public class CalendarImportTests
     // ---- the import ----
 
     [Fact]
-    public async Task The_import_asks_for_a_fresh_confirmation_first_and_changes_nothing_before_it()
+    public async Task The_import_asks_Really_first_on_the_same_page_and_changes_nothing_before_it()
     {
         await using var w = await StartAsync();
         var stage = await StageAsync(w, CalendarFileTests.Valid());
-        var refused = await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id));
-        Assert.Equal(HttpStatusCode.SeeOther, refused.StatusCode);
-        Assert.Contains("/confirm", Location(refused));
+        var refused = await RunAsync(w, w.Anna, stage, false, (CalendarFileTests.Anna, w.Anna.Id));
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);                                           // "Really?" on the same page (decision 762), nobody is asked to sign in again
+        Assert.DoesNotContain("/confirm", Location(refused));
         Assert.Equal(0L, await CountAsync(w, "select count(*) from item"));
-        Assert.Equal(1L, await CountAsync(w, "select count(*) from calendar_import"));          // the file waits for the confirmation
+        Assert.Equal(1L, await CountAsync(w, "select count(*) from calendar_import"));          // the file waits for the press
 
-        await ConfirmAsync(w);
         var done = await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id));
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
         Assert.Equal("/settings/calendar", Location(done));
@@ -166,7 +166,6 @@ public class CalendarImportTests
         await using var w = await StartAsync();
         await w.Kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'garden')", Guid.CreateVersion7(), w.Anna.Id);        // the same name, another case: used, not made again
         var stage = await StageAsync(w, CalendarFileTests.Valid());
-        await ConfirmAsync(w);
         Assert.Equal(HttpStatusCode.SeeOther, (await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id), (CalendarFileTests.Ben, w.Ben.Id))).StatusCode);
 
         Assert.Equal(3L, await CountAsync(w, "select count(*) from item"));                                                                  // the dropped one is left out
@@ -204,7 +203,6 @@ public class CalendarImportTests
     public async Task A_second_import_of_the_same_file_changes_nothing()
     {
         await using var w = await StartAsync();
-        await ConfirmAsync(w);
         var file = CalendarFileTests.Valid();
         await RunAsync(w, w.Anna, await StageAsync(w, file), (CalendarFileTests.Anna, w.Anna.Id), (CalendarFileTests.Ben, w.Ben.Id));
         var items = await CountAsync(w, "select count(*) from item");
@@ -228,7 +226,6 @@ public class CalendarImportTests
     {
         await using var w = await StartAsync();
         var stage = await StageAsync(w, CalendarFileTests.Valid());
-        await ConfirmAsync(w);
 
         // Ben's calendar person is skipped (no choice made): only Anna's two tasks come, and her one area
         Assert.Equal(HttpStatusCode.SeeOther, (await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id), (CalendarFileTests.Ben, null))).StatusCode);
@@ -253,7 +250,6 @@ public class CalendarImportTests
         await using var w = await StartAsync();
         var stage = await StageAsync(w, CalendarFileTests.Valid());
         await w.Kit.SqlAsync("update calendar_import set created_at = now() - interval '2 days'");
-        await ConfirmAsync(w);
         var run = await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id));
         Assert.Contains("error=calendar.stage_gone", Location(run));
         Assert.Equal(0L, await CountAsync(w, "select count(*) from item"));
@@ -269,7 +265,6 @@ public class CalendarImportTests
         await using var w = await StartAsync();
         var stage = await StageAsync(w, CalendarFileTests.Valid());
         await w.Kit.SqlAsync("insert into calendar_import (id, user_id, body, created_at) values ($1, $2, '{}', now() - interval '3 days')", Guid.NewGuid(), w.Ben.Id);
-        await ConfirmAsync(w);
         Assert.Equal(HttpStatusCode.SeeOther, (await RunAsync(w, w.Anna, stage, (CalendarFileTests.Anna, w.Anna.Id))).StatusCode);
         Assert.Equal(0L, await CountAsync(w, "select count(*) from calendar_import"));
         Assert.Equal(1L, await CountAsync(w, "select count(*) from plan_change where reset and seq = (select max(seq) from plan_change)"));          // the last row of the import: calendar reads everything again

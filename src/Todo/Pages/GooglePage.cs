@@ -177,7 +177,8 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
     private IComponent AdminCard()
     {
         var parts = new List<IComponent> { new El(Tag.H2, new T("google.admin.title")).Class("ct").Set(Attr.Id, "g-admin") };
-        var drop = new FileDrop(Path + "/client", "file") { Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send" };
+        var drop = new FileDrop(Path + "/client", "file") { Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send",
+            Hidden = [(StepUpRule.ButtonField, "outside.client")] };   // the send button is the confirmation (decision 465): a file cannot ride along a "Really?" question, which posts only text fields
         if (!_client.Present)
         {
             parts.Add(Tip.Alone("admin-tip", "google.admin.text"));
