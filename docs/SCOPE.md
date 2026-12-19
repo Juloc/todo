@@ -58,6 +58,10 @@ They come on top of the rulebook of the base (`docs/RULES.md`, `docs/CONTRACT.md
 6. **todo works alone:** without calendar, without JulOS, without the AI.
 7. **Nothing private in the repository:** no names of family members, no real tasks, chores or addresses, also not in tests and pictures.
 
+## After 1.0: as good as Todoist and Google Tasks
+
+The owner's order of 2026-12-19: To-Do does everything the two do, as well or better. The waves, what exists and what is missing: [PLAN-best-in-class.md](PLAN-best-in-class.md).
+
 ## Out of scope for 1.0
 
 Other task services (Todoist, Microsoft To Do, Apple Reminders), work or team projects, Kanban boards, time tracking, reminders by place, attachments (a task links to a note in `notes` instead), the area apps themselves (`renovate`, `pantry`, `wishlist`, `life` are projects of their own), rewards or points, accounts for children, more than one household per installation.
