@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Other apps: a new right "deliver" lets an app such as Mail put tasks into a person's Eingang (a mail sent again is the same task). It reads no task, reports nothing and does not need the calendar switch.
 - Settings, Google Tasks: "Connect again" also while connected. It renews Google's access for the same account and keeps every linked list, so nothing comes in twice. The question before disconnecting names Google Tasks (it showed "{name}") and points to "Connect again".
 - Uploading the Google client file in Settings, Google Tasks works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation.
 - Built on base 2.0.1-dev.64: no step asks you to sign in again.

@@ -55,8 +55,8 @@ public static class TodoHost
             new("/people", "people.title", "user", BasePermissions.People, Also: ["/invite"], SettingsGroup: "settings.group.system", SubKey: "todo.settings.sub.people"),
         ],
         // the hub's AI app may call the tools (Service/*.cs, Texts/tools.en.txt) as one person, once an administrator has connected it (Settings, Connections); the scope is the only wiring
-        // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9)
-        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools, PlanDoor.ConnectScope] },
+        // and calendar (another app of the family) may be connected with the scope "plan": it reads a person's open items and reports progress through the door /api/v1 (docs/ARCHITECTURE.md, section 9); "deliver" only makes tasks (mail)
+        Connect = new ConnectOptions { Scopes = [ConnectScope.Tools, PlanDoor.ConnectScope, PlanDoor.DeliverConnectScope] },
         Doors = [PlanDoor.Door],
         // reminders go through the base's outbox to the hub (CONTRACT-04, docs/ARCHITECTURE.md section 10); the hub keeps quiet hours, limits and each person's choice
         SendsHubMessages = true,

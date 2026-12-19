@@ -417,6 +417,7 @@ form.min_part_hint = Wenn der Kalender es zerteilen darf: das kürzeste Stück. 
 form.splittable_hint = Der Kalender darf es auf mehrere Zeiten verteilen.
 form.not_before_hint = Der früheste Tag, an dem der Kalender es einplanen darf. Leer: jeder Tag.
 connect.scope.plan = Die offenen Aufgaben der Personen lesen, die damit planen, und melden, was geplant und erledigt wurde (der Kalender)
+connect.scope.deliver = Neue Aufgaben in die Liste einer Person legen, ohne Aufgaben zu lesen (zum Beispiel aus einer Mail)
 calendar.title = Kalender
 calendar.sub = Lass den Kalender eine Zeit für deine Aufgaben finden.
 calendar.connected = Ein Kalender ist verbunden. Er plant die Aufgaben der Personen, die den Schalter angeschaltet haben.

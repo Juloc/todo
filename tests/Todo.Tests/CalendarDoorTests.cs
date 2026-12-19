@@ -621,6 +621,52 @@ public class CalendarDoorTests
         Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item where id = $1 and owner_id = $2", bens.Body.GetProperty("id").GetGuid(), w.Ben.Id));
     }
 
+    // ---- an app that only makes tasks (the scope "deliver", mail) ----
+
+    [Fact]
+    public async Task A_deliver_key_makes_tasks_for_every_person_of_the_hub_without_the_switch_and_opens_nothing_else()
+    {
+        await using var w = await StartAsync();
+        var mail = await KeyAsync(w.Kit, "deliver");
+        var annas = await TaskAsync(w.Kit, w.Anna.Id, "Anna's own");
+
+        // Cleo has the switch off: calendar's key cannot reach her, the mail's key can
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(w, new { sub = "sub-cleo", @ref = "m-1", title = "From calendar" })).Status);
+        var made = await SendAsync(w, new { sub = "sub-cleo", @ref = "mail-<a1@example.com>", title = "Answer the school", note = "from a mail" }, mail);
+        Assert.Equal(HttpStatusCode.OK, made.Status);
+        Assert.True(made.Body.GetProperty("created").GetBoolean());
+        var id = made.Body.GetProperty("id").GetGuid();
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item where id = $1 and owner_id = $2 and area_id is null and title = 'Answer the school' and state = 'open'", id, w.Cleo.Id));
+
+        // the same mail again is the same item
+        var again = await SendAsync(w, new { sub = "sub-cleo", @ref = "mail-<a1@example.com>", title = "Answer the school" }, mail);
+        Assert.Equal((HttpStatusCode.OK, id, false), (again.Status, again.Body.GetProperty("id").GetGuid(), again.Body.GetProperty("created").GetBoolean()));
+        // an unknown person is a plain 404 (Dora, a local account, has no sub to name)
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(w, new { sub = "sub-nobody", @ref = "m-2", title = "Nope" }, mail)).Status);
+
+        // nothing to read, nothing to report: the plannable read and progress stay calendar's
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsync(w, key: mail)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ProgressAsync(w, annas, "-", "sub-anna", "done", key: mail)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(w, HttpMethod.Put, $"/api/v1/items/{id}/-/progress", mail, new { sub = "sub-cleo", state = "done" })).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(w, HttpMethod.Get, "/api/v1/items", mail)).Status);
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from completion"));
+        Assert.Equal(2L, await CountAsync(w.Kit, "select count(*) from item"));
+    }
+
+    [Fact]
+    public async Task The_same_ref_from_two_apps_is_two_items_and_a_key_without_deliver_or_plan_cannot_send()
+    {
+        await using var w = await StartAsync();
+        var mail = await KeyAsync(w.Kit, "deliver");
+        var onlyTools = await KeyAsync(w.Kit, "tools");
+        var fromCalendar = await SendAsync(w, new { sub = "sub-anna", @ref = "same", title = "Calendar's" });
+        var fromMail = await SendAsync(w, new { sub = "sub-anna", @ref = "same", title = "Mail's" }, mail);
+        Assert.NotEqual(fromCalendar.Body.GetProperty("id").GetGuid(), fromMail.Body.GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(w, new { sub = "sub-anna", @ref = "x", title = "Tools" }, onlyTools)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(w, new { sub = "sub-anna", @ref = "x", title = "Wrong" }, "cak_not-a-key-at-all")).Status);
+        Assert.Equal(2L, await CountAsync(w.Kit, "select count(*) from item"));
+    }
+
     [Fact]
     public async Task A_sent_task_with_a_wrong_field_is_a_bad_request_that_names_the_field_and_writes_nothing()
     {

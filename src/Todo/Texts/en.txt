@@ -417,6 +417,7 @@ form.min_part_hint = When the calendar may cut it into pieces: the shortest piec
 form.splittable_hint = The calendar may spread it over several times.
 form.not_before_hint = The earliest day the calendar may plan it. Empty: any day.
 connect.scope.plan = Read the open items of the people who plan with it, and report what was planned and done (the calendar)
+connect.scope.deliver = Put new tasks into a person's list, without reading any task (from a mail, for example)
 calendar.title = Calendar
 calendar.sub = Let the calendar find a time for your items.
 calendar.connected = A calendar is connected. It plans the items of the people who turned the switch on.

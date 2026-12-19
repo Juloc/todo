@@ -14,21 +14,40 @@ namespace Todo.Services;
 /// The door calendar plans through (docs/ARCHITECTURE.md, section 9; SEC-07): <c>/api/v1</c>, open only to an app connected through the base's connect that holds the scope <see cref="Scope"/> ("plan"). The key is the base's own
 /// (<see cref="ConnectedApps"/>: wrong keys counted per address, a taken-back key stops at once), and the scope is declared once in <see cref="TodoHost"/> with its text for the consent page. The person is never the key's: every call
 /// names the hub's <c>sub</c> of the person it is about, and todo answers only for a person who signs in through the hub, is a person of the household and has switched "Plan my items in the calendar" on.
-/// A later app that delivers items through this door holds another scope and checks it in its own services; this door's check is the scope of calendar.
+/// Another app that only makes tasks (mail: a task from a mail) holds the scope <see cref="DeliverScope"/> ("deliver"): it opens <c>POST /api/v1/items</c> and nothing else, reads no item and needs no calendar switch of the person.
 /// </summary>
 public static class PlanDoor
 {
     public const string Scope = "plan";
+    public const string DeliverScope = "deliver";
     public const string Prefix = "/api/v1";
+    internal const string ItemsPath = Prefix + "/items";
 
     /// <summary>The scope calendar asks for, with the text of the consent page (<c>connect.scope.plan</c> in the app's texts).</summary>
     public static ConnectScope ConnectScope { get; } = new(Scope, "connect.scope.plan");
 
-    /// <summary>The door: a bearer key of a connected app with the scope. 16 KB is far more than any of its calls.</summary>
-    public static ApiDoor Door { get; } = new(Prefix, ctx => ctx.RequestServices.GetRequiredService<ConnectedApps>().PassAsync(ctx, Scope), 16 * 1024);
+    /// <summary>The scope of an app that only makes tasks (<c>connect.scope.deliver</c>).</summary>
+    public static ConnectScope DeliverConnectScope { get; } = new(DeliverScope, "connect.scope.deliver");
+
+    /// <summary>The door: a bearer key of a connected app with the scope; making a task (<c>POST /api/v1/items</c>) also opens to "deliver". 16 KB is far more than any of its calls.</summary>
+    public static ApiDoor Door { get; } = new(Prefix, PassAsync, 16 * 1024);
+
+    private static async ValueTask<bool> PassAsync(HttpContext ctx)
+    {
+        var apps = ctx.RequestServices.GetRequiredService<ConnectedApps>();
+        if (IsDelivery(ctx.Request) && await apps.PassAsync(ctx, DeliverScope)) return true;
+        return await apps.PassAsync(ctx, Scope);
+    }
+
+    /// <summary>The one call "deliver" opens: the exact path, never a route under it (progress is <c>PUT /api/v1/items/{id}/…</c>).</summary>
+    internal static bool IsDelivery(HttpRequest request) =>
+        HttpMethods.IsPost(request.Method) && string.Equals(request.Path.Value?.TrimEnd('/'), ItemsPath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The person a call is about: an active person of the household who signs in through the hub as <paramref name="sub"/> and has the switch on. Null: none of those (a local account, an unknown sub, a switch that is off).</summary>
     internal const string PlannerSql = "select u.id from users u join person_plan pl on pl.user_id = u.id where u.hub_sub = $1 and " + Family.Person;
+
+    /// <summary>The person a task is delivered to by an app with "deliver": an active person of the household who signs in through the hub as <paramref name="sub"/>; the calendar switch does not count here.</summary>
+    internal const string PersonSql = "select u.id from users u where u.hub_sub = $1 and " + Family.Person;
 }
 
 /// <param name="Since">The cursor of the last read, or none for a full read.</param>
@@ -285,7 +304,7 @@ public sealed record DeliverInput(string Sub, string Ref, string Title, string? 
 public sealed record Delivered(Guid Id, int Version, bool Created);
 
 /// <summary>
-/// A task sent from calendar into one person's list: <c>POST /api/v1/items</c> with <c>{sub, ref, title, dueOn?, dueTime?, minutes?, note?}</c>. The person is found like in <see cref="ReportProgress"/> (the hub's <c>sub</c>, a person of the household, the switch on),
+/// A task sent from calendar (or from another app with "deliver", such as mail) into one person's list: <c>POST /api/v1/items</c> with <c>{sub, ref, title, dueOn?, dueTime?, minutes?, note?}</c>. The person is found like in <see cref="ReportProgress"/> (the hub's <c>sub</c>, a person of the household, the switch on; for an app with "deliver" the switch does not count),
 /// but anything else is a plain 404: nothing says whether a person exists. The item is made by the one insert of items (<see cref="Items.InsertAsync"/>): private to that person, without an area, a one-off task, so it lands in the Eingang (and
 /// shows in the next read of plannable like any new item: the triggers log it). It is idempotent by (the calling app, <c>ref</c>): the row in <c>delivered</c> maps them to the item; a repeat answers the same item with <c>created: false</c> and changes nothing
 /// (a repeat for another person's <c>sub</c> is 409 <c>ref.taken</c>, so an item is never shown to anybody it was not made for). One transaction; two equal calls at once take the same advisory lock, so one makes the item and the other finds it.
@@ -324,7 +343,9 @@ public sealed class CreateFromCalendar(IHttpContextAccessor http) : Service<Deli
     {
         // the app as the door knows it: the key that passed the check (never a value of the body)
         if (http.HttpContext is not { } ctx || ConnectedApps.Current(ctx) is not { } app) return Error.Unauthorized();
-        var who = await c.Tx.QueryAsync(PlanDoor.PlannerSql, r => r.GetGuid(0), c.Ct, c.In.Sub);
+        // an app that holds "deliver" (mail) reaches every person of the hub; calendar with "plan" alone only a person with the switch on, as before
+        var sql = app.Scopes.Contains(PlanDoor.DeliverScope, StringComparer.Ordinal) ? PlanDoor.PersonSql : PlanDoor.PlannerSql;
+        var who = await c.Tx.QueryAsync(sql, r => r.GetGuid(0), c.Ct, c.In.Sub);
         if (who.Count == 0) return Error.NotFound();
         var person = who[0];
         var reference = c.In.Ref.Trim();
