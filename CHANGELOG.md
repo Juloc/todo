@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.7.5 (unreleased)
+
+- Uploading the Google client file in Settings, Google Tasks works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation.
+- Built on base 2.0.1-dev.64: no step asks you to sign in again.
+
 ## 0.7.4 (2026-12-14)
 
 - After you tick something off with the keyboard, the focus stays on that item even when it moves to "Done" (built on base 2.0.1-dev.10).
