@@ -621,6 +621,34 @@ public class CalendarDoorTests
         Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item where id = $1 and owner_id = $2", bens.Body.GetProperty("id").GetGuid(), w.Ben.Id));
     }
 
+    // ---- no door for mail: the scope "deliver" of 0.7.5-dev.3 is gone (the AI makes tasks from mails with todo_add_item) ----
+
+    [Fact]
+    public async Task A_key_that_still_holds_the_old_scope_deliver_opens_nothing_at_the_door()
+    {
+        await using var w = await StartAsync();
+        var old = await KeyAsync(w.Kit, "deliver");      // a row as 0.7.5-dev.3 could have left it
+        var annas = await TaskAsync(w.Kit, w.Anna.Id, "Anna's own");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(w, new { sub = "sub-anna", @ref = "mail-1", title = "From a mail" }, old)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(w, new { sub = "sub-cleo", @ref = "mail-2", title = "From a mail" }, old)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ReadAsync(w, key: old)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ProgressAsync(w, annas, "-", "sub-anna", "done", key: old)).Status);
+        Assert.Equal(1L, await CountAsync(w.Kit, "select count(*) from item"));
+        Assert.Equal(0L, await CountAsync(w.Kit, "select count(*) from delivered"));
+    }
+
+    [Fact]
+    public async Task The_connect_page_offers_plan_and_refuses_an_app_that_asks_for_deliver()
+    {
+        await using var w = await StartAsync();
+        static string Url(string want) => "/connect?app=Mail&return=https%3A%2F%2Fmail.example.com%2Fconnect%2Fback&want=" + want + "&state=probe1234567890abcdefghij&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+        var plan = await w.Kit.Client.SendAsync(w.Kit.Get(Url("plan"), w.Anna.Token));
+        Assert.Equal(HttpStatusCode.OK, plan.StatusCode);
+        var deliver = await w.Kit.Client.SendAsync(w.Kit.Get(Url("deliver"), w.Anna.Token));
+        Assert.Equal(HttpStatusCode.BadRequest, deliver.StatusCode);
+        Assert.DoesNotContain("without reading", await deliver.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task A_sent_task_with_a_wrong_field_is_a_bad_request_that_names_the_field_and_writes_nothing()
     {
