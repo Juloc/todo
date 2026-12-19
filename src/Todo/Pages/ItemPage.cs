@@ -5,6 +5,7 @@ using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
 using Todo.Services;
+using ItemHead = Todo.Components.ItemHead;   // base 2.0.1-dev.66 adds Base.Ui.ItemHead (wave 1); this page keeps its own
 
 namespace Todo.Pages;
 
