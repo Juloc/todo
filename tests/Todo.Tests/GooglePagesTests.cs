@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Base.Accounts;
 using Base.Service;
+using Base.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Todo.Google;
 
@@ -180,6 +181,54 @@ public class GooglePagesTests
         Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients"));
         Assert.Equal(HttpStatusCode.SeeOther, (await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "client_remove"))).StatusCode);
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
+    }
+
+    [Fact]
+    public async Task Connecting_again_with_the_same_account_keeps_the_lists_and_links_while_connected_and_after_needs_reconnect()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben", "Mine")).Ok);
+        var area = await w.LinkAsync(w.Ben, "Mine");
+        var item = await w.ItemAsync(w.Ben.Id, area, "Bread");
+        var list = (Guid)(await w.Kit.SqlAsync("select id from google_list where user_id = $1 and title = 'Mine'", w.Ben.Id))!;
+        await w.Kit.SqlAsync("insert into google_link (item_id, user_id, list_id, google_id, synced_hash) values ($1, $2, $3, 'task-1', 'h') on conflict do nothing", item, w.Ben.Id, list);
+        var links = await w.CountAsync("select count(*) from google_link where user_id = $1", w.Ben.Id);
+        Assert.True(links >= 1);
+
+        // connected: the card offers "Connect again" as a form to the base's connect door, next to sync and disconnect
+        var page = await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Ben.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("action=\"" + OutsidePaths.Connect(GoogleProvider.Name) + "\"", page);
+        Assert.Contains("Connect again", page);
+
+        // the same account while connected: nothing of Todo's goes
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben")).Ok);
+        Assert.Equal("connected", (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Status);
+        Assert.Equal(links, await w.CountAsync("select count(*) from google_link where user_id = $1", w.Ben.Id));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_list where user_id = $1 and area_id is not null", w.Ben.Id));
+
+        // the grant ran out (needs_reconnect), then the same account again: still nothing goes
+        await w.Kit.SqlAsync("update outside_accounts set state = 'needs_reconnect' where user_id = $1", w.Ben.Id);
+        Assert.Equal("needs_reconnect", (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Status);
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben")).Ok);
+        Assert.Equal("connected", (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Status);
+        Assert.Equal(links, await w.CountAsync("select count(*) from google_link where user_id = $1", w.Ben.Id));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_list where user_id = $1 and area_id is not null", w.Ben.Id));
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where id = $1", item));
+    }
+
+    [Fact]
+    public async Task The_disconnect_and_remove_questions_name_Google_Tasks_in_their_title()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        await UploadAsync(w, w.Anna, "client.json", Good());
+        foreach (var path in new[] { "/settings/google/disconnect", "/settings/google/remove" })
+        {
+            var html = await (await w.Http.SendAsync(w.Kit.Get(path, w.Anna.Token))).Content.ReadAsStringAsync();
+            Assert.DoesNotContain("{name}", html);
+            Assert.Contains("Google Tasks", html);
+        }
     }
 
     [Fact]

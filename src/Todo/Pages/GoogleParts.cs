@@ -97,7 +97,9 @@ internal sealed class Connection(GoogleCard card) : IComponent
         // Google was busy or could not be reached: the sync tries again by itself (the class of the last error is kept, never Google's own words)
         if (card.LastError is { Length: > 0 } && card.NextSyncAt is { } retry && retry > h.Context.Now)
             new Notice("", new T("google.busy"), new Text(" "), new T("google.busy_next"), new Text(" "), new AgoOf(retry)).Write(ref h);
+        // "connect again" while connected: a fresh grant for the SAME account keeps every list, link and pair (FinishGoogle: only another account drops them)
         GBits.Cluster(GBits.Post("sync", "google.sync", ButtonKind.Tonal, Ic.Refresh),
+            new Form(OutsidePaths.Connect(GoogleProvider.Name), new Button("google.again.go", ButtonKind.Quiet) { IconName = "cloud" }) { Layout = "" },
             new LinkButton(GoogleProvider.ReturnPath + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true }).Write(ref h);
     }
 }

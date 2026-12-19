@@ -52,7 +52,7 @@ public sealed class GoogleDisconnectPage : Page
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override void Define(PageBody page) =>
-        page.Title("google.disconnect_title").AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath)
+        page.TitleOf(GoogleProvider.ProductName).AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath)
         { IconName = "power", Fields = [("do", "disconnect")], TitleValues = [("name", GoogleProvider.ProductName)] });
 }
 
@@ -67,6 +67,6 @@ public sealed class GoogleRemovePage : Page
     }
 
     public override void Define(PageBody page) =>
-        page.Title("google.remove_title").AddDialog(new Confirm("google.remove_title", "google.remove_text", null, null, "google.remove", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath + "#g-admin")
+        page.TitleOf(GoogleProvider.ProductName).AddDialog(new Confirm("google.remove_title", "google.remove_text", null, null, "google.remove", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath + "#g-admin")
         { IconName = Ic.Trash, Fields = [("do", "client_remove")], TitleValues = [("name", GoogleProvider.ProductName)] });
 }
