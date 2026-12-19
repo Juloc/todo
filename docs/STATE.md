@@ -15,7 +15,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 ## Open
 
 - **Next step:** the release 0.7.4 waits for the owner's yes (everything since 0.7.3 is on dev, GitHub green). Open owner calls: Eingang shows a group head "Eingang 3" under the page title (one group, like Today), keep or drop; the marking of the words a capture line names (`Pages/QuickAdd.js`) as a base part. Not looked at in a browser yet: a 4xx answer with parts, no script, the AI weekly card (the seed has none), the real Calendar against `POST /api/v1/items`, the quick-add sheet with a phone keyboard.
-- **Plan after 1.0** (owner, 2026-12-19): [PLAN-best-in-class.md](PLAN-best-in-class.md), four waves to match Todoist and Google Tasks; nothing built yet, wave 1 is shown to him first, three questions for his evening round.
+- **Plan after 1.0** (owner, 2026-12-19): [PLAN-best-in-class.md](PLAN-best-in-class.md), wave 0 (Google as guided setup on base's wizard) and four waves to match Todoist and Google Tasks; nothing built yet, four questions for his evening round.
 - **Only on the old PC, not on GitHub:** walkthrough pictures (`~/.local/share/base-walkthrough/`), check logs (`~/.cache/base-check/`). Nothing else; no keys or accounts were set up for To-Do there.
 
 - **Slice E** (planned slot from Calendar, chip "im Kalender: Do. 14:00"): waits until Calendar plans To-Do items into blocks.

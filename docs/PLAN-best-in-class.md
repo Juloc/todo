@@ -11,9 +11,18 @@ The owner's order: To-Do should do everything the two do, as well or better: the
 | Inbox, Today, Upcoming, All with filters by kind, area, label | pages | saved views (wave 3.1) |
 | AI: a sentence becomes an item; steps for a big task; area and size proposed once; weekly card for what lies around | `Logic/Ai`, `Workers/Ai` | priority in the proposal; several tasks at once (wave 2.1) |
 | Push reminders through the hub | `Workers/Reminders`, `ReminderPage` | a time per item, tested on the phone (wave 4.1) |
-| Google Tasks both ways | `GOOGLE-SYNC.md` | live test with the owner's account, a visible sync state (wave 4.4) |
+| Google Tasks both ways | `GOOGLE-SYNC.md` | a guided setup (wave 0), a live test (wave 4.4) |
 | Calendar doors: `plannable`, `progress`, "send as task" | `Service/PlanDoor.cs` | slice E (wave 2.2) |
 | Fair rotation, away, repeat after the last done, history and numbers, private and household, bin with undo | core | none: these are what Todoist and Google lack |
+
+## Wave 0: Google import as a guided setup (first, the owner sets Google up now)
+
+base already has the shared wizard for every app (the guided setup, base decisions 796, 797, 802, 803) and the Google connection (decision 367). To-Do does not use the wizard yet: today the client upload and the connection are two bare settings pages. To-Do only declares steps; it builds no wizard of its own.
+
+1. **App step "Google einrichten"** (administrator, once). One screen per step at Google, each with its direct link and the exact values to copy (the redirect address comes from the site's address, with a copy button): project, Tasks API on, consent screen, web client. Then drop the client file. Done when the client is stored.
+2. **Person step "Google Tasks verbinden"** (each person, may skip). Connect, pick the Google lists, see a preview ("23 Aufgaben aus 'Einkauf' kommen in den Bereich 'Haushalt'"), then import with one tap. Done when the first sync has run.
+3. **Afterwards:** the settings page shows the sync state in words (last run, what failed, one button to fix it).
+4. **For all apps (base and JulOS, question for the owner):** one Google client for the whole JulOS, set up once, used by To-Do, Calendar and the others, so the steps at Google are done only once.
 
 ## Wave 1: speed (priority 1)
 
@@ -43,12 +52,14 @@ The owner's order: To-Do should do everything the two do, as well or better: the
 1. **Reminders that come.** A time per item ("um 14:00", "30 min vorher"); push through the hub, and the base's Web Push when To-Do runs alone. Tested on the owner's phone.
 2. **Quick access on the phone.** App shortcuts in the web app manifest ("Neue Aufgabe", "Heute"); the JulOS Today widget. A real home-screen widget is not possible for a web app; check again only with a native shell.
 3. **Offline.** Today and the open items readable without a network; ticks and new items wait in a queue and are sent later. A base part (service worker and outbox, base has `pwa.js`), so every app gets it.
-4. **Google sync stable.** A sync state on the settings page (last run, errors in words), a live test with the owner's account, and the tests for every case in `GOOGLE-SYNC.md` section 2.
+4. **Google sync stable.** A live test with the owner's account and the tests for every case in `GOOGLE-SYNC.md` section 2 (the sync state is wave 0.3).
 
 ## Order and dependencies
 
 | Wave | Built in | Waits for |
 |---|---|---|
+| 0.1–0.3 | To-Do (declares steps on base's guided setup) | nothing |
+| 0.4 | base + JulOS | owner's yes, base chief, JulOS chief |
 | 1.1, 1.2, 1.5, 1.6 | To-Do | nothing |
 | 1.3, 1.4 | base + JulOS | base chief, JulOS chief |
 | 2.1 | To-Do + AI gateway | AI chat: speech to text |
@@ -58,10 +69,11 @@ The owner's order: To-Do should do everything the two do, as well or better: the
 | 4.1, 4.4 | To-Do | nothing |
 | 4.2, 4.3 | base | base chief |
 
-Start with wave 1 in To-Do (1.1, 1.2, 1.5) while base takes 1.3, 1.4 and 4.3 in parallel.
+Start with wave 0, then wave 1 in To-Do (1.1, 1.2, 1.5) while base takes 1.3, 1.4 and 4.3 in parallel.
 
 ## Questions for the owner's evening round
 
 1. Four things were decided "not in 1.0" on 2026-11-27: Kanban board, reminders by place, attachments, comments. Keep them out? Recommendation: keep out; a note in `notes` replaces attachments and comments.
 2. Sections inside a project (Todoist has them)? Recommendation: no; steps and labels are enough.
 3. Do date and deadline both (wave 3.3)? Recommendation: yes, like Todoist since 2024.
+4. One Google client for all apps, set up once in JulOS (wave 0.4)? Recommendation: yes; the steps at Google are the one hand job that cannot be automated, so do them only once.
