@@ -21,8 +21,12 @@ base already has the shared wizard for every app (the guided setup, base decisio
 
 1. **(built)** **App step "Google einrichten"** (administrator, once). One screen per step at Google, each with its direct link and the exact values to copy (the redirect address comes from the site's address, with a copy button): project, Tasks API on, consent screen, web client. Then drop the client file. Done when the client is stored.
 2. **(built, without the preview and the one-tap import)** **Person step "Google Tasks verbinden"** (each person, may skip). Connect, pick the Google lists, see a preview ("23 Aufgaben aus 'Einkauf' kommen in den Bereich 'Haushalt'"), then import with one tap. Done when the first sync has run.
-3. **Afterwards:** the settings page shows the sync state in words (last run, what failed, one button to fix it).
-4. **For all apps (base and JulOS, question for the owner):** one Google client for the whole JulOS, set up once, used by To-Do, Calendar and the others, so the steps at Google are done only once.
+3. **(was there already)** **Afterwards:** the settings page shows the sync state in words (last run, what failed, one button to fix it).
+4. **For all apps (decided 2026-12-20: yes, with every app usable alone):** the Google client may be kept once, centrally in JulOS, but every app stays complete on its own (alone in Docker, in MatOS, without any hub):
+   - **base:** the guide page of 0.1 becomes a base part for any outside provider (steps with direct links, the app's own return address to copy, the file drop, the guided-setup step), so Calendar and the others use it and do not copy it (C-14). The per-app setup stays the first-class path.
+   - **base:** an app that is linked to a JulOS hub may take the client from the hub (a hub right, fetched over the hub link, kept sealed) as an optional shortcut; a client the app has itself always wins, and without a hub nothing changes.
+   - **JulOS:** one Google page with the same guide; it keeps the one client, lists every linked app's return address to paste into the one web client at Google, and hands the client to the apps that hold the right.
+   - **To-Do:** uses the base part instead of its own page, and the hub's client only when it has none of its own.
 
 ## Wave 1: speed (priority 1)
 
@@ -59,7 +63,7 @@ base already has the shared wizard for every app (the guided setup, base decisio
 | Wave | Built in | Waits for |
 |---|---|---|
 | 0.1–0.3 | To-Do (declares steps on base's guided setup) | nothing |
-| 0.4 | base + JulOS | owner's yes, base chief, JulOS chief |
+| 0.4 | base + JulOS | base chief, JulOS chief (owner's yes 2026-12-20) |
 | 1.1, 1.2, 1.5, 1.6 | To-Do | nothing |
 | 1.3, 1.4 | base + JulOS | base chief, JulOS chief |
 | 2.1 | To-Do + AI gateway | AI chat: speech to text |
@@ -76,4 +80,4 @@ Start with wave 0, then wave 1 in To-Do (1.1, 1.2, 1.5) while base takes 1.3, 1.
 1. Four things were decided "not in 1.0" on 2026-11-27: Kanban board, reminders by place, attachments, comments. Keep them out? Recommendation: keep out; a note in `notes` replaces attachments and comments.
 2. Sections inside a project (Todoist has them)? Recommendation: no; steps and labels are enough.
 3. Do date and deadline both (wave 3.3)? Recommendation: yes, like Todoist since 2024.
-4. One Google client for all apps, set up once in JulOS (wave 0.4)? Recommendation: yes; the steps at Google are the one hand job that cannot be automated, so do them only once.
+4. One Google client for all apps, set up once in JulOS (wave 0.4)? Decided 2026-12-20: yes, as an optional shortcut; each app keeps its own guided setup.
