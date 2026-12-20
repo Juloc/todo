@@ -159,7 +159,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
 
     private IComponent LinkCard(GoogleListView list)
     {
-        var fields = new List<IComponent> { new HiddenField("do", "link"), new HiddenField("list", list.Id.ToString("D")), new El(Tag.P, new Text(list.Title)).Class("rn") };
+        var fields = new List<IComponent> { new HiddenField("do", "link"), new HiddenField("list", list.Id.ToString("D")), new El(Tag.P, new Text(list.Title)) };
         if (_own.Length > 0) fields.Add(new FormSegmented("mode", "google.link.area", Form, [new("new", "google.link.new"), new("mine", "google.link.mine")], "new"));
         fields.Add(new El(Tag.Div, new FormControl("new_name", "google.link.name", Form, maxLength: 60, start: list.Title)).Class("when-new"));
         if (_own.Length > 0)
@@ -170,13 +170,12 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         }
         fields.Add(Tip.Alone("link-tip", "google.link.hint"));
         fields.Add(new El(Tag.Div, new Button("google.link.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton(Path, "common.cancel", ButtonKind.Quiet)).Class("cluster"));
-        return new El(Tag.Section, new El(Tag.H2, new T("google.link.title")).Class("ct").Set(Attr.Id, "g-link"),
-            new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack link-form" }).Class("card").Class("pad").Class("stack");
+        return new Card("google.link.title", new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack link-form" }) { Id = "g-link" };
     }
 
     private IComponent AdminCard()
     {
-        var parts = new List<IComponent> { new El(Tag.H2, new T("google.admin.title")).Class("ct").Set(Attr.Id, "g-admin") };
+        var parts = new List<IComponent>();
         var drop = new FileDrop(Path + "/client", "file") { Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send",
             Hidden = [(StepUpRule.ButtonField, "outside.client")] };   // the send button is the confirmation (decision 465): a file cannot ride along a "Really?" question, which posts only text fields
         if (!_client.Present)
@@ -200,6 +199,6 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
                 Tip.Beside(new FormControl("client_secret", "google.client_secret", Form, ControlKind.Password, maxLength: 200).Required().Hints("off").NoEcho(), "secret-tip", "google.client_secret_hint"),
                 new El(Tag.Div, new Button("google.save", ButtonKind.Tonal) { IconName = Ic.Check }).Class("cluster")) { Id = "client-form" }).Class("stack"));
         parts.Add(new RowList(new Base.Ui.ListRow(null, new T("google.callback"), new Text(_callback))));
-        return new El(Tag.Section, [.. parts]).Class("card").Class("pad").Class("stack");
+        return new Card("google.admin.title", [.. parts]) { Id = "g-admin" };
     }
 }
