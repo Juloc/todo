@@ -19,8 +19,8 @@ The owner's order: To-Do should do everything the two do, as well or better: the
 
 base already has the shared wizard for every app (the guided setup, base decisions 796, 797, 802, 803) and the Google connection (decision 367). To-Do does not use the wizard yet: today the client upload and the connection are two bare settings pages. To-Do only declares steps; it builds no wizard of its own.
 
-1. **App step "Google einrichten"** (administrator, once). One screen per step at Google, each with its direct link and the exact values to copy (the redirect address comes from the site's address, with a copy button): project, Tasks API on, consent screen, web client. Then drop the client file. Done when the client is stored.
-2. **Person step "Google Tasks verbinden"** (each person, may skip). Connect, pick the Google lists, see a preview ("23 Aufgaben aus 'Einkauf' kommen in den Bereich 'Haushalt'"), then import with one tap. Done when the first sync has run.
+1. **(built)** **App step "Google einrichten"** (administrator, once). One screen per step at Google, each with its direct link and the exact values to copy (the redirect address comes from the site's address, with a copy button): project, Tasks API on, consent screen, web client. Then drop the client file. Done when the client is stored.
+2. **(built, without the preview and the one-tap import)** **Person step "Google Tasks verbinden"** (each person, may skip). Connect, pick the Google lists, see a preview ("23 Aufgaben aus 'Einkauf' kommen in den Bereich 'Haushalt'"), then import with one tap. Done when the first sync has run.
 3. **Afterwards:** the settings page shows the sync state in words (last run, what failed, one button to fix it).
 4. **For all apps (base and JulOS, question for the owner):** one Google client for the whole JulOS, set up once, used by To-Do, Calendar and the others, so the steps at Google are done only once.
 
