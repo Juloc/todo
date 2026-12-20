@@ -291,9 +291,9 @@ css	src/Todo/Assets/app.css	.cell-icon
 css	src/Todo/Assets/app.css	.cell-icon .icon
 css	src/Todo/Assets/app.css	.comes-choice .mini
 css	src/Todo/Assets/app.css	.comes-choice .mini
-css	src/Todo/Assets/app.css	.comes-choice .mini .thumb, .holds-choice .mini .thumb
-css	src/Todo/Assets/app.css	.comes-choice .mini > label > input:checked + span, .holds-choice .mini > label > input:checked + span
-css	src/Todo/Assets/app.css	.comes-choice .mini > label > span, .holds-choice .mini > label > span
+css	src/Todo/Assets/app.css	.comes-choice .mini .thumb
+css	src/Todo/Assets/app.css	.comes-choice .mini > label > input:checked + span
+css	src/Todo/Assets/app.css	.comes-choice .mini > label > span
 css	src/Todo/Assets/app.css	.day-choice .mini
 css	src/Todo/Assets/app.css	.day-choice .mini .thumb
 css	src/Todo/Assets/app.css	.day-choice .mini .thumb
@@ -315,14 +315,12 @@ css	src/Todo/Assets/app.css	.facts-i dd
 css	src/Todo/Assets/app.css	.facts-i dt
 css	src/Todo/Assets/app.css	.form-more > summary
 css	src/Todo/Assets/app.css	.form-more[open] > summary
-css	src/Todo/Assets/app.css	.form-pair
-css	src/Todo/Assets/app.css	.form-pair, .form-trio
 css	src/Todo/Assets/app.css	.form-row
+css	src/Todo/Assets/app.css	.form-trio
 css	src/Todo/Assets/app.css	.form-trio
 css	src/Todo/Assets/app.css	.history
 css	src/Todo/Assets/app.css	.history li
 css	src/Todo/Assets/app.css	.history li:nth-child(even)
-css	src/Todo/Assets/app.css	.history-main
 css	src/Todo/Assets/app.css	.history-table
 css	src/Todo/Assets/app.css	.history-table .row-btns
 css	src/Todo/Assets/app.css	.history-table .row-btns .btn
@@ -330,10 +328,7 @@ css	src/Todo/Assets/app.css	.history-table :is(th, td)
 css	src/Todo/Assets/app.css	.history-table :is(th, td):nth-child(2)
 css	src/Todo/Assets/app.css	.history-table td
 css	src/Todo/Assets/app.css	.history-table td:not(.row-btns)
-css	src/Todo/Assets/app.css	.holds-choice .mini
 css	src/Todo/Assets/app.css	.item-actions
-css	src/Todo/Assets/app.css	.item-actions .done-today
-css	src/Todo/Assets/app.css	.item-actions .done-today .btn
 css	src/Todo/Assets/app.css	.item-actions > .btn
 css	src/Todo/Assets/app.css	.item-bar
 css	src/Todo/Assets/app.css	.item-bar
@@ -357,7 +352,7 @@ css	src/Todo/Assets/app.css	.item-form .when-list > .field, .item-form .when-pro
 css	src/Todo/Assets/app.css	.item-form:has(input[name="comes"][value="once"]:checked) .when-rule, .item-form:has(input[name="comes"][value="once"]:checked) .when-weekdays, .item-form:has(input[name="comes"][value="after"]:checked) .when-weekdays, .item-form:has(input[name="comes"][value="every"]:checked) .when-weekdays, .item-form:has(input[name="comes"][value="weekdays"]:checked) .when-unit, .item-form:has(input[name="comes"]:not([value="once"]):checked) .when-once
 css	src/Todo/Assets/app.css	.item-form:has(input[name="comes"][value="weekdays"]:checked) .form-row
 css	src/Todo/Assets/app.css	.item-form:has(input[name="dayq"]:not([value="date"]):checked) .day-date
-css	src/Todo/Assets/app.css	.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore, .item-form:has(input[name="kind"]:not([value="list"]):checked) .when-list, .item-form:has(input[name="kind"]:not([value="project"]):checked) .when-project, .item-form:has(input[name="kind"][value="chore"]:checked) .when-notchore, .item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore-only
+css	src/Todo/Assets/app.css	.item-form:has(input[name="kind"]:not([value="chore"]):checked) .when-chore, .item-form:has(input[name="kind"]:not([value="list"]):checked) .when-list, .item-form:has(input[name="kind"]:not([value="project"]):checked) .when-project, .item-form:has(input[name="kind"][value="chore"]:checked) .when-notchore
 css	src/Todo/Assets/app.css	.item-form:not(:has(input[name="kind"][value="chore"]:checked)) .when-rota
 css	src/Todo/Assets/app.css	.item-form:not(:has(select[name="who"] option[value="mine"]:checked)) .when-private
 css	src/Todo/Assets/app.css	.item-form:not(:has(select[name="who"] option[value="rota"]:checked)) .when-rota
@@ -370,9 +365,6 @@ css	src/Todo/Assets/app.css	.item-note
 css	src/Todo/Assets/app.css	.item-title
 css	src/Todo/Assets/app.css	.item-title
 css	src/Todo/Assets/app.css	.item-title .item-title-text
-css	src/Todo/Assets/app.css	.item-values
-css	src/Todo/Assets/app.css	.item-values dd
-css	src/Todo/Assets/app.css	.item-values dt
 css	src/Todo/Assets/app.css	.item-wrap
 css	src/Todo/Assets/app.css	.item-wrap
 css	src/Todo/Assets/app.css	.item-wrap
@@ -436,7 +428,6 @@ css	src/Todo/Assets/app.css	.qa-js .qa-input
 css	src/Todo/Assets/app.css	.qa-js .qa-input::placeholder
 css	src/Todo/Assets/app.css	.qa-mirror
 css	src/Todo/Assets/app.css	.qa-mirror .tok
-css	src/Todo/Assets/app.css	.remove-row
 css	src/Todo/Assets/app.css	.ring
 css	src/Todo/Assets/app.css	.ring .icon
 css	src/Todo/Assets/app.css	.ring.done
