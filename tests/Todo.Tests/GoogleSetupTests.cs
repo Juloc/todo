@@ -94,6 +94,10 @@ public class GoogleSetupTests
         // opened from the setup, the drop keeps the key
         var framed = await (await w.Http.SendAsync(w.Kit.Get("/settings/google/setup?setup=google", w.Anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("from=guide&amp;setup=google", framed);
+        // and its own "Skip" posts the frame's skip of this step (the frame shows none for a step with a form); without the setup there is none
+        Assert.Contains("action=\"/setup/steps\"", framed);
+        Assert.Contains("name=\"do\" value=\"skip\"", framed);
+        Assert.DoesNotContain("value=\"skip\"", html);
         // the card's own page offers the guide while there is no client
         Assert.Contains("href=\"/settings/google/setup\"", await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Anna.Token))).Content.ReadAsStringAsync());
     }

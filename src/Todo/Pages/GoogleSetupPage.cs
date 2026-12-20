@@ -51,6 +51,9 @@ public sealed class GoogleSetupPage(ReadGoogleClient readClient) : Page
         page.Add(GBits.Section("gs-5", "gsetup.s5.title", P("gsetup.s5.text"),
             new FileDrop(action, "file") { Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send",
                 Hidden = [(StepUpRule.ButtonField, "outside.client")] }));      // as the card's drop: the send button is the confirmation (decision 465)
+        // opened by the guided setup: a step with its own form brings its own "Später" (the frame shows none for it); it is the frame's skip, so Google stays optional
+        if (_step is not null)
+            page.Add(new Form(SetupFrame.Address, new HiddenField("key", _step), new HiddenField("do", "skip"), new Button("guided.skip", ButtonKind.Quiet) { IconName = Ic.Clock }) { Layout = "cluster" });
     }
 
     private static IComponent P(string key) => new El(Tag.P, new T(key));
