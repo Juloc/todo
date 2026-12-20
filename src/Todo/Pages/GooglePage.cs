@@ -182,6 +182,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         if (!_client.Present)
         {
             parts.Add(Tip.Alone("admin-tip", "google.admin.text"));
+            parts.Add(GBits.Cluster(new LinkButton(GoogleSetup.GuidePath, "google.guide", ButtonKind.Tonal)));
             parts.Add(drop);
         }
         else

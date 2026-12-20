@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Ui;
+using Base.Web;
 using Todo.Google;
 
 namespace Todo.Pages;
@@ -17,15 +18,20 @@ public sealed class GoogleClientUploadPage(SaveGoogleClientFile save) : Page
 
     public override void Define(PageBody page) { }
 
-    private static PageResult Back(string code) => PageResult.Redirect(GoogleProvider.ReturnPath + "?google_error=" + code + "#g-admin");
+    /// <summary>Where a refusal leads: the card (as ever), or the guide page when the upload came from it (<c>?from=guide</c>, with the step's key when the guide was opened by the guided setup).</summary>
+    private static PageResult Back(PageContext c, string code) =>
+        FromGuide(c) ? PageResult.Redirect(GoogleSetup.GuidePath + "?google_error=" + code + (SetupFrame.From(c) is { } key ? "&" + SetupFrame.Param + "=" + Uri.EscapeDataString(key) : ""))
+            : PageResult.Redirect(GoogleProvider.ReturnPath + "?google_error=" + code + "#g-admin");
+
+    private static bool FromGuide(PageContext c) => c.Query("from") == "guide";
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var files = c.Request.Form.Files;
-        if (files.Count != 1 || files[0].Length == 0) return Back("google.file_missing");
+        if (files.Count != 1 || files[0].Length == 0) return Back(c, "google.file_missing");
         var file = files[0];
-        if (ClientFile.RefuseName(file.FileName) is { } type) return Back(type);
-        if (file.Length > ClientFile.MaxBytes) return Back("google.file_too_big");
+        if (ClientFile.RefuseName(file.FileName) is { } type) return Back(c, type);
+        if (file.Length > ClientFile.MaxBytes) return Back(c, "google.file_too_big");
 
         string text;
         try
@@ -34,14 +40,18 @@ public sealed class GoogleClientUploadPage(SaveGoogleClientFile save) : Page
             var buffer = new byte[ClientFile.MaxBytes + 1];
             var n = 0;
             while (n < buffer.Length && await stream.ReadAsync(buffer.AsMemory(n), c.Ct) is > 0 and var got) n += got;
-            if (n > ClientFile.MaxBytes) return Back("google.file_too_big");
+            if (n > ClientFile.MaxBytes) return Back(c, "google.file_too_big");
             text = new System.Text.UTF8Encoding(false, throwOnInvalidBytes: true).GetString(buffer, 0, n);
         }
-        catch (System.Text.DecoderFallbackException) { return Back("google.file_json"); }
+        catch (System.Text.DecoderFallbackException) { return Back(c, "google.file_json"); }
 
         var result = await c.Run(save, new ClientFileInput(file.FileName, text));
-        if (result.Ok) return PageResult.Redirect(GoogleProvider.ReturnPath + "#g-admin", "hint.google_client_saved");
-        return Back(GooglePage.Known(result.Error!.Code) ? result.Error.Code : "other");
+        if (result.Ok)
+        {
+            if (FromGuide(c) && SetupFrame.From(c) is { } step) return PageResult.Redirect(SetupFrame.AfterStep(step));
+            return PageResult.Redirect(GoogleProvider.ReturnPath + "#g-admin", "hint.google_client_saved");
+        }
+        return Back(c, GooglePage.Known(result.Error!.Code) ? result.Error.Code : "other");
     }
 }
 

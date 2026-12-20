@@ -64,6 +64,8 @@ public static class TodoHost
         Widgets = [new("today", new Localized("Due today", "Heute fällig"), [WidgetSize.Small, WidgetSize.Wide, WidgetSize.Large], Pages.TodayWidget.Address, "items.read")],
         // Google Tasks: the base connects a person's Google account (the doors /outside/google/connect and /callback, the sealed tokens, the revoke queue); the sync keeps only its own columns (docs/GOOGLE-SYNC.md)
         Outside = new OutsideOptions([GoogleProvider.Of(google)]),
+        // the guided setup (base decisions 796, 797): the administrator sets Google up with the guide page, each person connects (Integrations/Google/GoogleSetup.cs)
+        Setup = GoogleSetup.Steps,
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
