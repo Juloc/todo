@@ -276,7 +276,7 @@ internal static class ItemForm
         };
         if (!foreign && others.Count > 0) more.Add(new El(Tag.Div, new CheckList("share", "form.share", state, [.. others]), new HiddenField("shared", "1")).Class("when-private"));      // C03: sharing only in "More", only for a private item
         more.Add(new El(Tag.Div,
-            new El(Tag.P, new T("form.planning")).Class("section-label"),
+            new El(Tag.P, new T("form.planning")).Class("section-title"),
             new El(Tag.Div,
                 new FormSelect("priority", "form.priority", state, Priorities, (v?.Planning?.Priority ?? 2).ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new FormControl("min_part", "form.min_part", state, ControlKind.Number, start: v?.Planning?.MinPart?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range("1", "600"),

@@ -55,65 +55,51 @@ internal sealed class ItemHead(ItemView v) : IComponent
     }
 }
 
-/// <summary>The facts of an item as rows with a small icon (v3 ".fr"): Fällig (late in red), Wiederholung or Fortschritt, Bereich, Für, Dauer, Labels. A fact that is empty is left out.</summary>
+/// <summary>The facts of an item as the base's list of facts (<see cref="Facts"/>): Fällig (late in red), Wiederholung or Fortschritt, Bereich, Für, Dauer, Labels. A fact that is empty is left out.</summary>
 internal sealed class ItemFactRows(ItemView v) : IComponent
 {
-    private static void Row(ref Html h, string icon, string key)
-    {
-        h.Open(Tag.Div); h.Class("fr"u8);
-        Icon.Write(ref h, icon);
-        h.Open(Tag.Dt); h.T(key); h.Close(Tag.Dt);
-        h.Open(Tag.Dd);
-    }
-
-    private static void End(ref Html h) { h.Close(Tag.Dd); h.Close(Tag.Div); }
-
     public void Write(ref Html h)
     {
         var i = v.Item;
-        h.Open(Tag.Dl); h.Class("facts-i"u8);
+        List<(string, IComponent)> rows = [];
         if (v.Due is { } due)
-        {
-            Row(ref h, Ic.Clock, "items.col.due");
-            if (v.LateDays > 0) { h.Open(Tag.Span); h.Class("late-text"u8); h.ShortDate(due); h.Text(" · "); h.Plural("row.late", v.LateDays); h.Close(Tag.Span); }
-            else if (due == v.Today) h.T("item.today");
-            else h.ShortDate(due);
-            if (i.Time is { } at) { h.Text(", "); Bits.Time(ref h, at); }
-            if (i.Paused) { h.Text(" · "); h.T("item.paused"); }
-            End(ref h);
-        }
-        if (i.Kind == "chore") { Row(ref h, Ic.Refresh, "item.f.repeat"); ItemCells.Progress(ref h, i); End(ref h); }
+            rows.Add(("items.col.due", Todo.Pages.GBits.Words((ref Html w) =>
+            {
+                if (v.LateDays > 0) { w.Open(Tag.Span); w.Class("late-text"u8); w.ShortDate(due); w.Text(" · "); w.Plural("row.late", v.LateDays); w.Close(Tag.Span); }
+                else if (due == v.Today) w.T("item.today");
+                else w.ShortDate(due);
+                if (i.Time is { } at) { w.Text(", "); Bits.Time(ref w, at); }
+                if (i.Paused) { w.Text(" · "); w.T("item.paused"); }
+            })));
+        if (i.Kind == "chore") rows.Add(("item.f.repeat", Todo.Pages.GBits.Words((ref Html w) => ItemCells.Progress(ref w, i))));
         else if (i.Kind is "list" or "project")
-        {
-            Row(ref h, Ic.List, "panel.progress");
-            if (i.LinesTotal > 0) h.T("kind.n_of", [("n", i.LinesDone), ("of", i.LinesTotal)]);      // F29: "1 von 3", as Alle says it
-            else h.T("lines.none_yet");
-            End(ref h);
-        }
-        if (i.AreaName is { } area) { Row(ref h, IconSprite.Has(i.AreaIcon ?? "") ? i.AreaIcon! : "home", "items.col.area"); h.Text(area); End(ref h); }
-        Row(ref h, Ic.User, "items.col.whose"); ItemCells.WhoText(ref h, v); End(ref h);
-        if (v.Labels is { Length: > 0 } labels) { Row(ref h, "tag", "item.f.labels"); h.Open(Tag.Span); h.Class("label-chips"u8); foreach (var l in labels) RowLabels.Chip(ref h, l); h.Close(Tag.Span); End(ref h); }
-        if (i.Minutes is { } min) { Row(ref h, Ic.Activity, "item.f.duration"); h.T("lines.min", [("n", min)]); End(ref h); }
-        h.Close(Tag.Dl);
+            rows.Add(("panel.progress", Todo.Pages.GBits.Words((ref Html w) =>
+            {
+                if (i.LinesTotal > 0) w.T("kind.n_of", [("n", i.LinesDone), ("of", i.LinesTotal)]);      // F29: "1 von 3", as Alle says it
+                else w.T("lines.none_yet");
+            })));
+        if (i.AreaName is { } area) rows.Add(("items.col.area", new Text(area)));
+        rows.Add(("items.col.whose", Todo.Pages.GBits.Words((ref Html w) => ItemCells.WhoText(ref w, v))));
+        if (v.Labels is { Length: > 0 } labels)
+            rows.Add(("item.f.labels", Todo.Pages.GBits.Words((ref Html w) => { foreach (var l in labels) RowLabels.Chip(ref w, l); })));
+        if (i.Minutes is { } min) rows.Add(("item.f.duration", Todo.Pages.GBits.Words((ref Html w) => w.T("lines.min", [("n", min)]))));
+        new Facts([.. rows]).Write(ref h);
     }
 }
 
-/// <summary>"Verlauf" as one folded line ("zuletzt 3. Dez. · 8-mal"), the history inside (<c>details</c>, no script, v3 last fact).</summary>
+/// <summary>"Verlauf" as the base's fold card ("zuletzt 3. Dez. · 8-mal" in its head), the history inside (<c>details</c>, no script).</summary>
 internal sealed class HistoryFold(ItemView v, IComponent inside) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Details); h.Class("item-fold"u8);
-        h.Open(Tag.Summary);
-        Icon.Write(ref h, Ic.Bookmark);
-        h.Open(Tag.Span); h.Class("k"u8); h.T("item.history"); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("v"u8);
-        if (HistoryLine.Of(v.Last?.DoneOn, v.Total) is { } last) { h.ShortDate(last); h.Text(" · "); h.Plural("item.times", v.Total); }
-        else h.T("item.never");
-        h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Right);
-        h.Close(Tag.Summary);
-        inside.Write(ref h);
-        h.Close(Tag.Details);
+        new FoldCard("item.history", inside)
+        {
+            Lead = new Icon(Ic.Bookmark),
+            Values = Todo.Pages.GBits.Words((ref Html w) =>
+            {
+                if (HistoryLine.Of(v.Last?.DoneOn, v.Total) is { } last) { w.ShortDate(last); w.Text(" · "); w.Plural("item.times", v.Total); }
+                else w.T("item.never");
+            }),
+        }.Write(ref h);
     }
 }
