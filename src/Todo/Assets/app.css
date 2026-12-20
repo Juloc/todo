@@ -218,10 +218,6 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 .lines-table .step-next .line-title { font-weight: 600; }
 .lines-table .tick-button { width: 32px; height: 32px; }
 @media (max-width: 599px) { .steps-table :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5)) { display: none; } .history-table :is(th, td):nth-child(2) { display: none; } .lines-table .line-title { white-space: normal; } }
-.person-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.person-row { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-field); }
-.person-row:nth-child(even) { background: var(--surface-1); }
-.person-row .person-name { font-weight: 600; flex: 1 1 auto; }
 .facts .bar, .facts .meter { min-width: 120px; flex: 1 1 auto; }
 .lines-table td:not(.step-title) { white-space: nowrap; }
 .lines-table td.row-btns > form { display: inline-block; margin: 0; vertical-align: middle; }

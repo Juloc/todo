@@ -105,36 +105,25 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
     /// </summary>
     private sealed class PeopleRows(ItemView v) : IComponent
     {
-        private static void Person(ref Html h, string name, Action<Html>? note, string? noteKey)
-        {
-            h.Open(Tag.Li); h.Class("person-row"u8);
-            new Avatar(name).Write(ref h);
-            h.Open(Tag.Span); h.Class("person-name"u8); h.Text(name); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("muted small"u8); if (noteKey is not null) h.T(noteKey);
-            h.Close(Tag.Span);
-            h.Close(Tag.Li);
-        }
+        private static Base.Ui.ListRow Person(string name, string? noteKey, PutWords? note = null) =>
+            new(new Avatar(name), new Text(name), noteKey is not null ? new T(noteKey) : note is not null ? GBits.Words(note) : null);
 
         public void Write(ref Html h)
         {
             var i = v.Item;
-            h.Open(Tag.Ul); h.Class("person-list"u8);
+            List<IComponent> rows = [];
             if (v.Rota.Length > 0)
                 foreach (var s in v.Rota)
-                {
-                    h.Open(Tag.Li); h.Class("person-row"u8);
-                    new Avatar(s.Name ?? "").Write(ref h);
-                    h.Open(Tag.Span); h.Class("person-name"u8); h.Text(s.Name ?? ""); h.Close(Tag.Span);
-                    h.Open(Tag.Span); h.Class("muted small"u8); h.Plural("item.times", s.Times);
-                    if (Array.IndexOf(v.AwayToday, s.User) >= 0) { h.Text(" · "); h.T("item.who.away"); }
-                    if (v.Next is { } next && next.User == s.User) { h.Text(" · "); h.T("item.who.next"); }
-                    h.Close(Tag.Span);
-                    h.Close(Tag.Li);
-                }
-            else if (i.AssigneeName is { } name) Person(ref h, name, null, "item.who.given");
-            else { h.Open(Tag.Li); h.Class("person-row"u8); h.Open(Tag.Span); h.Class("muted"u8); h.T(Bits.Whose(i.Household)); h.Close(Tag.Span); h.Close(Tag.Li); }
-            foreach (var p in v.Shared) Person(ref h, p.Name, null, "item.who.shared_short");
-            h.Close(Tag.Ul);
+                    rows.Add(Person(s.Name ?? "", null, (ref Html w) =>
+                    {
+                        w.Plural("item.times", s.Times);
+                        if (Array.IndexOf(v.AwayToday, s.User) >= 0) { w.Text(" · "); w.T("item.who.away"); }
+                        if (v.Next is { } next && next.User == s.User) { w.Text(" · "); w.T("item.who.next"); }
+                    }));
+            else if (i.AssigneeName is { } name) rows.Add(Person(name, "item.who.given"));
+            else rows.Add(new Base.Ui.ListRow(null, new T(Bits.Whose(i.Household)), null));
+            foreach (var p in v.Shared) rows.Add(Person(p.Name, "item.who.shared_short"));
+            new RowList(rows).Write(ref h);
         }
     }
 
