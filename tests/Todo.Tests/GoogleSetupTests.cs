@@ -29,10 +29,11 @@ public class GoogleSetupTests
     [Fact]
     public void The_steps_are_declared_as_asked()
     {
-        var app = Step("google");
+        var app = Step("outside-google");
         Assert.Equal(SetupScope.App, app.Scope);
         Assert.True(app.MaySkip); Assert.True(app.HasForm);
-        Assert.Equal("/settings/google/setup", app.Link);
+        Assert.Equal(OutsidePaths.Guide("google"), app.Link);
+        Assert.Equal(["outside-google", "google-connect"], GoogleSetup.Steps.Select(s => s.Key));
         var person = Step("google-connect");
         Assert.Equal(SetupScope.Person, person.Scope);
         Assert.Equal("items.write", person.Permission);
@@ -44,9 +45,9 @@ public class GoogleSetupTests
     public async Task The_administrators_step_is_done_when_the_client_is_stored()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
-        Assert.False(await DoneAsync(w, "google", null));
+        Assert.False(await DoneAsync(w, "outside-google", null));
         await w.Svc<OutsideStore>().SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
-        Assert.True(await DoneAsync(w, "google", null));
+        Assert.True(await DoneAsync(w, "outside-google", null));
     }
 
     [Fact]
