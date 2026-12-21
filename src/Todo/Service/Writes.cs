@@ -144,11 +144,33 @@ public sealed record AddItemInput(
 [Tool(Main = true)]
 public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    // the undo is its own tool (not DeleteItem): base's undo takes the one id the call is recorded with, and DeleteItem asks for the version too
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
 
     protected override Error? Validate(AddItemInput input) => input.ToItem().Check();
 
-    protected override async ValueTask<Result<Guid>> Run(Call<AddItemInput> c) => await Items.CreateAsync(c, c.In.ToItem(), zones, time);
+    protected override async ValueTask<Result<Guid>> Run(Call<AddItemInput> c)
+    {
+        var made = await Items.CreateAsync(c, c.In.ToItem(), zones, time);
+        if (made.Ok) Items.Recorded(c, made.Value, c.In.Title);
+        return made;
+    }
+}
+
+/// <summary>
+/// The Undo of <see cref="AddItem"/> and <see cref="CaptureItem"/>, run by the person on "what my AI did" (never by the AI itself): moves the item the call made to the bin (30 days). It works only for an item that a recorded call of the AI
+/// made and that the person pressed Undo for (base marks the change as undone inside this very transaction), so called by itself it does nothing but answer "not found".
+/// </summary>
+[Tool]
+public sealed class UndoAddItem(TimeProvider time) : Service<Guid, Guid>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
+    {
+        if (!await Items.ClaimedAsync(c.Tx, c.UserId, ["add_item", "capture_item"], c.In, c.Ct)) return Error.NotFound();
+        return await Items.BinAsync(c.Tx, c.UserId, [c.In], null, Items.Moment(time), c.Ct) == 1 ? c.In : Error.NotFound();
+    }
 }
 
 public sealed record ItemVersion(Guid Id, int Version);
@@ -182,7 +204,7 @@ public sealed record CompleteInput(Guid ItemId, Guid CompletionId, DateOnly? On)
 [Tool(Main = true)]
 public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(RemoveCompletion) };
 
     protected override async ValueTask<Result<Guid>> Run(Call<CompleteInput> c)
     {
@@ -194,13 +216,16 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
     }
 }
 
-/// <summary>Removes one completion of a visible item into the trash, where it waits ten minutes for its undo (scope rule 2: never silently). A one-off item opens again.</summary>
-[NoTool("removing a completion is the person's act on the page, with its undo")]
-public sealed class RemoveCompletion : Service<Guid, Guid>
-{
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+/// <summary>The answer of <see cref="RemoveCompletion"/>: <see cref="Id"/> is the completion (what the undo needs), <see cref="ItemId"/> the item it belonged to.</summary>
+public sealed record CompletionTaken(Guid Id, Guid ItemId);
 
-    protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
+/// <summary>Removes one completion of a visible item into the trash, where it waits ten minutes for its undo (scope rule 2: never silently). A one-off item opens again.</summary>
+[Tool]
+public sealed class RemoveCompletion : Service<Guid, CompletionTaken>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(RestoreCompletion) };
+
+    protected override async ValueTask<Result<CompletionTaken>> Run(Call<Guid> c)
     {
         await c.Tx.ExecAsync("delete from completion_trash where removed_at < now() - interval '10 minutes'", c.Ct);
         var moved = await c.Tx.QueryAsync($"""
@@ -210,12 +235,12 @@ public sealed class RemoveCompletion : Service<Guid, Guid>
             """, r => r.GetGuid(0), c.Ct, c.UserId, c.In);
         if (moved.Count == 0) return Error.NotFound();
         await Items.HistoryChangedAsync(c.Tx, moved[0], c.Ct);
-        return moved[0];
+        return new CompletionTaken(c.In, moved[0]);
     }
 }
 
 /// <summary>Puts a removed completion back exactly as it was: only for the person who removed it, only within ten minutes, only on an item they still see.</summary>
-[NoTool("the undo of a removal belongs to the page")]
+[Tool]
 public sealed class RestoreCompletion : Service<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -365,6 +390,16 @@ internal static class Items
         var ok = await c.Tx.QueryAsync($"select a.owner_id is null from area a where {Visible.Area} and a.id = $2", r => r.GetBoolean(0), c.Ct, c.UserId, area);
         return ok.Count == 0 || (i.Household && !ok[0]) ? new Error(ErrorKind.Invalid, "invalid", "The area is not one this item may use.", new Dictionary<string, string> { ["area"] = "invalid" }) : null;
     }
+
+    /// <summary>Tells the base that a tool call made an item (shown on "what my AI did"; the undo of the call finds the mark). Does nothing for a page.</summary>
+    public static void Recorded<T>(Call<T> c, Guid item, string title)
+    {
+        if (c.Recording) c.Changed("create", "item", item.ToString("D"), null, new System.Text.Json.Nodes.JsonObject { ["title"] = title });
+    }
+
+    /// <summary>Whether the person pressed Undo for a call of one of <paramref name="tools"/> that made or changed this item: base marks the call's changes as undone in the transaction of the undo itself, so an undo service can tell that it is asked by that press and by nothing else.</summary>
+    public static async ValueTask<bool> ClaimedAsync(SqlTx tx, Guid person, string[] tools, Guid item, CancellationToken ct) =>
+        (await tx.QueryAsync("select 1 from ai_changes where user_id = $1 and tool = any($2) and entity_id = $3 and undone_at is not null limit 1", r => r.GetInt32(0), ct, person, tools, item.ToString("D"))).Count > 0;
 
     /// <summary>Makes a new item (the one place that does; the page's form and the AI's tool both come here).</summary>
     public static async ValueTask<Result<Guid>> CreateAsync<T>(Call<T> c, ItemInput i, Zones zones, TimeProvider time)

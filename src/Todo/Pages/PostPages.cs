@@ -69,7 +69,7 @@ public sealed class RemovePage(RemoveCompletion remove) : Page
         var id = c.RouteGuid("id") ?? Guid.Empty;
         var result = await c.Run(remove, id);
         if (!result.Ok) return PageResult.From(result.Error!);
-        return PageResult.Redirect(Back.To(Back.Next(c, form), result.Value), "hint.removed", null, Back.Undo("restore", id, Back.Next(c, form)));
+        return PageResult.Redirect(Back.To(Back.Next(c, form), result.Value.ItemId), "hint.removed", null, Back.Undo("restore", id, Back.Next(c, form)));
     }
 }
 

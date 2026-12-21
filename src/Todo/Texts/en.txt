@@ -725,3 +725,9 @@ form.who.rota = Take turns
 form.time_hint = Empty = no time
 form.day.date = Which day?
 today.week_hint = Each dot is one thing due that day.
+aitool.undo_add_item.title = Take back an added item
+aitool.undo_add_item.text = Takes back an item the AI added: it goes to the bin. Only you can do this, on "What my AI did".
+aitool.remove_completion.title = Take back a tick
+aitool.remove_completion.text = The AI may take back one completion, for example a tick made by mistake.
+aitool.restore_completion.title = Bring back a tick
+aitool.restore_completion.text = The AI may bring back a completion that was taken back.

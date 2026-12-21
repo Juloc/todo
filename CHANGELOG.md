@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- What your AI adds can be taken back from "What my AI did" (the item goes to the bin), and so can a tick it made; the AI may also take a tick back and bring it back.
 - The AI's tools read more: the inbox, the next days, the labels, the rotations, the bin (with the day each item goes for good), this week's card and your settings, and the list of items can be filtered by words (title or note), label, person and priority; an item shows its labels and lines. The search box of the item list now finds words in the note too.
 - Setting up Google Tasks is a guided setup now: a step-by-step page leads the administrator through the Google console (with the exact address to copy) to the client file, and each person gets a step "Connect Google Tasks". The page, the file drop and the reading of the file are the base's (the same for every app); the old address /settings/google/setup leads to it. The administrator's step is now called "Set up Google"; someone who skipped it before sees it open once more.
 - Settings, Google Tasks: "Connect again" also while connected. It renews Google's access for the same account and keeps every linked list, so nothing comes in twice. The question before disconnecting names Google Tasks (it showed "{name}") and points to "Connect again".
