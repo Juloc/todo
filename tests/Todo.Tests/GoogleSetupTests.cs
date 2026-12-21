@@ -29,10 +29,11 @@ public class GoogleSetupTests
     [Fact]
     public void The_steps_are_declared_as_asked()
     {
-        var app = Step("google");
+        var app = Step("outside-google");
         Assert.Equal(SetupScope.App, app.Scope);
         Assert.True(app.MaySkip); Assert.True(app.HasForm);
-        Assert.Equal("/settings/google/setup", app.Link);
+        Assert.Equal(OutsidePaths.Guide("google"), app.Link);
+        Assert.Equal(["outside-google", "google-connect"], GoogleSetup.Steps.Select(s => s.Key));
         var person = Step("google-connect");
         Assert.Equal(SetupScope.Person, person.Scope);
         Assert.Equal("items.write", person.Permission);
@@ -44,9 +45,9 @@ public class GoogleSetupTests
     public async Task The_administrators_step_is_done_when_the_client_is_stored()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
-        Assert.False(await DoneAsync(w, "google", null));
+        Assert.False(await DoneAsync(w, "outside-google", null));
         await w.Svc<OutsideStore>().SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
-        Assert.True(await DoneAsync(w, "google", null));
+        Assert.True(await DoneAsync(w, "outside-google", null));
     }
 
     [Fact]
@@ -78,41 +79,56 @@ public class GoogleSetupTests
     }
 
     [Fact]
-    public async Task The_guide_page_is_for_administrators_and_shows_five_steps_with_the_callback()
+    public async Task The_base_guide_is_for_administrators_and_shows_the_callback_and_the_drop()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
-        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("de");
-        Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/setup", w.Ben.Token))).StatusCode);
-        var res = await w.Http.SendAsync(w.Kit.Get("/settings/google/setup", w.Anna.Token));
+        var guide = OutsidePaths.Guide("google");
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get(guide, w.Ben.Token))).StatusCode);
+        var res = await w.Http.SendAsync(w.Kit.Get(guide, w.Anna.Token));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var html = await res.Content.ReadAsStringAsync();
-        foreach (var n in new[] { "1. Projekt anlegen", "2. Tasks-API einschalten", "3. Zustimmungsseite", "4. Web-Client anlegen", "5. Datei hier ablegen" }) Assert.Contains(n, html);
+        foreach (var id in new[] { "og-1", "og-2", "og-3", "og-4", "og-5" }) Assert.Contains("id=\"" + id + "\"", html);
         Assert.Contains("http://localhost/outside/google/callback", html);
         Assert.Contains("https://console.cloud.google.com/auth/clients/create", html);
-        Assert.Contains("action=\"/settings/google/client?from=guide\"", html);
-        Assert.DoesNotContain("eingerichtet.", html);
-        // opened from the setup, the drop keeps the key
-        var framed = await (await w.Http.SendAsync(w.Kit.Get("/settings/google/setup?setup=google", w.Anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("from=guide&amp;setup=google", framed);
-        // and its own "Skip" posts the frame's skip of this step (the frame shows none for a step with a form); without the setup there is none
-        Assert.Contains("action=\"/setup/steps\"", framed);
+        Assert.Contains("action=\"" + OutsidePaths.ClientUpload("google") + "?from=guide\"", html);
+        // opened from the setup, the drop keeps the key and the guide brings the skip
+        var framed = await (await w.Http.SendAsync(w.Kit.Get(guide + "?setup=outside-google", w.Anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("from=guide&amp;setup=outside-google", framed);
         Assert.Contains("name=\"do\" value=\"skip\"", framed);
         Assert.DoesNotContain("value=\"skip\"", html);
-        // the card's own page offers the guide while there is no client
-        Assert.Contains("href=\"/settings/google/setup\"", await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Anna.Token))).Content.ReadAsStringAsync());
     }
 
     [Fact]
-    public async Task With_a_client_the_guide_only_says_it_is_set_up()
+    public async Task The_admin_card_offers_the_base_guide_only_while_there_is_no_client()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
-        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("de");
+        var card = "href=\"" + OutsidePaths.Guide("google") + "\"";
+        Assert.Contains(card, await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Anna.Token))).Content.ReadAsStringAsync());
+        Assert.DoesNotContain(card, await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Ben.Token))).Content.ReadAsStringAsync());
         await w.Svc<OutsideStore>().SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
-        var html = await (await w.Http.SendAsync(w.Kit.Get("/settings/google/setup", w.Anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("Google ist eingerichtet", html);
-        Assert.DoesNotContain("1. Projekt anlegen", html);
-        Assert.DoesNotContain("from=guide", html);
-        Assert.DoesNotContain("href=\"/settings/google/setup\"", await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Anna.Token))).Content.ReadAsStringAsync());
+        var stored = await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Anna.Token))).Content.ReadAsStringAsync();
+        Assert.DoesNotContain(card, stored);
+        Assert.DoesNotContain("action=\"/settings/google/client", stored);               // no drop of its own any more
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("?setup=outside-google", "?setup=outside-google")]
+    public async Task The_old_guide_address_leads_to_the_base_guide(string query, string kept)
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        var res = await w.Http.SendAsync(w.Kit.Get("/settings/google/setup" + query, w.Anna.Token));
+        Assert.Equal(HttpStatusCode.SeeOther, res.StatusCode);
+        Assert.Equal(OutsidePaths.Guide("google") + kept, res.Headers.Location?.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Http.SendAsync(w.Kit.Get("/settings/google/setup", w.Ben.Token))).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_old_upload_address_is_gone()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        var res = await w.Http.SendAsync(w.Kit.Get("/settings/google/client", w.Anna.Token));
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
     }
 
     private static async Task<HttpResponseMessage> UploadAsync(GoogleWorld w, string query, string content)
@@ -124,7 +140,7 @@ public class GoogleSetupTests
             { new StringContent("outside.client"), StepUpRule.ButtonField },
             { new StringContent(content, Encoding.UTF8, "application/json"), "file", "client.json" },
         };
-        var req = new HttpRequestMessage(HttpMethod.Post, "/settings/google/client" + query) { Content = body };
+        var req = new HttpRequestMessage(HttpMethod.Post, OutsidePaths.ClientUpload("google") + query) { Content = body };
         req.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), false) + "=" + w.Anna.Token);
         req.Headers.Add("Origin", "http://localhost");
         return await w.Http.SendAsync(req);
@@ -136,30 +152,69 @@ public class GoogleSetupTests
     public async Task An_upload_from_the_guide_leads_on_in_the_setup_or_back_to_the_guide()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
-        var bad = await UploadAsync(w, "?from=guide&setup=google", "not json");
+        var bad = await UploadAsync(w, "?from=guide&setup=outside-google", "not json");
         Assert.Equal(HttpStatusCode.SeeOther, bad.StatusCode);
-        Assert.Equal("/settings/google/setup?google_error=google.file_json&setup=google", Location(bad));
+        Assert.Equal(OutsidePaths.Guide("google") + "?outside_error=outside.file_json&setup=outside-google", Location(bad));
         var badNoKey = await UploadAsync(w, "?from=guide", "not json");
-        Assert.Equal("/settings/google/setup?google_error=google.file_json", Location(badNoKey));
+        Assert.Equal(OutsidePaths.Guide("google") + "?outside_error=outside.file_json", Location(badNoKey));
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
 
-        var ok = await UploadAsync(w, "?from=guide&setup=google", Good);
+        var ok = await UploadAsync(w, "?from=guide&setup=outside-google", Good);
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
-        Assert.Equal("/setup/steps?after=google", Location(ok));
+        Assert.Equal("/setup/steps?after=outside-google", Location(ok));
         Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients"));
+        Assert.True(await DoneAsync(w, "outside-google", null));
     }
 
     [Fact]
-    public async Task An_upload_from_the_guide_without_a_key_and_one_without_from_keep_the_cards_way()
+    public async Task An_upload_stores_the_return_addresses_with_the_client_and_the_card_reads_them()
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
-        var plainBad = await UploadAsync(w, "", "not json");
-        Assert.Equal("/settings/google?google_error=google.file_json#g-admin", Location(plainBad));
-        var noKeyOk = await UploadAsync(w, "?from=guide", Good);
-        Assert.StartsWith("/settings/google", Location(noKeyOk));
-        Assert.DoesNotContain("/setup", Location(noKeyOk));
-        var plainOk = await UploadAsync(w, "?setup=google", Good);          // a key without from=guide changes nothing
-        Assert.StartsWith("/settings/google", Location(plainOk));
-        Assert.DoesNotContain("/setup", Location(plainOk));
+        Assert.Equal(HttpStatusCode.SeeOther, (await UploadAsync(w, "?from=guide", Good)).StatusCode);
+        Assert.Equal("{http://localhost/outside/google/callback}", (string)(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'"))!);
+        var view = await w.RunAsync(w.Anna.Token, w.Svc<ReadGoogleClient>(), new Base.Service.None());
+        Assert.Equal(["http://localhost/outside/google/callback"], view.Value.RedirectUris);
+    }
+
+    [Fact]
+    public async Task A_client_entered_by_hand_has_no_return_addresses()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        await w.Svc<OutsideStore>().SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
+        var view = await w.RunAsync(w.Anna.Token, w.Svc<ReadGoogleClient>(), new Base.Service.None());
+        Assert.True(view.Value.Present);
+        Assert.Empty(view.Value.RedirectUris);
+    }
+
+    [Fact]
+    public async Task Migration_017_copies_the_return_addresses_where_the_base_has_none_and_drops_the_table()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        Assert.True(await w.Kit.SqlAsync("select to_regclass('google_client_file')::text") is null or DBNull);                  // the start ran it: the table is gone
+        var sql = await new StreamReader(typeof(Todo.TodoHost).Assembly.GetManifestResourceStream("migrations/todo/017_google_client_file_to_base.sql")!).ReadToEndAsync();
+        var store = w.Svc<OutsideStore>();
+        const string create = "create table google_client_file (id smallint primary key check (id = 1), redirect_uris text[] not null default '{}')";
+
+        // a client by hand (null) takes the list of the old table
+        await store.SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
+        await w.Kit.SqlAsync(create + "; insert into google_client_file values (1, '{http://localhost/outside/google/callback}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.Equal("{http://localhost/outside/google/callback}", (string)(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'"))!);
+        Assert.True(await w.Kit.SqlAsync("select to_regclass('google_client_file')::text") is null or DBNull);
+
+        // the base's own list is not overwritten
+        await store.SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001", ["https://app.example.com/outside/google/callback"]);
+        await w.Kit.SqlAsync(create + "; insert into google_client_file values (1, '{http://localhost/outside/google/callback}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.Equal("{https://app.example.com/outside/google/callback}", (string)(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'"))!);
+
+        // an empty list stays unknown (null), and no client at all is no error
+        await store.SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
+        await w.Kit.SqlAsync(create + "; insert into google_client_file values (1, '{}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.True(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'") is null or DBNull);
+        await w.Kit.SqlAsync("delete from outside_clients; " + create + "; insert into google_client_file values (1, '{http://localhost/x}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
     }
 }

@@ -26,7 +26,7 @@ base already has the shared wizard for every app (the guided setup, base decisio
    - **base:** the guide page of 0.1 becomes a base part for any outside provider (steps with direct links, the app's own return address to copy, the file drop, the guided-setup step), so Calendar and the others use it and do not copy it (C-14). The per-app setup stays the first-class path.
    - **base:** an app that is linked to a JulOS hub may take the client from the hub (a hub right, fetched over the hub link, kept sealed) as an optional shortcut; a client the app has itself always wins, and without a hub nothing changes.
    - **JulOS:** one Google page with the same guide; it keeps the one client, lists every linked app's return address to paste into the one web client at Google, and hands the client to the apps that hold the right.
-   - **To-Do:** uses the base part instead of its own page, and the hub's client only when it has none of its own.
+   - **To-Do:** **(built: uses the base part instead of its own page, `OutsideSetup.ClientStep("google")`; the hub's client only when it has none of its own is not built)**
 
 ## Wave 1: speed (priority 1)
 

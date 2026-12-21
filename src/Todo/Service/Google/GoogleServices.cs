@@ -28,7 +28,7 @@ public sealed class GoogleThrottle(TimeProvider clock)
     }
 }
 
-public sealed record GoogleClientInput(string ClientId, string ClientSecret, string[]? RedirectUris = null)
+public sealed record GoogleClientInput(string ClientId, string ClientSecret)
 {
     public Error? Check()
     {
@@ -62,25 +62,23 @@ public sealed class GoogleAccounts(NpgsqlDataSource db, GoogleStore store, Outsi
     }
 
     /// <summary>
-    /// Stores the installation's client with the return addresses its file lists. When the client id is a DIFFERENT one, every connection ends first (see <see cref="ForgetEveryoneAsync"/>). The secret is sealed by the base's store and never read back.
+    /// Stores the installation's client as entered by hand (the base's guide stores one that came from a file). When the client id is a DIFFERENT one, every connection ends first (see <see cref="ForgetEveryoneAsync"/>). The secret is sealed by the base's store and never read back.
     /// </summary>
-    public async Task SaveClientAsync(string clientId, string clientSecret, string[] redirectUris, CancellationToken ct)
+    public async Task SaveClientAsync(string clientId, string clientSecret, CancellationToken ct)
     {
         var old = await db.ScalarAsync<string>("select client_id from outside_clients where provider = $1", ct, GoogleProvider.Name);
         if (old is not null && old != clientId) await ForgetEveryoneAsync(ct);
-        await outside.SetClientAsync(GoogleProvider.Name, clientId, clientSecret, ct);
-        await db.ExecAsync("insert into google_client_file (id, redirect_uris) values (1, $1) on conflict (id) do update set redirect_uris = $1", ct, (object)redirectUris);
+        await outside.SetClientAsync(GoogleProvider.Name, clientId, clientSecret, ct);      // by hand: the return addresses are unknown (null); the base's file upload stores them
     }
 
     /// <summary>
     /// Removes the client: every connection ends first (with Todo's own Google rows, which the base does not know), then the base's <see cref="OutsideStore.RemoveClientAsync"/> removes the client with what is left of its flows and connections
-    /// (their tokens queued for revoking), and Todo's file of return addresses goes.
+    /// (their tokens queued for revoking); the return addresses went with the base's client row.
     /// </summary>
     public async Task RemoveClientAsync(CancellationToken ct)
     {
         await ForgetEveryoneAsync(ct);
         await outside.RemoveClientAsync(GoogleProvider.Name, ct);
-        await db.ExecAsync("delete from google_client_file where id = 1", ct);
     }
 }
 
@@ -100,37 +98,7 @@ public sealed class SaveGoogleClient(GoogleAccounts accounts, OutsideStandInGuar
     protected override async ValueTask<Result<None>> Run(Call<GoogleClientInput> c)
     {
         if (standIn.Refuses(c.In.ClientId.Trim())) return Error.Invalid("outside.standin_client", "While the stand-in is on, only a stand-in client is taken.");
-        await accounts.SaveClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.In.RedirectUris ?? [], c.Ct);
-        return new None();
-    }
-}
-
-/// <param name="Content">The text of the file Google lets an administrator download for a web client (at most 16 KB; <see cref="ClientFile"/> reads it).</param>
-public sealed record ClientFileInput(string FileName, string Content);
-
-/// <summary>
-/// The main way to set up Google: the administrator uploads the client file from the Google console. It is read here, on the server, with strict limits (<see cref="ClientFile"/>: JSON only, 16 KB, only the three fields),
-/// and stored as <see cref="SaveGoogleClient"/> stores it (the secret sealed). Nothing of the file comes back in an answer.
-/// </summary>
-[NoTool("A secret is entered by a person, never by an AI.")]
-public sealed class SaveGoogleClientFile(GoogleAccounts accounts, OutsideStandInGuard standIn) : Service<ClientFileInput, None>
-{
-    public override ServiceInfo Info => new(Op.Execute, BasePermissions.Settings, Area.Admin) { StepUp = "outside.client", Secret = true };
-
-    protected override Error? Validate(ClientFileInput input)
-    {
-        if (ClientFile.RefuseName(input.FileName) is { } code) return Error.Invalid(code, "The file must be a .json file.");
-        return System.Text.Encoding.UTF8.GetByteCount(input.Content) > ClientFile.MaxBytes ? new Error(ErrorKind.TooLarge, "google.file_too_big", "The file is too large.") : null;
-    }
-
-    protected override async ValueTask<Result<None>> Run(Call<ClientFileInput> c)
-    {
-        var (file, error) = ClientFile.Parse(System.Text.Encoding.UTF8.GetBytes(c.In.Content));
-        if (file is null) return Error.Invalid(error!, "The file could not be used.");
-        var check = new GoogleClientInput(file.ClientId, file.ClientSecret).Check();
-        if (check is not null) return Error.Invalid("google.file_fields", "The file could not be used.");
-        if (standIn.Refuses(file.ClientId)) return Error.Invalid("outside.standin_client", "While the stand-in is on, only a stand-in client is taken.");
-        await accounts.SaveClientAsync(file.ClientId, file.ClientSecret, file.RedirectUris, c.Ct);
+        await accounts.SaveClientAsync(c.In.ClientId.Trim(), c.In.ClientSecret.Trim(), c.Ct);
         return new None();
     }
 }
@@ -158,9 +126,9 @@ public sealed class ReadGoogleClient : Service<None, GoogleClientView>
 
     protected override async ValueTask<Result<GoogleClientView>> Run(Call<None> c)
     {
-        var rows = await c.Sql.QueryAsync("select o.client_id, coalesce(f.redirect_uris, '{}') from outside_clients o left join google_client_file f on f.id = 1 where o.provider = $1",
+        var rows = await c.Sql.QueryAsync("select o.client_id, coalesce(o.redirect_uris, '{}') from outside_clients o where o.provider = $1",
             r => (Id: r.GetString(0), Uris: r.GetFieldValue<string[]>(1)), c.Ct, GoogleProvider.Name);
-        return rows.Count == 0 ? new GoogleClientView(false, "", []) : new GoogleClientView(true, ClientFile.Shorten(rows[0].Id), rows[0].Uris);
+        return rows.Count == 0 ? new GoogleClientView(false, "", []) : new GoogleClientView(true, OutsideClientFile.Shorten(rows[0].Id), rows[0].Uris);
     }
 }
 

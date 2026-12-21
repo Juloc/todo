@@ -4,9 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
-- Setting up Google Tasks is a guided setup now: a step-by-step page leads the administrator through the Google console (with the exact address to copy) to the client file, and each person gets a step "Connect Google Tasks".
+- Setting up Google Tasks is a guided setup now: a step-by-step page leads the administrator through the Google console (with the exact address to copy) to the client file, and each person gets a step "Connect Google Tasks". The page, the file drop and the reading of the file are the base's (the same for every app); the old address /settings/google/setup leads to it. The administrator's step is now called "Set up Google"; someone who skipped it before sees it open once more.
 - Settings, Google Tasks: "Connect again" also while connected. It renews Google's access for the same account and keeps every linked list, so nothing comes in twice. The question before disconnecting names Google Tasks (it showed "{name}") and points to "Connect again".
-- Uploading the Google client file in Settings, Google Tasks works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation.
+- Uploading the Google client file works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation. Settings, Google Tasks no longer has a drop of its own: it links to the guide, and to remove the client first is how a new file is dropped.
 - The look of the item page's facts, its history line, the people list, the Google page and the planning title is now the base's: the app keeps less CSS of its own (the facts have no icons any more, the history is the base's fold card).
 - Built on base 2.0.1-dev.64: no step asks you to sign in again.
 

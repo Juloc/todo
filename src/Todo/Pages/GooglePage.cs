@@ -30,14 +30,12 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
     private Guid? _linking;
     private AreaRow[] _own = [];
     private string? _error;
-    private bool _replace;
 
     public override async ValueTask Load(PageContext c)
     {
         _admin = c.Allows(BasePermissions.Settings);
         _origin = c.Origin;
         _callback = _origin + OutsidePaths.Callback(GoogleProvider.Name);
-        _replace = c.Query("replace") == "1";
         var shown = c.Query("google_error");
         _error = shown is { Length: > 0 and <= 60 } && (shown == "other" || Known(shown)) ? shown : null;
         // the base's callback says how it went with one of four words; "ready" is the card's own "one step left" (the flow waits for this session)
@@ -176,19 +174,16 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
     private IComponent AdminCard()
     {
         var parts = new List<IComponent>();
-        var drop = new FileDrop(Path + "/client", "file") { Accept = ".json,application/json", TitleKey = "google.drop.title", HintKey = "google.drop.hint", SubmitKey = "google.drop.send",
-            Hidden = [(StepUpRule.ButtonField, "outside.client")] };   // the send button is the confirmation (decision 465): a file cannot ride along a "Really?" question, which posts only text fields
         if (!_client.Present)
         {
             parts.Add(Tip.Alone("admin-tip", "google.admin.text"));
-            parts.Add(GBits.Cluster(new LinkButton(GoogleSetup.GuidePath, "google.guide", ButtonKind.Tonal)));
-            parts.Add(drop);
+            parts.Add(GBits.Cluster(new LinkButton(OutsidePaths.Guide(GoogleProvider.Name), "google.guide", ButtonKind.Tonal)));
         }
         else
         {
             parts.Add(new ClientValues(_client, _callback, _origin));
-            parts.Add(_replace ? drop : new El(Tag.Div,
-                new LinkButton(Path + "?replace=1#g-admin", "google.replace", ButtonKind.Tonal) { IconName = Ic.Refresh },
+            // a new file: remove the client, then the base's guide shows its drop again; another client by hand is the fold below
+            parts.Add(new El(Tag.Div,
                 new LinkButton(Path + "/remove", "google.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, Dialog = true }).Class("cluster"));
         }
         // the fallback: the two values by hand (the secret is typed again each time and is never shown)

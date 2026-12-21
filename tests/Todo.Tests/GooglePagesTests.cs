@@ -28,7 +28,7 @@ public class GooglePagesTests
         if (token) body.Add(new StringContent(caller.FormToken), "_token");
         if (confirm) body.Add(new StringContent("outside.client"), Base.Service.StepUpRule.ButtonField);     // the drop form writes it: its send button is the confirmation
         body.Add(new StringContent(content, Encoding.UTF8, "application/json"), "file", fileName);
-        var req = new HttpRequestMessage(HttpMethod.Post, "/settings/google/client") { Content = body };
+        var req = new HttpRequestMessage(HttpMethod.Post, OutsidePaths.ClientUpload("google")) { Content = body };
         req.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), false) + "=" + who.Token);
         if (origin) req.Headers.Add("Origin", "http://localhost");
         return await w.Http.SendAsync(req);
@@ -64,38 +64,38 @@ public class GooglePagesTests
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Ben, "client.json", Good())).StatusCode);                    // a member
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), token: false)).StatusCode);    // no form token
         Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(w, w.Anna, "client.json", Good(), origin: false)).StatusCode);   // not from the own page
-        var anon = await w.Http.PostAsync("/settings/google/client", new MultipartFormDataContent { { new StringContent(Good()), "file", "client.json" } });
+        var anon = await w.Http.PostAsync(OutsidePaths.ClientUpload("google"), new MultipartFormDataContent { { new StringContent(Good()), "file", "client.json" } });
         Assert.True(anon.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Redirect, anon.StatusCode.ToString());
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
 
         var ok = await UploadAsync(w, w.Anna, "client.json", Good());
         Assert.Equal(HttpStatusCode.SeeOther, ok.StatusCode);
-        Assert.DoesNotContain("google_error", Location(ok));
+        Assert.DoesNotContain("outside_error", Location(ok));
         Assert.Equal(1, await w.CountAsync("select count(*) from outside_clients"));
         Assert.Equal(Id, (await w.Svc<Base.Accounts.OutsideStore>().GetClientAsync("google"))!.ClientId);
         Assert.Equal(Secret, (await w.Svc<Base.Accounts.OutsideStore>().GetClientAsync("google"))!.ClientSecret);
     }
 
     [Theory]
-    [InlineData("client.txt", "{\"web\":{}}", "google.file_type")]                                                     // wrong type
-    [InlineData("client.json", "this is not json", "google.file_json")]
-    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\",}}", "google.file_json")]                                // a trailing comma
-    [InlineData("client.json", "[1,2]", "google.file_json")]
-    [InlineData("client.json", "{\"installed\":{\"client_id\":\"a\",\"client_secret\":\"b\"}}", "google.file_fields")]    // a desktop client: not a web client
-    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\"}}", "google.file_fields")]                                // no secret
-    [InlineData("client.json", "{\"web\":{\"client_id\":\"\",\"client_secret\":\"b\"}}", "google.file_fields")]
-    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\",\"client_secret\":\"b\",\"redirect_uris\":\"x\"}}", "google.file_fields")]
-    [InlineData("client.json", "{\"web\":{\"client_id\":\"a b\",\"client_secret\":\"b\"}}", "google.file_fields")]
+    [InlineData("client.txt", "{\"web\":{}}", "outside.file_type")]                                                     // wrong type
+    [InlineData("client.json", "this is not json", "outside.file_json")]
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\",}}", "outside.file_json")]                                // a trailing comma
+    [InlineData("client.json", "[1,2]", "outside.file_json")]
+    [InlineData("client.json", "{\"installed\":{\"client_id\":\"a\",\"client_secret\":\"b\"}}", "outside.file_fields")]    // a desktop client: not a web client
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\"}}", "outside.file_fields")]                                // no secret
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"\",\"client_secret\":\"b\"}}", "outside.file_fields")]
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a\",\"client_secret\":\"b\",\"redirect_uris\":\"x\"}}", "outside.file_fields")]
+    [InlineData("client.json", "{\"web\":{\"client_id\":\"a b\",\"client_secret\":\"b\"}}", "outside.file_fields")]
     public async Task A_wrong_file_is_refused_and_nothing_is_stored(string name, string content, string code)
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         var res = await UploadAsync(w, w.Anna, name, content);
         Assert.Equal(HttpStatusCode.SeeOther, res.StatusCode);
-        Assert.Contains("google_error=" + code, Location(res));
+        Assert.Contains("outside_error=" + code, Location(res));
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
         // the card says it in words, and never echoes what was uploaded
-        var shown = await PageAsync(w, w.Anna, "/settings/google?google_error=" + code);
+        var shown = await PageAsync(w, w.Anna, OutsidePaths.Guide("google") + "?outside_error=" + code);
         Assert.Contains("notice danger", shown);
         Assert.DoesNotContain(content, shown);
     }
@@ -108,8 +108,8 @@ public class GooglePagesTests
         var res = await UploadAsync(w, w.Anna, "client.json", Good(), confirm: false);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);                                                   // the question on the same page (AUTH-15), not a redirect
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
-        // the page's own drop form carries the confirmation, so a real upload is not asked twice
-        Assert.Contains("name=\"" + Base.Service.StepUpRule.ButtonField + "\"", await PageAsync(w, w.Anna));
+        // the guide's drop form carries the confirmation, so a real upload is not asked twice
+        Assert.Contains("name=\"" + Base.Service.StepUpRule.ButtonField + "\"", await PageAsync(w, w.Anna, OutsidePaths.Guide("google")));
     }
 
     [Fact]
@@ -117,14 +117,14 @@ public class GooglePagesTests
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
-        var padding = new string(' ', ClientFile.MaxBytes);
+        var padding = new string(' ', OutsideClientFile.MaxBytes);
         var res = await UploadAsync(w, w.Anna, "client.json", Good() + padding);                      // valid JSON, one byte class too many
-        Assert.Contains("google.file_too_big", Location(res));
+        Assert.Contains("outside.file_too_big", Location(res));
         Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
-        // and the service itself does not trust the page
-        var direct = await w.RunAsync(w.Anna.Token, w.Svc<SaveGoogleClientFile>(), new ClientFileInput("client.json", Good() + padding));
-        Assert.Equal("google.file_too_big", direct.Error!.Code);
-        Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<SaveGoogleClientFile>(), new ClientFileInput("client.json", Good()))).Error!.Status);
+        // and the base's service does not trust the page
+        var direct = await w.RunAsync(w.Anna.Token, w.Svc<SaveOutsideClientFile>(), new OutsideClientFileInput("google", "client.json", Good() + padding));
+        Assert.Equal("outside.file_too_big", direct.Error!.Code);
+        Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<SaveOutsideClientFile>(), new OutsideClientFileInput("google", "client.json", Good()))).Error!.Status);
         Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<RemoveGoogleClient>(), new Base.Service.None())).Error!.Status);
         Assert.Equal(403, (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleClient>(), new Base.Service.None())).Error!.Status);
     }
@@ -261,13 +261,13 @@ public class GooglePagesTests
     [InlineData("""{"web":{"client_id":"a","client_secret":"b","redirect_uris":["ftp://x.example.com/cb"]}}""", false)]
     [InlineData("""{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"web":{}}}}}}}}}}}""", false)]                // deeper than the file is
     public void The_reader_takes_only_what_it_needs(string json, bool ok) =>
-        Assert.Equal(ok, ClientFile.Parse(Encoding.UTF8.GetBytes(json)).Content is not null);
+        Assert.Equal(ok, OutsideClientFile.Parse(Encoding.UTF8.GetBytes(json)).Content is not null);
 
     [Fact]
     public void The_reader_refuses_a_file_over_the_cap_and_an_empty_one()
     {
-        Assert.Equal("google.file_too_big", ClientFile.Parse(new byte[ClientFile.MaxBytes + 1]).Error);
-        Assert.Equal("google.file_missing", ClientFile.Parse([]).Error);
+        Assert.Equal("outside.file_too_big", OutsideClientFile.Parse(new byte[OutsideClientFile.MaxBytes + 1]).Error);
+        Assert.Equal("outside.file_missing", OutsideClientFile.Parse([]).Error);
     }
 
     [Fact]

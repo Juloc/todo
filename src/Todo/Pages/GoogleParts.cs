@@ -208,11 +208,11 @@ internal sealed class ClientValues(GoogleClientView client, string callback, str
         if (client.RedirectUris.Length == 0) lines.Add(Line("google.return", "google.return_unknown", null, null, null, null));
         else
         {
-            var match = ClientFile.HoldsCallback(client.RedirectUris, callback);
+            var match = OutsideClientFile.HoldsCallback(client.RedirectUris, callback);
             lines.Add(Line("google.return", null, callback, match ? "google.return_ok" : "google.return_bad", match ? "ok" : "gone", match ? Ic.Check : Ic.Alert));
         }
         new ValuesBox([.. lines]).Write(ref h);
-        if (client.RedirectUris.Length > 0 && !ClientFile.HoldsCallback(client.RedirectUris, callback))
+        if (client.RedirectUris.Length > 0 && !OutsideClientFile.HoldsCallback(client.RedirectUris, callback))
         {
             var listed = string.Join(", ", client.RedirectUris.Take(3)) + (client.RedirectUris.Length > 3 ? " …" : "");
             new Notice("warn", new El(Tag.B, new T("google.mismatch.title")), new Text(" "), new Say("google.mismatch.text", ("listed", listed), ("origin", origin))).Write(ref h);
