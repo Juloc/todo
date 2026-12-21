@@ -350,3 +350,109 @@ public class CaptureTests
         Assert.Equal("Call @x", Capture.Parse("Call @x", Today, Areas, People).Title);          // the older four-argument call still works
     }
 }
+
+/// <summary>
+/// The fixed list of sentences that measures the capture grammar (docs/PLAN-best-in-class.md, wave 1.1): German and English, the old cases and the Todoist words of wave 1. "Today" is Monday 2026-12-07.
+/// Each row says what the line must give: the title that is left, the day, the time, the size in minutes, the repeat (<c>comes:n:unit:days</c>), the area, the labels, the person and the priority; null means "not named".
+/// </summary>
+public class CaptureSentenceList
+{
+    public sealed record Sentence(string Line, string Title, string? Day = null, string? Time = null, int? Size = null, string? Repeat = null, string? Area = null, string? Labels = null, string? Person = null, int? Prio = null);
+
+    private static readonly DateOnly Today = new(2026, 12, 7);
+    private static readonly Guid Home = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
+    private static readonly Guid Mine = Guid.Parse("00000000-0000-0000-0000-0000000000a2");
+    private static readonly CaptureArea[] Areas = [new(Home, "Living room", true), new(Mine, "Garden", false)];
+    private static readonly CapturePerson[] People = [new(Guid.Parse("00000000-0000-0000-0000-0000000000b1"), "Anna"), new(Guid.Parse("00000000-0000-0000-0000-0000000000b2"), "Ben Berg")];
+    private static readonly CaptureLabel[] Labels = [new(Guid.Parse("00000000-0000-0000-0000-0000000000c1"), "Errands"), new(Guid.Parse("00000000-0000-0000-0000-0000000000c2"), "Phone")];
+
+    public static readonly Sentence[] All =
+    [
+        // the old grammar
+        new("Buy milk", "Buy milk"),
+        new("Pay rent tomorrow", "Pay rent", Day: "2026-12-08"),
+        new("Zahnarzt anrufen morgen 10 Uhr", "Zahnarzt anrufen", Day: "2026-12-08", Time: "10:00"),
+        new("Müll raus am Freitag #Garden", "Müll raus", Day: "2026-12-11", Area: "Garden"),
+        new("Call mum 6pm", "Call mum", Day: "2026-12-07", Time: "18:00"),
+        new("Bins jeden Mo und Do um 18:30", "Bins", Time: "18:30", Repeat: "weekdays:1:week:9"),
+        new("Bins every sun", "Bins", Repeat: "weekdays:1:week:64"),
+        new("Pay rent alle 3 Tage", "Pay rent", Repeat: "every:3:day:0"),
+        new("Water the plants täglich", "Water the plants", Repeat: "every:1:day:0"),
+        new("Wäsche wöchentlich", "Wäsche", Repeat: "every:1:week:0"),
+        new("Plan trip every month", "Plan trip", Repeat: "every:1:month:0"),
+        new("Wasser alle 2 Wochen", "Wasser", Repeat: "every:2:week:0"),
+        new("Pay rent 2026-12-24", "Pay rent", Day: "2026-12-24"),
+        new("Treffen um 3 am Bahnhof", "Treffen um 3 am Bahnhof"),
+        new("Water plants #nowhere @nobody", "Water plants #nowhere @nobody"),
+        new("Buy 2 apples", "Buy 2 apples"),
+        new("Meeting +Ben Berg 14:30 #Living room !1", "Meeting", Day: "2026-12-07", Time: "14:30", Area: "Living room", Person: "Ben Berg", Prio: 1),
+        new("Call plumber @errands @phone !3 friday", "Call plumber", Day: "2026-12-11", Labels: "Errands,Phone", Prio: 3),
+        new("Mow +anna #garden", "Mow #garden", Person: "Anna"),
+        // size
+        new("Fenster putzen 30min", "Fenster putzen", Size: 30),
+        new("Fenster putzen 30 min", "Fenster putzen", Size: 30),
+        new("Steuer 2h", "Steuer", Size: 120),
+        new("Steuer 1,5 h", "Steuer", Size: 90),
+        new("Steuer 1.5h", "Steuer", Size: 90),
+        new("Bericht 90 Minuten", "Bericht", Size: 90),
+        new("Bericht 2 Stunden", "Bericht", Size: 120),
+        new("Write report 45 minutes", "Write report", Size: 45),
+        new("Write report 2 hours", "Write report", Size: 120),
+        new("Write report 601 min", "Write report 601 min"),
+        new("Write report 0 min", "Write report 0 min"),
+        new("Unterlagen 10 min heute", "Unterlagen", Day: "2026-12-07", Size: 10),
+        new("Gift 24.12. 16:00 20min", "Gift", Day: "2026-12-24", Time: "16:00", Size: 20),
+        new("Putzen am Montag 30min", "Putzen", Day: "2026-12-14", Size: 30),
+        // workdays
+        new("Sport werktags", "Sport", Repeat: "weekdays:1:week:31"),
+        new("Standup weekdays 9am", "Standup", Time: "09:00", Repeat: "weekdays:1:week:31"),
+        new("Standup every weekday 9:30", "Standup", Time: "09:30", Repeat: "weekdays:1:week:31"),
+        new("Standup jeden Werktag um 9 Uhr", "Standup", Time: "09:00", Repeat: "weekdays:1:week:31"),
+        new("Sport 1h werktags abends", "Sport", Time: "18:00", Size: 60, Repeat: "weekdays:1:week:31"),
+        // a day of the month
+        new("Miete jeden Monat am 1.", "Miete", Day: "2027-01-01", Repeat: "every:1:month:0"),
+        new("Rent every month on the 1st", "Rent", Day: "2027-01-01", Repeat: "every:1:month:0"),
+        new("Zähler ablesen jeden Monat am 15.", "Zähler ablesen", Day: "2026-12-15", Repeat: "every:1:month:0"),
+        new("Pay rent every month on the 15th at 9am", "Pay rent", Day: "2026-12-15", Time: "09:00", Repeat: "every:1:month:0"),
+        new("Rent every month on the 31st", "Rent", Day: "2026-12-31", Repeat: "every:1:month:0"),
+        // the n-th weekday of a month is no rule: it stays in the title, its weekday is not a day
+        new("Gym every 2nd monday", "Gym every 2nd monday"),
+        new("Müll jeden 2. Montag", "Müll jeden 2. Montag"),
+        // parts of the day
+        new("Blumen morgens", "Blumen", Day: "2026-12-07", Time: "08:00"),
+        new("Mittagessen planen mittags", "Mittagessen planen", Day: "2026-12-07", Time: "12:00"),
+        new("Müll rausbringen morgen abends", "Müll rausbringen", Day: "2026-12-08", Time: "18:00"),
+        new("Call Anna in the morning", "Call Anna", Day: "2026-12-07", Time: "08:00"),
+        new("Email Bob in the evening tomorrow", "Email Bob", Day: "2026-12-08", Time: "18:00"),
+        new("Lunch at noon friday", "Lunch", Day: "2026-12-11", Time: "12:00"),
+        new("Pills every morning", "Pills every morning"),
+        new("Bring snacks every 2 weeks tomorrow", "Bring snacks", Day: "2026-12-08", Repeat: "every:2:week:0"),
+    ];
+
+    public static TheoryData<int> Rows()
+    {
+        var d = new TheoryData<int>();
+        for (var i = 0; i < All.Length; i++) d.Add(i);
+        return d;
+    }
+
+    [Fact]
+    public void The_list_has_at_least_forty_sentences() => Assert.True(All.Length >= 40);
+
+    [Theory]
+    [MemberData(nameof(Rows))]
+    public void Each_sentence_gives_what_the_list_says(int row)
+    {
+        var s = All[row];
+        var c = Capture.Parse(s.Line, Today, Areas, People, Labels);
+        Assert.Equal(s.Title, c.Title);
+        Assert.Equal(s.Day, c.Day?.ToString("yyyy-MM-dd"));
+        Assert.Equal(s.Time, c.Time?.ToString("HH:mm"));
+        Assert.Equal(s.Size, c.Minutes);
+        Assert.Equal(s.Repeat, c.Repeat is { } r ? $"{r.Comes}:{r.N}:{r.Unit}:{r.Days}" : null);
+        Assert.Equal(s.Area, c.AreaId is { } a ? Areas.Single(x => x.Id == a).Name : null);
+        Assert.Equal(s.Labels, c.LabelIds is { } l ? string.Join(',', l.Select(id => Labels.Single(x => x.Id == id).Name)) : null);
+        Assert.Equal(s.Person, c.PersonId is { } p ? People.Single(x => x.Id == p).Name : null);
+        Assert.Equal(s.Prio, c.Priority);
+    }
+}

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Quick capture understands more of Todoist's words: a size (30min, 2h, 1,5 h, 90 Minuten), werktags / every weekday, jeden Monat am 1. / every month on the 1st, and morgens, mittags, abends as a time. "Every 2nd Monday" is not understood yet and stays in the title.
 - Setting up Google Tasks is a guided setup now: a step-by-step page leads the administrator through the Google console (with the exact address to copy) to the client file, and each person gets a step "Connect Google Tasks". The page, the file drop and the reading of the file are the base's (the same for every app); the old address /settings/google/setup leads to it. The administrator's step is now called "Set up Google"; someone who skipped it before sees it open once more.
 - Settings, Google Tasks: "Connect again" also while connected. It renews Google's access for the same account and keeps every linked list, so nothing comes in twice. The question before disconnecting names Google Tasks (it showed "{name}") and points to "Connect again".
 - Uploading the Google client file works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation. Settings, Google Tasks no longer has a drop of its own: it links to the guide, and to remove the client first is how a new file is dropped.

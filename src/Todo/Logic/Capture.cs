@@ -14,8 +14,8 @@ public sealed record CapturePerson(Guid Id, string Name);
 /// <summary>How a captured line says an item comes back, in the terms of <see cref="Todo.Data.Rule"/> (<c>every</c> or <c>weekdays</c>; <see cref="Days"/> are the weekday bits, Monday = 1).</summary>
 public sealed record CaptureRepeat(string Comes, int N, string Unit, int Days);
 
-/// <summary>What one line of quick capture says: the title that is left, and the marks that were found (null: not named). <see cref="LabelIds"/> are the labels named, in the order they stand (null: none); <see cref="Priority"/> is 1 (high), 2 (normal) or 3 (low).</summary>
-public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOnly? Day, TimeOnly? Time = null, CaptureRepeat? Repeat = null, Guid[]? LabelIds = null, int? Priority = null);
+/// <summary>What one line of quick capture says: the title that is left, and the marks that were found (null: not named). <see cref="LabelIds"/> are the labels named, in the order they stand (null: none); <see cref="Priority"/> is 1 (high), 2 (normal) or 3 (low); <see cref="Minutes"/> is the size (1 to 600).</summary>
+public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOnly? Day, TimeOnly? Time = null, CaptureRepeat? Repeat = null, Guid[]? LabelIds = null, int? Priority = null, int? Minutes = null);
 
 /// <summary>
 /// Quick capture (docs/DECISIONS.md, 2026-12-04), pure: one line becomes a title and the marks it names, and nothing else is guessed. <c>#area</c> is an area the person may use, by name,
@@ -25,6 +25,9 @@ public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOn
 /// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>+</c> (or the old <c>@</c>) makes the item the household's, so then only a household area counts.
 /// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6am</c>, <c>6:30 pm</c> (a separate "am" is not a time: it is the German word), <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
 /// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names of that language, full or short, joined by und/and/comma; "every so often" is no repeat).
+/// More repeats: <c>werktags</c>/<c>jeden Werktag</c>/<c>weekdays</c>/<c>every weekday</c> (Monday to Friday) and <c>jeden Monat am 1.</c>/<c>every month on the 1st</c> (every month, the first day the next such day of the month).
+/// "Every 2nd Monday" is not understood: <see cref="Todo.Data.Rule"/> has no "n-th weekday of the month", so it stays in the title. A size is <c>30min</c>, <c>30 min</c>, <c>2h</c>, <c>1,5 h</c>, <c>90 Minuten</c>, <c>2 Stunden</c>, <c>2 hours</c>
+/// (1 to 600 minutes; more or less stays in the title). A part of the day is a time: <c>morgens</c> 08:00, <c>mittags</c> 12:00, <c>abends</c> 18:00 (English <c>in the morning</c>, <c>at noon</c>, <c>in the evening</c>).
 /// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood (a German "am" right before the day word that was taken goes with it: "am Montag").
 /// </summary>
 public static class Capture
@@ -44,6 +47,8 @@ public static class Capture
         TimeOnly? time = null;
         CaptureRepeat? repeat = null;
         int? priority = null;
+        int? minutes = null;
+        DateOnly? repeatStart = null;
         List<Guid>? labelIds = null;
         for (var i = 0; i < words.Length && person is null; i++)
             if (words[i].Length > 1 && words[i][0] == '+' && Match(words, i, '+', people, p => p.Name) is { } hit)
@@ -77,14 +82,17 @@ public static class Capture
             }
         // a repeat first (its weekday names are not a day), then the time, then the day word
         for (var i = 0; i < words.Length && repeat is null; i++)
-            if (!used[i] && Repeat(words, i, used) is { } r) { repeat = r.Repeat; for (var k = 0; k < r.Words; k++) used[i + k] = true; }
+            if (!used[i] && Repeat(words, i, used, today) is { } r) { repeat = r.Repeat; repeatStart = r.Start; for (var k = 0; k < r.Words; k++) used[i + k] = true; }
         for (var i = 0; i < words.Length && time is null; i++)
             if (!used[i] && TimeAt(words, i, used) is { } t) { time = t.Time; for (var k = 0; k < t.Words; k++) used[i + k] = true; }
         for (var i = 0; i < words.Length && day is null; i++)
-            if (!used[i] && Day(words[i], today) is { } d) { day = d; used[i] = true; if (i > 0 && !used[i - 1] && words[i - 1].Equals("am", StringComparison.OrdinalIgnoreCase)) used[i - 1] = true; }      // the German "am" right before the day goes with it (am Montag); elsewhere it stays
+            if (!used[i] && !AfterOrdinal(words, i) && Day(words[i], today) is { } d) { day = d; used[i] = true; if (i > 0 && !used[i - 1] && words[i - 1].Equals("am", StringComparison.OrdinalIgnoreCase)) used[i - 1] = true; }      // the German "am" right before the day goes with it (am Montag); elsewhere it stays
+        for (var i = 0; i < words.Length && minutes is null; i++)
+            if (!used[i] && Size(words, i, used) is { } s) { minutes = s.Minutes; for (var k = 0; k < s.Words; k++) used[i + k] = true; }
+        day ??= repeatStart;
         if (time is not null && day is null && repeat is null) day = today;
         var title = string.Join(' ', words.Where((_, i) => !used[i]));
-        return new Captured(title, area, person, day, time, repeat, labelIds?.ToArray(), priority);
+        return new Captured(title, area, person, day, time, repeat, labelIds?.ToArray(), priority, minutes);
     }
 
     // the names of a repeat's weekdays by language: German after "jeden" (short "so", "do", "mi" ... included), English after "every" (so "every so often" is no Sunday rule)
@@ -107,23 +115,31 @@ public static class Capture
     }
 
     /// <summary>The repeat the words from <paramref name="at"/> on say, with how many words it takes; null when they say none.</summary>
-    private static (CaptureRepeat Repeat, int Words)? Repeat(string[] words, int at, bool[] used)
+    private static (CaptureRepeat Repeat, int Words, DateOnly? Start)? Repeat(string[] words, int at, bool[] used, DateOnly today)
     {
         bool Free(int k) => at + k < words.Length && !used[at + k];
         var w0 = words[at].ToLowerInvariant();
         switch (w0)
         {
-            case "täglich" or "taeglich" or "daily" or "everyday": return (new CaptureRepeat("every", 1, "day", 0), 1);
-            case "wöchentlich" or "woechentlich" or "weekly": return (new CaptureRepeat("every", 1, "week", 0), 1);
-            case "monatlich" or "monthly": return (new CaptureRepeat("every", 1, "month", 0), 1);
+            case "täglich" or "taeglich" or "daily" or "everyday": return (new CaptureRepeat("every", 1, "day", 0), 1, null);
+            case "wöchentlich" or "woechentlich" or "weekly": return (new CaptureRepeat("every", 1, "week", 0), 1, null);
+            case "monatlich" or "monthly": return (new CaptureRepeat("every", 1, "month", 0), 1, null);
+            case "werktags" or "werktäglich" or "werktaeglich" or "workdays" or "weekdays": return (new CaptureRepeat("weekdays", 1, "week", 31), 1, null);
         }
         if (w0 is not ("jeden" or "jede" or "alle" or "every") || !Free(1)) return null;
         var w1 = words[at + 1].ToLowerInvariant();
+        if (w0 is "jeden" or "jede" or "every" && w1 is "werktag" or "workday" or "weekday") return (new CaptureRepeat("weekdays", 1, "week", 31), 2, null);
+        if (w0 is "jeden" or "every" && w1 is "monat" or "month" && Free(2) && words[at + 2].ToLowerInvariant() is "am" or "on")
+        {
+            var k = 3;
+            if (Free(k) && words[at + k].Equals("the", StringComparison.OrdinalIgnoreCase)) k++;
+            if (Free(k) && MonthDay(words[at + k]) is { } dom && NextMonthDay(dom, today) is { } start) return (new CaptureRepeat("every", 1, "month", 0), k + 1, start);
+        }
         if (w0 is "jeden" or "jede" or "every")
         {
-            if (w1 is "tag" or "day") return (new CaptureRepeat("every", 1, "day", 0), 2);
-            if (w1 is "woche" or "week") return (new CaptureRepeat("every", 1, "week", 0), 2);
-            if (w1 is "monat" or "month") return (new CaptureRepeat("every", 1, "month", 0), 2);
+            if (w1 is "tag" or "day") return (new CaptureRepeat("every", 1, "day", 0), 2, null);
+            if (w1 is "woche" or "week") return (new CaptureRepeat("every", 1, "week", 0), 2, null);
+            if (w1 is "monat" or "month") return (new CaptureRepeat("every", 1, "month", 0), 2, null);
         }
         if (w0 is "alle" or "every" && Free(2) && w1.Length <= 3 && int.TryParse(w1, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 365)
         {
@@ -134,7 +150,7 @@ public static class Capture
                 "monate" or "monaten" or "monat" or "months" or "month" => "month",
                 _ => null,
             };
-            if (unit is not null) return (new CaptureRepeat("every", n, unit, 0), 3);
+            if (unit is not null) return (new CaptureRepeat("every", n, unit, 0), 3, null);
         }
         if (w0 is "jeden" or "every")
         {
@@ -150,14 +166,73 @@ public static class Capture
                 if (Free(k) && words[at + k].ToLowerInvariant() is "und" or "and" or "&" && Free(k + 1) && WeekdayOf(words[at + k + 1], german) >= 0) k++;
                 else if (!words[at + last].EndsWith(',')) break;
             }
-            if (bits != 0) return (new CaptureRepeat("weekdays", 1, "week", bits), k);
+            if (bits != 0) return (new CaptureRepeat("weekdays", 1, "week", bits), k, null);
         }
         return null;
+    }
+
+    /// <summary>True for a word that follows "every 2nd" / "jeden 2." (the n-th weekday of a month is no rule here, so its weekday name is not a day either).</summary>
+    private static bool AfterOrdinal(string[] words, int i) =>
+        i >= 2 && words[i - 2].ToLowerInvariant() is "jeden" or "jede" or "every" && MonthDay(words[i - 1]) is not null;
+
+    /// <summary>The day of the month a word names: "1.", "15.", "1st", "2nd", "3rd", "4th" (1 to 31); null otherwise.</summary>
+    private static int? MonthDay(string word)
+    {
+        var w = word.ToLowerInvariant().TrimEnd(',');
+        var cut = 0;
+        while (cut < w.Length && char.IsAsciiDigit(w[cut])) cut++;
+        if (cut is 0 or > 2 || w[cut..] is not ("." or "st" or "nd" or "rd" or "th")) return null;
+        var n = int.Parse(w[..cut], CultureInfo.InvariantCulture);
+        return n is >= 1 and <= 31 ? n : null;
+    }
+
+    /// <summary>The next day (today included) that is the <paramref name="dom"/>-th of a month; a short month is skipped.</summary>
+    private static DateOnly? NextMonthDay(int dom, DateOnly today)
+    {
+        for (var m = 0; m < 14; m++)
+        {
+            var first = new DateOnly(today.Year, today.Month, 1).AddMonths(m);
+            if (dom <= DateTime.DaysInMonth(first.Year, first.Month) && new DateOnly(first.Year, first.Month, dom) is var d && d >= today) return d;
+        }
+        return null;
+    }
+
+    /// <summary>The size the words from <paramref name="at"/> on say, in minutes (1 to 600), with how many words; null when they say none.</summary>
+    private static (int Minutes, int Words)? Size(string[] words, int at, bool[] used)
+    {
+        var w = words[at].ToLowerInvariant().TrimEnd(',');
+        var cut = 0;
+        while (cut < w.Length && (char.IsAsciiDigit(w[cut]) || w[cut] is ',' or '.')) cut++;
+        if (cut == 0 || !char.IsAsciiDigit(w[0]) || !char.IsAsciiDigit(w[cut - 1])) return null;
+        var suffix = w[cut..];
+        var count = 1;
+        if (suffix.Length == 0 && at + 1 < words.Length && !used[at + 1]) { suffix = words[at + 1].ToLowerInvariant().TrimEnd(',', '.'); count = 2; }
+        var factor = suffix switch
+        {
+            "min" or "mins" or "minute" or "minuten" or "minutes" => 1,
+            "h" or "std" or "stunde" or "stunden" or "hour" or "hours" or "hr" or "hrs" => 60,
+            _ => 0,
+        };
+        if (factor == 0 || !decimal.TryParse(w[..cut].Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)) return null;
+        var minutes = decimal.Round(value * factor, MidpointRounding.AwayFromZero);
+        return minutes is >= 1 and <= 600 ? ((int)minutes, count) : null;
     }
 
     /// <summary>The time of day the words from <paramref name="at"/> on say (with an "um" or "at" before it), and how many words; null when they say none.</summary>
     private static (TimeOnly Time, int Words)? TimeAt(string[] words, int at, bool[] used)
     {
+        switch (words[at].ToLowerInvariant().TrimEnd(','))
+        {
+            case "morgens": return (new TimeOnly(8, 0), 1);
+            case "mittags": return (new TimeOnly(12, 0), 1);
+            case "abends": return (new TimeOnly(18, 0), 1);
+        }
+        if (at + 2 < words.Length && !used[at + 1] && !used[at + 2] && words[at].Equals("in", StringComparison.OrdinalIgnoreCase) && words[at + 1].Equals("the", StringComparison.OrdinalIgnoreCase))
+        {
+            if (words[at + 2].TrimEnd(',').Equals("morning", StringComparison.OrdinalIgnoreCase)) return (new TimeOnly(8, 0), 3);
+            if (words[at + 2].TrimEnd(',').Equals("evening", StringComparison.OrdinalIgnoreCase)) return (new TimeOnly(18, 0), 3);
+        }
+        if (at + 1 < words.Length && !used[at + 1] && words[at].Equals("at", StringComparison.OrdinalIgnoreCase) && words[at + 1].TrimEnd(',').Equals("noon", StringComparison.OrdinalIgnoreCase)) return (new TimeOnly(12, 0), 2);
         if (words[at].ToLowerInvariant() is "um" or "at" && at + 1 < words.Length && !used[at + 1] && TimeCore(words, at + 1, used) is { } after) return (after.Time, after.Words + 1);
         return TimeCore(words, at, used);
     }
