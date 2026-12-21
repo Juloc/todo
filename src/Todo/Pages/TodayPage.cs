@@ -17,7 +17,7 @@ namespace Todo.Pages;
 // the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips
 [Budget(Kb = 160, Trips = 4)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadAiToday readAi, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
+public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;

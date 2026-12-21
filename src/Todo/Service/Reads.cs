@@ -155,10 +155,12 @@ internal sealed record TodayData(List<ItemRow> Items, List<CompletionRow> Done, 
 /// <param name="After">The cursor (the lower-case title and the id of the last row), or null for the first page.</param>
 /// <param name="Area">Only items of this area, or null.</param>
 /// <param name="Kind">"tasks", "chores", "lists", "projects", or null for all (see <see cref="ItemRow.Kind"/>).</param>
-/// <param name="Search">Words in the title, or null.</param>
+/// <param name="Words">Words in the title or the note, or null.</param>
 /// <param name="Label">Only items with this label, or null. A label the caller may not use matches nothing (it is no error, the list is empty).</param>
+/// <param name="Person">Only items given to this person (an id from list_people), or null.</param>
+/// <param name="Priority">Only items of this priority: 1 first, 2 normal, 3 last; or null.</param>
 /// <param name="Sort">One of <see cref="ListItems.Sorts"/>; anything else is the due day. The title is ordered by the database and paged by cursor; the other keys depend on the next due day (a rule, not a column), so they order up to <see cref="ListItems.SortCap"/> rows in memory and page by an offset (the cursor is the number of rows already shown, docs/DECISIONS.md, 2026-12-13).</param>
-public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Search = null, string? Sort = null, bool Ascending = true, Guid? Label = null);
+public sealed record ItemsQuery(string? After = null, int Limit = 50, Guid? Area = null, string? Kind = null, string? Words = null, string? Sort = null, bool Ascending = true, Guid? Label = null, Guid? Person = null, int? Priority = null);
 
 /// <summary>How many items of each kind the list holds (before a kind is chosen): the numbers on the chips.</summary>
 public readonly record struct KindCounts(int Tasks, int Chores, int Lists, int Projects)
@@ -195,6 +197,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
     {
         var v = new Validator();
         v.Int("limit", input.Limit, 1, PageRequest.MaxLimit);
+        if (input.Priority is < 1 or > 3) v.Fail("priority", Validator.OutOfRange);
         return v.Error;
     }
 
@@ -206,7 +209,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
         string? afterTitle = null; Guid? afterId = null;
         if (byTitle && Cursor.TryDecode(c.In.After, 2, out var parts) && Guid.TryParse(parts[1], out var id)) { afterTitle = parts[0]; afterId = id; }
         var kind = Array.IndexOf(Kinds, c.In.Kind) >= 0 ? c.In.Kind : null;
-        var search = string.IsNullOrWhiteSpace(c.In.Search) ? null : "%" + c.In.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        var search = string.IsNullOrWhiteSpace(c.In.Words) ? null : "%" + c.In.Words.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
         var take = byTitle ? c.In.Limit + 1 : SortCap + 1;
         const string shown = "i.parent_id is null and (i.state = 'open' or (i.state = 'done' and exists (select 1 from completion k where k.item_id = i.id and k.done_on = $8)))";
         var batch = c.Sql.Batch();
@@ -217,10 +220,12 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
               and ($2::uuid is null or i.area_id = $2)
               and ($3::text is null or {KindIs})
               and ($4::text is null or (lower(i.title), i.id) > ($4, $5::uuid))
-              and ($7::text is null or i.title ilike $7)
+              and ($7::text is null or i.title ilike $7 or i.note ilike $7)
               and ($9::uuid is null or exists (select 1 from item_label il join label l on l.id = il.label_id where il.item_id = i.id and il.label_id = $9 and {Visible.Label}))
+              and ($10::uuid is null or i.assignee_id = $10)
+              and ($11::smallint is null or i.priority = $11)
             order by lower(i.title), i.id limit $6
-            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today, c.In.Label);
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today, c.In.Label, c.In.Person, (short?)c.In.Priority);
         var counts = batch.Add($"""
             select count(*) filter (where i.holds is null and i.rule_kind is null)::int, count(*) filter (where i.holds is null and i.rule_kind is not null)::int,
                    count(*) filter (where i.holds = 'checklist')::int, count(*) filter (where i.holds = 'project')::int

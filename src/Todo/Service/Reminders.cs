@@ -20,12 +20,15 @@ public sealed record ReminderInput(bool Enabled, string At)
 }
 
 /// <summary>Reads the caller's own choice (no row means the defaults: on, 07:30).</summary>
-[NoTool("a person's own notification choice is theirs on the page")]
+[NoTool("a person's own notification choice is theirs on the page; an AI reads it through read_settings")]
 public sealed class ReadReminderChoice : Service<None, ReminderChoice>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    protected override async ValueTask<Result<ReminderChoice>> Run(Call<None> c) =>
+    protected override ValueTask<Result<ReminderChoice>> Run(Call<None> c) => ReadAsync(c);
+
+    /// <summary>The read itself, for the page's service and for <see cref="ReadSettings"/> (one statement, one place).</summary>
+    internal static async ValueTask<Result<ReminderChoice>> ReadAsync(Call<None> c) =>
         (await c.Sql.QueryAsync($"""
             select coalesce(r.enabled, true), coalesce(r.at_minute, {ReminderRules.DefaultMinute})::int, u.hub_sub is not null
             from users u left join person_reminder r on r.user_id = u.id where u.id = $1

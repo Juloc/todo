@@ -242,7 +242,7 @@ internal static class Family
 public sealed record RotationRow(Guid ItemId, string Title, string Next, string? LastBy, DateOnly? LastOn, string? SkippedName);
 
 /// <summary>What the family page shows beside the people (the owner's mockup "People", 2026-12-09): the open rotating chores the reader sees, the person whose turn it is today and the last who did it. At most <see cref="Cap"/> chores.</summary>
-[NoTool("the family page shows it; an agent reads the rotation of an item through ReadItem")]
+[Tool]
 public sealed class ReadRotations(Zones zones, TimeProvider time) : Service<None, RotationList>
 {
     public const int Cap = 20;

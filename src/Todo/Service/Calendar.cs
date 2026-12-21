@@ -20,7 +20,10 @@ public sealed class ReadPlanSwitch : Service<None, PlanSwitch>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    protected override async ValueTask<Result<PlanSwitch>> Run(Call<None> c) =>
+    protected override ValueTask<Result<PlanSwitch>> Run(Call<None> c) => ReadAsync(c);
+
+    /// <summary>The read itself, for the page's service and for <see cref="ReadSettings"/>.</summary>
+    internal static async ValueTask<Result<PlanSwitch>> ReadAsync(Call<None> c) =>
         (await c.Sql.QueryAsync("""
             select exists (select 1 from person_plan where user_id = $1), exists (select 1 from users where id = $1 and hub_sub is not null),
                    exists (select 1 from connected_apps where revoked_at is null and $2 = any(scopes))

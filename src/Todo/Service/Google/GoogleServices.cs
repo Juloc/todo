@@ -352,7 +352,10 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    protected override async ValueTask<Result<GoogleCard>> Run(Call<None> c)
+    protected override ValueTask<Result<GoogleCard>> Run(Call<None> c) => ReadAsync(c);
+
+    /// <summary>The read itself, for the page's service and for <see cref="ReadSettings"/>.</summary>
+    internal static async ValueTask<Result<GoogleCard>> ReadAsync(Call<None> c)
     {
         var batch = c.Sql.Batch();
         var configured = batch.Add("select 1 from outside_clients where provider = $1", r => r.GetInt32(0), GoogleProvider.Name);

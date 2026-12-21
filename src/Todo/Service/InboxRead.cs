@@ -8,7 +8,7 @@ namespace Todo.Services;
 /// <summary>The Eingang: its count and the newest <see cref="Inbox.MaxRows"/> rows, plus the numbers the menu shows (two statements in one batch).</summary>
 public sealed record InboxView(ItemRow[] Rows, int Total);
 
-[NoTool("the inbox is a page's part")]
+[Tool]
 public sealed class ReadInbox : Service<None, InboxView>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");

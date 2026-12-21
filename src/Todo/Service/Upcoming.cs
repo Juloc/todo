@@ -11,7 +11,7 @@ public sealed record UpcomingQuery(DateOnly? Start);
 /// <summary>
 /// Upcoming (docs/ARCHITECTURE.md, section 7): the same batch as Today (<see cref="ReadToday.LoadAsync"/>, one trip), planned by <see cref="UpcomingPlan"/> for the 14 days from the start. "Today" is the caller's day in base's zone.
 /// </summary>
-[NoTool("the page of the next days is a page's part")]
+[Tool]
 public sealed class ReadUpcoming(Zones zones, TimeProvider time) : Service<UpcomingQuery, UpcomingView>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");

@@ -22,12 +22,15 @@ internal static class AiAvailability
 }
 
 /// <summary>What the caller's AI switches are (docs/ARCHITECTURE.md, section 13): whether the AI can be used at all, and the two switches of todo (no row: both on). One batch.</summary>
-[NoTool("a person's own AI switches are theirs on the page")]
+[NoTool("a person's own AI switches are theirs on the page; an AI reads them through read_settings")]
 public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    protected override async ValueTask<Result<AiChoice>> Run(Call<None> c)
+    protected override ValueTask<Result<AiChoice>> Run(Call<None> c) => ReadAsync(c);
+
+    /// <summary>The read itself, for the page's service and for <see cref="ReadSettings"/>.</summary>
+    internal async ValueTask<Result<AiChoice>> ReadAsync(Call<None> c)
     {
         var batch = c.Sql.Batch();
         var available = AiAvailability.Queue(batch, keys, c.UserId);
@@ -57,8 +60,8 @@ public sealed class SaveAiChoice : Service<AiChoiceInput, None>
 /// What Today needs of the AI in one batch: whether to show its entry points, and this week's card (the person's own entries that are still open, or archived and not yet put back, of items they still see and may remove (a line made before that rule for an item only shared with them is left out); an archived line stays on the card after its week until it is put back, so nothing the card archived is lost). A person who
 /// switched the card off gets none. Nothing is made here: the card is made by the round (<see cref="WeekCardRound"/>).
 /// </summary>
-[NoTool("the card of Today is a page's part")]
-public sealed class ReadAiToday(HubKeyStore keys, Zones zones, TimeProvider time) : Service<None, AiToday>
+[Tool]
+public sealed class ReadWeekCard(HubKeyStore keys, Zones zones, TimeProvider time) : Service<None, AiToday>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
 

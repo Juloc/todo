@@ -7,7 +7,7 @@ using Todo.Logic;
 namespace Todo.Services;
 
 /// <summary>The labels the person may use: the household's and their own, by name, with how many visible items carry each (docs/ARCHITECTURE.md, sections 3 and 6).</summary>
-[NoTool("labels are set up by the people on the page")]
+[Tool]
 public sealed class ListLabels : Service<None, LabelRow[]>
 {
     public override ServiceInfo Info => new(Op.Read, "items.read");
