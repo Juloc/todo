@@ -185,4 +185,36 @@ public class GoogleSetupTests
         Assert.True(view.Value.Present);
         Assert.Empty(view.Value.RedirectUris);
     }
+
+    [Fact]
+    public async Task Migration_017_copies_the_return_addresses_where_the_base_has_none_and_drops_the_table()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        Assert.True(await w.Kit.SqlAsync("select to_regclass('google_client_file')::text") is null or DBNull);                  // the start ran it: the table is gone
+        var sql = await new StreamReader(typeof(Todo.TodoHost).Assembly.GetManifestResourceStream("migrations/todo/017_google_client_file_to_base.sql")!).ReadToEndAsync();
+        var store = w.Svc<OutsideStore>();
+        const string create = "create table google_client_file (id smallint primary key check (id = 1), redirect_uris text[] not null default '{}')";
+
+        // a client by hand (null) takes the list of the old table
+        await store.SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
+        await w.Kit.SqlAsync(create + "; insert into google_client_file values (1, '{http://localhost/outside/google/callback}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.Equal("{http://localhost/outside/google/callback}", (string)(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'"))!);
+        Assert.True(await w.Kit.SqlAsync("select to_regclass('google_client_file')::text") is null or DBNull);
+
+        // the base's own list is not overwritten
+        await store.SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001", ["https://app.example.com/outside/google/callback"]);
+        await w.Kit.SqlAsync(create + "; insert into google_client_file values (1, '{http://localhost/outside/google/callback}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.Equal("{https://app.example.com/outside/google/callback}", (string)(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'"))!);
+
+        // an empty list stays unknown (null), and no client at all is no error
+        await store.SetClientAsync(GoogleProvider.Name, Id, "GOCSPX-test-only-0001");
+        await w.Kit.SqlAsync(create + "; insert into google_client_file values (1, '{}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.True(await w.Kit.SqlAsync("select redirect_uris::text from outside_clients where provider = 'google'") is null or DBNull);
+        await w.Kit.SqlAsync("delete from outside_clients; " + create + "; insert into google_client_file values (1, '{http://localhost/x}')");
+        await w.Kit.SqlAsync(sql);
+        Assert.Equal(0, await w.CountAsync("select count(*) from outside_clients"));
+    }
 }
