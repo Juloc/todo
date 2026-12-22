@@ -22,10 +22,10 @@ public sealed record LineInput(Guid Parent, string Title)
 /// a person it is shared with may add) and locked; it must hold a checklist or a project (else <c>holds</c> is invalid). The child gets the parent's owner and no area, so Google never sends it.
 /// At most <see cref="ReadItem.LineCap"/> children. A new step reopens a project that was done.
 /// </summary>
-[NoTool("the page's line field; a tool adds whole items with add_item")]
+[Tool]
 public sealed class AddLine : Service<LineInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteLine) };
 
     protected override Error? Validate(LineInput input) => input.Check();
 
@@ -66,7 +66,7 @@ public sealed record TickLineInput(Guid Line, bool Done);
 /// Ticks a line of a checklist, or opens it again: its state, never a completion (the history is the parent's; docs/DECISIONS.md, 2026-12-04). The same call twice does the same. A step of a project is not
 /// a line: it is ticked like any item and has its own completions (invalid here). Another person's private item is 404.
 /// </summary>
-[NoTool("a tick of a line belongs to the item's page")]
+[Tool]
 public sealed class TickLine : Service<TickLineInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -85,10 +85,10 @@ public sealed class TickLine : Service<TickLineInput, None>
 /// Deletes a line or a step. A step of a project goes to the bin with Undo like an item (decision 484, choice (1) of 13 Dec; the result is true: the page's toast offers Undo); a line of a checklist is removed (false). Any person who
 /// sees the parent may. Another person's private item is 404. A project is done or open again by what is left.
 /// </summary>
-[NoTool("the page's delete of a line")]
+[Tool]
 public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<bool>> Run(Call<Guid> c)
     {
@@ -114,7 +114,7 @@ public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 public sealed record MoveStepInput(Guid Line, int Dir);
 
 /// <summary>Moves a step of a project one place up or down: the positions of the project's steps are written again 1, 2, 3 … in the new order. A line of a checklist has no order (invalid). Another person's private item is 404.</summary>
-[NoTool("the page's arrows beside a step")]
+[Tool]
 public sealed class MoveStep : Service<MoveStepInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
