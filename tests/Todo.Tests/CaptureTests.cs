@@ -470,6 +470,8 @@ public class CaptureSentenceList
         new("Müll jeden 2. Montag", "Müll", Day: "2026-12-14", Repeat: "every:2:week:0"),
         // the n-th weekday of a month is no rule: it stays in the title, its weekday is not a day
         new("Gym am 2. Montag im Monat", "Gym am 2. Montag im Monat"),
+        new("Gym jeden Monat am 2. Montag", "Gym jeden Monat am 2. Montag"),
+        new("Gym every month on the 2nd monday", "Gym every month on the 2nd monday"),
         // parts of the day
         new("Blumen morgens", "Blumen", Day: "2026-12-07", Time: "08:00"),
         new("Mittagessen planen mittags", "Mittagessen planen", Day: "2026-12-07", Time: "12:00"),

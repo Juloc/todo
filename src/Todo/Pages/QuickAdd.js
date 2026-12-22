@@ -32,10 +32,11 @@ function attach(input, chipsEl, wide) {
   const monthDay = (w) => { const m = /^(\d{1,2})(\.|st|nd|rd|th)$/.exec(bare(w)); return m && +m[1] >= 1 && +m[1] <= 31 ? +m[1] : null; };
   // the weeks the word after "jeden" / "every" says ("2." to "8.", "zweiten", "second", "other"), or null
   const weeksOf = (w, german) => { if ((german ? ['zweiten'] : ['second', 'other']).includes(w)) return 2; const n = monthDay(w); return n >= 2 && n <= 8 ? n : null; };
-  // a weekday followed by "im Monat" / "of the month" is the n-th weekday of a month: no rule, no day
+  // a weekday followed by "im Monat" / "of the month", or after "am 2." / "on the 2nd", is the n-th weekday of a month: no rule, no day
   function ofTheMonth(w, i) {
     const at = (k) => (k < w.length ? low(w[k].t).replace(/[,.]+$/, '') : '');
     if (weekdayOf(w[i].t, true) < 0 && weekdayOf(w[i].t, false) < 0) return false;
+    if (i >= 2 && monthDay(w[i - 1].t) !== null && monthDay(w[i - 1].t) <= 5 && ['am', 'on', 'the'].includes(at(i - 2))) return true;
     return (['im', 'des'].includes(at(i + 1)) && ['monat', 'monats'].includes(at(i + 2)))
       || (at(i + 1) === 'of' && (at(i + 2) === 'month' || (['the', 'each', 'every', 'a'].includes(at(i + 2)) && at(i + 3) === 'month')));
   }
@@ -122,6 +123,7 @@ function attach(input, chipsEl, wide) {
     if (['jeden', 'every'].includes(w0) && ['monat', 'month'].includes(w1) && free(2) && ['am', 'on'].includes(low(w[at + 2].t))) {
       let k = 3;
       if (free(k) && low(w[at + k].t) === 'the') k++;
+      if (free(k + 1) && ofTheMonth(w, at + k + 1)) return 0;
       if (free(k) && monthDay(w[at + k].t) !== null) return k + 1;
     }
     if (['jeden', 'jede', 'every'].includes(w0) && ['tag', 'day', 'woche', 'week', 'monat', 'month'].includes(w1)) return 2;

@@ -141,6 +141,7 @@ public static class Capture
         {
             var k = 3;
             if (Free(k) && words[at + k].Equals("the", StringComparison.OrdinalIgnoreCase)) k++;
+            if (Free(k + 1) && OfTheMonth(words, at + k + 1)) return null;      // "jeden Monat am 2. Montag": the second Monday, not the 2nd
             if (Free(k) && MonthDay(words[at + k]) is { } dom && NextMonthDay(dom, today) is { } start) return (new CaptureRepeat("every", 1, "month", 0), k + 1, start);
         }
         if (w0 is "jeden" or "jede" or "every")
@@ -192,11 +193,12 @@ public static class Capture
     private static bool AfterOrdinal(string[] words, int i) =>
         i >= 2 && words[i - 2].ToLowerInvariant() is "jeden" or "jede" or "every" && (MonthDay(words[i - 1]) is not null || words[i - 1].ToLowerInvariant() is "zweiten" or "second" or "other");
 
-    /// <summary>True for a weekday followed by "im Monat" / "of the month": the n-th weekday of a month, which is no rule here.</summary>
+    /// <summary>True for a weekday followed by "im Monat" / "of the month", or after "am 2." / "on the 2nd": the n-th weekday of a month, which is no rule here.</summary>
     private static bool OfTheMonth(string[] words, int i)
     {
         string At(int k) => k < words.Length ? words[k].ToLowerInvariant().TrimEnd(',', '.') : "";
         if (WeekdayOf(words[i], true) < 0 && WeekdayOf(words[i], false) < 0) return false;
+        if (i >= 2 && MonthDay(words[i - 1]) is <= 5 && At(i - 2) is "am" or "on" or "the") return true;
         return At(i + 1) is "im" or "des" && At(i + 2) is "monat" or "monats"
             || At(i + 1) is "of" && (At(i + 2) is "month" || At(i + 2) is "the" or "each" or "every" or "a" && At(i + 3) is "month");
     }
