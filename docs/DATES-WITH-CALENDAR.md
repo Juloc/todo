@@ -1,6 +1,6 @@
 # Dates shared by To-Do and Calendar (todo's view, 2026-12-11)
 
-To-Do and Calendar are one focus pair. This page is To-Do's proposal for how the two share dates; Calendar's chat writes its view beside it, and the owner decides. Nothing here is built yet beyond what section 9 of [ARCHITECTURE.md](ARCHITECTURE.md) already describes (the door `plannable` and `progress`).
+To-Do and Calendar are one focus pair. This page is To-Do's proposal for how the two share dates; Calendar's chat writes its view beside it, and the owner decides. Section 9 of [ARCHITECTURE.md](ARCHITECTURE.md) describes what is built: the door `plannable` and `progress`, with the planned slot and `undone` (22 December).
 
 ## The proposal: each date has one owner
 
@@ -17,7 +17,7 @@ To-Do and Calendar are one focus pair. This page is To-Do's proposal for how the
 
 ## What it needs
 
-- Calendar sends the planned slot with `progress planned` (`{sub, state: "planned", at, start, end}`); today `planned` is acknowledged and changes nothing. To-Do keeps the last slot per item and person (one small table) and shows the chip on Today, on the list and on the item. A new due date or a done item clears the slot.
+- **Built (22 December, agreed with the Calendar chat):** Calendar sends the planned slot with `progress planned` (`{sub, state: "planned", start, end}`); To-Do keeps one slot per item, occurrence and person (`plan_slot`) and shows "im Kalender" with the day and time on the rows of Heute, Eingang, Demnächst and Alle, as a fact on the item and in `read_item`, for the person whose slot it is. The same span again is `changed: false`. A new due date, a done or dropped item and the bin clear the slot. Calendar can take its own tick back with `progress undone`.
 - Calendar shows To-Do's items by `dueOn`/`dueTime` from `plannable` and opens `/items/{id}` of To-Do on a click.
 - A task that becomes a project is no longer planned itself, only through its steps: the next read since a cursor lists the item with the state `waiting`, so Calendar stops planning it (the same word as a step that is not the next one; anything but `open` means stop).
 

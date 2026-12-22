@@ -33,10 +33,13 @@ public sealed class ReadItemLabels : Service<Guid[], ItemLabel[]>
 public sealed record RowExtrasQuery(Guid[] Ids, bool List = false, bool Words = false);
 
 /// <summary>What a list page needs besides its rows, in one trip: <see cref="Labels"/> of the rows, the <see cref="List"/> of usable labels, the capture <see cref="Words"/>.</summary>
-public sealed record RowExtras(ItemLabel[] Labels, LabelRow[] List, CaptureWords Words)
+public sealed record RowExtras(ItemLabel[] Labels, LabelRow[] List, CaptureWords Words, ItemSlot[]? Slots = null)
 {
     public static readonly RowExtras None = new([], [], CaptureWords.None);
 }
+
+/// <summary>The slot of one row's item, for the reader alone (<see cref="RowExtras.Slots"/>).</summary>
+public sealed record ItemSlot(Guid ItemId, SlotSpan Span);
 
 /// <summary>
 /// The labels of a page's rows, and when asked the usable labels and the capture words, as ONE call (PERF: the list pages keep three calls). The same statements and the same visibility as <see cref="ReadItemLabels"/>,
@@ -51,13 +54,15 @@ public sealed class ReadRowExtras : Service<RowExtrasQuery, RowExtras>
     {
         var batch = c.Sql.Batch();
         var labels = c.In.Ids.Length > 0 ? batch.Add(Labels.OfItems, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.UserId, c.In.Ids) : null;
+        var slots = c.In.Ids.Length > 0 ? batch.Add("select distinct on (s.item_id) s.item_id, s.start_at, s.end_at from plan_slot s where s.user_id = $1 and s.item_id = any($2) order by s.item_id, s.start_at",
+            r => new ItemSlot(r.GetGuid(0), new SlotSpan(r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2))), c.UserId, c.In.Ids) : null;
         var list = c.In.List ? batch.Add(Labels.ListSql, Labels.ReadLabel, c.UserId) : null;
         var areas = c.In.Words ? batch.Add($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.UserId) : null;
         var people = c.In.Words ? batch.Add($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1))) : null;
         var names = c.In.Words ? batch.Add($"select l.id, l.name from label l where {Visible.Label} order by l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), c.UserId) : null;
         await batch.RunAsync(c.Ct);
         return new RowExtras(labels?.Items.ToArray() ?? [], list?.Items.ToArray() ?? [],
-            areas is null ? CaptureWords.None : new CaptureWords(areas.Items.ToArray(), people!.Items.ToArray(), names!.Items.ToArray()));
+            areas is null ? CaptureWords.None : new CaptureWords(areas.Items.ToArray(), people!.Items.ToArray(), names!.Items.ToArray()), slots?.Items.ToArray());
     }
 }
 

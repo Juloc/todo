@@ -34,7 +34,7 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         var extras = await RowLabels.Read(c, readExtras, _view.Rows.Concat(_view.Others).Where(r => r.Done is null).Select(r => r.Item.Id), words: _canWrite);      // the rows' labels and the sheet's words in one call
-        _labels = RowLabels.Of(extras.Labels);
+        _labels = RowLabels.Of(extras.Labels, extras.Slots);
         _words = extras.Words;
         if (_view.Day == _view.Today) badges.Set(c.Caller?.UserId ?? Guid.Empty, _view.Inbox, _view.Open);
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);

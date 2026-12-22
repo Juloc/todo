@@ -353,6 +353,8 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             """, r => new LineRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetGuid(4), r.IsDBNull(5) ? null : r.GetInt16(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6)), c.UserId, c.In);
         // the labels of the item: only those the reader may use (the same statement as the rows' ReadItemLabels)
         var labels = batch.Add(Labels.OfItems, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.UserId, new[] { c.In });
+        // the slot calendar planned for the READER only (another person's slot of a shared item is never read)
+        var slot = batch.Add("select s.start_at, s.end_at from plan_slot s where s.item_id = $2 and s.user_id = $1 order by s.start_at limit 1", r => new SlotSpan(r.GetFieldValue<DateTimeOffset>(0), r.GetFieldValue<DateTimeOffset>(1)), c.UserId, c.In);
         await batch.RunAsync(c.Ct);
         if (head.Items.Count == 0) return Error.NotFound();
         var h = head.Items[0];
@@ -366,7 +368,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
             done.Count > 20 ? done.GetRange(0, 20).ToArray() : done.ToArray(), h.Mine,
             ItemStats.PerPerson(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), shared.Items.ToArray(), seats.Items.ToArray(),
             h.Item.Rotates ? Rotation.Next(seats.Items, away.Items, today) : null,
-            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray(), h.Planning, ItemStats.Months(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), labels.Items.ToArray(), h.Parent);
+            away.Items.ConvertAll(a => a.User).ToArray(), lines.Items.ToArray(), h.Planning, ItemStats.Months(done.ConvertAll(k => (k.DoneOn, k.DoneBy, k.DoneByName)), today), labels.Items.ToArray(), h.Parent, slot.Items.Count > 0 && h.Item.State == "open" ? slot.Items[0] : null);
     }
 }
 

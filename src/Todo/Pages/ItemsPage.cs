@@ -66,7 +66,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         {
             var due = TodayPlan.Due(r);
             var late = due is { } d && d < today && !r.Paused ? today.DayNumber - d.DayNumber : 0;
-            RowMeta.Write(ref h, r, RowMeta.Parts(r, late, r.AssigneeName, due, labels.For(r.Id)), today);
+            RowMeta.Write(ref h, r, RowMeta.Parts(r, late, r.AssigneeName, due, labels.For(r.Id), labels.Slot(r.Id)), today);
         }
         h.Close(Tag.A);
         h.Close(Tag.Span);
@@ -101,7 +101,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         _list = result.Value;
         await badges.Ensure(c, readToday);      // the menu's counts follow a delete, a move or a change in place (F10)
         var extras = await RowLabels.Read(c, readExtras, _list.Items.Items.Select(r => r.Id), list: true, words: _canWrite);      // the rows' labels and the filter chips' labels in one call
-        _rowLabels = RowLabels.Of(extras.Labels);
+        _rowLabels = RowLabels.Of(extras.Labels, extras.Slots);
         _labels = extras.List;
         _words = extras.Words;
         if (_canWrite) _added = await CapturedLine.Read(c, readRow);

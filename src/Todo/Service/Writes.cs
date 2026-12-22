@@ -187,15 +187,8 @@ public sealed class RemoveCompletion : Service<Guid, CompletionTaken>
 
     protected override async ValueTask<Result<CompletionTaken>> Run(Call<Guid> c)
     {
-        await c.Tx.ExecAsync("delete from completion_trash where removed_at < now() - interval '10 minutes'", c.Ct);
-        var moved = await c.Tx.QueryAsync($"""
-            with gone as (delete from completion k using item i where i.id = k.item_id and {Visible.Item} and k.id = $2 returning k.*)
-            insert into completion_trash (id, item_id, done_by, done_on, done_at, entered_at, due_on, source, removed_by)
-            select id, item_id, done_by, done_on, done_at, entered_at, due_on, source, $1 from gone returning item_id
-            """, r => r.GetGuid(0), c.Ct, c.UserId, c.In);
-        if (moved.Count == 0) return Error.NotFound();
-        await Items.HistoryChangedAsync(c.Tx, moved[0], c.Ct);
-        return new CompletionTaken(c.In, moved[0]);
+        if (await Items.TakeCompletionAsync(c.Tx, c.UserId, c.In, c.Ct) is not { } item) return Error.NotFound();
+        return new CompletionTaken(c.In, item);
     }
 }
 
@@ -512,6 +505,23 @@ internal static class Items
         await ChoreDoneAsync(tx, item, doneOn, ct);
         await ProjectChangedAsync(tx, item, ct);
         return null;
+    }
+
+    /// <summary>
+    /// Moves one completion of an item the person sees into the trash (where it waits ten minutes for its undo) and lets the item's history follow (<see cref="HistoryChangedAsync"/>). The id of the item, or null when the completion is not one of an item the person sees.
+    /// The one removal: the tool <see cref="RemoveCompletion"/> and the door's <c>undone</c> both come here.
+    /// </summary>
+    public static async ValueTask<Guid?> TakeCompletionAsync(SqlTx tx, Guid person, Guid completion, CancellationToken ct)
+    {
+        await tx.ExecAsync("delete from completion_trash where removed_at < now() - interval '10 minutes'", ct);
+        var moved = await tx.QueryAsync($"""
+            with gone as (delete from completion k using item i where i.id = k.item_id and {Visible.Item} and k.id = $2 returning k.*)
+            insert into completion_trash (id, item_id, done_by, done_on, done_at, entered_at, due_on, source, removed_by)
+            select id, item_id, done_by, done_on, done_at, entered_at, due_on, source, $1 from gone returning item_id
+            """, r => r.GetGuid(0), ct, person, completion);
+        if (moved.Count == 0) return null;
+        await HistoryChangedAsync(tx, moved[0], ct);
+        return moved[0];
     }
 
     /// <summary>The time zone of a person as their sign-in would know it (their choice, else their device's, else the installation's): for work that has no session of theirs to read it from (the door of calendar, the import).</summary>

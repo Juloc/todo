@@ -78,6 +78,11 @@ internal sealed class ItemFactRows(ItemView v) : IComponent
                 if (i.LinesTotal > 0) w.T("kind.n_of", [("n", i.LinesDone), ("of", i.LinesTotal)]);      // F29: "1 von 3", as Alle says it
                 else w.T("lines.none_yet");
             })));
+        if (v.PlannedSlot is { } slot)
+            rows.Add(("item.f.planned", Todo.Pages.GBits.Words((ref Html w) =>
+            {
+                w.ShortDate(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, w.Context.Zone).DateTime)); w.Text(" "); w.Clock(slot.Start); w.Text("–"); w.Clock(slot.End);
+            })));
         if (i.AreaName is { } area) rows.Add(("items.col.area", new Text(area)));
         rows.Add(("items.col.whose", Todo.Pages.GBits.Words((ref Html w) => ItemCells.WhoText(ref w, v))));
         if (v.Labels is { Length: > 0 } labels)

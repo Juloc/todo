@@ -14,7 +14,7 @@ namespace Todo.Tests;
 /// </summary>
 public class CalendarDoorTests
 {
-    private sealed record World(AppKit Kit, string Key, (Guid Id, string Token) Anna, (Guid Id, string Token) Ben, (Guid Id, string Token) Cleo, (Guid Id, string Token) Dora) : IAsyncDisposable
+    internal sealed record World(AppKit Kit, string Key, (Guid Id, string Token) Anna, (Guid Id, string Token) Ben, (Guid Id, string Token) Cleo, (Guid Id, string Token) Dora) : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => Kit.DisposeAsync();
     }
@@ -22,7 +22,7 @@ public class CalendarDoorTests
     /// <summary>
     /// Anna (admin), Ben, Cleo and Dora (members). Anna and Ben sign in through the hub (a sub) and have the switch on; Cleo has a sub and the switch off; Dora has the switch on and no sub (a local account).
     /// </summary>
-    private static async Task<World> StartAsync()
+    internal static async Task<World> StartAsync()
     {
         var kit = await AppKit.StartAsync(background: false);
         var w = new World(kit, await KeyAsync(kit, "plan"), await kit.AddPersonAsync("anna", "admin"), await kit.AddPersonAsync("ben", "member"), await kit.AddPersonAsync("cleo", "member"), await kit.AddPersonAsync("dora", "member"));
@@ -62,21 +62,21 @@ public class CalendarDoorTests
     private static Task<(HttpStatusCode Status, JsonElement Body, string Text)> ReadAsync(World w, string? since = null, string? key = null) =>
         CallAsync(w, HttpMethod.Get, "/api/v1/plannable" + (since is null ? "" : "?since=" + Uri.EscapeDataString(since)), key ?? w.Key);
 
-    private static Task<(HttpStatusCode Status, JsonElement Body, string Text)> ProgressAsync(World w, Guid item, string occurrence, string sub, string state, string? at = null, string? key = null) =>
+    internal static Task<(HttpStatusCode Status, JsonElement Body, string Text)> ProgressAsync(World w, Guid item, string occurrence, string sub, string state, string? at = null, string? key = null) =>
         CallAsync(w, HttpMethod.Put, $"/api/v1/items/{item}/{occurrence}/progress", key ?? w.Key, new { sub, state, at });
 
     private static JsonElement Person(JsonElement body, string sub) => body.GetProperty("people").EnumerateArray().Single(p => p.GetProperty("sub").GetString() == sub);
 
     private static string[] Titles(JsonElement body, string sub) => [.. Person(body, sub).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString()!).Order()];
 
-    private static async Task<Guid> TaskAsync(AppKit kit, Guid? owner, string title, string extra = "", params object?[] args)
+    internal static async Task<Guid> TaskAsync(AppKit kit, Guid? owner, string title, string extra = "", params object?[] args)
     {
         var id = Guid.CreateVersion7();
         await kit.SqlAsync($"insert into item (id, owner_id, title, due_on{(extra.Length > 0 ? ", " + extra.Split('=')[0] : "")}) values ($1, $2, $3, current_date + 3{(extra.Length > 0 ? ", " + extra.Split('=')[1] : "")})", [id, owner, title, .. args]);
         return id;
     }
 
-    private static async Task<long> CountAsync(AppKit kit, string sql, params object?[] args) => (long)(await kit.SqlAsync(sql, args))!;
+    internal static async Task<long> CountAsync(AppKit kit, string sql, params object?[] args) => (long)(await kit.SqlAsync(sql, args))!;
 
     /// <summary>All the changes so far are old enough for the reader to count them as settled (the cursor trails the newest change by five seconds).</summary>
     private static Task AgeAsync(AppKit kit) => kit.SqlAsync("update plan_change set at = now() - interval '1 minute'");
