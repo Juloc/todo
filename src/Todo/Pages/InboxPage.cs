@@ -28,7 +28,7 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         var extras = await RowLabels.Read(c, readExtras, _view.Rows.Select(i => i.Id), words: _canWrite);
-        _labels = RowLabels.Of(extras.Labels);
+        _labels = RowLabels.Of(extras.Labels, extras.Slots);
         _words = extras.Words;
         badges.SetInbox(c.Caller?.UserId ?? Guid.Empty, _view.Total);
         await badges.Ensure(c, readToday);      // Heute's count too, after a change in place or a delete

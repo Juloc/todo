@@ -49,6 +49,7 @@ row.late.one = 1 day late
 row.late.other = {n} days late
 row.household = household
 row.mine = Private
+row.planned = in calendar
 
 rule.once = Once
 rule.each = Every
@@ -704,6 +705,7 @@ form.day.nextweek = Next week
 form.day.pick = Date
 form.more = More
 item.f.labels = Labels
+item.f.planned = In calendar
 form.labels = Labels
 items.filter.label = Label
 qa.today = today

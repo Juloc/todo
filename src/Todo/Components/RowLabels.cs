@@ -13,9 +13,16 @@ internal sealed class RowLabels
     public static readonly RowLabels None = new([]);
     private readonly Dictionary<Guid, ItemLabel[]> _by;
 
-    private RowLabels(Dictionary<Guid, ItemLabel[]> by) => _by = by;
+    private readonly Dictionary<Guid, SlotSpan> _slots;
 
-    public static RowLabels Of(IEnumerable<ItemLabel> labels) => new(labels.GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.ToArray()));
+    private RowLabels(Dictionary<Guid, ItemLabel[]> by, Dictionary<Guid, SlotSpan>? slots = null) { _by = by; _slots = slots ?? []; }
+
+    /// <summary>The labels of the rows and, with <paramref name="slots"/>, the reader's own planned slots ("im Kalender").</summary>
+    public static RowLabels Of(IEnumerable<ItemLabel> labels, IEnumerable<ItemSlot>? slots = null) =>
+        new(labels.GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.ToArray()), slots?.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.First().Span));
+
+    /// <summary>The slot calendar planned this item into for the reader, or null.</summary>
+    public SlotSpan? Slot(Guid item) => _slots.TryGetValue(item, out var s) ? s : null;
 
     /// <summary>The one call of a list page for its rows' labels (and the usable labels or the capture words when asked); a failure to read them never takes the page with it.</summary>
     public static async ValueTask<RowExtras> Read(PageContext c, ReadRowExtras read, IEnumerable<Guid> ids, bool list = false, bool words = false)

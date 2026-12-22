@@ -31,7 +31,7 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _view = result.Value;
         var extras = await RowLabels.Read(c, readExtras, _view.Days.SelectMany(d => d.Rows).Select(r => r.Item.Id), words: _canWrite);
-        _labels = RowLabels.Of(extras.Labels);
+        _labels = RowLabels.Of(extras.Labels, extras.Slots);
         _words = extras.Words;
         _inbox = _view.Inbox;
         badges.Set(c.Caller?.UserId ?? Guid.Empty, _inbox, _view.TodayOpen);

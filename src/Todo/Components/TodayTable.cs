@@ -34,7 +34,7 @@ internal static class TodayTable
         if (item.Rule is not null && r.Done is null) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
         if (item.Under is { } project) { h.Open(Tag.Span); h.Class("tick-under"u8); h.Text(" · "); h.Text(project); h.Close(Tag.Span); }
         if (r.Done is null) labels.WriteChips(ref h, item.Id);
-        if (r.Done is null) RowMeta.Write(ref h, item, RowMeta.Parts(item, r.LateDays, r.ForName ?? item.AssigneeName, null, labels.For(item.Id)), today);
+        if (r.Done is null) RowMeta.Write(ref h, item, RowMeta.Parts(item, r.LateDays, r.ForName ?? item.AssigneeName, null, labels.For(item.Id), labels.Slot(item.Id)), today);
         else if (item.AreaName is not null) RowMeta.Write(ref h, item, RowMeta.Parts(item, 0, null, null).Where(p => p.Kind == MetaKind.Area).ToList(), today);      // a done row keeps its Bereich on a phone, in the page and in the row a tick swaps in (the rest of the meta line is about what is still to do)
         h.Close(Tag.A);
         if (item.Google) { h.Open(Tag.Span); h.Class("tick-origin"u8); Origin(ref h, r); h.Close(Tag.Span); }
