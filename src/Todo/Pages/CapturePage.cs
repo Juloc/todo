@@ -75,43 +75,40 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
              new Button("capture.add_n", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus, Name = "do", Value = "add", Words = [("n", count)] }], 'm'));
     }
 
-    /// <summary>"Das wird angelegt": a row per line with its title and the parts that were understood as small badges, and the cross that drops the line.</summary>
+    /// <summary>"Das wird angelegt": base rows (<see cref="RowList"/>, <see cref="ListRow"/>), one per line, with its title, what was understood as a quiet second line, a danger badge for a line that cannot be made, and the cross that drops the line.</summary>
     private sealed class PreviewList(CapturePreview preview, bool failed) : IComponent
     {
         public void Write(ref Html h)
         {
             if (failed) new Notice("danger", new T("capture.add_failed")).Write(ref h);
-            h.Open(Tag.P); h.Class("muted"u8); h.T("capture.preview"); h.Close(Tag.P);
-            h.Open(Tag.Ul); h.Class("list"u8);
+            new Muted(new T("capture.preview")).Write(ref h);
+            var rows = new IComponent[preview.Rows.Length];
             for (var i = 0; i < preview.Rows.Length; i++)
             {
                 var row = preview.Rows[i];
-                h.Open(Tag.Li); h.Open(Tag.Div); h.Class("row"u8); h.Class("wrap"u8);
-                h.Open(Tag.Span); h.Class("g"u8);
-                h.Open(Tag.Span); h.Class("rn"u8); h.Text(row.Got.Title.Length > 0 ? row.Got.Title : row.Line); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("row-chips"u8);
-                if (row.Problem is not null) Badge.Write(ref h, row.Problem == "title" ? "capture.bad_title" : "capture.bad_line", BadgeKind.Danger);
-                if (row.Got.Day is { } day) { Open(ref h, Ic.Calendar); h.ShortDate(day); h.Close(Tag.Span); }
-                if (row.Got.Time is { } time) { Open(ref h, Ic.Clock); Bits.Time(ref h, time); h.Close(Tag.Span); }
-                if (row.Got.Minutes is { } min) { Open(ref h, Ic.Clock); h.T("capture.minutes", [("n", min)]); h.Close(Tag.Span); }
-                if (row.Got.Repeat is { } rep) { Open(ref h, Ic.Refresh); Bits.Rule(ref h, new Rule(rep.Comes, rep.N, rep.Unit, rep.Days)); h.Close(Tag.Span); }
-                if (row.Got.Priority is 1 or 3) { Open(ref h, Ic.Star); h.T(row.Got.Priority == 1 ? "form.priority.first" : "form.priority.last"); h.Close(Tag.Span); }
-                if (row.Area is { } area) { Open(ref h, Ic.Folder); h.Text(area); h.Close(Tag.Span); }
-                if (row.Person is { } who) { Open(ref h, Ic.User); h.Text(who); h.Close(Tag.Span); }
-                foreach (var label in row.Labels) { Open(ref h, Ic.Bookmark); h.Text(label); h.Close(Tag.Span); }
-                h.Close(Tag.Span);
-                h.Close(Tag.Span);
-                new Button("capture.remove", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true, Name = "drop", Value = (i + 1).ToString(CultureInfo.InvariantCulture), NoValidate = true }.Write(ref h);
-                h.Close(Tag.Div); h.Close(Tag.Li);
+                var drop = new Button("capture.remove", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true, Name = "drop", Value = (i + 1).ToString(CultureInfo.InvariantCulture), NoValidate = true };
+                IComponent[] end = row.Problem is null ? [drop] : [new Badge(row.Problem == "title" ? "capture.bad_title" : "capture.bad_line", BadgeKind.Danger), drop];
+                rows[i] = new ListRow(new Lead(Ic.CheckCircle, row.Problem is null ? null : "d"), new Text(row.Got.Title.Length > 0 ? row.Got.Title : row.Line), new Understood(row), end);
             }
-            h.Close(Tag.Ul);
+            new RowList(rows).Write(ref h);
         }
+    }
 
-        private static void Open(ref Html h, string icon)
+    /// <summary>The parts of one line that were understood, as words joined by a dot ("morgen · 18:00 · Haushalt · Sam"); nothing when none was.</summary>
+    private sealed class Understood(CapturePreviewRow row) : IComponent
+    {
+        public void Write(ref Html h)
         {
-            h.Gap();
-            h.Open(Tag.Span); h.Class("badge"u8);
-            Icon.Write(ref h, icon);
+            var first = true;
+            void Dot(ref Html h) { if (!first) h.Text(" · "); first = false; }
+            if (row.Got.Day is { } day) { Dot(ref h); h.ShortDate(day); }
+            if (row.Got.Time is { } time) { Dot(ref h); Bits.Time(ref h, time); }
+            if (row.Got.Minutes is { } min) { Dot(ref h); h.T("capture.minutes", [("n", min)]); }
+            if (row.Got.Repeat is { } rep) { Dot(ref h); Bits.Rule(ref h, new Rule(rep.Comes, rep.N, rep.Unit, rep.Days)); }
+            if (row.Got.Priority is 1 or 3) { Dot(ref h); h.T(row.Got.Priority == 1 ? "form.priority.first" : "form.priority.last"); }
+            if (row.Area is { } area) { Dot(ref h); h.Text(area); }
+            if (row.Person is { } who) { Dot(ref h); h.Text(who); }
+            foreach (var label in row.Labels) { Dot(ref h); h.Text("@" + label); }
         }
     }
 }
