@@ -183,6 +183,17 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Code field", "ControlKind.Code (decision 840) is a multi-line field for code, a config file or a command: a textarea like Multiline, in the fixed-width face, 8 rows, with spellcheck, autocapitalize, autocorrect and autocomplete off and no soft wrapping (the field scrolls sideways, so a line stays a line).", typeof(ControlKind))]
+    private static IComponent CodeFieldExample()
+    {
+        // show
+        var state = FormState.Empty;
+        return new Form(Here,
+            new FormControl("conf", "catalog.field.code", state, ControlKind.Code, start: "server {\n    listen 8080;\n}").Hint("catalog.field.code_hint"),
+            Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Field, help and button in one line", "A form with Layout = \"line\": the field takes the room and its button is exactly as high, top and bottom level (UI-RULES D7). The example goes into the placeholder; a longer explanation is not a line under the field but the (i) beside it, whose text opens as a popover (InfoTip; also without script).", typeof(InfoTip))]
     private static IComponent LineFormExample()
     {
@@ -378,6 +389,17 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div, tiles, new PanelRow(
             (2, new Card("catalog.nav.open", new El(Tag.P, new Text("Two parts of the width.")))),
             (1, new Card("catalog.nav.done", new El(Tag.P, new Text("One part.")))))).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "Raised number tiles with icon, tag and graph", "The number tiles with three opt-in options: ShowIcon draws the icon as a small round tile at the start of the first row and puts the tag (Badge) at its end; Spark (with SparkLabel for a screen reader) adds a mini graph under the second line; NumberStrip.Raised makes each tile the white raised card material, at least 14 rem wide, one column on a phone. The chosen tile takes the look of the active tab key and, as a link, says aria-current.", typeof(NumberBox), typeof(NumberStrip))]
+    private static IComponent RaisedNumberTilesExample()
+    {
+        // show
+        return new NumberStrip("number.strip",
+            new NumberBox(Ic.Down, "3.4 MB/s", "catalog.nav.all", "/base/catalog") { ShowIcon = true, Selected = true, Sub = "1 active, 0 waiting", Badge = new StateTag("ok") { Text = "VPN, NL" } },
+            new NumberBox(Ic.Clock, "0 B/s", "catalog.nav.open") { ShowIcon = true, Sub = "0 active, 4 waiting", Badge = new StateTag("warn") { Text = "Paused" } },
+            new NumberBox(Ic.Activity, 128, "catalog.nav.done") { ShowIcon = true, Sub = "of the last hour", Spark = [3, 5, 4, 9, 7, 12, 10, 14], SparkLabel = "Requests of the last hour: 3 to 14" }) { Many = true, Raised = true };
         // end
     }
 
@@ -724,11 +746,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Building blocks", "MonoText", "Fixed-width text inside a line, such as a code, an address or a key: a span with the class mono (the font of code, a little smaller). A string is literal text and is written encoded; a component can be given too. It takes no colour or size of its own.", typeof(MonoText))]
+    [Example("Building blocks", "MonoText", "Fixed-width text inside a line, such as a code, an address or a key: a span with the class mono (the font of code, a little smaller). A string is literal text and is written encoded; a component can be given too. It takes no colour or size of its own.", typeof(MonoText), typeof(AddressText))]
     private static IComponent MonoExample()
     {
         // show
-        return new El(Tag.P, new Text("Reference "), new MonoText("INV-2026-0042"), new Text(" was sent to "), new MonoText("192.0.2.10"), new Text("."));
+        return new El(Tag.P, new Text("Reference "), new MonoText("INV-2026-0042"), new Text(" was sent to "), new MonoText(new AddressText("files.home.example.com/inbox")), new Muted(new Text(" (office)")) { Inline = true }, new Text("."));
         // end
     }
 
