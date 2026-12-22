@@ -791,3 +791,15 @@ aitool.link_google_list.title = Link a Google list
 aitool.link_google_list.text = The AI may link a Google list to one of your areas; both are then kept the same.
 aitool.unlink_google_list.title = Unlink a Google list
 aitool.unlink_google_list.text = The AI may take a Google list out of the sync; nothing is deleted.
+
+# several lines in the quick-add sheet (wave 1.2): the preview
+capture.lines_title = New tasks
+capture.lines_field = One line per task
+capture.preview = This will be added
+capture.remove = Remove line
+capture.add_n = Add {n}
+capture.minutes = {n} min
+capture.bad_title = The title is missing or too long (200 characters at most).
+capture.bad_line = This line cannot be added as it is.
+capture.add_failed = Nothing was added: one line is not valid. Change or remove it.
+hint.captured_n = {n} tasks added.

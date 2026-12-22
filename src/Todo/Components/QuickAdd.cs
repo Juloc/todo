@@ -44,14 +44,14 @@ internal sealed class QuickAdd(string next, CaptureWords words) : IComponent
         }
     }
 
-    /// <summary>The field: a textarea of two lines (an own id, so it does not clash with the wide add row's field), the label for screen readers.</summary>
+    /// <summary>The field: a textarea of two lines (one line makes one item; several lines, one per item, open the preview of <c>/capture</c>) (an own id, so it does not clash with the wide add row's field), the label for screen readers.</summary>
     private sealed class QuickField : IComponent
     {
         public void Write(ref Html h)
         {
             h.Open(Tag.Div); h.Class("qa-field"u8);
             h.Open(Tag.Label); h.Class("sr-only"u8); h.Set(Attr.For, "qa-text"); h.T("capture.label"); h.Close(Tag.Label);
-            h.Open(Tag.Textarea); h.Class("qa-input"u8); h.Set(Attr.Id, "qa-text"); h.Set(Attr.NameOf, "text"); h.Set(Attr.Rows, "2"); h.Set(Attr.Maxlength, "400"); h.Flag(Attr.Required);
+            h.Open(Tag.Textarea); h.Class("qa-input"u8); h.Set(Attr.Id, "qa-text"); h.Set(Attr.NameOf, "text"); h.Set(Attr.Rows, "2"); h.Set(Attr.Maxlength, "4000"); h.Flag(Attr.Required);
             h.AttrT(Attr.Placeholder, "qa.placeholder"); h.Set(Attr.Autocomplete, "off");
             h.Close(Tag.Textarea);
             h.Close(Tag.Div);

@@ -791,3 +791,15 @@ aitool.link_google_list.title = Google-Liste verknüpfen
 aitool.link_google_list.text = Die KI darf eine Google-Liste mit einem deiner Bereiche verknüpfen; dann gleichen sich beide ab.
 aitool.unlink_google_list.title = Google-Liste lösen
 aitool.unlink_google_list.text = Die KI darf eine Google-Liste aus dem Abgleich nehmen; nichts wird gelöscht.
+
+# several lines in the quick-add sheet (wave 1.2): the preview
+capture.lines_title = Neue Aufgaben
+capture.lines_field = Eine Zeile je Aufgabe
+capture.preview = Das wird angelegt
+capture.remove = Zeile entfernen
+capture.add_n = {n} hinzufügen
+capture.minutes = {n} min
+capture.bad_title = Der Titel fehlt oder ist zu lang (höchstens 200 Zeichen).
+capture.bad_line = Diese Zeile kann so nicht angelegt werden.
+capture.add_failed = Es wurde nichts angelegt: eine Zeile ist nicht gültig. Ändere oder entferne sie.
+hint.captured_n = {n} Aufgaben hinzugefügt.

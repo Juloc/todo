@@ -22,10 +22,10 @@ public sealed record LineInput(Guid Parent, string Title)
 /// a person it is shared with may add) and locked; it must hold a checklist or a project (else <c>holds</c> is invalid). The child gets the parent's owner and no area, so Google never sends it.
 /// At most <see cref="ReadItem.LineCap"/> children. A new step reopens a project that was done.
 /// </summary>
-[Tool]
+[NoTool("the page's line field; a tool adds whole items with add_item")]
 public sealed class AddLine : Service<LineInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteLine) };
+    public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override Error? Validate(LineInput input) => input.Check();
 
@@ -66,7 +66,7 @@ public sealed record TickLineInput(Guid Line, bool Done);
 /// Ticks a line of a checklist, or opens it again: its state, never a completion (the history is the parent's; docs/DECISIONS.md, 2026-12-04). The same call twice does the same. A step of a project is not
 /// a line: it is ticked like any item and has its own completions (invalid here). Another person's private item is 404.
 /// </summary>
-[Tool]
+[NoTool("a tick of a line belongs to the item's page")]
 public sealed class TickLine : Service<TickLineInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -85,10 +85,10 @@ public sealed class TickLine : Service<TickLineInput, None>
 /// Deletes a line or a step. A step of a project goes to the bin with Undo like an item (decision 484, choice (1) of 13 Dec; the result is true: the page's toast offers Undo); a line of a checklist is removed (false). Any person who
 /// sees the parent may. Another person's private item is 404. A project is done or open again by what is left.
 /// </summary>
-[Tool]
+[NoTool("the page's delete of a line")]
 public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override async ValueTask<Result<bool>> Run(Call<Guid> c)
     {
@@ -114,7 +114,7 @@ public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 public sealed record MoveStepInput(Guid Line, int Dir);
 
 /// <summary>Moves a step of a project one place up or down: the positions of the project's steps are written again 1, 2, 3 … in the new order. A line of a checklist has no order (invalid). Another person's private item is 404.</summary>
-[Tool]
+[NoTool("the page's arrows beside a step")]
 public sealed class MoveStep : Service<MoveStepInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -142,43 +142,6 @@ public sealed class MoveStep : Service<MoveStepInput, None>
         for (var k = 0; k < places.Length; k++) places[k] = k + 1;
         await c.Tx.ExecAsync("update item i set position = x.pos, updated_at = now() from unnest($1::uuid[], $2::int[]) as x(id, pos) where i.id = x.id and i.position is distinct from x.pos", c.Ct, ids.ToArray(), places);
         return new None();
-    }
-}
-
-/// <summary>What the capture field posts: one line (docs/DECISIONS.md, 2026-12-04; <see cref="Capture"/>).</summary>
-public sealed record CaptureInput(string Text);
-
-/// <summary>
-/// Makes an item from one line of quick capture: <see cref="Capture.Parse"/> reads <c>#area</c> (an area the person may use), <c>@label</c> (labels the person may use), <c>+person</c> (or the old <c>@person</c>: the item is then the household's and given to that person),
-/// <c>!1</c> to <c>!3</c> (the priority) and a day word, a time of day and a repeat (a repeat makes a chore); the rest is the title. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
-/// </summary>
-[Tool(Main = true)]
-public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<CaptureInput, Guid>
-{
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
-
-    protected override Error? Validate(CaptureInput input)
-    {
-        var v = new Validator();
-        v.Text("text", input.Text, 400);
-        return v.Error;
-    }
-
-    protected override async ValueTask<Result<Guid>> Run(Call<CaptureInput> c)
-    {
-        var areas = await c.Tx.QueryAsync($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.Ct, c.UserId);
-        var people = await c.Tx.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), c.Ct);
-        var labels = await c.Tx.QueryAsync($"select l.id, l.name from label l where {Visible.Label} order by l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), c.Ct, c.UserId);
-        var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), areas, people, labels);
-        var rep = got.Repeat;
-        // a repeat makes the item a chore (its first day is the day named, else today); else a task due on the day named
-        var item = new ItemInput(null, 0, got.Title, "", got.PersonId is not null, got.AreaId, rep?.Comes ?? "once", rep?.N, rep?.Unit, rep?.Days ?? 0, rep is null ? null : got.Day, rep is null ? got.Day : null, null,
-            got.PersonId is { } who ? new ItemWho(null, who, []) : null, Priority: got.Priority ?? 2, DueTime: got.Time);
-        if (item.Check() is { } wrong) return wrong;
-        var made = await Items.CreateAsync(c, item, zones, time);
-        if (made.Ok && got.LabelIds is { Length: > 0 } ids && await Labels.SetAsync(c.Tx, c.UserId, made.Value, ids, c.Ct) is { } problem) return problem;
-        if (made.Ok) await Items.RecordedAsync(c, made.Value, got.Title);
-        return made;
     }
 }
 
