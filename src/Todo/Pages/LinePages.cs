@@ -116,26 +116,6 @@ internal sealed class CaptureBar(FormState state, string next) : IComponent
     }
 }
 
-/// <summary>Makes an item from one captured line and leads back to <c>next</c> (a local path) with a hint; an empty line asks for words.</summary>
-[Page("/capture", "items.write", PostOnly = true, MaxBody = 4096)]
-public sealed class CapturePage(CaptureItem capture) : Page
-{
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
-    public override void Define(PageBody page) { }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        var result = await c.Run(capture, new CaptureInput(form.Get("text")));
-        if (result.Ok)
-        {
-            var to = Back.Path(form.Get("next"));
-            return PageResult.Redirect(to + (to.Contains('?') ? "&" : "?") + "added=" + result.Value.ToString("D"));
-        }
-        return result.Error!.Fields is { Count: > 0 } ? PageResult.Redirect(Back.Path(form.Get("next")), "hint.capture_empty") : PageResult.From(result.Error!);
-    }
-}
-
 /// <summary>
 /// The line after a capture (in place, on Today): what was added and when it is due, with a link to the item. A hint cookie carries whole numbers only (nothing personal travels in it), so the title cannot go in it; the
 /// capture leads back with <c>?added=&lt;id&gt;</c> and the page reads the item like any other read (same permission, another person's private item shows nothing). The words come from <see cref="CaptureHint"/>.

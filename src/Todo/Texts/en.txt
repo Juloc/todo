@@ -725,3 +725,15 @@ form.who.rota = Take turns
 form.time_hint = Empty = no time
 form.day.date = Which day?
 today.week_hint = Each dot is one thing due that day.
+
+# several lines in the quick-add sheet (wave 1.2): the preview
+capture.lines_title = New tasks
+capture.lines_field = One line per task
+capture.preview = This will be added
+capture.remove = Remove line
+capture.add_n = Add {n}
+capture.minutes = {n} min
+capture.bad_title = The title is missing or too long (200 characters at most).
+capture.bad_line = This line cannot be added as it is.
+capture.add_failed = Nothing was added: one line is not valid. Change or remove it.
+hint.captured_n = {n} tasks added.

@@ -725,3 +725,15 @@ form.who.rota = Reihum
 form.time_hint = Leer = ohne Uhrzeit
 form.day.date = Welcher Tag?
 today.week_hint = Jeder Punkt ist ein Eintrag, der an dem Tag fällig ist.
+
+# several lines in the quick-add sheet (wave 1.2): the preview
+capture.lines_title = Neue Aufgaben
+capture.lines_field = Eine Zeile je Aufgabe
+capture.preview = Das wird angelegt
+capture.remove = Zeile entfernen
+capture.add_n = {n} hinzufügen
+capture.minutes = {n} min
+capture.bad_title = Der Titel fehlt oder ist zu lang (höchstens 200 Zeichen).
+capture.bad_line = Diese Zeile kann so nicht angelegt werden.
+capture.add_failed = Es wurde nichts angelegt: eine Zeile ist nicht gültig. Ändere oder entferne sie.
+hint.captured_n = {n} Aufgaben hinzugefügt.

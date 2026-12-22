@@ -10,16 +10,16 @@ namespace Todo.Services;
 public sealed record CaptureInput(string Text);
 
 /// <summary>
-/// The one way a captured line becomes an item, shared by <see cref="CaptureItem"/> (one line) and <c>CaptureLines</c> (several lines in one transaction): what the person may name, the item the line says, and its insert.
+/// The one way a captured line becomes an item, shared by <see cref="CaptureItem"/> (one line) and <see cref="CaptureLines"/> (several lines in one transaction): what the person may name, the item the line says, and its insert.
 /// </summary>
 internal static class CaptureMake
 {
     /// <summary>The areas, people and labels the caller may name in a line (the same sets the quick-add sheet highlights).</summary>
-    public static async ValueTask<CaptureWords> WordsAsync<T>(Call<T> c)
+    public static async ValueTask<CaptureWords> WordsAsync(ISqlRead sql, Guid userId, CancellationToken ct)
     {
-        var areas = await c.Tx.QueryAsync($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), c.Ct, c.UserId);
-        var people = await c.Tx.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), c.Ct);
-        var labels = await c.Tx.QueryAsync($"select l.id, l.name from label l where {Visible.Label} order by l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), c.Ct, c.UserId);
+        var areas = await sql.QueryAsync($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.id", r => new CaptureArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, userId);
+        var people = await sql.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), ct);
+        var labels = await sql.QueryAsync($"select l.id, l.name from label l where {Visible.Label} order by l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), ct, userId);
         return new CaptureWords([.. areas], [.. people], [.. labels]);
     }
 
@@ -60,7 +60,7 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
 
     protected override async ValueTask<Result<Guid>> Run(Call<CaptureInput> c)
     {
-        var words = await CaptureMake.WordsAsync(c);
+        var words = await CaptureMake.WordsAsync(c.Tx, c.UserId, c.Ct);
         var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), words.Areas, words.People, words.Labels);
         return await CaptureMake.InsertAsync(c, got, zones, time);
     }
