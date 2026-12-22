@@ -121,6 +121,48 @@ public class CaptureTests
         Assert.Equal("Call", c.Title);
     }
 
+    [Theory]
+    [InlineData("Bins jeden 2. Montag")]
+    [InlineData("Bins jeden zweiten Montag")]
+    [InlineData("Bins every 2nd monday")]
+    [InlineData("Bins every second monday")]
+    [InlineData("Bins every other monday")]
+    public void Every_second_weekday_is_every_two_weeks_from_the_next_such_day(string line)
+    {
+        // on the Monday itself, the day before and the day after: a weekday name is never today
+        foreach (var (today, start) in new[] { (Today, Today.AddDays(7)), (Today.AddDays(-1), Today), (Today.AddDays(1), Today.AddDays(7)) })
+        {
+            var c = Capture.Parse(line, today, Areas, People);
+            Assert.Equal(new CaptureRepeat("every", 2, "week", 0), c.Repeat);
+            Assert.Equal(start, c.Day);
+            Assert.Equal("Bins", c.Title);
+        }
+    }
+
+    [Theory]
+    [InlineData("Bins jeden 3. Mo", 3)]
+    [InlineData("Bins every 8th mon", 8)]
+    public void A_larger_number_is_that_many_weeks(string line, int weeks)
+    {
+        var c = P(line);
+        Assert.Equal(new CaptureRepeat("every", weeks, "week", 0), c.Repeat);
+        Assert.Equal(Today.AddDays(7), c.Day);
+        Assert.Equal("Bins", c.Title);
+    }
+
+    [Theory]
+    [InlineData("Bins am 2. Montag im Monat")]
+    [InlineData("Bins jeden 2. Montag im Monat")]
+    [InlineData("Bins every 2nd monday of the month")]
+    [InlineData("Bins jeden 9. Montag")]
+    [InlineData("Bins jeden 2. Montag und Donnerstag")]
+    public void The_n_th_weekday_of_a_month_is_no_rule_and_no_day(string line)
+    {
+        var c = P(line);
+        Assert.Null(c.Repeat);
+        if (!line.EndsWith("Donnerstag", StringComparison.Ordinal)) { Assert.Null(c.Day); Assert.Equal(line, c.Title); }
+    }
+
     [Fact]
     public void Weekday_names_of_a_repeat_follow_the_language_of_its_word()
     {
@@ -423,9 +465,11 @@ public class CaptureSentenceList
         new("Zähler ablesen jeden Monat am 15.", "Zähler ablesen", Day: "2026-12-15", Repeat: "every:1:month:0"),
         new("Pay rent every month on the 15th at 9am", "Pay rent", Day: "2026-12-15", Time: "09:00", Repeat: "every:1:month:0"),
         new("Rent every month on the 31st", "Rent", Day: "2026-12-31", Repeat: "every:1:month:0"),
+        // every second week
+        new("Gym every 2nd monday", "Gym", Day: "2026-12-14", Repeat: "every:2:week:0"),
+        new("Müll jeden 2. Montag", "Müll", Day: "2026-12-14", Repeat: "every:2:week:0"),
         // the n-th weekday of a month is no rule: it stays in the title, its weekday is not a day
-        new("Gym every 2nd monday", "Gym every 2nd monday"),
-        new("Müll jeden 2. Montag", "Müll jeden 2. Montag"),
+        new("Gym am 2. Montag im Monat", "Gym am 2. Montag im Monat"),
         // parts of the day
         new("Blumen morgens", "Blumen", Day: "2026-12-07", Time: "08:00"),
         new("Mittagessen planen mittags", "Mittagessen planen", Day: "2026-12-07", Time: "12:00"),

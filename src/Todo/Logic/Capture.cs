@@ -26,7 +26,8 @@ public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOn
 /// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6am</c>, <c>6:30 pm</c> (a separate "am" is not a time: it is the German word), <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
 /// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names of that language, full or short, joined by und/and/comma; "every so often" is no repeat).
 /// More repeats: <c>werktags</c>/<c>jeden Werktag</c>/<c>weekdays</c>/<c>every weekday</c> (Monday to Friday) and <c>jeden Monat am 1.</c>/<c>every month on the 1st</c> (every month, the first day the next such day of the month).
-/// "Every 2nd Monday" is not understood: <see cref="Todo.Data.Rule"/> has no "n-th weekday of the month", so it stays in the title. A size is <c>30min</c>, <c>30 min</c>, <c>2h</c>, <c>1,5 h</c>, <c>90 Minuten</c>, <c>2 Stunden</c>, <c>2 hours</c>
+/// <c>jeden 2. Montag</c>/<c>jeden zweiten Montag</c>/<c>every 2nd monday</c>/<c>every second monday</c>/<c>every other monday</c> is every 2 weeks from the next such day (3 to 8 as numbers: <c>jeden 3. Mo</c>).
+/// "Am 2. Montag im Monat" / "every 2nd monday of the month" is not understood: <see cref="Todo.Data.Rule"/> has no "n-th weekday of the month", so it stays in the title. A size is <c>30min</c>, <c>30 min</c>, <c>2h</c>, <c>1,5 h</c>, <c>90 Minuten</c>, <c>2 Stunden</c>, <c>2 hours</c>
 /// (1 to 600 minutes; more or less stays in the title). A part of the day is a time: <c>morgens</c> 08:00, <c>mittags</c> 12:00, <c>abends</c> 18:00 (English <c>in the morning</c>, <c>at noon</c>, <c>in the evening</c>).
 /// A time without a day and without a repeat means today (a time needs a day to mean anything). Nothing is dropped from the title but what was understood (a German "am" right before the day word that was taken goes with it: "am Montag").
 /// </summary>
@@ -93,7 +94,7 @@ public static class Capture
         for (var i = 0; i < words.Length && time is null; i++)
             if (!used[i] && TimeAt(words, i, used) is { } t) { time = t.Time; for (var k = 0; k < t.Words; k++) used[i + k] = true; }
         for (var i = 0; i < words.Length && day is null; i++)
-            if (!used[i] && !AfterOrdinal(words, i) && Day(words[i], today) is { } d) { day = d; used[i] = true; if (i > 0 && !used[i - 1] && words[i - 1].Equals("am", StringComparison.OrdinalIgnoreCase)) used[i - 1] = true; }      // the German "am" right before the day goes with it (am Montag); elsewhere it stays
+            if (!used[i] && !AfterOrdinal(words, i) && !OfTheMonth(words, i) && Day(words[i], today) is { } d) { day = d; used[i] = true; if (i > 0 && !used[i - 1] && words[i - 1].Equals("am", StringComparison.OrdinalIgnoreCase)) used[i - 1] = true; }      // the German "am" right before the day goes with it (am Montag); elsewhere it stays
         for (var i = 0; i < words.Length && minutes is null; i++)
             if (!used[i] && Size(words, i, used) is { } s) { minutes = s.Minutes; for (var k = 0; k < s.Words; k++) used[i + k] = true; }
         day ??= repeatStart;
@@ -159,6 +160,11 @@ public static class Capture
             };
             if (unit is not null) return (new CaptureRepeat("every", n, unit, 0), 3, null);
         }
+        // "jeden 2. Montag", "every other monday": every n weeks from the next such day; "... im Monat" and a second weekday are not this rule
+        if (w0 is "jeden" or "every" && Free(2) && WeeksOf(w1, w0 is "jeden") is { } weeks && WeekdayOf(words[at + 2], w0 is "jeden") is var wd and >= 0
+            && !OfTheMonth(words, at + 2) && !(Free(4) && words[at + 3].ToLowerInvariant() is "und" or "and" or "&" && WeekdayOf(words[at + 4], w0 is "jeden") >= 0)
+            && !(words[at + 2].EndsWith(',') && Free(3) && WeekdayOf(words[at + 3], w0 is "jeden") >= 0))
+            return (new CaptureRepeat("every", weeks, "week", 0), 3, Day(WeekdayNamesEn[wd][0], today));
         if (w0 is "jeden" or "every")
         {
             // weekday names joined by "und", "and", "&" or a comma: "every mon and thu", "jeden Mo, Do und Sa"
@@ -178,9 +184,22 @@ public static class Capture
         return null;
     }
 
-    /// <summary>True for a word that follows "every 2nd" / "jeden 2." (the n-th weekday of a month is no rule here, so its weekday name is not a day either).</summary>
+    /// <summary>The weeks between two such weekdays that the word after "jeden" / "every" says: "2." to "8." ("2nd" to "8th"), "zweiten", "second", "other"; null otherwise.</summary>
+    private static int? WeeksOf(string word, bool german) =>
+        (german ? word is "zweiten" : word is "second" or "other") ? 2 : MonthDay(word) is { } n and >= 2 and <= 8 ? n : null;
+
+    /// <summary>True for a word that follows "every 2nd" / "jeden 2." and was not taken as a repeat: its weekday name is not a day either.</summary>
     private static bool AfterOrdinal(string[] words, int i) =>
-        i >= 2 && words[i - 2].ToLowerInvariant() is "jeden" or "jede" or "every" && MonthDay(words[i - 1]) is not null;
+        i >= 2 && words[i - 2].ToLowerInvariant() is "jeden" or "jede" or "every" && (MonthDay(words[i - 1]) is not null || words[i - 1].ToLowerInvariant() is "zweiten" or "second" or "other");
+
+    /// <summary>True for a weekday followed by "im Monat" / "of the month": the n-th weekday of a month, which is no rule here.</summary>
+    private static bool OfTheMonth(string[] words, int i)
+    {
+        string At(int k) => k < words.Length ? words[k].ToLowerInvariant().TrimEnd(',', '.') : "";
+        if (WeekdayOf(words[i], true) < 0 && WeekdayOf(words[i], false) < 0) return false;
+        return At(i + 1) is "im" or "des" && At(i + 2) is "monat" or "monats"
+            || At(i + 1) is "of" && (At(i + 2) is "month" || At(i + 2) is "the" or "each" or "every" or "a" && At(i + 3) is "month");
+    }
 
     /// <summary>The day of the month a word names: "1.", "15.", "1st", "2nd", "3rd", "4th" (1 to 31); null otherwise.</summary>
     private static int? MonthDay(string word)
