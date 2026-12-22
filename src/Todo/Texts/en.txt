@@ -15,6 +15,7 @@ today.past.text = What was done on a day shows here.
 
 items.title = All
 items.new = New
+items.new_full = With all fields
 items.edit = Edit
 items.filter.kind = Kind
 items.filter.all = All

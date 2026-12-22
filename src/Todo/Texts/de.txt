@@ -15,6 +15,7 @@ today.past.text = Was an einem Tag erledigt wurde, steht hier.
 
 items.title = Alle
 items.new = Neu
+items.new_full = Mit allen Feldern
 items.edit = Bearbeiten
 items.filter.kind = Art
 items.filter.all = Alle

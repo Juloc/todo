@@ -184,7 +184,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             Selection = _canWrite ? choose : null,
         }));
         // the main action opens the quick-add sheet (the same as Today, ENTSCHEIDUNGEN 21.12.: in the top bar, never a loose button); the full form of a new item is the second action, behind the "⋮"
-        var newItem = new LinkButton("/items/new", "items.new", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        var newItem = new LinkButton("/items/new", "items.new_full", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
         if (_canWrite && _list.Items.Items.Count == 0) page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem));
         if (_canWrite && _list.Items.Items.Count > 0)
             page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });
