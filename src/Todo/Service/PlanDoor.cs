@@ -172,12 +172,14 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
 /// <param name="Id">The item (from the address).</param>
 /// <param name="Occurrence">The due day of the chore's open occurrence, or <c>-</c> (from the address).</param>
 /// <param name="Sub">The hub's <c>sub</c> of the person the report is about.</param>
-/// <param name="State"><c>planned</c>, <c>done</c> or <c>skipped</c>.</param>
+/// <param name="State"><c>planned</c>, <c>done</c>, <c>skipped</c> or <c>undone</c>.</param>
 /// <param name="At">When it was done (done only; none means now). Not in the future, not more than a year back.</param>
-public sealed record ProgressInput(Guid Id, string Occurrence, string Sub, string State, DateTimeOffset? At = null);
+/// <param name="Start">The start of the slot calendar planned the item into (<c>planned</c> only, together with <paramref name="End"/>).</param>
+/// <param name="End">The end of that slot: after the start, at most 24 hours later, and the start within a year back and two years ahead.</param>
+public sealed record ProgressInput(Guid Id, string Occurrence, string Sub, string State, DateTimeOffset? At = null, DateTimeOffset? Start = null, DateTimeOffset? End = null);
 
-/// <param name="State">What todo holds now: <c>done</c> for a done report, else what was reported.</param>
-/// <param name="Changed">False when nothing was written: <c>planned</c> and <c>skipped</c> (todo keeps only what it shows), and a <c>done</c> that was already done (the first app to tick wins).</param>
+/// <param name="State">What todo holds now: <c>done</c> for a done report, <c>open</c> for an undone one that took the tick back, else what was reported.</param>
+/// <param name="Changed">False when nothing was written: a <c>planned</c> with the same slot again, a <c>planned</c> or <c>skipped</c> with no slot to clear, a <c>done</c> that was already done (the first app to tick wins) and an <c>undone</c> with nothing of calendar's to take back.</param>
 public sealed record ProgressAnswer(string State, bool Changed);
 
 /// <summary>
@@ -185,12 +187,20 @@ public sealed record ProgressAnswer(string State, bool Changed);
 /// local account, an unknown sub and a switch that is off say the same). The item is found as that person sees it, so an item of another person's is "not found" however it was guessed. <c>done</c> writes a completion with the source
 /// <c>calendar</c> through the same rules as <see cref="Complete"/> (<see cref="Items.AddCompletionAsync"/>), done by that person; it is idempotent: a task that is done, or a chore whose occurrence was settled already (the next due day is later), answers
 /// <c>changed: false</c> and writes nothing, so the first app to tick it off wins and a report sent twice makes one completion. A chore's occurrence must be the one that is open now (an earlier one is settled, a later one is 400
-/// <c>occurrence.unknown</c>). <c>planned</c> and <c>skipped</c> are checked and acknowledged and change nothing: calendar owns the planning.
+/// <c>occurrence.unknown</c>). <c>planned</c> with <c>start</c> and <c>end</c> stores the slot (one per item, occurrence and person, <c>plan_slot</c>: only the span, so todo can show "im Kalender") or replaces it; the same span again is
+/// <c>changed: false</c>. <c>planned</c> without a span and <c>skipped</c> clear it. A done item, a new due day, the bin and a dropped item clear it too (the triggers of migration 018, in the transaction of that change). <c>undone</c> takes back exactly
+/// the completion that calendar's <c>done</c> wrote for that person and occurrence (source <c>calendar</c>), only while it is the newest completion of the item (else 409 <c>item.changed</c>): it goes to the completion trash like any removal, and the answer is
+/// <c>{state: open, changed: true}</c>; with none of calendar's to take back it is <c>changed: false</c>.
 /// </summary>
 [ServiceEndpoint("PUT", PlanDoor.Prefix + "/items/{id}/{occurrence}/progress")]
 public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<ProgressInput, ProgressAnswer>
 {
-    public static readonly string[] States = ["planned", "done", "skipped"];
+    public static readonly string[] States = ["planned", "done", "skipped", "undone"];
+
+    /// <summary>The start of a slot may lie this far back and this far ahead of now.</summary>
+    private static readonly TimeSpan Back = TimeSpan.FromDays(366), Ahead = TimeSpan.FromDays(731);
+
+    public static readonly TimeSpan LongestSlot = TimeSpan.FromHours(24);
 
     public override ServiceInfo Info => ServiceInfo.Door(Op.Write);
 
@@ -203,6 +213,15 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
         if (input.Occurrence != "-" && Days.Parse(input.Occurrence) is null) v.Fail("occurrence", Validator.NotValid);
         v.Text("sub", input.Sub, 200);
         v.OneOf("state", input.State, States);
+        // a span belongs to "planned" and comes whole: both ends, the start before the end, a slot of at most a day
+        if (input.State == "planned" && (input.Start is not null || input.End is not null))
+        {
+            if (input.Start is null) v.Fail("start", Validator.Required);
+            else if (input.End is null) v.Fail("end", Validator.Required);
+            else if (input.End <= input.Start) v.Fail("end", Validator.OutOfRange);
+            else if (input.End - input.Start > LongestSlot) v.Fail("end", Validator.OutOfRange);
+        }
+        else if (input.Start is not null || input.End is not null) v.Fail(input.Start is not null ? "start" : "end", Validator.NotValid);
         return v.Error;
     }
 
@@ -212,12 +231,8 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
         if (who.Count == 0) return Off;
         var person = who[0];
 
-        if (c.In.State != "done")
-        {
-            // planned and skipped change nothing here, but the item must be one the person sees (a guessed id is "not found")
-            var seen = await c.Tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), c.Ct, person, c.In.Id);
-            return seen.Count == 0 ? Error.NotFound() : new ProgressAnswer(c.In.State, false);
-        }
+        if (c.In.State == "undone") return await Undone(c, person);
+        if (c.In.State != "done") return await Planned(c, person);
 
         var now = time.GetUtcNow();
         var at = c.In.At ?? now;
@@ -265,6 +280,67 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
         }
         if (await Items.AddCompletionAsync(c.Tx, person, c.In.Id, Ids.New(), doneOn, at, now, settles, "calendar", c.Ct) is { } refused) return refused;
         return new ProgressAnswer("done", true);
+    }
+
+    /// <summary>
+    /// <c>planned</c> and <c>skipped</c>: the item must be one the person sees (a guessed id is "not found"). With a span the slot is stored or replaced, only for the open occurrence of an open item; without one (and for skipped)
+    /// it is cleared. <c>changed</c> says whether a row was written or removed.
+    /// </summary>
+    private async ValueTask<Result<ProgressAnswer>> Planned(Call<ProgressInput> c, Guid person)
+    {
+        var state = c.In.State;
+        var seen = await c.Tx.QueryAsync($"select 1 from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), c.Ct, person, c.In.Id);
+        if (seen.Count == 0) return Error.NotFound();
+        if (c.In.Start is not { } start || c.In.End is not { } end || state != "planned")
+            return new ProgressAnswer(state, await c.Tx.ExecAsync("delete from plan_slot where item_id = $1 and occurrence = $2 and user_id = $3", c.Ct, c.In.Id, c.In.Occurrence, person) > 0);
+
+        var now = time.GetUtcNow();
+        if (start < now - Back || start > now + Ahead) return Wrong("start", Validator.OutOfRange);
+        var item = await Items.LockAsync(c.Tx, person, c.In.Id, DateOnly.FromDateTime(now.UtcDateTime), false, c.Ct);
+        if (item is null) return Error.NotFound();
+        var row = item.Value.Row;
+        if (row.Holds == "project") return Error.Invalid("item.not_plannable", "A project is planned through its steps.");
+        if (row.State != "open" || row.Paused) return new ProgressAnswer(state, false);        // nothing to show for an item that is done, dropped or paused
+        if (row.Rule is { } rule && row.StartsOn is { } starts)
+        {
+            if (c.In.Occurrence == "-" || Days.Parse(c.In.Occurrence) is not { } occurrence) return Wrong("occurrence", Validator.Required);
+            var current = Recurrence.Next(rule, starts, row.LastDoneOn, row.LastDueOn);
+            if (occurrence < current) return new ProgressAnswer(state, false);                   // settled already
+            if (occurrence > current) return Error.Invalid("occurrence.unknown", "That occurrence is not the open one.");
+        }
+        else if (c.In.Occurrence != "-") return Wrong("occurrence", Validator.NotValid);
+        // the same span again changes nothing (the update is filtered, so no row comes back)
+        var written = await c.Tx.QueryAsync("""
+            insert into plan_slot (item_id, occurrence, user_id, start_at, end_at) values ($1, $2, $3, $4, $5)
+            on conflict (item_id, occurrence, user_id) do update set start_at = excluded.start_at, end_at = excluded.end_at, updated_at = now()
+            where (plan_slot.start_at, plan_slot.end_at) is distinct from (excluded.start_at, excluded.end_at) returning 1
+            """, r => r.GetInt32(0), c.Ct, c.In.Id, c.In.Occurrence, person, start.ToUniversalTime(), end.ToUniversalTime());
+        return new ProgressAnswer(state, written.Count > 0);
+    }
+
+    /// <summary>
+    /// <c>undone</c>: takes back the completion calendar's <c>done</c> wrote for this person and occurrence (source <c>calendar</c>), only while it is the newest completion of the item; a newer one (a tick of the page, another day done)
+    /// makes it 409 <c>item.changed</c>. A tick of the page, or of another person, is never removed: with none of calendar's own for this person and occurrence the answer is <c>changed: false</c>.
+    /// </summary>
+    private static async ValueTask<Result<ProgressAnswer>> Undone(Call<ProgressInput> c, Guid person)
+    {
+        var item = await Items.LockAsync(c.Tx, person, c.In.Id, DateOnly.FromDateTime(DateTime.UtcNow), false, c.Ct);
+        if (item is null) return Error.NotFound();
+        var row = item.Value.Row;
+        var chore = row.Rule is not null && row.StartsOn is not null;
+        if (chore ? (c.In.Occurrence == "-" || Days.Parse(c.In.Occurrence) is null) : c.In.Occurrence != "-") return Wrong("occurrence", chore ? Validator.Required : Validator.NotValid);
+        var newest = await c.Tx.QueryAsync("""
+            select id, done_by, source, due_on from completion where item_id = $1 order by done_at desc, entered_at desc, id desc limit 1
+            """, r => (Id: r.GetGuid(0), By: r.GetGuid(1), Source: r.GetString(2), Due: r.IsDBNull(3) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(3)), c.Ct, c.In.Id);
+        var mine = await c.Tx.QueryAsync("""
+            select 1 from completion where item_id = $1 and done_by = $2 and source = 'calendar' and ($3::date is null or due_on = $3)
+            """, r => r.GetInt32(0), c.Ct, c.In.Id, person, chore ? Days.Parse(c.In.Occurrence) : null);
+        var held = new ProgressAnswer(row.State == "done" ? "done" : "open", false);
+        if (mine.Count == 0) return held;
+        var last = newest[0];
+        if (last.By != person || last.Source != "calendar" || (chore && last.Due != Days.Parse(c.In.Occurrence))) return Error.Conflict("item.changed", "The item changed meanwhile.");
+        if (await Items.TakeCompletionAsync(c.Tx, person, last.Id, c.Ct) is null) return held;
+        return new ProgressAnswer("open", true);
     }
 
     private static Error Wrong(string field, string code) => new(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { [field] = code });
