@@ -388,6 +388,13 @@ public class CaptureSentenceList
         new("Meeting +Ben Berg 14:30 #Living room !1", "Meeting", Day: "2026-12-07", Time: "14:30", Area: "Living room", Person: "Ben Berg", Prio: 1),
         new("Call plumber @errands @phone !3 friday", "Call plumber", Day: "2026-12-11", Labels: "Errands,Phone", Prio: 3),
         new("Mow +anna #garden", "Mow #garden", Person: "Anna"),
+        // short weekday names ("do", "so", "sun" only with a dot: they are words too)
+        new("Zahnarzt anrufen Fr 10 Uhr", "Zahnarzt anrufen", Day: "2026-12-11", Time: "10:00"),
+        new("Call bank fri 9am", "Call bank", Day: "2026-12-11", Time: "09:00"),
+        new("Abholen Do. 15:00", "Abholen", Day: "2026-12-10", Time: "15:00"),
+        new("Pay rent mo", "Pay rent", Day: "2026-12-14"),
+        new("So schnell wie möglich", "So schnell wie möglich"),
+        new("Do the dishes", "Do the dishes"),
         // size
         new("Fenster putzen 30min", "Fenster putzen", Size: 30),
         new("Fenster putzen 30 min", "Fenster putzen", Size: 30),

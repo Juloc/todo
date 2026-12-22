@@ -21,7 +21,7 @@ public sealed record Captured(string Title, Guid? AreaId, Guid? PersonId, DateOn
 /// Quick capture (docs/DECISIONS.md, 2026-12-04), pure: one line becomes a title and the marks it names, and nothing else is guessed. <c>#area</c> is an area the person may use, by name,
 /// <c>@label</c> a label the person may use (several are allowed), <c>+person</c> a person of the household by name (a name of several words is matched as a whole, the longest first, for areas and labels too),
 /// <c>!1</c>, <c>!2</c>, <c>!3</c> the priority (1 high, 2 normal, 3 low; the first counts). The old <c>@person</c> still names a person, but only where no label of that name exists. A day word is <c>today</c>, <c>tomorrow</c>, <c>heute</c>,
-/// <c>morgen</c>, a weekday name in German or English (the next such day, never today), <c>d.m.</c> (the next such day, today included) or <c>yyyy-mm-dd</c>. The first of each kind counts; a
+/// <c>morgen</c>, a weekday name in German or English, full or short (<c>Fr</c>, <c>fri</c>; <c>Do.</c>, <c>So.</c>, <c>sun.</c> only with a dot, as they are words too) (the next such day, never today), <c>d.m.</c> (the next such day, today included) or <c>yyyy-mm-dd</c>. The first of each kind counts; a
 /// mark that matches nothing (<c>#x</c>, <c>@x</c>, <c>31.2.</c>) stays in the title. A person named by <c>+</c> (or the old <c>@</c>) makes the item the household's, so then only a household area counts.
 /// A time of day is <c>18:00</c>, <c>18 Uhr</c>, <c>18:30 Uhr</c>, <c>um 18:30</c>, <c>6pm</c>, <c>6am</c>, <c>6:30 pm</c> (a separate "am" is not a time: it is the German word), <c>at 6pm</c>; a repeat is <c>täglich</c>/<c>daily</c>, <c>wöchentlich</c>/<c>weekly</c>, <c>monatlich</c>/<c>monthly</c>,
 /// <c>jeden Tag</c>/<c>every day</c> (and week, month), <c>alle 3 Tage</c>/<c>every 3 days</c> (weeks, months), and <c>jeden Mo und Do</c>/<c>every monday and thursday</c> (weekday names of that language, full or short, joined by und/and/comma; "every so often" is no repeat).
@@ -35,6 +35,13 @@ public static class Capture
     private static readonly string[][] Weekdays =
     [
         ["monday", "montag"], ["tuesday", "dienstag"], ["wednesday", "mittwoch"], ["thursday", "donnerstag"], ["friday", "freitag"], ["saturday", "samstag"], ["sunday", "sonntag"],
+    ];
+
+    // short names that stand for a day on their own: "Fr 10 Uhr", "fri 6pm"; "do", "so" and "sun" are words too, so they count only with a dot
+    private static readonly string[][] ShortDays =
+    [
+        ["mo", "mo.", "mon", "mon."], ["di", "di.", "tue", "tue.", "tues"], ["mi", "mi.", "wed", "wed."], ["do.", "thu", "thu.", "thur", "thurs"],
+        ["fr", "fr.", "fri", "fri."], ["sa", "sa.", "sat", "sat."], ["so.", "sun."],
     ];
 
     public static Captured Parse(string? text, DateOnly today, IReadOnlyList<CaptureArea> areas, IReadOnlyList<CapturePerson> people, IReadOnlyList<CaptureLabel>? labels = null)
@@ -293,7 +300,7 @@ public static class Capture
         if (w is "today" or "heute") return today;
         if (w is "tomorrow" or "morgen") return today.AddDays(1);
         for (var d = 0; d < 7; d++)
-            if (w == Weekdays[d][0] || w == Weekdays[d][1])
+            if (w == Weekdays[d][0] || w == Weekdays[d][1] || Array.IndexOf(ShortDays[d], w) >= 0)
             {
                 var ahead = (d - Recurrence.DayBit(today) + 7) % 7;          // DayBit: Monday 0 … Sunday 6
                 return today.AddDays(ahead == 0 ? 7 : ahead);
