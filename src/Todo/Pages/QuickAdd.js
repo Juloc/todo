@@ -22,9 +22,24 @@ function attach(input, chipsEl, wide) {
   const tToday = T('tToday', 'today'), tTomorrow = T('tTomorrow', 'tomorrow');
 
   const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
-  const WDN = [['monday', 'montag', 'mon', 'mo'], ['tuesday', 'dienstag', 'tue', 'tues', 'di'], ['wednesday', 'mittwoch', 'wed', 'mi'], ['thursday', 'donnerstag', 'thu', 'thur', 'thurs', 'do'], ['friday', 'freitag', 'fri', 'fr'], ['saturday', 'samstag', 'sat', 'sa'], ['sunday', 'sonntag', 'sun', 'so']];
+  // the short names that stand for a day on their own ("do", "so", "sun" only with a dot), and the names of a repeat's weekdays after "jeden" and after "every"
+  const SHORT = [['mo', 'mo.', 'mon', 'mon.'], ['di', 'di.', 'tue', 'tue.', 'tues'], ['mi', 'mi.', 'wed', 'wed.'], ['do.', 'thu', 'thu.', 'thur', 'thurs'], ['fr', 'fr.', 'fri', 'fri.'], ['sa', 'sa.', 'sat', 'sat.'], ['so.', 'sun.']];
+  const WD_DE = [['montag', 'mo'], ['dienstag', 'di'], ['mittwoch', 'mi'], ['donnerstag', 'do'], ['freitag', 'fr'], ['samstag', 'sa'], ['sonntag', 'so']];
+  const WD_EN = [['monday', 'mon'], ['tuesday', 'tue', 'tues'], ['wednesday', 'wed'], ['thursday', 'thu', 'thur', 'thurs'], ['friday', 'fri'], ['saturday', 'sat'], ['sunday', 'sun']];
   const low = (s) => s.toLowerCase();
-  const weekdayOf = (w) => { w = low(w).replace(/,+$/, ''); return WDN.findIndex((n) => n.includes(w)); };
+  const bare = (s) => low(s).replace(/,+$/, '');
+  const weekdayOf = (w, german) => (german ? WD_DE : WD_EN).findIndex((n) => n.includes(bare(w)));
+  const monthDay = (w) => { const m = /^(\d{1,2})(\.|st|nd|rd|th)$/.exec(bare(w)); return m && +m[1] >= 1 && +m[1] <= 31 ? +m[1] : null; };
+  // the weeks the word after "jeden" / "every" says ("2." to "8.", "zweiten", "second", "other"), or null
+  const weeksOf = (w, german) => { if ((german ? ['zweiten'] : ['second', 'other']).includes(w)) return 2; const n = monthDay(w); return n >= 2 && n <= 8 ? n : null; };
+  // a weekday followed by "im Monat" / "of the month" is the n-th weekday of a month: no rule, no day
+  function ofTheMonth(w, i) {
+    const at = (k) => (k < w.length ? low(w[k].t).replace(/[,.]+$/, '') : '');
+    if (weekdayOf(w[i].t, true) < 0 && weekdayOf(w[i].t, false) < 0) return false;
+    return (['im', 'des'].includes(at(i + 1)) && ['monat', 'monats'].includes(at(i + 2)))
+      || (at(i + 1) === 'of' && (at(i + 2) === 'month' || (['the', 'each', 'every', 'a'].includes(at(i + 2)) && at(i + 3) === 'month')));
+  }
+  const afterOrdinal = (w, i) => i >= 2 && ['jeden', 'jede', 'every'].includes(low(w[i - 2].t)) && (monthDay(w[i - 1].t) !== null || ['zweiten', 'second', 'other'].includes(low(w[i - 1].t)));
 
   // the words of the line with their places: [{ t, from, to }]
   const split = (text) => [...text.matchAll(/\S+/g)].map((m) => ({ t: m[0], from: m.index, to: m.index + m[0].length }));
@@ -42,11 +57,11 @@ function attach(input, chipsEl, wide) {
     return best;
   }
 
-  function dayOf(word, today) {
+  function dayOf(word) {
     const x = low(word);
     if (x === 'today' || x === 'heute') return 'today';
     if (x === 'tomorrow' || x === 'morgen') return 'tomorrow';
-    if (WD.some((n) => n.includes(x))) return 'weekday';
+    if (WD.some((n) => n.includes(x)) || SHORT.some((n) => n.includes(x))) return 'weekday';
     const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x);
     if (iso) { const d = new Date(+iso[1], +iso[2] - 1, +iso[3]); return d.getMonth() === +iso[2] - 1 && d.getDate() === +iso[3] ? 'date' : null; }
     const dm = /^(\d{1,2})\.(\d{1,2})\.$/.exec(x);
@@ -54,13 +69,14 @@ function attach(input, chipsEl, wide) {
     return null;
   }
 
-  function timeCore(w, at) {
+  function timeCore(w, at, used) {
     const x = low(w[at].t).replace(/,+$/, '');
     const m = /^([\d:]*)(.*)$/.exec(x);
     const number = m[1];
     let suffix = m[2], n = 1;
     if (!number) return null;
-    if (!suffix && at + 1 < w.length && ['uhr', 'am', 'pm'].includes(low(w[at + 1].t).replace(/,+$/, ''))) { suffix = low(w[at + 1].t).replace(/,+$/, ''); n = 2; }
+    // a separate "am" is never the suffix: in German it is the preposition
+    if (!suffix && at + 1 < w.length && !used[at + 1] && ['uhr', 'pm'].includes(bare(w[at + 1].t))) { suffix = bare(w[at + 1].t); n = 2; }
     if (!['', 'uhr', 'am', 'pm'].includes(suffix)) return null;
     const parts = number.split(':');
     let hour, minute = 0;
@@ -74,25 +90,53 @@ function attach(input, chipsEl, wide) {
     return n;
   }
   function timeAt(w, at, used) {
-    if (['um', 'at'].includes(low(w[at].t)) && at + 1 < w.length && !used[at + 1]) { const n = timeCore(w, at + 1); if (n) return n + 1; }
-    return timeCore(w, at);
+    if (['morgens', 'mittags', 'abends'].includes(bare(w[at].t))) return 1;
+    const free = (k) => at + k < w.length && !used[at + k];
+    if (low(w[at].t) === 'in' && free(1) && free(2) && low(w[at + 1].t) === 'the' && ['morning', 'evening'].includes(bare(w[at + 2].t))) return 3;
+    if (low(w[at].t) === 'at' && free(1) && bare(w[at + 1].t) === 'noon') return 2;
+    if (['um', 'at'].includes(low(w[at].t)) && free(1)) { const n = timeCore(w, at + 1, used); if (n) return n + 1; }
+    return timeCore(w, at, used);
+  }
+
+  // a size (30min, 1,5 h, 2 Stunden; 1 to 600 minutes): the words it takes, or 0
+  function sizeAt(w, at, used) {
+    const m = /^(\d(?:[\d.,]*\d)?)(.*)$/.exec(bare(w[at].t));
+    if (!m) return 0;
+    let suffix = m[2], n = 1;
+    if (!suffix && at + 1 < w.length && !used[at + 1]) { suffix = low(w[at + 1].t).replace(/[,.]+$/, ''); n = 2; }
+    const factor = ['min', 'mins', 'minute', 'minuten', 'minutes'].includes(suffix) ? 1 : ['h', 'std', 'stunde', 'stunden', 'hour', 'hours', 'hr', 'hrs'].includes(suffix) ? 60 : 0;
+    const value = m[1].replace(',', '.');
+    if (!factor || !/^\d+(\.\d+)?$/.test(value)) return 0;
+    const minutes = Math.round(+value * factor);
+    return minutes >= 1 && minutes <= 600 ? n : 0;
   }
 
   function repeatAt(w, at, used) {
     const free = (k) => at + k < w.length && !used[at + k];
     const w0 = low(w[at].t);
     if (['täglich', 'taeglich', 'daily', 'everyday', 'wöchentlich', 'woechentlich', 'weekly', 'monatlich', 'monthly'].includes(w0)) return 1;
+    if (['werktags', 'werktäglich', 'werktaeglich', 'workdays', 'weekdays'].includes(w0)) return 1;
     if (!['jeden', 'jede', 'alle', 'every'].includes(w0) || !free(1)) return 0;
     const w1 = low(w[at + 1].t);
+    if (['jeden', 'jede', 'every'].includes(w0) && ['werktag', 'workday', 'weekday'].includes(w1)) return 2;
+    if (['jeden', 'every'].includes(w0) && ['monat', 'month'].includes(w1) && free(2) && ['am', 'on'].includes(low(w[at + 2].t))) {
+      let k = 3;
+      if (free(k) && low(w[at + k].t) === 'the') k++;
+      if (free(k) && monthDay(w[at + k].t) !== null) return k + 1;
+    }
     if (['jeden', 'jede', 'every'].includes(w0) && ['tag', 'day', 'woche', 'week', 'monat', 'month'].includes(w1)) return 2;
     if (['alle', 'every'].includes(w0) && free(2) && w1.length <= 3 && /^\d+$/.test(w1) && +w1 >= 1 && +w1 <= 365
       && ['tage', 'tagen', 'tag', 'days', 'day', 'wochen', 'woche', 'weeks', 'week', 'monate', 'monaten', 'monat', 'months', 'month'].includes(low(w[at + 2].t))) return 3;
-    if (['jeden', 'every'].includes(w0)) {
+    const german = w0 === 'jeden';
+    if ((german || w0 === 'every') && free(2) && weeksOf(w1, german) && weekdayOf(w[at + 2].t, german) >= 0 && !ofTheMonth(w, at + 2)
+      && !(free(4) && ['und', 'and', '&'].includes(low(w[at + 3].t)) && weekdayOf(w[at + 4].t, german) >= 0)
+      && !(w[at + 2].t.endsWith(',') && free(3) && weekdayOf(w[at + 3].t, german) >= 0)) return 3;
+    if (german || w0 === 'every') {
       let k = 1, any = false;
-      while (free(k) && weekdayOf(w[at + k].t) >= 0) {
+      while (free(k) && weekdayOf(w[at + k].t, german) >= 0) {
         any = true;
         const last = k; k++;
-        if (free(k) && ['und', 'and', '&'].includes(low(w[at + k].t)) && free(k + 1) && weekdayOf(w[at + k + 1].t) >= 0) k++;
+        if (free(k) && ['und', 'and', '&'].includes(low(w[at + k].t)) && free(k + 1) && weekdayOf(w[at + k + 1].t, german) >= 0) k++;
         else if (!w[at + last].t.endsWith(',')) break;
       }
       if (any) return k;
@@ -100,9 +144,21 @@ function attach(input, chipsEl, wide) {
     return 0;
   }
 
-  // what the line says, as the words each mark uses: { words, marks: [{ kind, from, n, value }] } (a mirror of Capture.Parse; the first of each kind counts, labels may be several)
+  // what the text says, as the words each mark uses: { words, marks: [{ kind, from, n, value }] }; every line is read for itself (one line is one item)
   function read(text) {
-    const w = split(text), used = new Array(w.length).fill(false), marks = [];
+    const words = split(text), marks = [];
+    let start = 0;
+    for (const line of text.split('\n')) {
+      const w = split(line);
+      marks.push(...readLine(w).map((m) => ({ ...m, from: m.from + start })));
+      start += w.length;
+    }
+    return { w: words, marks };
+  }
+
+  // the marks of one line (a mirror of Capture.Parse; the first of each kind counts, labels may be several)
+  function readLine(w) {
+    const used = new Array(w.length).fill(false), marks = [];
     const take = (kind, from, n, value) => { for (let k = 0; k < n; k++) used[from + k] = true; marks.push({ kind, from, n, value }); };
     let person = null, area = null, prio = null, day = null, time = null, repeat = null;
     for (let i = 0; i < w.length && !person; i++)
@@ -122,8 +178,18 @@ function attach(input, chipsEl, wide) {
     for (let i = 0; i < w.length && !time; i++)
       if (!used[i]) { const n = timeAt(w, i, used); if (n) { time = n; take('time', i, n, null); } }
     for (let i = 0; i < w.length && !day; i++)
-      if (!used[i]) { const d = dayOf(w[i].t, new Date()); if (d) { day = d; take('day', i, 1, d); } }
-    return { w, marks };
+      if (!used[i] && !afterOrdinal(w, i) && !ofTheMonth(w, i)) {
+        const d = dayOf(w[i].t);
+        if (!d) continue;
+        day = d;
+        // the German "am" right before the day goes with it (am Montag)
+        const lead = i > 0 && !used[i - 1] && low(w[i - 1].t) === 'am' ? 1 : 0;
+        take('day', i - lead, 1 + lead, d);
+        marks[marks.length - 1].lead = lead;
+      }
+    for (let i = 0, size = false; i < w.length && !size; i++)
+      if (!used[i]) { const n = sizeAt(w, i, used); if (n) { size = true; take('size', i, n, null); } }
+    return marks;
   }
 
   const mirror = document.createElement('div');
@@ -161,7 +227,7 @@ function attach(input, chipsEl, wide) {
   // the line without the words of one kind, then the new words at its end
   function put(kind, add) {
     const text = input.value, { w, marks } = read(text);
-    const cut = marks.filter((m) => m.kind === kind).sort((a, b) => b.from - a.from);
+    const cut = marks.filter((m) => m.kind === kind).slice(0, 1);
     let t = text;
     for (const m of cut) t = t.slice(0, w[m.from].from) + t.slice(w[m.from + m.n - 1].to);
     t = t.replace(/[ \t]{2,}/g, ' ').trim();
@@ -184,7 +250,7 @@ function attach(input, chipsEl, wide) {
 
   function chips(w, marks) {
     const said = (k) => marks.filter((m) => m.kind === k);
-    const words = (list) => list.map((m) => w.slice(m.from, m.from + m.n).map((x) => x.t).join(' ')).join(' ');
+    const words = (list) => list.map((m) => w.slice(m.from + (m.lead || 0), m.from + m.n).map((x) => x.t).join(' ')).join(' ');
     const day = said('day')[0], time = said('time')[0], prio = said('prio')[0], area = said('area')[0];
     const when = words([day, time].filter(Boolean));
     const list = [];
