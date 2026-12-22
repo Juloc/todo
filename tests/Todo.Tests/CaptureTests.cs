@@ -74,7 +74,8 @@ public class CaptureTests
     [InlineData("Pay rent 31.2.")]
     [InlineData("Pay rent 2026-13-40")]
     [InlineData("Pay rent 24.12")]
-    [InlineData("Pay rent mon")]
+    [InlineData("Pay rent do")]
+    [InlineData("Pay rent sun")]
     public void Anything_that_is_no_day_stays_in_the_title(string text)
     {
         var c = P(text);
