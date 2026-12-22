@@ -64,9 +64,10 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         if (_canWrite && item.State == "open")
         {
             string? done = null, label = null;
+            var closes = item.Holds == "project" ? _v.Lines.Count(l => l.State != "done") <= 1 : item.Rule is null;      // a task, a project's last step: the item is done after it
             if (item.Holds == "project") { if (Array.Find(_v.Lines, l => l.State != "done") is { } next) { done = "/items/" + next.Id.ToString("D") + "/done"; label = "item.step_done"; } }
             else if (item.Holds is null) { done = _here + "/done"; label = "bulk.done"; }
-            if (done is not null) { forms.Add(DoneForm(done)); actions.Add(new Button(label!, ButtonKind.Primary) { FormId = DoneFormId, IconName = Ic.Check }); }
+            if (done is not null) { forms.Add(DoneForm(done, closes)); actions.Add(new Button(label!, ButtonKind.Primary) { FormId = DoneFormId, IconName = Ic.Check }); }
             actions.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
         }
         if (actions.Count > 0) page.Add(new ActionBar(null, null, [.. actions]));
@@ -98,9 +99,9 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
 
     private const string DoneFormId = "item-done";
 
-    /// <summary>The item's own Done (a project's next step): a form without a button of its own (the button is the page's main action, <c>form=</c> this id) that posts in the background and swaps the parts of the page the tick changes; without script the plain post (PAGE-01).</summary>
-    private Base.Ui.Form DoneForm(string action) =>
-        new(action, new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", _here)) { Id = DoneFormId, Layout = "", SwapParts = Swaps.Item };
+    /// <summary>The item's own Done (a project's next step): a form without a button of its own (the button is the page's main action, <c>form=</c> this id) that posts in the background and swaps the parts of the page the tick changes (<see cref="Swaps.WhileOpen"/>: a Done that closes the item loads the page); without script the plain post (PAGE-01).</summary>
+    private Base.Ui.Form DoneForm(string action, bool closes) =>
+        new(action, new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", _here)) { Id = DoneFormId, Layout = "", SwapParts = Swaps.WhileOpen(Swaps.Item, true, closes) };
 
     /// <summary>
     /// The people: who it is given to, who takes turns (with how often each did it, whose turn is next, who is away), who a private item is shared with. A round mark with the initial, the name, and a word at the right (never a colour for a person).
@@ -144,6 +145,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             h.Close(Tag.Tr); h.Close(Tag.Thead);
             h.Open(Tag.Tbody);
             var nextShown = false;
+            var open = v.Item.State == "open";
+            var last = v.Lines.Count(l => l.State != "done") <= 1;
             for (var k = 0; k < v.Lines.Length; k++)
             {
                 var line = v.Lines[k];
@@ -157,8 +160,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
                 (string Name, string Value)[] title = [("title", line.Title)];
                 h.Open(Tag.Span); h.Class("tick-cell"u8);
                 if (!canWrite) { h.Open(Tag.Span); h.Class("tick-button"u8); h.Class("static"u8); if (done) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
-                else if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)], Swaps.Item, swapFocus: line.Id.ToString("D"));
-                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)], Swaps.Item, swapFocus: line.Id.ToString("D"));
+                else if (done && line.CompletionId is { } cid) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + cid.ToString("D") + "/remove", title, [("next", here)], Swaps.WhileOpen(Swaps.Item, open, false), swapFocus: line.Id.ToString("D"));
+                else TickButton.Write(ref h, "/items/" + line.Id.ToString("D") + "/done", done, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.Item, open, last), swapFocus: line.Id.ToString("D"));
                 h.Open(Tag.Span); h.Class("line-title"u8); h.Text(line.Title); h.Close(Tag.Span);
                 h.Close(Tag.Span);
                 h.Close(Tag.Td);

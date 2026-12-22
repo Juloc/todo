@@ -21,6 +21,8 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
             h.Open(Tag.P); h.Class("muted small"u8); h.T("lines.empty.checklist"); h.Close(Tag.P);
             return;
         }
+        var open = v.Item.State == "open";
+        var last = v.Lines.Count(l => l.State != "done") <= 1;
         h.Open(Tag.Ul); h.Class("list lines line-list"u8);
         for (var k = 0; k < v.Lines.Length; k++)
         {
@@ -35,8 +37,8 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
                 h.Close(Tag.Li);
                 continue;
             }
-            if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.ItemLines, swapFocus: line.Id.ToString("D"));
-            else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.ItemLines, swapFocus: line.Id.ToString("D"));
+            if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, false), swapFocus: line.Id.ToString("D"));
+            else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, last), swapFocus: line.Id.ToString("D"));
             h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn line-title"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
             PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
             h.Close(Tag.Li);

@@ -14,4 +14,13 @@ internal static class Swaps
 
     /// <summary>The item page after a tick of a checklist line: no completion is made, so the history stays (an open fold is not closed).</summary>
     public static readonly string[] ItemLines = ["item-head", "item-facts", "item-bar", "item-lines"];
+
+    /// <summary>
+    /// The parts a tick on the item page may swap, or null for a plain post that loads the page: the actions in the top bar (Done, Move) are outside the parts, so a tick that closes the item (the last open step or line, a one-off task)
+    /// or opens it again needs the whole page, else the bar would keep a Done that does nothing.
+    /// </summary>
+    /// <param name="parts"><see cref="Item"/> or <see cref="ItemLines"/>.</param>
+    /// <param name="itemOpen">Whether the item is open now.</param>
+    /// <param name="closes">Whether this tick closes the item.</param>
+    public static string[]? WhileOpen(string[] parts, bool itemOpen, bool closes) => itemOpen && !closes ? parts : null;
 }
