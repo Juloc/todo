@@ -41,7 +41,7 @@ public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
 }
 
 /// <summary>Saves the caller's own two switches. The row is the person's; nobody else's is ever touched.</summary>
-[NoTool("a person's own AI switches are theirs on the page")]
+[Tool]
 public sealed class SaveAiChoice : Service<AiChoiceInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.read");

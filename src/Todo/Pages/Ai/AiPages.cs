@@ -307,7 +307,7 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseApp
 
 /// <summary>What a button of the weekly card posts: <c>act</c> (today, later, drop, restore) and <c>next</c> (where to lead back to).</summary>
 [Page("/ai/week/{id:guid}", "items.write", PostOnly = true, MaxBody = 4096)]
-public sealed class AiWeekActPage(WeekCardAct act) : Page
+public sealed class AiWeekActPage(ActOnWeekCard act) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 

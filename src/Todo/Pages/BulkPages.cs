@@ -29,7 +29,7 @@ internal static class BulkIds
 /// (<see cref="BulkPage"/>) with the ids in its address; <c>do=delete</c> moves them to the bin at once (decision 484) and the toast offers Undo. No page of its own (a get answers 405). Only items the person sees are touched; the services say so.
 /// </summary>
 [Page("/items/bulk", "items.write", PostOnly = true, MaxBody = 16384)]
-public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Page
+public sealed class BulkEntryPage(CompleteItems complete, BulkDelete delete) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -70,7 +70,7 @@ public sealed class BulkEntryPage(BulkComplete complete, BulkDelete delete) : Pa
 /// The post names the ids again, in its hidden fields and in the form's address, so an answer that shows the dialog again (a field error) loads the same ids. Another person's private item is never touched (every service names the visibility, DATA-03).
 /// </summary>
 [Page("/items/bulk/{act}", "items.write")]
-public sealed class BulkPage(ListAreas areas, ListPeople people, BulkMove move, BulkArea area, BulkAssign assign, Zones zones, TimeProvider time) : Page
+public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move, SetAreaOfItems area, BulkAssign assign, Zones zones, TimeProvider time) : Page
 {
     private string _act = "";
     private Guid[] _ids = [];

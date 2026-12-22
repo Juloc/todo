@@ -184,7 +184,7 @@ public sealed class DisconnectGoogle(OutsideConnect connect, OutsideRegistry reg
 }
 
 /// <summary>Asks Google for the person's task lists and keeps them (not chosen yet). At most once every 30 seconds per person.</summary>
-[NoTool("Talks to Google on the person's button.")]
+[Tool]
 public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, GoogleClient client, GoogleThrottle throttle) : Service<None, int>
 {
     // Execute: a call to Google must not sit inside an open transaction
@@ -306,7 +306,7 @@ public sealed class UnlinkGoogleList : Service<Guid, None>
 }
 
 /// <summary>"Sync now": the person's next run is due at once. At most once every 30 seconds; the answer is the seconds to wait (0: it was set).</summary>
-[NoTool("Starts a sync on the person's button.")]
+[Tool]
 public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : Service<None, int>
 {
     // Execute: a single update through the store, outside the request's budget (a button, not a page)
@@ -322,7 +322,7 @@ public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : 
 }
 
 /// <summary>The Undo of a removal by the sync (Google deleted the task): the item opens again and is sent to Google as a new task. Only within 30 days, only the person's own item.</summary>
-[NoTool("The removal's Undo is a button of the person.")]
+[Tool]
 public sealed class RestoreSyncRemoval : Service<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");

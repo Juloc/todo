@@ -36,7 +36,7 @@ public sealed class ReadReminderChoice : Service<None, ReminderChoice>
 }
 
 /// <summary>Saves the caller's own choice. The row is the person's; nobody else's is ever touched.</summary>
-[NoTool("a person's own notification choice is theirs on the page")]
+[Tool]
 public sealed class SaveReminderChoice : Service<ReminderInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.read");

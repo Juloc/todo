@@ -22,7 +22,7 @@ public sealed record LineInput(Guid Parent, string Title)
 /// a person it is shared with may add) and locked; it must hold a checklist or a project (else <c>holds</c> is invalid). The child gets the parent's owner and no area, so Google never sends it.
 /// At most <see cref="ReadItem.LineCap"/> children. A new step reopens a project that was done.
 /// </summary>
-[NoTool("the page's line field; a tool adds whole items with add_item")]
+[Tool]
 public sealed class AddLine : Service<LineInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -66,7 +66,7 @@ public sealed record TickLineInput(Guid Line, bool Done);
 /// Ticks a line of a checklist, or opens it again: its state, never a completion (the history is the parent's; docs/DECISIONS.md, 2026-12-04). The same call twice does the same. A step of a project is not
 /// a line: it is ticked like any item and has its own completions (invalid here). Another person's private item is 404.
 /// </summary>
-[NoTool("a tick of a line belongs to the item's page")]
+[Tool]
 public sealed class TickLine : Service<TickLineInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -114,7 +114,7 @@ public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 public sealed record MoveStepInput(Guid Line, int Dir);
 
 /// <summary>Moves a step of a project one place up or down: the positions of the project's steps are written again 1, 2, 3 … in the new order. A line of a checklist has no order (invalid). Another person's private item is 404.</summary>
-[NoTool("the page's arrows beside a step")]
+[Tool]
 public sealed class MoveStep : Service<MoveStepInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -152,10 +152,10 @@ public sealed record CaptureInput(string Text);
 /// Makes an item from one line of quick capture: <see cref="Capture.Parse"/> reads <c>#area</c> (an area the person may use), <c>@label</c> (labels the person may use), <c>+person</c> (or the old <c>@person</c>: the item is then the household's and given to that person),
 /// <c>!1</c> to <c>!3</c> (the priority) and a day word, a time of day and a repeat (a repeat makes a chore); the rest is the title. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
 /// </summary>
-[NoTool("the capture field of Today and All; a tool makes an item with add_item")]
+[Tool(Main = true)]
 public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<CaptureInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
 
     protected override Error? Validate(CaptureInput input)
     {
@@ -177,6 +177,7 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
         if (item.Check() is { } wrong) return wrong;
         var made = await Items.CreateAsync(c, item, zones, time);
         if (made.Ok && got.LabelIds is { Length: > 0 } ids && await Labels.SetAsync(c.Tx, c.UserId, made.Value, ids, c.Ct) is { } problem) return problem;
+        if (made.Ok) Items.Recorded(c, made.Value, got.Title);
         return made;
     }
 }

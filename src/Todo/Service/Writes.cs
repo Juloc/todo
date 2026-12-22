@@ -67,65 +67,14 @@ public sealed record ItemInput(
 /// an item and then fails to give it. A chore is never done: an item that was a done task and is made a chore opens again (docs/DECISIONS.md, 2026-12-13). A person a private item is shared with edits its fields but is none of that: they cannot make it the household's (403), take it over, or move it into
 /// an area of theirs (owner, 2026-12-04).
 /// </summary>
-[NoTool("the page's form with a version for changes; a tool makes an item with add_item")]
+[NoTool("the page's form; a tool adds an item with add_item and changes one with update_item")]
 public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override Error? Validate(ItemInput input) => input.Check();
 
-    protected override async ValueTask<Result<Guid>> Run(Call<ItemInput> c)
-    {
-        var i = c.In;
-        if (i.Id is null)
-        {
-            var made = await Items.CreateAsync(c, i, zones, time);
-            return made.Ok ? await AddLinesAsync(c, made.Value, i) : made;
-        }
-        var id = i.Id.Value;
-        var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
-        if (found is null) return Error.NotFound();
-        var foreign = found.Owner is { } o && o != c.UserId;          // a private item of another person that is shared with the writer
-        if (foreign && i.Household && !i.KeepWhose) return Error.Forbidden("item.owner_only", "Only the owner makes a private item the household's.");
-        var keep = foreign || i.KeepWhose;                             // whose and which area stay as they are
-        var household = keep ? found.Owner is null : i.Household;
-        if (!keep && await Items.AreaProblemAsync(c, i) is { } problem) return problem;
-        var rule = i.Rule;
-        object? owner = household ? null : c.UserId;
-        var title = i.Title.Trim();
-        var note = (i.Note ?? "").Trim();
-        var holds = i.Holds;
-        if (holds is null)
-        {
-            // an item with lines keeps holding; one that holds nothing yet but has children (a Google task with subtasks, before the import set it) becomes a checklist
-            var kids = await c.Tx.QueryAsync("select p.holds is not null from item p where p.id = $1 and exists (select 1 from item k where k.parent_id = p.id and k.deleted_at is null)", r => r.GetBoolean(0), c.Ct, id);
-            if (kids.Count > 0 && kids[0]) return new Error(ErrorKind.Invalid, "invalid", "The item still has lines or steps.", new Dictionary<string, string> { ["holds"] = "not_empty" });
-            if (kids.Count > 0) holds = "checklist";
-        }
-        var changed = await c.Tx.ExecAsync($"""
-            update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
-                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, priority = $17, min_part_minutes = $18, splittable = $19, not_before = $20, no_reminder = $21, due_time = $22,
-                   state = case when $23 and i.state = 'done' then 'open' else i.state end,
-                   version = i.version + 1, updated_at = now()
-            where {Visible.Item} and i.parent_id is null and i.id = $2 and i.version = $14
-            """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
-            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds,
-            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime, rule is not null);
-        if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
-        if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
-        if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
-        if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
-        if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
-        return await AddLinesAsync(c, id, i);
-    }
-
-    /// <summary>The lines or steps typed in the form's kind switcher: each is one child through the one insert of a line.</summary>
-    static async ValueTask<Result<Guid>> AddLinesAsync(Call<ItemInput> c, Guid id, ItemInput i)
-    {
-        foreach (var t in i.NewLines ?? [])
-            if (await Lines.AddAsync(c.Tx, c.UserId, id, t, null, c.Ct) is { Ok: false } failed) return failed.Error!;
-        return id;
-    }
+    protected override async ValueTask<Result<Guid>> Run(Call<ItemInput> c) => await Items.SaveAsync(c, c.In, zones, time);
 }
 
 
@@ -135,9 +84,12 @@ public sealed class SaveItem(Zones zones, TimeProvider time) : Service<ItemInput
 /// </summary>
 public sealed record AddItemInput(
     string Title, string Note = "", bool Household = false, Guid? AreaId = null, DateOnly? DueOn = null,
-    string Comes = "once", int? N = null, string? Unit = null, int Days = 0, DateOnly? StartsOn = null, int? Minutes = null)
+    string Comes = "once", int? N = null, string? Unit = null, int Days = 0, DateOnly? StartsOn = null, int? Minutes = null,
+    Guid[]? Labels = null, int? Priority = null, TimeOnly? Time = null, Guid? PersonId = null)
 {
-    public ItemInput ToItem() => new(null, 0, Title, Note, Household, AreaId, Comes, N, Unit, Days, StartsOn, DueOn, Minutes);
+    /// <summary>The item as the form would send it: the same <see cref="ItemInput.Check"/>, the same insert; <see cref="PersonId"/> is who it is for (the form's "Who" part: given to that one person).</summary>
+    public ItemInput ToItem() => new(null, 0, Title, Note, Household, AreaId, Comes, N, Unit, Days, StartsOn, DueOn, Minutes,
+        PersonId is { } who ? new ItemWho(null, who, []) : null, Priority: Priority ?? 2, DueTime: Time);
 }
 
 /// <summary>Makes a new item from the short input of <see cref="AddItemInput"/>: the same checks and the same insert as the form (<see cref="Items.CreateAsync{T}"/>). Never changes an existing item.</summary>
@@ -152,6 +104,7 @@ public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInp
     protected override async ValueTask<Result<Guid>> Run(Call<AddItemInput> c)
     {
         var made = await Items.CreateAsync(c, c.In.ToItem(), zones, time);
+        if (made.Ok && c.In.Labels is { Length: > 0 } labels && await Labels.SetAsync(c.Tx, c.UserId, made.Value, labels, c.Ct) is { } problem) return problem;          // the form's rule for labels; an error rolls the new item back
         if (made.Ok) Items.Recorded(c, made.Value, c.In.Title);
         return made;
     }
@@ -381,6 +334,61 @@ internal static class Items
             ? (later ? (doneOn < s ? null : Recurrence.Next(r, s, before.Done, before.Due)) : Recurrence.Next(r, s, row.LastDoneOn, row.LastDueOn))
             : row.DueOn;
         return await AddCompletionAsync(tx, user, itemId, completionId, doneOn, later ? Days.NoonOf(doneOn, zone) : now, now, settles, later ? "later" : "tap", ct);
+    }
+
+    /// <summary>
+    /// The one save of an item, new (<see cref="ItemInput.Id"/> null) or changed: the page's form (<see cref="SaveItem"/>) and the AI's <c>update_item</c> both come here. The rules are those documented on <see cref="SaveItem"/>.
+    /// </summary>
+    public static async ValueTask<Result<Guid>> SaveAsync<T>(Call<T> c, ItemInput i, Zones zones, TimeProvider time)
+    {
+        if (i.Id is null)
+        {
+            var made = await Items.CreateAsync(c, i, zones, time);
+            return made.Ok ? await AddLinesAsync(c, made.Value, i) : made;
+        }
+        var id = i.Id.Value;
+        var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
+        if (found is null) return Error.NotFound();
+        var foreign = found.Owner is { } o && o != c.UserId;          // a private item of another person that is shared with the writer
+        if (foreign && i.Household && !i.KeepWhose) return Error.Forbidden("item.owner_only", "Only the owner makes a private item the household's.");
+        var keep = foreign || i.KeepWhose;                             // whose and which area stay as they are
+        var household = keep ? found.Owner is null : i.Household;
+        if (!keep && await Items.AreaProblemAsync(c, i) is { } problem) return problem;
+        var rule = i.Rule;
+        object? owner = household ? null : c.UserId;
+        var title = i.Title.Trim();
+        var note = (i.Note ?? "").Trim();
+        var holds = i.Holds;
+        if (holds is null)
+        {
+            // an item with lines keeps holding; one that holds nothing yet but has children (a Google task with subtasks, before the import set it) becomes a checklist
+            var kids = await c.Tx.QueryAsync("select p.holds is not null from item p where p.id = $1 and exists (select 1 from item k where k.parent_id = p.id and k.deleted_at is null)", r => r.GetBoolean(0), c.Ct, id);
+            if (kids.Count > 0 && kids[0]) return new Error(ErrorKind.Invalid, "invalid", "The item still has lines or steps.", new Dictionary<string, string> { ["holds"] = "not_empty" });
+            if (kids.Count > 0) holds = "checklist";
+        }
+        var changed = await c.Tx.ExecAsync($"""
+            update item i set owner_id = case when $15 then i.owner_id else $3 end, area_id = case when $15 then i.area_id else $4 end, title = $5, note = $6, rule_kind = $7, rule_n = $8,
+                   rule_unit = $9, rule_days = $10, starts_on = $11, due_on = $12, minutes = $13, holds = $16, priority = $17, min_part_minutes = $18, splittable = $19, not_before = $20, no_reminder = $21, due_time = $22,
+                   state = case when $23 and i.state = 'done' then 'open' else i.state end,
+                   version = i.version + 1, updated_at = now()
+            where {Visible.Item} and i.parent_id is null and i.id = $2 and i.version = $14
+            """, c.Ct, c.UserId, id, owner, i.AreaId, title, note, rule?.Kind, (short?)rule?.N, rule?.Unit, (short?)rule?.Days,
+            rule is null ? null : i.StartsOn ?? Days.Today(zones, c.Caller, time), rule is null ? i.DueOn : null, (short?)i.Minutes, i.Version, keep, holds,
+            (short)i.Priority, (short?)i.MinPart, i.Splittable, i.NotBefore, i.NoReminder, i.DueTime, rule is not null);
+        if (changed != 1) return Error.Conflict("item.changed", "The item changed meanwhile.");
+        if (!keep && (found.Owner is null) != household) await c.Tx.ExecAsync("update item k set owner_id = p.owner_id from item p where p.id = $1 and k.parent_id = p.id", c.Ct, id);      // a line or a step has its parent's owner
+        if (!keep) await Items.WhoseChangedAsync(c.Tx, id, wasHousehold: found.Owner is null, nowHousehold: i.Household, c.Ct);
+        if (rule is null) await c.Tx.ExecAsync("delete from item_rotation where item_id = $1", c.Ct, id);        // a rotation needs a chore: one that no longer comes back stops rotating
+        if (i.ForWhom is { } who && await Items.ApplyWhoAsync(c.Tx, c.UserId, id, keep ? found.Owner : (household ? null : c.UserId), household, rule is not null, who, c.Ct) is { } problem2) return problem2;
+        return await AddLinesAsync(c, id, i);
+    }
+
+    /// <summary>The lines or steps typed in the form's kind switcher: each is one child through the one insert of a line.</summary>
+    static async ValueTask<Result<Guid>> AddLinesAsync<T>(Call<T> c, Guid id, ItemInput i)
+    {
+        foreach (var t in i.NewLines ?? [])
+            if (await Lines.AddAsync(c.Tx, c.UserId, id, t, null, c.Ct) is { Ok: false } failed) return failed.Error!;
+        return id;
     }
 
     /// <summary>The area must be one the writer sees, and a household item only sits in a household area (a private area's name must not show to everyone).</summary>

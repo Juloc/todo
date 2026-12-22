@@ -5,7 +5,7 @@ using Base.Service;
 namespace Todo.Services;
 
 /// <summary>Takes items out of the bin (the undo of a delete): by id, or all that a bulk delete put in at one moment. Only the person's own sight and right, only within 30 days.</summary>
-[NoTool("an agent never restores; the person undoes a delete on the page")]
+[Tool]
 public sealed class RestoreItems(TimeProvider time) : Service<RestoreInput, int>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
