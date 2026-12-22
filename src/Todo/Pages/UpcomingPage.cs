@@ -46,7 +46,7 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
             new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"),
             new WeekStrip("up.week_label", Bits.Week(_view.Strip, "/upcoming")),
         };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(new ActionBar(null, null, QuickAdd.Opener())); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();
         for (var k = 0; k < _view.Days.Length; k++)

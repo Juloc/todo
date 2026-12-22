@@ -6,7 +6,7 @@ using Todo.Services;
 namespace Todo.Components;
 
 /// <summary>
-/// "Aufgabe hinzufügen" above the base's pill on a phone and the quick-add sheet it opens: the base's <see cref="AddBar"/> and <see cref="BottomSheet"/> side by side (decision 732), the sheet holding the plain form with one field that posts to <c>/capture</c> (PAGE-01).
+/// The quick-add sheet (the base's <see cref="BottomSheet"/>, decision 732), opened by the page's main action <see cref="Opener"/> in the top bar, the sheet holding the plain form with one field that posts to <c>/capture</c> (PAGE-01).
 /// With <c>p/QuickAdd.js</c> (Todo's own) the words the line names (#area, @label, +person, !1..!3, a day, a time, a rhythm) are marked in the field and the chips under it (day, priority, area) show and set them. A wide screen hides the bar
 /// (the add row at the top of the list, <see cref="Todo.Pages.CaptureBar"/>). Write it OUTSIDE any swapped part: a sheet inside one would be replaced while open.
 /// </summary>
@@ -14,10 +14,14 @@ internal sealed class QuickAdd(string next, CaptureWords words) : IComponent
 {
     private static readonly Attr IconName = Attr.Data("i"), Words = Attr.Data("words"), TToday = Attr.Data("t-today"), TTomorrow = Attr.Data("t-tomorrow"), TDay = Attr.Data("t-day"), TPrio = Attr.Data("t-prio"), TArea = Attr.Data("t-area");
 
+    private const string SheetId = "quick-add";
+
+    /// <summary>The page's main action that opens the sheet (ENTSCHEIDUNGEN 21.12.: a page's actions sit in the top bar on a phone, never a loose button in the content): put it into the page's <see cref="ActionBar"/>.</summary>
+    public static LinkButton Opener() => new(BottomSheet.Opener(SheetId), "up.add", ButtonKind.Primary) { IconName = Ic.Plus };
+
     public void Write(ref Html h)
     {
-        new AddBar("quick-add", "up.add").Write(ref h);
-        new BottomSheet("quick-add", "up.add", new Body(next, words)).Write(ref h);
+        new BottomSheet(SheetId, "up.add", new Body(next, words)).Write(ref h);
         h.Use("p/QuickAdd.js");
     }
 
@@ -34,7 +38,7 @@ internal sealed class QuickAdd(string next, CaptureWords words) : IComponent
                 p = words.People.Select(x => x.Name),
             }));
             h.AttrT(TToday, "qa.today"); h.AttrT(TTomorrow, "qa.tomorrow"); h.AttrT(TDay, "qa.day"); h.AttrT(TPrio, "qa.priority"); h.AttrT(TArea, "qa.area");
-            new Form("/capture", new QuickField(), new HiddenField("next", next), new Button("capture.add", ButtonKind.Primary) { IconName = "up", IconOnly = true }) { Id = "quick-form", Layout = "" }.Write(ref h);
+            new Form("/capture", new QuickField(), new HiddenField("next", next), new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true }) { Id = "quick-form", Layout = "" }.Write(ref h);
             h.Open(Tag.Div); h.Class("qa-chips"u8); h.Close(Tag.Div);
             // the icons of the chips, for the script to copy (the sprite is the base's, an icon is written by Icon.Write only)
             h.Open(Tag.Div); h.Class("qa-icons"u8); h.Set(Attr.Hidden, "");

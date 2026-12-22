@@ -41,7 +41,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
     public override void Define(PageBody page)
     {
         var item = _v.Item;
-        // the way back and the title are in the top bar; edit and "..." (done earlier, delete) at the top; the actions Done and Move at the bottom above the pill (docs/mockups/2026-12-11-daily-use-v3.html, "Eintrag")
+        // the way back and the title are in the top bar; edit and "..." (done earlier, delete) at the top; Done and Move are the page's actions (the base's ActionBar, below)
         page.TitleOf(item.Title).Back(_back).Layout("stack");
         if (_fromGiven) page.Place(_back.Split('?')[0]);      // opened from Today, Today stays marked in the pill and the side list (the shell ignores a place this person cannot see)
         if (_canWrite) page.Action(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, IconOnly = true, Dialog = true });
@@ -57,20 +57,20 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         head.AddRange(more);
         if (head.Count > 0) page.HeadMenu([.. head]);
         var left = new List<IComponent> { new SwapPart("item-head", new ItemHead(_v)), new SwapPart("item-facts", new ItemFactRows(_v)) };      // the bar of Done and Move follows the facts (below)
-        // Done (primary) and Move as one row under the facts on a computer, at the bottom above the base's pill on a phone (app.css); a project's Done is its next step. Not a floating box over the content: the page keeps room for it (app.css)
-        List<IComponent> acts = [];
+        // Done (primary) and Move are the page's actions (ENTSCHEIDUNGEN 21.12.: never a loose button in the content): the base's ActionBar puts the main one into the top bar on a phone (an icon) and the page head on a computer,
+        // the rest behind the bar's one "⋮". The Done form stays in the page without a button of its own (the swapped part "item-bar"), so its post still swaps the parts the tick changes; a project's Done is its next step
+        List<IComponent> forms = [];
+        var actions = new List<IComponent>();
         if (_canWrite && item.State == "open")
         {
-            if (item.Holds == "project")
-            {
-                if (Array.Find(_v.Lines, l => l.State != "done") is { } next)
-                    acts.Add(DoneForm("/items/" + next.Id.ToString("D") + "/done", "item.step_done"));
-            }
-            else if (item.Holds is null)
-                acts.Add(DoneForm(_here + "/done", "bulk.done"));
-            acts.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
+            string? done = null, label = null;
+            if (item.Holds == "project") { if (Array.Find(_v.Lines, l => l.State != "done") is { } next) { done = "/items/" + next.Id.ToString("D") + "/done"; label = "item.step_done"; } }
+            else if (item.Holds is null) { done = _here + "/done"; label = "bulk.done"; }
+            if (done is not null) { forms.Add(DoneForm(done)); actions.Add(new Button(label!, ButtonKind.Primary) { FormId = DoneFormId, IconName = Ic.Check }); }
+            actions.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
         }
-        left.Add(new SwapPart("item-bar", acts.Count > 0 ? new IComponent[] { new El(Tag.Div, [.. acts]).Class("item-bar") } : []));      // always written, so a bar that goes (the last step done) goes in the swap too
+        if (actions.Count > 0) page.Add(new ActionBar(null, null, [.. actions]));
+        left.Add(new SwapPart("item-bar", [.. forms]));      // always written, so a form that goes (the last step done) goes in the swap too
         var right = new List<IComponent>();
         if (item.Holds is { } holds)
         {
@@ -96,9 +96,11 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         page.Add(new El(Tag.Div, new El(Tag.Div, [.. cols]).Class("item-grid")).Class("item-wrap"));
     }
 
-    /// <summary>The item's own Done (a project's next step): a form that posts in the background and swaps the parts of the page the tick changes; without script the plain post (PAGE-01).</summary>
-    private Base.Ui.Form DoneForm(string action, string labelKey) =>
-        new(action, new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", _here), new Button(labelKey, ButtonKind.Primary) { IconName = Ic.Check }) { Layout = "", SwapParts = Swaps.Item };
+    private const string DoneFormId = "item-done";
+
+    /// <summary>The item's own Done (a project's next step): a form without a button of its own (the button is the page's main action, <c>form=</c> this id) that posts in the background and swaps the parts of the page the tick changes; without script the plain post (PAGE-01).</summary>
+    private Base.Ui.Form DoneForm(string action) =>
+        new(action, new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", _here)) { Id = DoneFormId, Layout = "", SwapParts = Swaps.Item };
 
     /// <summary>
     /// The people: who it is given to, who takes turns (with how often each did it, whose turn is next, who is away), who a private item is shared with. A round mark with the initial, the name, and a word at the right (never a colour for a person).

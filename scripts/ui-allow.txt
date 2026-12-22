@@ -118,7 +118,6 @@ class	src/Todo/Pages/ItemPage.cs	(expression)
 class	src/Todo/Pages/ItemPage.cs	done
 class	src/Todo/Pages/ItemPage.cs	history-table
 class	src/Todo/Pages/ItemPage.cs	item-actions
-class	src/Todo/Pages/ItemPage.cs	item-bar
 class	src/Todo/Pages/ItemPage.cs	item-grid
 class	src/Todo/Pages/ItemPage.cs	item-left
 class	src/Todo/Pages/ItemPage.cs	item-right
@@ -204,7 +203,6 @@ class	src/Todo/Pages/UpcomingPage.cs	up-more
 class	src/Todo/Pages/UpcomingPage.cs	up-wrap
 css	src/Todo/Assets/app.css	.action-bar:not(.selecting) a.btn[href="/items?new=task"]
 css	src/Todo/Assets/app.css	.action-pill
-css	src/Todo/Assets/app.css	.add-bar
 css	src/Todo/Assets/app.css	.add-row
 css	src/Todo/Assets/app.css	.add-row
 css	src/Todo/Assets/app.css	.add-row .hint
@@ -249,12 +247,6 @@ css	src/Todo/Assets/app.css	.history-table td
 css	src/Todo/Assets/app.css	.history-table td:not(.row-btns)
 css	src/Todo/Assets/app.css	.item-actions
 css	src/Todo/Assets/app.css	.item-actions > .btn
-css	src/Todo/Assets/app.css	.item-bar
-css	src/Todo/Assets/app.css	.item-bar
-css	src/Todo/Assets/app.css	.item-bar .btn
-css	src/Todo/Assets/app.css	.item-bar .btn
-css	src/Todo/Assets/app.css	.item-bar > :first-child
-css	src/Todo/Assets/app.css	.item-bar > :first-child
 css	src/Todo/Assets/app.css	.item-form
 css	src/Todo/Assets/app.css	.item-form .day-choice .mini
 css	src/Todo/Assets/app.css	.item-form .form-col
@@ -277,8 +269,6 @@ css	src/Todo/Assets/app.css	.item-note
 css	src/Todo/Assets/app.css	.item-title
 css	src/Todo/Assets/app.css	.item-title
 css	src/Todo/Assets/app.css	.item-title .item-title-text
-css	src/Todo/Assets/app.css	.item-wrap
-css	src/Todo/Assets/app.css	.item-wrap
 css	src/Todo/Assets/app.css	.item-wrap
 css	src/Todo/Assets/app.css	.kind-choice .mini
 css	src/Todo/Assets/app.css	.kind-choice .mini .icon
@@ -462,14 +452,12 @@ css	src/Todo/Assets/app.css	@media (max-width: 599px)
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
 css	src/Todo/Assets/app.css	@media (max-width: 899.98px)
-css	src/Todo/Assets/app.css	@media (max-width: 899.98px)
 css	src/Todo/Assets/app.css	@media (max-width: 899px)
 css	src/Todo/Assets/app.css	@media (max-width: 899px)
 css	src/Todo/Assets/app.css	@media (max-width: 899px)
 css	src/Todo/Assets/app.css	@media (max-width: 899px)
 css	src/Todo/Assets/app.css	@media (min-width: 600px)
 css	src/Todo/Assets/app.css	@media (min-width: 760px)
-css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
@@ -485,8 +473,6 @@ css	src/Todo/Assets/app.css	b-table[data-key="items"] .table.rich th:nth-child(4
 css	src/Todo/Assets/app.css	b-table[data-key="items"] .table.rich th:nth-child(5)
 css	src/Todo/Assets/app.css	b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act
 css	src/Todo/Assets/app.css	body, .shell-main, .today-wrap
-css	src/Todo/Assets/app.css	body:has(.add-bar) .action-bar.float-bar.in-head-wide
-css	src/Todo/Assets/app.css	body:has(b-table.selecting) .add-bar
 css	src/Todo/Pages/TodayPage.css	.up-folded
 css	src/Todo/Pages/TodayPage.css	.up-folded .icon, .up-folded svg
 css	src/Todo/Pages/TodayPage.css	.up-folded:hover

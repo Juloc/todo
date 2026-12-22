@@ -235,10 +235,9 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 
 /* ---------- slice B: the phone's top bar, the add bar and row, the item, the short form (docs/mockups/2026-12-11-daily-use-v3.html) ---------- */
 
-/* the add bar above the base's pill (phone) and the add row at the top of the list (wide) */
+/* the add row at the top of the list (wide) */
 .add-row { display: none; }
 @media (min-width: 900px) {
-  .add-bar { display: none; }      /* the base's bar is a plain bar on a wide window; here the add row at the top of the list takes its place */
   .add-row { display: flex; align-items: center; gap: 10px; margin: 0 0 var(--s2); min-height: 40px; padding: 0 12px; border-radius: 6px; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--text) 12%, transparent); background: var(--surface); }
   .add-row > .icon { width: 18px; height: 18px; flex: none; color: var(--accent-ink); }
   .add-row form { flex: 1 1 auto; min-width: 0; margin: 0; }
@@ -259,16 +258,6 @@ b-table[data-key="items"].t-explorer .table.rich :is(th, td).c-act { width: 8px;
 /* the title is written once: on a computer the head's h1 stays for screen readers and the tab, the ring's row shows it; on a phone the top bar carries it (base: the head's title is hidden there) */
 @media (max-width: 899px) { .item-title { display: none; } }   /* the ring only shows the state, "Erledigt" is the action; a lone ring under the bar reads as a broken control */
 @media (min-width: 900px) { .page-head:has(+ .page .item-wrap) .page-title { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; } }
-.item-wrap { padding-bottom: 150px; }
-.item-bar { position: fixed; z-index: 15; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
-.item-bar > :first-child { flex: 1; }
-.item-bar .btn { height: 48px; border-radius: 999px; justify-content: center; }
-@media (min-width: 900px) {
-  .item-wrap { padding-bottom: 0; }
-  .item-bar { position: static; margin-top: var(--s4); justify-content: flex-start; }      /* Done and Move in one row of buttons at the start, under the details */
-  .item-bar > :first-child { flex: none; }
-  .item-bar .btn { height: 40px; }
-}
 /* the short form: the day buttons (the date field shows only for "Datum"), "More" as a fold */
 .item-form:has(input[name="dayq"]:not([value="date"]):checked) .day-date { display: none; }
 .form-more > summary { cursor: pointer; padding: var(--s2) 0; font-weight: 600; color: var(--text-2); }
@@ -312,7 +301,6 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 /* All on a phone (F08, F09): the filters wrap in rows (one row per group, an active chip is always in view) instead of three small side-scrolling strips; the add bar above the pill replaces the floating New button, and it steps aside while rows are chosen */
 @media (max-width: 899px) {
   .action-bar:not(.selecting) a.btn[href="/items?new=task"] { display: none; }
-  body:has(b-table.selecting) .add-bar { display: none; }
 }
 @container t-table (max-width: 639px) {
   .t-explorer .table-bar .chips.swipe { flex: 1 1 100%; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
@@ -375,11 +363,6 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 .share-cell { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding-right: var(--s4); white-space: nowrap; }
 .share-cell .meter-row { flex: 0 0 64px; }
 
-/* One way to add on a phone (C02): where the page has the add bar (Alle), the floating "Neu" of its action bar would lie on top of it (base dev.71 floats a bar's
-   actions above the pill below 900 px); the add bar stays, "Neu" is in the head on a computer (ActionBar.InHeadWide). */
-@media (max-width: 899.98px) {
-  body:has(.add-bar) .action-bar.float-bar.in-head-wide { display: none; }
-}
 
 /* One "⋮" per phone screen (decision 523): the item page gives its pencil and menu lines to the bar's "⋮" (PageBody.HeadMenu); its own row is for a computer */
 @media (max-width: 899.98px) {

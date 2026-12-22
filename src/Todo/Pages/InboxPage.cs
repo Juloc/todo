@@ -38,7 +38,7 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
     {
         page.Title("inbox.title").Layout("stack");
         var main = new List<IComponent> { new El(Tag.P, new T("inbox.sub")).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line") };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(new ActionBar(null, null, QuickAdd.Opener())); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Rows.Length > 0)
         {
             // an item here has no day: the rows' day column says "–" (day = today) and the state "planned" (a due day after that "today")

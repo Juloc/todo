@@ -169,7 +169,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         var shown = new El(Tag.Div,
             new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
-        if (_canWrite) { page.Add(new QuickAdd(back, _words)); }      // a phone: the add bar above the pill as on Today (F09), leading back here with the new item shown; a wide screen hides it and keeps the pill's New
+        if (_canWrite) { page.Add(new QuickAdd(back, _words)); }      // the sheet the main action opens, leading back here with the new item shown
         if (_added is not null) page.Add(_added);
         page.Add(new SwapPart("items-list", new Table<ItemRow>(_list.Items.Items, Columns(_list.Today, _canWrite, _here, _rowLabels), "items.empty.title")
         {
@@ -183,8 +183,11 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             RowMenu = _canWrite ? MenuWrite(back) : MenuRead,
             Selection = _canWrite ? choose : null,
         }));
+        // the main action opens the quick-add sheet (the same as Today, ENTSCHEIDUNGEN 21.12.: in the top bar, never a loose button); the full form of a new item is the second action, behind the "⋮"
+        var newItem = new LinkButton("/items/new", "items.new", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        if (_canWrite && _list.Items.Items.Count == 0) page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem));
         if (_canWrite && _list.Items.Items.Count > 0)
-            page.Add(new ActionBar(null, null, new LinkButton("/items/new", "items.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });
+            page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });
     }
 
     private void h_summary(PageBody page)
