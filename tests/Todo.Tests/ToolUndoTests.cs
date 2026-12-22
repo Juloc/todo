@@ -51,26 +51,26 @@ public class ToolUndoTests
     }
 
     [Fact]
-    public async Task Undo_of_complete_takes_the_completion_back_and_its_own_undo_brings_it_back()
+    public async Task Undo_of_complete_takes_the_completion_back_and_a_completion_id_that_exists_is_refused()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var anna = await kit.AddPersonAsync("anna", "member");
         var item = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Water the plants', current_date)", item, anna.Id);
-        await FreeAsync(kit, anna.Id, "complete", "remove_completion");
+        await FreeAsync(kit, anna.Id, "complete");
         var (_, line) = await CallAsync(kit, anna, "complete", new { itemId = item, completionId = Guid.CreateVersion7() });
         Assert.Equal(1L, await kit.SqlAsync("select count(*) from completion where item_id = $1", item));
         await UndoAsync(kit, anna, line);
         Assert.Equal(0L, await kit.SqlAsync("select count(*) from completion where item_id = $1", item));
         Assert.Equal("open", await kit.SqlAsync("select state from item where id = $1", item));
 
-        // remove_completion by the AI, then the person's Undo brings the completion back (the id its call is recorded with is the completion's)
-        var again = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, entered_at, source) values ($1, $2, $3, current_date, now(), now(), 'tap')", again, item, anna.Id);
-        var (_, removed) = await CallAsync(kit, anna, "remove_completion", new { id = again });
-        Assert.Equal(0L, await kit.SqlAsync("select count(*) from completion where id = $1", again));
-        await UndoAsync(kit, anna, removed);
-        Assert.Equal(1L, await kit.SqlAsync("select count(*) from completion where id = $1", again));
+        // the person's own earlier tick is never "made" by an AI call: the same id is refused, so no Undo could delete it
+        var mine = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, entered_at, source) values ($1, $2, $3, current_date, now(), now(), 'tap')", mine, item, anna.Id);
+        var (error, text) = await ToolReadTests.CallAsync(kit, await ToolTests.TokenAsync(kit, anna.Id), "complete", new { itemId = item, completionId = mine });
+        Assert.True(error);
+        Assert.Contains("completion.exists", text);
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from completion where id = $1", mine));
     }
 
     [Fact]
@@ -100,5 +100,30 @@ public class ToolUndoTests
         await kit.SqlAsync("update item set title = 'Person title', version = version + 1 where id = $1", item);
         Assert.Equal(HttpStatusCode.Conflict, await PressUndoAsync(kit, anna, second));
         Assert.Equal("Person title", await kit.SqlAsync("select title from item where id = $1", item));
+    }
+
+    [Fact]
+    public async Task An_undo_is_used_up_by_its_press_and_refuses_an_item_changed_since_the_call()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "member");
+        await FreeAsync(kit, anna.Id, "add_item", "undo_add_item");
+        var token = await ToolTests.TokenAsync(kit, anna.Id);
+
+        // the AI adds, the person presses Undo (bin), takes the item back from the bin: the AI cannot bin it again with undo_add_item
+        var (text, line) = await CallAsync(kit, anna, "add_item", new { title = "Added once" });
+        var id = (Guid)(await kit.SqlAsync("select id from item where title = 'Added once'"))!;
+        await UndoAsync(kit, anna, line);
+        Assert.Equal(0L, await kit.SqlAsync("select count(*) from item where id = $1 and deleted_at is null", id));
+        await kit.SqlAsync("update item set deleted_at = null where id = $1", id);
+        var (error, _) = await ToolReadTests.CallAsync(kit, token, "undo_add_item", new { id });
+        Assert.True(error);
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and deleted_at is null", id));
+
+        // an item the person changed after the AI made it is not binned by the Undo
+        var (_, second) = await CallAsync(kit, anna, "add_item", new { title = "Changed later" });
+        await kit.SqlAsync("update item set title = 'Person edited', version = version + 1 where title = 'Changed later'");
+        Assert.Equal(HttpStatusCode.Conflict, await PressUndoAsync(kit, anna, second));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where title = 'Person edited' and deleted_at is null"));
     }
 }

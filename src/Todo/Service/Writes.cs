@@ -105,7 +105,7 @@ public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInp
     {
         var made = await Items.CreateAsync(c, c.In.ToItem(), zones, time);
         if (made.Ok && c.In.Labels is { Length: > 0 } labels && await Labels.SetAsync(c.Tx, c.UserId, made.Value, labels, c.Ct) is { } problem) return problem;          // the form's rule for labels; an error rolls the new item back
-        if (made.Ok) Items.Recorded(c, made.Value, c.In.Title);
+        if (made.Ok) await Items.RecordedAsync(c, made.Value, c.In.Title);
         return made;
     }
 }
@@ -121,7 +121,10 @@ public sealed class UndoAddItem(TimeProvider time) : Service<Guid, Guid>
 
     protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
     {
-        if (!await Items.ClaimedAsync(c.Tx, c.UserId, ["add_item", "capture_item"], c.In, c.Ct)) return Error.NotFound();
+        if (await Items.ClaimedAsync(c.Tx, c.UserId, ["add_item", "capture_item"], c.In, c.Ct) is not { } left) return Error.NotFound();
+        var now = await c.Tx.QueryAsync($"select i.version from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), c.Ct, c.UserId, c.In);
+        if (now.Count == 0) return Error.NotFound();
+        if (now[0] != left) return Error.Conflict("item.changed", "The item changed after the AI made it, so it is not taken back.");
         return await Items.BinAsync(c.Tx, c.UserId, [c.In], null, Items.Moment(time), c.Ct) == 1 ? c.In : Error.NotFound();
     }
 }
@@ -164,6 +167,9 @@ public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteI
         var today = Days.Today(zones, c.Caller, time);
         if (c.In.On is { } on && (on > today || on.DayNumber < today.DayNumber - 365))
             return new Error(ErrorKind.Invalid, "invalid", "The day is in the future or more than a year back.", new Dictionary<string, string> { ["on"] = Validator.OutOfRange });
+        // a call of an AI is recorded, and its Undo removes that completion: an id that exists already (the person's own earlier tick) is never "made" by the call
+        if (c.Recording && (await c.Tx.QueryAsync("select 1 from completion where id = $1", r => r.GetInt32(0), c.Ct, c.In.CompletionId)).Count > 0)
+            return Error.Conflict("completion.exists", "A completion with this id exists already.");
         if (await Items.TickAsync(c.Tx, c.UserId, zones.For(c.Caller), today, time.GetUtcNow(), c.In.ItemId, c.In.CompletionId, c.In.On, c.Ct) is { } refused) return refused;
         return c.In.CompletionId;
     }
@@ -176,7 +182,8 @@ public sealed record CompletionTaken(Guid Id, Guid ItemId);
 [Tool]
 public sealed class RemoveCompletion : Service<Guid, CompletionTaken>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(RestoreCompletion) };
+    // dangerous (it deletes history): so it asks every time, and base lets only a routine tool name an Undo
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<CompletionTaken>> Run(Call<Guid> c)
     {
@@ -399,15 +406,26 @@ internal static class Items
         return ok.Count == 0 || (i.Household && !ok[0]) ? new Error(ErrorKind.Invalid, "invalid", "The area is not one this item may use.", new Dictionary<string, string> { ["area"] = "invalid" }) : null;
     }
 
-    /// <summary>Tells the base that a tool call made an item (shown on "what my AI did"; the undo of the call finds the mark). Does nothing for a page.</summary>
-    public static void Recorded<T>(Call<T> c, Guid item, string title)
+    /// <summary>Tells the base that a tool call made an item, with the version it was left at (shown on "what my AI did"; the undo of the call finds the mark and refuses an item changed since). Does nothing for a page.</summary>
+    public static async ValueTask RecordedAsync<T>(Call<T> c, Guid item, string title)
     {
-        if (c.Recording) c.Changed("create", "item", item.ToString("D"), null, new System.Text.Json.Nodes.JsonObject { ["title"] = title });
+        if (!c.Recording) return;
+        var v = await c.Tx.QueryAsync("select version from item where id = $1", r => r.GetInt32(0), c.Ct, item);
+        c.Changed("create", "item", item.ToString("D"), null, new System.Text.Json.Nodes.JsonObject { ["title"] = title, ["version"] = v[0] });
     }
 
-    /// <summary>Whether the person pressed Undo for a call of one of <paramref name="tools"/> that made or changed this item: base marks the call's changes as undone in the transaction of the undo itself, so an undo service can tell that it is asked by that press and by nothing else.</summary>
-    public static async ValueTask<bool> ClaimedAsync(SqlTx tx, Guid person, string[] tools, Guid item, CancellationToken ct) =>
-        (await tx.QueryAsync("select 1 from ai_changes where user_id = $1 and tool = any($2) and entity_id = $3 and undone_at is not null limit 1", r => r.GetInt32(0), ct, person, tools, item.ToString("D"))).Count > 0;
+    /// <summary>
+    /// The version an item was left at by the AI call whose Undo the person is pressing right now, or null. The call's changes are marked undone by base inside THIS transaction (the press), so only a row changed by this very transaction counts (its <c>xmin</c> is the
+    /// current transaction): an older press, or a call called by itself, finds nothing, and a press is used up once, however the item was restored in between.
+    /// </summary>
+    public static async ValueTask<int?> ClaimedAsync(SqlTx tx, Guid person, string[] tools, Guid item, CancellationToken ct)
+    {
+        var rows = await tx.QueryAsync("select after_json::text from ai_changes where user_id = $1 and tool = any($2) and entity_id = $3 and undone_at is not null and xmin = pg_current_xact_id()::xid order by id desc limit 1",
+            r => r.IsDBNull(0) ? null : r.GetString(0), ct, person, tools, item.ToString("D"));
+        if (rows.Count == 0 || rows[0] is null) return null;
+        try { return System.Text.Json.JsonDocument.Parse(rows[0]!).RootElement.GetProperty("version").GetInt32(); }
+        catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+    }
 
     /// <summary>Makes a new item (the one place that does; the page's form and the AI's tool both come here).</summary>
     public static async ValueTask<Result<Guid>> CreateAsync<T>(Call<T> c, ItemInput i, Zones zones, TimeProvider time)

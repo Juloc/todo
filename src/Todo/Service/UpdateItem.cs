@@ -67,6 +67,12 @@ public sealed class UpdateItem(Zones zones, TimeProvider time) : Service<UpdateI
         var was = await ItemSnap.ReadAsync(c.Tx, c.UserId, i.Id, c.Ct);
         if (was is null) return Error.NotFound();
         if (was.Version != i.Version) return Error.Conflict("item.changed", "The item changed meanwhile.");
+        if (i.AreaId is not null)
+        {
+            // a person an item is only shared with does not file it (the form's rule): say so, never drop the change silently
+            var owner = await c.Tx.QueryAsync($"select i.owner_id from item i where {Visible.Item} and i.id = $2", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, i.Id);
+            if (owner.Count > 0 && owner[0] is { } o && o != c.UserId) return Error.Forbidden("item.owner_only", "Only the owner changes the area of a private item.");
+        }
         var comes = i.Comes ?? was.Comes;
         var input = new ItemInput(i.Id, i.Version, i.Title ?? was.Title, i.Note ?? was.Note, was.Household, i.AreaId ?? was.AreaId, comes, i.N ?? was.N, i.Unit ?? was.Unit, i.Days ?? was.Days,
             i.StartsOn ?? was.StartsOn, i.DueOn ?? was.DueOn, i.Minutes ?? was.Minutes, i.PersonId is { } who ? new ItemWho(null, who, []) : null, Holds: was.Holds, Priority: i.Priority ?? was.Priority,
@@ -92,8 +98,8 @@ public sealed class UndoUpdateItem(Zones zones, TimeProvider time) : Service<Gui
     {
         var kept = await c.Tx.QueryAsync("""
             select before_json::text, after_json::text from ai_changes
-            where user_id = $1 and tool = 'update_item' and entity = 'item' and entity_id = $2 and undone_at is not null
-            order by undone_at desc, id desc limit 1
+            where user_id = $1 and tool = 'update_item' and entity = 'item' and entity_id = $2 and undone_at is not null and xmin = pg_current_xact_id()::xid
+            order by id desc limit 1
             """, r => (Before: ItemSnap.FromJson(r.GetString(0)), After: ItemSnap.FromJson(r.GetString(1))), c.Ct, c.UserId, c.In.ToString("D"));
         if (kept.Count == 0 || kept[0].Before is not { } before || kept[0].After is not { } after) return Error.NotFound();
         var now = await ItemSnap.ReadAsync(c.Tx, c.UserId, c.In, c.Ct);

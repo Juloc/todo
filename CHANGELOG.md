@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Safer AI tools: taking a tick back and linking a Google list now always ask first; an AI cannot take back a tick you made yourself, and "Undo" on what it did works once and only on an item you have not changed since.
 - Your AI may also delete items, lines, areas and labels and take an away span back, but only after you press the button each time (they go to the bin for 30 days where that applied before); it may set areas, labels and away spans, give items to a person, link and unlink a Google list, and take people away from an item it is shared with. Giving a person rights to an item stays with you.
 - Your AI can do more of the routine work, each time after your yes or once you freed it: add an item with labels, priority, time and a person, add an item from one line, change an item (and you can undo that), tick and add checklist lines, move project steps, tick off or move several items, put them into an area, act on the weekly card, set reminders and the AI switches, start the Google sync and bring back what it removed.
 - What your AI adds can be taken back from "What my AI did" (the item goes to the bin), and so can a tick it made; the AI may also take a tick back and bring it back.

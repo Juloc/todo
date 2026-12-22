@@ -221,7 +221,8 @@ public sealed record LinkInput(Guid ListId, Guid? AreaId, string? NewName = null
 [Tool]
 public sealed class LinkGoogleList : Service<LinkInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    // dangerous: it sends a whole area of items to Google, so it always asks
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<Guid>> Run(Call<LinkInput> c)
     {

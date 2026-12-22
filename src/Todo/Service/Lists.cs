@@ -177,7 +177,7 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
         if (item.Check() is { } wrong) return wrong;
         var made = await Items.CreateAsync(c, item, zones, time);
         if (made.Ok && got.LabelIds is { Length: > 0 } ids && await Labels.SetAsync(c.Tx, c.UserId, made.Value, ids, c.Ct) is { } problem) return problem;
-        if (made.Ok) Items.Recorded(c, made.Value, got.Title);
+        if (made.Ok) await Items.RecordedAsync(c, made.Value, got.Title);
         return made;
     }
 }

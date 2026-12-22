@@ -11,7 +11,7 @@ namespace Todo.Tests;
 /// </summary>
 public class ToolDangerTests
 {
-    private static readonly string[] Dangerous = ["delete_item", "delete_items", "delete_line", "delete_area", "delete_label", "delete_away"];
+    private static readonly string[] Dangerous = ["delete_item", "delete_items", "delete_line", "delete_area", "delete_label", "delete_away", "remove_completion", "link_google_list"];
 
     private static async Task<Result<TOut>> RunAsync<TIn, TOut>(AppKit kit, string token, Service<TIn, TOut> service, TIn input)
     {
@@ -98,5 +98,22 @@ public class ToolDangerTests
         // control: the owner takes Ben away from her item, and he no longer sees it
         Assert.True((await RunAsync(kit, anna.Token, Svc<UnshareItem>(kit), new UnshareInput(shared, 1, [ben.Id]))).Ok);
         Assert.Equal(0L, await kit.SqlAsync("select count(*) from item_share where item_id = $1", shared));
+    }
+
+    [Fact]
+    public async Task update_item_says_403_when_a_person_an_item_is_only_shared_with_names_an_area()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "member");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        Guid shared = Guid.CreateVersion7(), area = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, owner_id, title) values ($1, $2, 'Anna shared with Ben')", shared, anna.Id);
+        await kit.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", shared, ben.Id);
+        await kit.SqlAsync("insert into area (id, owner_id, name, icon) values ($1, $2, 'Bens area', 'home')", area, ben.Id);
+        var r = await RunAsync(kit, ben.Token, Svc<UpdateItem>(kit), new UpdateItemInput(shared, 1, AreaId: area));
+        Assert.Equal(403, r.Error!.Status);
+        Assert.Equal("item.owner_only", r.Error.Code);
+        Assert.Equal(0L, await kit.SqlAsync("select count(*) from item where id = $1 and area_id is not null", shared));
+        Assert.True((await RunAsync(kit, ben.Token, Svc<UpdateItem>(kit), new UpdateItemInput(shared, 1, Title: "Ben retitled"))).Ok);       // the other fields he may change
     }
 }
