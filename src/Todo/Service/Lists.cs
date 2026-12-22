@@ -25,7 +25,7 @@ public sealed record LineInput(Guid Parent, string Title)
 [Tool]
 public sealed class AddLine : Service<LineInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteLine) };
 
     protected override Error? Validate(LineInput input) => input.Check();
 
@@ -85,10 +85,10 @@ public sealed class TickLine : Service<TickLineInput, None>
 /// Deletes a line or a step. A step of a project goes to the bin with Undo like an item (decision 484, choice (1) of 13 Dec; the result is true: the page's toast offers Undo); a line of a checklist is removed (false). Any person who
 /// sees the parent may. Another person's private item is 404. A project is done or open again by what is left.
 /// </summary>
-[NoTool("the page's delete of a line")]
+[Tool]
 public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<bool>> Run(Call<Guid> c)
     {

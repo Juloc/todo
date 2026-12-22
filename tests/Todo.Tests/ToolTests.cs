@@ -9,7 +9,7 @@ namespace Todo.Tests;
 
 /// <summary>
 /// The tools of Todo (docs/DECISIONS.md, end-to-end run of 2026-12-03): what a model sees through the tool door <c>POST /api/mcp/v1</c> and what it may do. The reads run as the one person of the token and show
-/// only what that person sees; a write is refused until the person approved it (<c>approval_needed</c>), and then nothing is written. Never a delete, never an area.
+/// only what that person sees; a write is refused until the person approved it (<c>approval_needed</c>), and then nothing is written. Never the rights of a person (sharing), never the Google connection.
 /// </summary>
 public class ToolTests
 {
@@ -35,7 +35,7 @@ public class ToolTests
     }
 
     [Fact]
-    public async Task A_model_sees_the_reads_and_two_writes_of_todo_and_no_delete_and_no_area()
+    public async Task A_model_sees_the_reads_and_writes_of_todo_and_never_the_rights_of_a_person()
     {
         await using var kit = await AppKit.StartAsync();
         var anna = await kit.AddPersonAsync("anna", "member");
@@ -43,7 +43,7 @@ public class ToolTests
         var list = await RpcAsync(kit, token, "tools/list", new { all = true });
         var tools = list.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
         foreach (var name in new[] { "add_item", "complete", "list_areas", "list_away", "list_items", "list_people", "read_item", "read_today", "read_inbox", "read_upcoming", "list_labels", "read_rotations", "list_bin", "read_week_card", "read_settings" }) Assert.Contains(name, tools.Keys);       // the base adds tools of its own (the person's settings)
-        foreach (var never in new[] { "delete_item", "save_item", "save_area", "delete_area", "save_sharing", "save_assignment", "save_away", "delete_away" }) Assert.DoesNotContain(never, tools.Keys);
+        foreach (var never in new[] { "save_item", "save_sharing", "save_assignment", "finish_google", "disconnect_google", "save_google_client", "remove_google_client", "save_plan_switch" }) Assert.DoesNotContain(never, tools.Keys);
         Assert.True(tools["read_today"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         Assert.False(tools["add_item"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         // a model fills in only the title: nothing else is required

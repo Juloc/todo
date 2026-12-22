@@ -45,7 +45,7 @@ public sealed record SharingInput(Guid ItemId, int Version, Guid[] UserIds);
 /// Sets who a private item is shared with. Only its owner (a person it is shared with gets 403, another person 404, a household item 400); the people must be persons of the household. The version is the one the writer read: another one is 409 (item.changed).
 /// Whoever loses the item also loses it as assignee and from its rotation (never their completions). The item's version grows.
 /// </summary>
-[NoTool("sharing is the owner's decision on the page; the owner's answer on writes through the AI is pending")]
+[NoTool("giving a person the rights to an item stays with its owner on the page; an AI only takes people away, with unshare_item")]
 public sealed class SaveSharing : Service<SharingInput, None>
 {
     public const int Max = 50;
@@ -72,6 +72,43 @@ public sealed class SaveSharing : Service<SharingInput, None>
     }
 }
 
+/// <param name="UserIds">The people who lose the item (at most <see cref="SaveSharing.Max"/>); a person it is not shared with is left alone.</param>
+public sealed record UnshareInput(Guid ItemId, int Version, Guid[] UserIds);
+
+/// <summary>
+/// Stops sharing a private item with some people: the AI's way to take people away, never to add one (giving a person the item stays with its owner on the page, <see cref="SaveSharing"/>). Only the owner (a person it is shared with gets 403,
+/// another person 404, a household item 400). Whoever loses the item also loses it as assignee and from its rotation (never their completions). The version is the one the writer read (409 otherwise); it grows.
+/// </summary>
+[Tool]
+public sealed class UnshareItem : Service<UnshareInput, None>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(UnshareInput input)
+    {
+        var v = new Validator();
+        if (input.UserIds is null || input.UserIds.Length == 0 || input.UserIds.Length > SaveSharing.Max) v.Fail("userIds", Validator.OutOfRange);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<None>> Run(Call<UnshareInput> c)
+    {
+        var found = await Family.LockAsync(c.Tx, c.UserId, c.In.ItemId, c.Ct);
+        if (found is null) return Error.NotFound();
+        if (found.Owner is null) return Error.Invalid("sharing.household", "A household item is everybody's already; only a private item has a sharing.");
+        if (found.Owner != c.UserId) return Error.Forbidden("sharing.owner_only", "Only the owner changes who a private item is shared with.");
+        if (found.Version != c.In.Version) return Family.Changed;
+        var gone = (await c.Tx.QueryAsync("delete from item_share where item_id = $1 and user_id = any($2) returning user_id", r => r.GetGuid(0), c.Ct, c.In.ItemId, c.In.UserIds)).ToArray();
+        if (gone.Length > 0)
+        {
+            await c.Tx.ExecAsync("update item set assignee_id = null where id = $1 and assignee_id = any($2)", c.Ct, c.In.ItemId, gone);
+            await c.Tx.ExecAsync("delete from item_rotation where item_id = $1 and user_id = any($2)", c.Ct, c.In.ItemId, gone);
+        }
+        await c.Tx.ExecAsync("update item set version = version + 1, updated_at = now() where id = $1", c.Ct, c.In.ItemId);
+        return new None();
+    }
+}
+
 /// <param name="AssigneeId">The one person it is given to, or null.</param>
 /// <param name="Rotation">The people of the rotation in their fixed order (at least two), or empty; not together with an assignee.</param>
 public sealed record AssignmentInput(Guid ItemId, int Version, Guid? AssigneeId, Guid[] Rotation);
@@ -80,7 +117,7 @@ public sealed record AssignmentInput(Guid ItemId, int Version, Guid? AssigneeId,
 /// Gives an item to one person, or makes it a rotating chore among people (their order is the order given), or gives it to nobody in particular. Anybody who sees the item may do it. A private
 /// item can be given only to its owner and the people it is shared with; a rotation needs a chore. The version is the one the writer read: another one is 409 (item.changed). The item's version grows.
 /// </summary>
-[NoTool("giving an item to a person is a decision on the page; the owner's answer on writes through the AI is pending")]
+[NoTool("the page's one form for who an item is given to; an AI gives items with assign_items, or add_item and update_item")]
 public sealed class SaveAssignment : Service<AssignmentInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -131,12 +168,12 @@ public sealed record AwayInput(Guid UserId, DateOnly From, DateOnly To);
 /// Marks a person away (any adult may mark any adult: one household, trust between adults). The span must not have ended and is at most a year; the person must be a person of the household. Overlapping
 /// spans are allowed (they add up).
 /// </summary>
-[NoTool("marking somebody away is a decision on the page; the owner's answer on writes through the AI is pending")]
+[Tool]
 public sealed class SaveAway(Zones zones, TimeProvider time) : Service<AwayInput, Guid>
 {
     public const int MaxDays = 366;
 
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteAway) };
 
     protected override Error? Validate(AwayInput input)
     {
@@ -157,10 +194,10 @@ public sealed class SaveAway(Zones zones, TimeProvider time) : Service<AwayInput
 }
 
 /// <summary>Takes an away span back (any adult may). 404 for an id that is none.</summary>
-[NoTool("taking a span back is a decision on the page; the owner's answer on writes through the AI is pending")]
+[Tool]
 public sealed class DeleteAway : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await c.Tx.ExecAsync("delete from person_away where id = $1", c.Ct, c.In) == 1 ? new None() : Error.NotFound();

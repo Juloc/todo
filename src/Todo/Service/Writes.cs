@@ -129,10 +129,10 @@ public sealed class UndoAddItem(TimeProvider time) : Service<Guid, Guid>
 public sealed record ItemVersion(Guid Id, int Version);
 
 /// <summary>Moves an item to the bin (no question, Undo for 30 days, base's <see cref="Bin"/> on the owner key). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
-[NoTool("an agent never deletes an item; the person does that on the page, with its Undo")]
+[Tool(Main = true)]
 public sealed class DeleteItem(TimeProvider time) : Service<ItemVersion, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<ItemVersion> c)
     {
@@ -216,7 +216,7 @@ public sealed class RestoreCompletion : Service<Guid, Guid>
 public sealed record AreaInput(Guid? Id, string Name, string Icon, bool Household);
 
 /// <summary>Makes or renames an area: the household's (any person) or the person's own. A name is unique per owner without regard to case.</summary>
-[NoTool("areas are set up by the people on the page")]
+[Tool]
 public sealed class SaveArea : Service<AreaInput, Guid>
 {
     public static readonly string[] Icons = ["home", "drop", "flame", "coffee", "paw", "child", "car", "heart", "pill", "cart", "bag", "gift", "plug", "sun", "folder", "file", "receipt", "list"];
@@ -258,10 +258,10 @@ public sealed class SaveArea : Service<AreaInput, Guid>
 }
 
 /// <summary>Deletes an area (the household's, or one's own); its items stay, without an area.</summary>
-[NoTool("an agent never deletes an area")]
+[Tool]
 public sealed class DeleteArea : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "areas.write");
+    public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

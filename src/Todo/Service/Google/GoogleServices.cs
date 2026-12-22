@@ -218,7 +218,7 @@ public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, 
 public sealed record LinkInput(Guid ListId, Guid? AreaId, string? NewName = null);
 
 /// <summary>Links a Google list to a private area of the person; every item of that area is then queued for Google, and the list is read in full. A new area is made when none is named.</summary>
-[NoTool("Linking a list sends the person's items to Google: the person decides.")]
+[Tool]
 public sealed class LinkGoogleList : Service<LinkInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
@@ -291,7 +291,7 @@ internal static class GoogleUnlinking
 }
 
 /// <summary>Takes a list out of the sync. Nothing is deleted on either side: the items stay in Todo, the tasks stay in Google, the links end (the pairs are kept for a new link of the same list to the same area).</summary>
-[NoTool("Unlinking is the person's own decision.")]
+[Tool]
 public sealed class UnlinkGoogleList : Service<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");

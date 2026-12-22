@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Your AI may also delete items, lines, areas and labels and take an away span back, but only after you press the button each time (they go to the bin for 30 days where that applied before); it may set areas, labels and away spans, give items to a person, link and unlink a Google list, and take people away from an item it is shared with. Giving a person rights to an item stays with you.
 - Your AI can do more of the routine work, each time after your yes or once you freed it: add an item with labels, priority, time and a person, add an item from one line, change an item (and you can undo that), tick and add checklist lines, move project steps, tick off or move several items, put them into an area, act on the weekly card, set reminders and the AI switches, start the Google sync and bring back what it removed.
 - What your AI adds can be taken back from "What my AI did" (the item goes to the bin), and so can a tick it made; the AI may also take a tick back and bring it back.
 - The AI's tools read more: the inbox, the next days, the labels, the rotations, the bin (with the day each item goes for good), this week's card and your settings, and the list of items can be filtered by words (title or note), label, person and priority; an item shows its labels and lines. The search box of the item list now finds words in the note too.

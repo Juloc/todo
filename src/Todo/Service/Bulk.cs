@@ -112,8 +112,8 @@ public sealed class SetAreaOfItems : Service<BulkInput, BulkResult>
 }
 
 /// <summary>Gives the chosen items to a person (or to nobody in particular). The person is checked as in the item's form (a person of the household; for a private item its owner or a person it is shared with); an item that cannot be given to them is skipped.</summary>
-[NoTool("the list's bar acts on what the person chose on the page")]
-public sealed class BulkAssign : Service<BulkInput, BulkResult>
+[Tool]
+public sealed class AssignItems : Service<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -134,10 +134,10 @@ public sealed class BulkAssign : Service<BulkInput, BulkResult>
 }
 
 /// <summary>Moves the chosen items to the bin (no question; the toast offers Undo, decision 484). A household item any adult may delete; a private item only its owner, so one that is only shared with the person is skipped, like <see cref="DeleteItem"/>.</summary>
-[NoTool("an agent never deletes an item; the person does that on the page, with its Undo")]
-public sealed class BulkDelete(TimeProvider time) : Service<BulkInput, BulkResult>
+[Tool]
+public sealed class DeleteItems(TimeProvider time) : Service<BulkInput, BulkResult>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 

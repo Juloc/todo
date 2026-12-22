@@ -67,7 +67,7 @@ public sealed record LabelInput(Guid? Id, string Name, int Colour, bool Househol
 /// Makes, renames or recolours a label: the household's (any person with <c>areas.write</c>, as for areas) or the person's own. A name is unique per owner without regard to case. A change keeps whose the label is;
 /// another person's private label is "not found". A name is one word or several, never starting with a mark of the capture line (<c>@ + # !</c>), so a capture line can say it.
 /// </summary>
-[NoTool("labels are set up by the people on the page")]
+[Tool]
 public sealed class SaveLabel : Service<LabelInput, Guid>
 {
     public const int NameMax = 40, Colours = 10;
@@ -110,10 +110,10 @@ public sealed class SaveLabel : Service<LabelInput, Guid>
 }
 
 /// <summary>Deletes a label (the household's, or one's own); the items stay, without it.</summary>
-[NoTool("an agent never deletes a label")]
+[Tool]
 public sealed class DeleteLabel : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "areas.write");
+    public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
         await c.Tx.ExecAsync($"delete from label l where {Visible.Label} and l.id = $2", c.Ct, c.UserId, c.In) == 1 ? new None() : Error.NotFound();
@@ -123,7 +123,7 @@ public sealed class DeleteLabel : Service<Guid, None>
 public sealed record ItemLabelsInput(Guid Item, Guid[] Labels);
 
 /// <summary>Sets the labels of an item the person sees (a shared private item too). Another person's private label on it stays as it is and is never shown; a label the caller may not use is invalid.</summary>
-[NoTool("the item form sets labels")]
+[Tool]
 public sealed class SetItemLabels : Service<ItemLabelsInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
