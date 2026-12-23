@@ -12,12 +12,6 @@ class	src/Todo/Pages/Ai/AiPages.cs	field-label
 class	src/Todo/Pages/Ai/AiPages.cs	form-row
 class	src/Todo/Pages/Ai/AiPages.cs	muted
 class	src/Todo/Pages/Ai/AiPages.cs	weekday-checks
-class	src/Todo/Pages/Ai/WeekCardPart.cs	card
-class	src/Todo/Pages/Ai/WeekCardPart.cs	lines
-class	src/Todo/Pages/Ai/WeekCardPart.cs	list
-class	src/Todo/Pages/Ai/WeekCardPart.cs	muted
-class	src/Todo/Pages/Ai/WeekCardPart.cs	row
-class	src/Todo/Pages/Ai/WeekCardPart.cs	small
 class	src/Todo/Pages/AreasPage.cs	cell-icon
 class	src/Todo/Pages/AwayPage.cs	muted
 class	src/Todo/Pages/AwayPage.cs	share-cell

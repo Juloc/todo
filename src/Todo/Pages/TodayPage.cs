@@ -51,7 +51,6 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
     {
         var isToday = _view.Day == _view.Today;
         page.Title(isToday ? "today.title" : "today.day_title").Layout("stack");
-        if (_canWrite && _ai.Available && isToday) page.Action(new LinkButton("/ai/new", "tai.entry", ButtonKind.Quiet) { IconName = Ic.Star });
         var late = _view.Rows.Where(r => r.Done is null && r.LateDays > 0).ToArray();
         var due = _view.Rows.Where(r => r.Done is null && r.LateDays == 0).ToArray();
         var done = _view.Rows.Where(r => r.Done is not null).ToArray();
@@ -59,7 +58,7 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
 
         var main = new List<IComponent>();
         main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"));
-        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(QuickAdd.Bar(QuickAdd.FullForm())); }
+        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(QuickAdd.Bar([QuickAdd.FullForm(), .. _ai.Available ? (IComponent[])[new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Star }] : []])); }
         if (_added is not null) main.Add(_added);
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();
