@@ -9,49 +9,47 @@ internal static class TodayTable
     public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null)
     {
         var from = "?from=" + Uri.EscapeDataString(next);      // a row opens the item's own page; the way back leads to this list (Back.Path checks it)
-        return Columns(today, day, next, from, labels);
+        var tags = labels ?? RowLabels.None;
+        return
+        [
+            new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true, KeepWide = true },
+            new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true, Width = ColumnWidth.Narrow },
+            new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
+            new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true, Width = ColumnWidth.Narrow },
+            new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L },
+            new("items.col.repeats", static (ref Html h, TodayRow r) => ItemColumns.Repeats(ref h, r.Item)) { PhoneHide = true, From = ColumnFrom.Xl },
+        ];
     }
 
-    private static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, string from, RowLabels? labels) =>
-    [
-        new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, labels ?? RowLabels.None)) { Wrap = true },
-        new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true },
-        new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true },
-        new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true },
-    ];
-
-    /// <summary>The ring (the base's <c>TickButton</c>: a post that leads back to <c>#item-&lt;id&gt;</c>; its colour is the priority, app.css) and the title as a link to the item, then the meta line of a phone (<see cref="RowMeta"/>); on a wide screen the same facts are the columns.</summary>
+    /// <summary>The base's tick cell: the ring (a post that leads back to <c>#item-&lt;id&gt;</c>; its tone is the priority) and the title as a link to the item, then the meta line of a phone (<see cref="RowMeta"/>); on a computer's wide table the cell is one line and the columns say it.</summary>
     private static void Title(ref Html h, TodayRow r, string next, string from, DateOnly today, RowLabels labels)
     {
         var item = r.Item;
-        h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(Priority(item.Priority));
-        Bits.RowId(ref h, item.Id);
-        (string Name, string Value)[] title = [("title", item.Title)];
-        if (r.Done is { } done) TickButton.Write(ref h, "", true, "row.untick", "/completions/" + done.Id.ToString("D") + "/remove", title, [("next", next)], Swaps.Days, swapFocus: item.Id.ToString("D"));
-        else TickButton.Write(ref h, "/items/" + item.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)], Swaps.Days, swapFocus: item.Id.ToString("D"));
-        h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", item.Id, from);
-        h.Open(Tag.Span); h.Class("tick-title"u8); if (r.Done is not null) h.Class("done"u8); h.Text(item.Title); h.Close(Tag.Span);
-        if (item.Rule is not null && r.Done is null) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
-        if (item.Under is { } project) { h.Open(Tag.Span); h.Class("tick-under"u8); h.Text(" · "); h.Text(project); h.Close(Tag.Span); }
-        if (r.Done is null) labels.WriteChips(ref h, item.Id);
-        if (r.Done is null) RowMeta.Write(ref h, item, RowMeta.Parts(item, r.LateDays, r.ForName ?? item.AssigneeName, null, labels.For(item.Id), labels.Slot(item.Id)), today);
-        else if (item.AreaName is not null) RowMeta.Write(ref h, item, RowMeta.Parts(item, 0, null, null).Where(p => p.Kind == MetaKind.Area).ToList(), today);      // a done row keeps its Bereich on a phone, in the page and in the row a tick swaps in (the rest of the meta line is about what is still to do)
-        h.Close(Tag.A);
-        if (item.Google) { h.Open(Tag.Span); h.Class("tick-origin"u8); Origin(ref h, r); h.Close(Tag.Span); }
-        h.Close(Tag.Span);
+        // a done row keeps its Bereich on a phone, in the page and in the row a tick swaps in (the rest of the meta line is about what is still to do)
+        var parts = r.Done is null ? RowMeta.Parts(item, r.LateDays, r.ForName ?? item.AssigneeName, null, labels.For(item.Id), labels.Slot(item.Id))
+            : item.AreaName is null ? [] : RowMeta.Parts(item, 0, null, null).Where(p => p.Kind == MetaKind.Area).ToList();
+        var id = item.Id.ToString("D");
+        new TickCell(item.Title, "/items/" + id + from, "/items/" + id + "/done", "row.tick")
+        {
+            Tone = TaskCell.Tone(item.Priority),
+            Done = r.Done is not null,
+            DoneAction = r.Done is { } done ? "/completions/" + done.Id.ToString("D") + "/remove" : null,
+            DoneLabelKey = "row.untick",
+            Fields = r.Done is null ? [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)] : [("next", next)],
+            Meta = RowMeta.Ticks(h.Texts, h.Context.Zone, item, parts, today),
+            AnchorId = TaskCell.Anchor(item.Id),
+            SwapParts = Swaps.Days,
+            Compact = true,
+        }.Write(ref h);
     }
 
-    /// <summary>The ring's priority class: 1 danger, 2 plain, 3 accent (the three levels of the calendar door, docs/PLAN-daily-use.md).</summary>
-    internal static string Priority(int priority) => priority switch { 1 => "p1", 3 => "p3", _ => "p2" };
-
-    /// <summary>Who: the person it is for (a round mark with the initial and the name, "turn by turn" for a rotation), or "Household" / "Private"; a done row says who did it.</summary>
+    /// <summary>Who: the person it is for (the name, "turn by turn" for a rotation), or "Household" / "Private"; a done row says who did it.</summary>
     private static void Who(ref Html h, TodayRow r)
     {
         var name = r.Done is { } d ? d.DoneByName : r.ForName ?? r.Item.AssigneeName;
         h.Open(Tag.Span); h.Class("who"u8);
         if (name is not null)
         {
-            new Avatar(name).Write(ref h);
             h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span);
             if (r.Done is null && r.Item.Rotates) { h.Open(Tag.Span); h.Class("muted"u8); h.T("today.rotates"); h.Close(Tag.Span); }
         }
@@ -69,27 +67,26 @@ internal static class TodayTable
         else h.T("item.today");
     }
 
-    /// <summary>Where an item comes from: the mark of a linked Google list (a mark in words, C2). Todo keeps no record of a calendar block yet, so no calendar chip is written (docs/DECISIONS.md).</summary>
-    private static void Origin(ref Html h, TodayRow r)
-    {
-        h.Open(Tag.Span); h.Class("badge"u8); h.Class("no"u8); Icon.Write(ref h, Ic.Globe); h.Text("Google"); h.Close(Tag.Span);
-    }
-
     /// <summary>One group of Today's table: its head is the name in the person's language (a text key; the late group's is marked) and the base's count (<c>TableGroup.Head</c>, decision 600).</summary>
     public static TableGroup<TodayRow> Group(string titleKey, TodayRow[] rows)
     {
-        var head = new El(Tag.Span, new T(titleKey));
-        if (titleKey == "today.g.late") head.Class("late");
+        IComponent head = titleKey == "today.g.late" ? Badge.Danger(titleKey) : new El(Tag.Span, new T(titleKey));
         return new TableGroup<TodayRow>(titleKey, rows) { Head = head, Count = rows.Length };
     }
 
     /// <summary>The groups of Today as ONE table (late, due, done, for others), each a folding block with its head; the column heads show once.</summary>
-    public static IComponent Groups(IReadOnlyList<TableGroup<TodayRow>> groups, DateOnly today, DateOnly day, string next, RowLabels? labels = null) =>
-        new Table<TodayRow>(new TableGroups<TodayRow>(groups), Columns(today, day, next, labels), "today.empty.title")
+    public static IComponent Groups(IReadOnlyList<TableGroup<TodayRow>> groups, DateOnly today, DateOnly day, string next, bool canWrite, RowLabels? labels = null) =>
+        List(groups, Columns(today, day, next, labels), "today.title", "today", canWrite, next, "today.empty.title");
+
+    /// <summary>One table of the lists of days (Today, Eingang, Demnächst): raised rows, the row's icons on a computer and its menu.</summary>
+    public static Table<TodayRow> List(IReadOnlyList<TableGroup<TodayRow>> groups, Column<TodayRow>[] columns, string labelKey, string key, bool canWrite, string next, string emptyKey) =>
+        new(new TableGroups<TodayRow>(groups), columns, emptyKey)
         {
-            LabelKey = "today.title",
+            LabelKey = labelKey,
             Explorer = true,
-            Key = "today",
+            Key = key,
+            RowMenu = RowDo.Menu<TodayRow>(static r => r.Item.Id, canWrite, next),
+            Actions = canWrite ? (ref Html h, TodayRow r) => RowDo.Icons(ref h, r.Item.Id, r.Done is not null, next) : null,
         };
 }
 

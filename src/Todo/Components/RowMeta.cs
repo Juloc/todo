@@ -10,7 +10,7 @@ internal enum MetaKind { Late, Day, Time, Planned, Rotates, Rule, Checklist, Ste
 internal readonly record struct MetaPart(MetaKind Kind, int N = 0, int Of = 0, string? Text = null, DateOnly? Day = null, Rule? Rule = null, string? Icon = null, SlotSpan? Slot = null);
 
 /// <summary>
-/// The meta line under a row's title on a phone, as a list of parts so the rule is pure and testable (the writer is <see cref="Write"/>): the late date in red, the day (on lists that mix days), the time in the accent, how it comes back
+/// The meta line under a row's title on a phone, as a list of parts so the rule is pure and testable (the tick cell takes them as <see cref="Ticks"/>): the late date in red, the day (on lists that mix days), the time in the accent, how it comes back
 /// (or "reihum"), a checklist's "1 of 3" or a project's step, the area, and "Privat" or "für sam". A household item that is nobody's in particular says nothing about it.
 /// </summary>
 internal static class RowMeta
@@ -39,37 +39,43 @@ internal static class RowMeta
     }
 
     /// <summary>When the slot starts as a row says it: the time alone today, else the short day and the time (in the reader's zone).</summary>
-    public static void PlannedAt(ref Html h, SlotSpan slot, DateOnly today)
+    private static string PlannedAt(FormatSpec format, TimeZoneInfo zone, SlotSpan slot, DateOnly today)
     {
-        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, h.Context.Zone).DateTime);
-        if (day != today) { h.ShortDate(day); h.Text(" "); }
-        h.Clock(slot.Start);
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, zone).DateTime);
+        Span<char> b = stackalloc char[Format.BufferSize];
+        var at = new string(b[..Format.Clock(b, slot.Start, zone)]);
+        return day == today ? at : new string(b[..Format.ShortDate(b, day, today, format)]) + " " + at;
     }
 
-    /// <summary>The parts as the markup of <c>.tick-sub</c>: one span per part, a small icon first where the mockup has one.</summary>
-    public static void Write(ref Html h, ItemRow i, List<MetaPart> parts, DateOnly today)
+    /// <summary>The parts as the meta line of the base's tick cell: one part each, a small icon first where the mockup has one; a label is the base's label badge.</summary>
+    public static TickPart[] Ticks(TextSet texts, TimeZoneInfo zone, ItemRow i, List<MetaPart> parts, DateOnly today)
     {
-        h.Open(Tag.Span); h.Class("tick-sub"u8);
+        var ticks = new List<TickPart>(parts.Count + 1);
+        Span<char> b = stackalloc char[Format.BufferSize];
         foreach (var p in parts)
         {
-            h.Open(Tag.Span);
             switch (p.Kind)
             {
-                case MetaKind.Late: h.Class("late-text"u8); h.Plural("row.late", p.N); break;
-                case MetaKind.Day: if (p.Day == today) h.T("item.today"); else h.ShortDate(p.Day!.Value); break;
-                case MetaKind.Time: h.Class("tm"u8); Icon.Write(ref h, Ic.Clock); Bits.Time(ref h, i.Time!.Value); break;
-                case MetaKind.Planned: Icon.Write(ref h, Ic.Calendar); h.T("row.planned"); h.Text(" "); PlannedAt(ref h, p.Slot!, today); break;
-                case MetaKind.Rotates: Icon.Write(ref h, Ic.Refresh); h.T("today.rotates"); break;
-                case MetaKind.Rule: Icon.Write(ref h, Ic.Refresh); Bits.Rule(ref h, p.Rule); break;
-                case MetaKind.Checklist: Icon.Write(ref h, Ic.List); h.T("kind.n_of", [("n", p.N), ("of", p.Of)]); break;
-                case MetaKind.Step: Icon.Write(ref h, Ic.Folder); h.T("kind.step_of", [("n", p.N), ("of", p.Of)]); if (p.Text is { } project) { h.Text(" · "); h.Text(project); } break;
-                case MetaKind.Area: Icon.Write(ref h, p.Icon is { } icon && IconSprite.Has(icon) ? icon : "home"); h.Text(p.Text!); break;
-                case MetaKind.Private: Icon.Write(ref h, Ic.Lock); h.T("row.mine"); break;
-                case MetaKind.Label: h.Open(Tag.Span); h.Class("cat-dot"u8); h.Class(RowLabels.Cat(p.N)); h.Close(Tag.Span); h.Text(p.Text!); break;
-                case MetaKind.For: Icon.Write(ref h, Ic.User); h.T("row.for", "name", p.Text!); break;
+                case MetaKind.Late: ticks.Add(new(PlainText.Plural(texts, "row.late", p.N), Kind: TickPartKind.Late)); break;
+                case MetaKind.Day: ticks.Add(new(p.Day == today ? PlainText.Of(texts, "item.today") : new string(b[..Format.ShortDate(b, p.Day!.Value, today, texts.Format)]))); break;
+                case MetaKind.Time: ticks.Add(new(i.Time!.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), Ic.Clock, TickPartKind.Accent)); break;
+                case MetaKind.Planned: ticks.Add(new(PlainText.Of(texts, "row.planned") + " " + PlannedAt(texts.Format, zone, p.Slot!, today), Ic.Calendar)); break;
+                case MetaKind.Rotates: ticks.Add(new(PlainText.Of(texts, "today.rotates"), Ic.Refresh)); break;
+                case MetaKind.Rule: ticks.Add(new(Bits.RuleWords(texts, p.Rule), Ic.Refresh)); break;
+                case MetaKind.Checklist: ticks.Add(new(PlainText.Of(texts, "kind.n_of", ("n", N(p.N)), ("of", N(p.Of))), Ic.List)); break;
+                case MetaKind.Step:
+                    var step = PlainText.Of(texts, "kind.step_of", ("n", N(p.N)), ("of", N(p.Of)));
+                    ticks.Add(new(p.Text is { } project ? step + " · " + project : step, Ic.Folder));
+                    break;
+                case MetaKind.Area: ticks.Add(new(p.Text!, p.Icon is { } icon && IconSprite.Has(icon) ? icon : "home")); break;
+                case MetaKind.Private: ticks.Add(new(PlainText.Of(texts, "row.mine"), Ic.Lock)); break;
+                case MetaKind.Label: ticks.Add(new(p.Text!, Kind: TickPartKind.Label, Colour: p.N)); break;
+                case MetaKind.For: ticks.Add(new(PlainText.Of(texts, "row.for", ("name", p.Text!)), Ic.User)); break;
             }
-            h.Close(Tag.Span);
         }
-        h.Close(Tag.Span);
+        if (i.Google) ticks.Add(new("Google", Ic.Globe));
+        return [.. ticks];
     }
+
+    private static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

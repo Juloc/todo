@@ -32,24 +32,19 @@ internal static class Bits
     }
 
     /// <summary>How an item comes back, in words: "every 3 days", "7 days after the last time", "Every Mon, Thu", or "once".</summary>
-    public static void Rule(ref Html h, Rule? rule)
+    public static void Rule(ref Html h, Rule? rule) => h.Text(RuleWords(h.Texts, rule));
+
+    public static string RuleWords(TextSet texts, Rule? rule)
     {
-        if (rule is null) { h.T("rule.once"); return; }
+        if (rule is null) return PlainText.Of(texts, "rule.once");
         if (rule.Kind == "weekdays")
         {
-            var first = true;
-            if (rule.N <= 1) { h.T("rule.each"); h.Text(" "); }
-            for (var d = 0; d < 7; d++)
-            {
-                if ((rule.Days & (1 << d)) == 0) continue;
-                if (!first) h.Text(", ");
-                h.T(WeekdayKeys[d]);
-                first = false;
-            }
-            if (rule.N > 1) { h.Text(" · "); h.Plural("rule.weeks", rule.N); }
-            return;
+            var days = new List<string>(7);
+            for (var d = 0; d < 7; d++) if ((rule.Days & (1 << d)) != 0) days.Add(PlainText.Of(texts, WeekdayKeys[d]));
+            var said = (rule.N <= 1 ? PlainText.Of(texts, "rule.each") + " " : "") + string.Join(", ", days);
+            return rule.N > 1 ? said + " · " + PlainText.Plural(texts, "rule.weeks", rule.N) : said;
         }
-        h.Plural(Key(rule.Kind, rule.Unit), rule.N);
+        return PlainText.Plural(texts, Key(rule.Kind, rule.Unit), rule.N);
     }
 
     public static readonly string[] WeekdayKeys = ["fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];

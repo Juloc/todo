@@ -12,8 +12,8 @@ namespace Todo.Pages;
 /// next occurrence too) in the rows of Today (<see cref="TodayTable.Columns"/>), and under each of the first seven days the link "Aufgabe hinzufügen" that opens the new-item form with that day set. <c>?day=</c> moves the
 /// window. One service call (one batch); no script. The menu's badges (Heute, Demnächst, Eingang) come from what the call read.
 /// </summary>
-// PERF-04: up to 50 rows a day over 14 days at about 1 kB a row, so the page may write 160 kB
-[Budget(Kb = 160)]
+// PERF-04 (2026-12-23: every row also carries the icons to move and delete, each with its own token): up to 50 rows a day over 14 days at about 1 kB a row, so the page may write 160 kB
+[Budget(Kb = 300)]
 [Page("/upcoming", "items.read")]
 public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
@@ -46,7 +46,10 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
             new El(Tag.P, new RangeLine(_view.Start, UpcomingPlan.Span)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"),
             new WeekStrip("up.week_label", Bits.Week(_view.Strip, "/upcoming")),
         };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(new ActionBar(null, null, QuickAdd.Opener())); }      // the capture leads to Today, where its toast says what, when and where
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
+        // the next window (this one's last day and one more) is a page action, never a button in the list
+        var later = new LinkButton("/upcoming?day=" + Days.Text(_view.Start.AddDays(UpcomingPlan.Span)), "up.more", ButtonKind.Tonal) { IconName = Ic.Right };
+        page.Add(new ActionBar(null, null, _canWrite ? [QuickAdd.Opener(), later] : [later]));
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();
         for (var k = 0; k < _view.Days.Length; k++)
@@ -62,16 +65,9 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
             });
         }
         IComponent body = groups.Count > 0
-            ? new Table<TodayRow>(new TableGroups<TodayRow>(groups), TodayTable.Columns(_view.Today, _view.Today, _next, _labels), "up.empty.title")
-            {
-                LabelKey = "up.table",
-                Explorer = true,
-                Key = "upcoming",
-            }
+            ? TodayTable.List(groups, TodayTable.Columns(_view.Today, _view.Today, _next, _labels), "up.table", "upcoming", _canWrite, _next, "up.empty.title")
             : new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null);
         main.Add(new El(Tag.Div, body).Class("today-groups").Class("up-days").Set(Swap.PartAttr, "up-days"));
-        // the next window: this one's last day and one more
-        main.Add(new El(Tag.P, new MoreDays(_view.Start.AddDays(UpcomingPlan.Span))).Class("up-more"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));
     }
 }
@@ -106,24 +102,11 @@ internal sealed class DayHeading(DateOnly day, DateOnly today) : IComponent
     }
 }
 
-/// <summary>"Aufgabe hinzufügen" in a day's head: a quiet "+" link to the new-item form with that day set (<c>/items/new?kind=task&amp;day=…</c>); the words are its name for a screen reader.</summary>
+/// <summary>"Aufgabe hinzufügen" in a day's head: a quiet "+" button (the base's) to the new-item form with that day set (<c>/items/new?kind=task&amp;day=…</c>); the words are its name for a screen reader.</summary>
 internal static class AddDay
 {
     public static void Write(ref Html h, DateOnly day)
     {
-        h.Open(Tag.A); h.Class("up-add"u8); h.Set(Attr.Href, "/items/new?kind=task&day=" + Days.Text(day)); h.AttrT(Attr.AriaLabel, "up.add"); h.AttrT(Attr.Title, "up.add"); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog);      // opens as a dialog over the page (decision 483)
-        Icon.Write(ref h, Ic.Plus);
-        h.Close(Tag.A);
-    }
-}
-
-/// <summary>The link to the 14 days after this window.</summary>
-internal sealed class MoreDays(DateOnly start) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.A); h.Set(Attr.Href, "/upcoming?day=" + Days.Text(start));
-        h.T("up.more");
-        h.Close(Tag.A);
+        new LinkButton("/items/new?kind=task&day=" + Days.Text(day), "up.add", ButtonKind.Quiet) { IconName = Ic.Plus, IconOnly = true, Mini = true, Dialog = true }.Write(ref h);      // opens as a dialog over the page (decision 483)
     }
 }

@@ -37,7 +37,7 @@ public sealed class BulkEntryPage(CompleteItems complete, DeleteItems delete) : 
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var ids = BulkIds.Read(form.GetAll("id"));
+        var ids = BulkIds.Read(form.GetAll("id").Append(c.Query("id")));      // the icon of a row posts its id in the address
         var back = Back.Path(Back.Next(c, form), "/items");      // the page the acts were chosen on (the item's page, the list with its filters), else All
         if (ids.Length == 0) return PageResult.Redirect(back, "hint.bulk_none");
         var act = form.Get("do");
@@ -124,7 +124,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
             case "move":
                 fields.Insert(0, new El(Tag.Div,
                     new FormSegmented("dayq", "form.day", Form, ItemForm.DayChoices, "today"),
-                    new El(Tag.Div, new FormControl("day", "form.day.pick", Form, ControlKind.Date, start: "")).Class("day-date")).Class("stack").Class("day-choice").Class("bulk-day"));
+                    new ShownWhen(Form, "dayq", ["date"], new FormControl("day", "form.day.pick", Form, ControlKind.Date, start: ""))).Class("stack"));
                 break;
             case "area":
                 var areaChoices = new List<Choice> { new("", "form.no_area") };

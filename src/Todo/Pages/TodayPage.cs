@@ -13,9 +13,9 @@ namespace Todo.Pages;
 /// then the done ones greyed with who and when; what is another person's turn is folded under "For others". One service call (one batch of two statements). A tick is a form post that leads back to <c>#item-&lt;id&gt;</c> with
 /// the base's hint "Done" and its link "Undo" (a button that posts the removal); with script (the base's post and swap) the tick and its undo update the page where it is.
 /// </summary>
-// PERF-04: up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
+// PERF-04 (2026-12-23: every row also carries the icons to move and delete, each with its own token): up to 50 rows in each of three groups (late and due, done, for others) at about 1 kB a row: the tick's form, the columns of a computer and the second line of a phone (the same facts twice, A11 and C7), so the page may write 160 kB
 // the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips
-[Budget(Kb = 160, Trips = 4)]
+[Budget(Kb = 260, Trips = 4)]
 [Page("/", "items.read")]
 public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
 {
@@ -43,8 +43,6 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
         if (_canWrite) _added = await CapturedLine.Read(c, readRow);
     }
 
-    private static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
     /// <summary>
     /// UI rule A11: on a computer the page uses the whole content area. Left the main column (the capture line and the items as one table with its groups), right the side column (the week, the weekly card, the numbers);
     /// on a phone the two stand under each other and the table's rows have two lines (C7).
@@ -71,23 +69,15 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
         Add("today.g.done", done);
         // what is another person's turn stays on the page as a group of the table: nothing of the household is hidden (owner, 2026-12-04)
         Add("today.others", _view.Others);
-        IComponent body = groups.Count > 0 ? TodayTable.Groups(groups, _view.Today, _view.Day, _next, _labels) :
+        IComponent body = groups.Count > 0 ? TodayTable.Groups(groups, _view.Today, _view.Day, _next, _canWrite, _labels) :
             new EmptyState(Ic.CheckCircle, _view.Day < _view.Today ? "today.past.title" : "today.empty.title", _view.Day < _view.Today ? "today.past.text" : "today.empty.text",
                 _canWrite ? "/items/new" : null, "items.new");
         main.Add(new El(Tag.Div, body).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
-        // slice C: the next seven days folded to one line under the day's groups, a link to Demnächst; the menu's counts come from TodoBadges (set in Load)
-        if (isToday) main.Add(new El(Tag.A, new Icon(Ic.Clock), new Say("up.folded", ("n", N(_view.Ahead)))).Class("up-folded").Set(Attr.Href, "/upcoming"));
-
         var side = new List<IComponent>
         {
             new Card("today.week", new WeekStrip("today.week_label", Bits.Week(_view.Strip, "/")), new El(Tag.P, new T("today.week_hint")).Class("muted small")),      // F02: a plain title, the dots explained under it
         };
         if (_canWrite && _ai.Card is { } card) side.Add(new WeekCardPart(card, "/"));
-        side.Add(new Card("today.numbers", new NumberTrio(
-            new TrioItem(new Text(N(_view.Open)), new T("today.n.open")),
-            new TrioItem(new Text(N(lateCount)), new T("today.n.late")),
-            new TrioItem(new Text(N(_view.WeekDone)), new T("today.n.week")))));
-
         page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side").Set(Swap.PartAttr, "today-side")).Class("today-grid")).Class("today-wrap"));
     }
 }

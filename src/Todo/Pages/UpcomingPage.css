@@ -1,7 +1,2 @@
-/* Demnächst (docs/mockups/2026-12-11-daily-use-v3.html, ".dayh" and ".addday"): the head of a day (a group head) and its "+" link; the rows are Today's */
+/* the head of a day (a group head) is the day's number and month, then its words */
 .up-dayh { display: inline-flex; gap: var(--s2); }
-.up-dayh span { color: var(--text-2); font-weight: 500; }
-.up-add { display: inline-flex; align-items: center; padding: var(--s1); color: var(--text-2); text-decoration: none; }
-.up-add .icon, .up-add svg { color: var(--accent-color); width: 18px; height: 18px; }
-.up-add:hover { color: var(--text); }
-.up-more { padding: var(--s3) var(--s4); }

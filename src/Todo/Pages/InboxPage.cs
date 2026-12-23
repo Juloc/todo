@@ -11,8 +11,8 @@ namespace Todo.Pages;
 /// Eingang (slice C of docs/PLAN-daily-use.md, docs/ARCHITECTURE.md section 7): the open items that have no day and no area yet, newest first, in the rows of Today (<see cref="TodayTable.Columns"/>). One service call
 /// (<see cref="ReadInbox"/>, one batch); what another person keeps private never comes (the one visibility condition). The menu's Eingang badge is its count.
 /// </summary>
-// PERF-04: up to 50 rows at about 1 kB a row
-[Budget(Kb = 100)]
+// PERF-04 (2026-12-23: every row also carries the icons to move and delete, each with its own token): up to 50 rows at about 1 kB a row
+[Budget(Kb = 200)]
 [Page("/inbox", "items.read")]
 public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras readExtras, ReadToday readToday) : Page
 {
@@ -46,12 +46,7 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
             var rows = _view.Rows.Select(i => new TodayRow(i, DateOnly.MaxValue, 0, null)).ToArray();
             // the look of Today's rows (F16): one group of the same table, its head and count from the base (TableGroup.Head, decision 600)
             var group = new TableGroup<TodayRow>("inbox.title", rows) { Head = new El(Tag.Span, new T("inbox.title")), Count = _view.Total };
-            main.Add(new El(Tag.Div, new Table<TodayRow>(new TableGroups<TodayRow>([group]), TodayTable.Columns(today, today, "/inbox", _labels), "inbox.empty.title")
-            {
-                LabelKey = "inbox.title",
-                Explorer = true,
-                Key = "inbox",
-            }).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
+            main.Add(new El(Tag.Div, TodayTable.List([group], TodayTable.Columns(today, today, "/inbox", _labels), "inbox.title", "inbox", _canWrite, "/inbox", "inbox.empty.title")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));

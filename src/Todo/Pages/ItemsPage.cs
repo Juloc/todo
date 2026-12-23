@@ -9,14 +9,13 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// All (B2) as the Explorer (the owner's mockups, 2026-12-09): ONE bar (search, the kind and the area as chips with their numbers), a tick circle per row that completes it, a column of check boxes that chooses rows (script: shift-click
-/// chooses a range; without script they are plain check boxes of a form), the kind in words, how it comes back or how far it is, the area, who it is for, the day it is due and the state in words. A header that sorts (links), the row's menu
-/// (a right click), a click on a row opens the item's own page (UI-22). What was done today stays, struck through. The pill at the bottom is "New", and with
+/// All (B2) as the Explorer (the owner's mockups, 2026-12-09): ONE bar (search, kind, area and label as the base's filters), a tick circle per row that completes it, a column of check boxes that chooses rows (script: shift-click
+/// chooses a range; without script they are plain check boxes of a form), the kind in words, how it comes back or how far it is, the area, who it is for, the day it is due and the state in words. A header that sorts (links), the row's icons on a computer and its menu, a click on a row opens the item's own page (UI-22). What was done today stays, struck through. The pill at the bottom is "New", and with
 /// rows chosen "Done, Move, Area, Person, Delete" (<see cref="BulkPage"/>). By title the list is paged by cursor (LIST-01); another order reads the household's items (up to <see cref="ListItems.SortCap"/>) and orders them.
 /// </summary>
-// PERF-04: 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A11 and C7), so the page may write 140 kB
+// PERF-04 (2026-12-23: every row also carries the icons to move and delete, each with its own token): 50 rows at about 2.5 kB: the tick circle is a form of its own with the session token, the check box of the bulk form, the seven columns of a computer and the second line and the state of a phone (the same facts twice, A11 and C7), so the page may write 140 kB
 // the rows' labels and the label chips are one more trip (ReadRowExtras), so the page may make four trips
-[Budget(Kb = 140, Calls = 4, Trips = 5)]
+[Budget(Kb = 240, Calls = 4, Trips = 5)]
 [Page("/items", "items.read")]
 public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras readExtras, TodoBadges badges, ReadToday readToday, ReadItemRow readRow) : Page
 {
@@ -38,38 +37,44 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
     private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next, RowLabels labels)
     {
         var from = "?from=" + Uri.EscapeDataString(next);      // a row opens the item's own page; the way back leads to this list with its filters
-        return Columns(today, canWrite, next, from, labels);
+        return
+        [
+            new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true, KeepWide = true },
+            new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Narrow },
+            new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area", Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
+            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow },
+            new("item.f.labels", (ref Html h, ItemRow r) => ItemColumns.Labels(ref h, r, labels)) { PhoneHide = true, From = ColumnFrom.L },
+            new("items.col.repeats", static (ref Html h, ItemRow r) => ItemColumns.Repeats(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl },
+        ];
     }
 
-    private static Column<ItemRow>[] Columns(DateOnly today, bool canWrite, string next, string from, RowLabels labels) =>
-    [
-        new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true },
-        new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due" },
-        new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area" },
-        new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who" },
-    ];
-
-    /// <summary>The ring (the base's <c>TickButton</c>, coloured by the priority) and the title as a link; a done row is struck through. Under it, on a phone only, the meta line (<see cref="RowMeta"/>).</summary>
+    /// <summary>The base's tick cell (the ring, its tone by priority, the title as a link; a done row is struck through), one line on a computer's wide table, the meta line (<see cref="RowMeta"/>) on a phone. A row that cannot be ticked has a round mark instead.</summary>
     private static void Title(ref Html h, ItemRow r, DateOnly today, bool canWrite, string next, string from, RowLabels labels)
     {
         var done = ListItems.IsDone(r, today);
-        h.Open(Tag.Span); h.Class("tick-cell"u8); h.Class(TodayTable.Priority(r.Priority));
-        Bits.RowId(ref h, r.Id);
-        (string Name, string Value)[] title = [("title", r.Title)];
-        if (canWrite && !done && !r.Paused && r.Holds is null) TickButton.Write(ref h, "/items/" + r.Id.ToString("D") + "/done", false, "row.tick", null, title, [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)], Swaps.All, swapFocus: r.Id.ToString("D"));
-        else { h.Open(Tag.Span); h.Class("tick-button"u8); h.Class("static"u8); if (done) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
-        h.Open(Tag.A); h.Class("tick-main"u8); h.SetUrl(Attr.Href, "/items/", r.Id, from);
-        h.Open(Tag.Span); h.Class("tick-title"u8); if (done) h.Class("done"u8); h.Text(r.Title); h.Close(Tag.Span);
-        if (r.Rule is not null && !done) { h.Open(Tag.Span); h.Class("tick-rule"u8); Icon.Write(ref h, Ic.Refresh); h.Close(Tag.Span); }
-        if (!done) labels.WriteChips(ref h, r.Id);
+        var id = r.Id.ToString("D");
+        TickPart[] meta = [];
         if (!done)
         {
             var due = TodayPlan.Due(r);
             var late = due is { } d && d < today && !r.Paused ? today.DayNumber - d.DayNumber : 0;
-            RowMeta.Write(ref h, r, RowMeta.Parts(r, late, r.AssigneeName, due, labels.For(r.Id), labels.Slot(r.Id)), today);
+            meta = RowMeta.Ticks(h.Texts, h.Context.Zone, r, RowMeta.Parts(r, late, r.AssigneeName, due, labels.For(r.Id), labels.Slot(r.Id)), today);
         }
-        h.Close(Tag.A);
-        h.Close(Tag.Span);
+        if (!canWrite || done || r.Paused || r.Holds is not null)
+        {
+            var mark = done ? Ic.CheckCircle : r.Paused ? Ic.Clock : r.Holds == "project" ? Ic.Folder : r.Holds is not null ? Ic.List : Ic.CheckCircle;
+            TaskCell.Static(ref h, mark, r.Title, "/items/" + id + from, done, meta);
+            return;
+        }
+        new TickCell(r.Title, "/items/" + id + from, "/items/" + id + "/done", "row.tick")
+        {
+            Tone = TaskCell.Tone(r.Priority),
+            Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)],
+            Meta = meta,
+            AnchorId = TaskCell.Anchor(r.Id),
+            SwapParts = Swaps.All,
+            Compact = true,
+        }.Write(ref h);
     }
 
     private static void Due(ref Html h, ItemRow r, DateOnly today)
@@ -122,18 +127,6 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         return parts.Count == 0 ? "/items" : "/items?" + string.Join('&', parts);
     }
 
-    private static readonly TableMenu<ItemRow> MenuRead = new(static r => r.Id, MenuItem.Link("items.open_page", "/items/" + TableMenu<ItemRow>.IdMark, Ic.Eye)) { Button = false };
-
-    private TableMenu<ItemRow> MenuWrite(string back) => new(static r => r.Id,
-        MenuItem.Link("items.open_page", "/items/" + TableMenu<ItemRow>.IdMark, Ic.Eye),
-        MenuItem.Link("common.edit", "/items/" + TableMenu<ItemRow>.IdMark + "/edit", Ic.Edit, dialog: true),
-        MenuItem.Link("bulk.move", "/items/bulk/move?id=" + TableMenu<ItemRow>.IdMark + BulkIds.NextPart(back), Ic.Calendar, dialog: true),
-        MenuItem.Link("bulk.area", "/items/bulk/area?id=" + TableMenu<ItemRow>.IdMark + BulkIds.NextPart(back), Ic.Grid, dialog: true),
-        MenuItem.Link("bulk.person", "/items/bulk/person?id=" + TableMenu<ItemRow>.IdMark + BulkIds.NextPart(back), Ic.User, dialog: true),
-        MenuItem.Link("later.title", "/items/" + TableMenu<ItemRow>.IdMark + "/later", Ic.Clock, dialog: true),
-        MenuItem.Separator(),
-        MenuItem.Post("common.delete", "/items/bulk", Ic.Trash, true, ("do", "delete"), ("id", TableMenu<ItemRow>.IdMark), ("next", TableMenu<ItemRow>.HereMark))) { Button = false };
-
     /// <summary>The bar's form leads to <c>?next=</c>, the list with its filters, so every act lands where the person was.</summary>
     private static TableSelection<ItemRow> ChooseFor(string back) => new("/items/bulk?" + BulkIds.NextPart(back)[1..], "id", static (ref Html h, ItemRow r) => h.SetValue(Attr.Value, r.Id),
         new BulkAction("bulk.done", "done", Ic.Check, ButtonKind.Primary), new BulkAction("bulk.move", "move", Ic.Calendar), new BulkAction("bulk.area", "area", Ic.Grid),
@@ -149,25 +142,23 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         IComponent empty = filtered
             ? new EmptyState(Ic.Search, "items.none.title", "items.none.text", Address(null, null, null, null, withSort: false), "items.none.clear")
             : new EmptyState(Ic.List, "items.empty.title", "items.empty.text", _canWrite ? "/items/new" : null, "items.new");
-        // the ONE bar: the search keeps the filters and the order, then the kind and the area as chips with their numbers (a row that swipes on a phone)
+        // the ONE bar (the base's FilterBar): the search and the kind, area and label as choices; every filter lives in the address
         List<(string, string)> keep = [];
-        if (_kind is not null) keep.Add(("kind", _kind));
-        if (_area is { } ar) keep.Add(("area", ar.ToString("D")));
-        if (_label is { } kl) keep.Add(("label", kl.ToString("D")));
         if (!_sort.Equals(("due", false))) { keep.Add(("sort", _sort.Key)); keep.Add(("dir", _sort.Descending ? "desc" : "asc")); }
-        var kinds = new List<Chip>(4);
-        foreach (var k in ListItems.Kinds) kinds.Add(new Chip(Address(_kind == k ? null : k, _area, null), "items.kind." + k, _kind == k, Count: _list.Counts.Of(k)));
-        var places = new List<Chip>(_areas.Length);
-        foreach (var a in _areas) places.Add(new Chip(Address(_kind, _area == a.Id ? null : a.Id, null), null, _area == a.Id, Text: a.Name, Count: _list.AreaCounts is { } counts && counts.TryGetValue(a.Id, out var shownHere) ? shownHere : 0));
-        var tags = new List<Chip>(_labels.Length);
-        foreach (var l in _labels) tags.Add(new Chip(Address(_kind, _area, _label == l.Id ? null : l.Id, null), null, _label == l.Id, Text: l.Name, Count: l.Items));
-        var head = new El(Tag.Div,
-            new Toolbar("items.search", "/items") { SearchValue = _query, SearchPlaceholderKey = "items.search", Keep = keep },
-            new Chips("items.filter.kind", [.. kinds]) { ShowLabel = true },
-            new Chips("items.filter.area", [.. places]) { ShowLabel = true },
-            tags.Count > 0 ? new Chips("items.filter.label", [.. tags]) { ShowLabel = true } : new El(Tag.Span)).Class("table-bar-head");
+        var kinds = new List<Choice> { new("", "items.filter.all") };
+        foreach (var k in ListItems.Kinds) kinds.Add(new Choice(k, "items.kind." + k));
+        var places = new List<Choice> { new("", "items.filter.every_area") };
+        foreach (var a in _areas) places.Add(new Choice(a.Id.ToString("D"), "", Text: a.Name));
+        var filters = new List<FilterItem>
+        {
+            FilterItem.Select("kind", "items.filter.kind", [.. kinds], _kind ?? ""),
+            FilterItem.Select("area", "items.filter.area", [.. places], _area?.ToString("D") ?? ""),
+        };
+        if (_labels.Length > 0)
+            filters.Add(FilterItem.Select("label", "items.filter.label", [new("", "items.filter.all"), .. _labels.Select(l => new Choice(l.Id.ToString("D"), "", Text: l.Name))], _label?.ToString("D") ?? ""));
+        var head = new FilterBar("items.search", "/items", [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "items.search", Keep = keep };
         var shown = new El(Tag.Div,
-            new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", _list.Items.Items.Count.ToString(CultureInfo.InvariantCulture))),
+            new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", N(_list.Items.Items.Count))),
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
         if (_canWrite) { page.Add(new QuickAdd(back, _words)); }      // the sheet the main action opens, leading back here with the new item shown
         if (_added is not null) page.Add(_added);
@@ -180,7 +171,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             Foot = shown,
             Empty = empty,
             Sort = new TableSort(_sort.Key, _sort.Descending, Address(_kind, _area, null, withSort: false)),
-            RowMenu = _canWrite ? MenuWrite(back) : MenuRead,
+            RowMenu = RowDo.Menu<ItemRow>(static r => r.Id, _canWrite, back),
+            Actions = _canWrite ? (ref Html h, ItemRow r) => RowDo.Icons(ref h, r.Id, ListItems.IsDone(r, _list.Today), back) : null,
             Selection = _canWrite ? choose : null,
         }));
         // the main action opens the quick-add sheet (the same as Today, ENTSCHEIDUNGEN 21.12.: in the top bar, never a loose button); the full form of a new item is the second action, behind the "⋮"
@@ -189,6 +181,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         if (_canWrite && _list.Items.Items.Count > 0)
             page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });
     }
+
+    private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 
     private void h_summary(PageBody page)
     {
