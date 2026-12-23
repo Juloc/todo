@@ -23,9 +23,6 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
   .add-row form { flex: 1 1 auto; min-width: 0; margin: 0; }
 }
 
-/* a ring that is only a mark (the base's tick cell has no such state yet): no press, no hover, the check only when done */
-.tick-button.static { pointer-events: none; display: grid; place-items: center; flex: none; }
-.tick-button.static:not(.done) .icon { visibility: hidden; }
 /* a new line or a ticked step lands in the middle of the screen, not under the top bar (F30) */
 .line-list .row, .steps-table tr { scroll-margin-top: 40vh; }
 

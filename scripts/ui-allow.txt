@@ -118,8 +118,6 @@ css	src/Todo/Assets/app.css	.plan-group
 css	src/Todo/Assets/app.css	.plan-switches
 css	src/Todo/Assets/app.css	.share-cell
 css	src/Todo/Assets/app.css	.share-cell .meter-row
-css	src/Todo/Assets/app.css	.tick-button.static
-css	src/Todo/Assets/app.css	.tick-button.static:not(.done) .icon
 css	src/Todo/Assets/app.css	.today-grid
 css	src/Todo/Assets/app.css	.today-grid
 css	src/Todo/Assets/app.css	.today-main, .today-side
