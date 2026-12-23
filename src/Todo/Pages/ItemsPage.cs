@@ -42,7 +42,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true },
             new("items.col.due", (ref Html h, ItemRow r) => { Due(ref h, r, today); if (ListItems.IsDone(r, today)) return; ItemCells.First(ref h, r); ItemCells.Slot(ref h, labels.Slot(r.Id), today, TodayPlan.Due(r)); }) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Medium, Wrap = true },
             new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area", Width = ColumnWidth.Narrow },
-            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow },
+            // on a narrow table (a tablet) this column goes first, so the title keeps its room; the item's page says it
+            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
             new("item.f.labels", (ref Html h, ItemRow r) => ItemColumns.Labels(ref h, r, labels)) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium },
             new("items.col.repeats", static (ref Html h, ItemRow r) => ItemColumns.Repeats(ref h, r, sayTurn: r.AssigneeName is not null)) { PhoneHide = true, From = ColumnFrom.Xl, Wrap = true },
         ];
