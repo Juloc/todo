@@ -2,6 +2,12 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
+## Now (2026-12-23, branch `claude/focused-tesla-6ne80o`, started from `feat/new-look`)
+
+- **Second round of the look: done.** The ui guard is green (13 lines of its list are gone), one way to add per page, settings that save at once, less text. Looked at in 375, 820, 1440 and 2560 px, light and dark.
+- **Next:** base dev.79 from `dev`, then the switch per Google list "the AI may write here", then what each tool says about itself.
+- **Cloud session:** .NET, Docker and Chromium work there; the GitHub workflow is not started yet.
+
 ## Where To-Do stands
 
 - `main` = **0.7.3** (tag `v0.7.3`, GitHub Release, built on base 2.0.0-dev.74, first fully green check). 0.7.0 to 0.7.3 were released in the night of 12 to 13 December under the owner's night order. Not live: the owner installs from the store ("Vergessen" on the old todo stack first). Development moved to Debian in WSL on 13 December.
@@ -14,7 +20,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Open
 
-- **Next step:** the release 0.7.4 waits for the owner's yes (everything since 0.7.3 is on dev, GitHub green). Open owner calls: Eingang shows a group head "Eingang 3" under the page title (one group, like Today), keep or drop; the marking of the words a capture line names (`Pages/QuickAdd.js`) as a base part. Not looked at in a browser yet: a 4xx answer with parts, no script, the AI weekly card (the seed has none), the real Calendar against `POST /api/v1/items`, the quick-add sheet with a phone keyboard.
+- **Next step:** the release 0.7.4 waits for the owner's yes (everything since 0.7.3 is on dev, GitHub green). Eingang has no group head any more (the page title says it). Open owner call: the marking of the words a capture line names (`Pages/QuickAdd.js`) as a base part. Not looked at in a browser yet: a 4xx answer with parts, no script, the AI weekly card (the seed has none), the real Calendar against `POST /api/v1/items`, the quick-add sheet with a phone keyboard.
 - **Plan after 1.0** (owner, 2026-12-19): [PLAN-best-in-class.md](PLAN-best-in-class.md), wave 0 (Google as guided setup on base's wizard) and four waves to match Todoist and Google Tasks; nothing built yet, four questions for his evening round.
 - **Only on the old PC, not on GitHub:** walkthrough pictures (`~/.local/share/base-walkthrough/`), check logs (`~/.cache/base-check/`). Nothing else; no keys or accounts were set up for To-Do there.
 

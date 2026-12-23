@@ -13,7 +13,6 @@ internal sealed class WeekCardPart(WeekEntry[] entries, string next) : IComponen
     {
         h.Open(Tag.Section); h.Class("card"u8); h.Class("stack"u8); h.Set(Attr.Id, "week-card");
         h.Open(Tag.H2); h.Class("section-title"u8); h.T("tai.week.title"); h.Close(Tag.H2);
-        h.Open(Tag.P); h.Class("muted"u8); h.Class("small"u8); h.T("tai.week.sub"); h.Close(Tag.P);
         h.Open(Tag.Ul); h.Class("list"u8); h.Class("lines"u8);
         foreach (var e in entries)
         {

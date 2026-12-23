@@ -37,16 +37,14 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
     public override void Define(PageBody page)
     {
         page.Title("inbox.title").Layout("stack");
-        var main = new List<IComponent> { new El(Tag.P, new T("inbox.sub")).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line") };
-        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(new ActionBar(null, null, QuickAdd.Opener())); }      // the capture leads to Today, where its toast says what, when and where
+        var main = new List<IComponent>();
+        if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(QuickAdd.Bar(QuickAdd.FullForm())); }      // the capture leads to Today, where its toast says what, when and where
         if (_view.Rows.Length > 0)
         {
-            // an item here has no day: the rows' day column says "–" (day = today) and the state "planned" (a due day after that "today")
+            // an item here has no day and no area, so the table has no column for them; its name is the page's title, so there is no group head
             var today = DateOnly.MinValue;
             var rows = _view.Rows.Select(i => new TodayRow(i, DateOnly.MaxValue, 0, null)).ToArray();
-            // the look of Today's rows (F16): one group of the same table, its head and count from the base (TableGroup.Head, decision 600)
-            var group = new TableGroup<TodayRow>("inbox.title", rows) { Head = new El(Tag.Span, new T("inbox.title")), Count = _view.Total };
-            main.Add(new El(Tag.Div, TodayTable.List([group], TodayTable.Columns(today, today, "/inbox", _labels, TableKind.Inbox), "inbox.title", "inbox", _canWrite, "/inbox", "inbox.empty.title")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
+            main.Add(new El(Tag.Div, TodayTable.List(rows, TodayTable.Columns(today, today, "/inbox", _labels, TableKind.Inbox), "inbox.title", "inbox", _canWrite, "/inbox", "inbox.empty.title")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));

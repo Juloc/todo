@@ -10,7 +10,7 @@
 .today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .today-main, .today-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .today-wrap { container: today / inline-size; }
-@container today (min-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); } }
+@container today (min-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s4); } }
 .day-line { margin: 0; }
 .who { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
 /* a tick in place swaps the rows: the browser must not move the page to keep "an anchor" in view (the base's swap restores the place) */
@@ -35,11 +35,7 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 .plan-group { gap: var(--s2); }
 .plan-switches { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
 
-/* a row that cannot be ticked (TaskCell.Static): our own icon in the room of the tick cell's ring, so its title starts where the others do */
-.tick-slot { display: grid; place-items: center; flex: none; width: var(--touch); height: var(--touch); margin-left: -9px; color: var(--text-2); }
-.tick-slot .icon { width: 18px; height: 18px; }
-
-/* an icon or a mark and a name in one table cell, side by side; the family table's share: meter and number on one line */
-.cell-icon { display: inline-flex; align-items: center; gap: var(--s2); }
+/* an icon and a name in one table cell: the icon in the room of the tick cell's ring (26 px and the ring's room beside it), so a name starts where the rows with a ring start theirs; the family table's share: meter and number on one line */
+.cell-icon { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 11px; align-items: center; justify-items: start; }
 .share-cell { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; white-space: nowrap; }
 .share-cell .meter-row { flex: 0 0 64px; }

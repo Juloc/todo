@@ -23,7 +23,7 @@ internal static class PlainText
     }
 }
 
-/// <summary>The task cell of a row: the base's <see cref="TickCell"/>, or, for a row that cannot be ticked, the same cell with a plain icon (<see cref="Static"/>).</summary>
+/// <summary>The task cell of a row: the base's <see cref="TickCell"/>, or, for a row that cannot be ticked, a plain icon and the title (<see cref="Static"/>).</summary>
 internal static class TaskCell
 {
     /// <summary>The ring's tone by priority: 1 red, 2 plain, 3 accent.</summary>
@@ -32,33 +32,24 @@ internal static class TaskCell
     /// <summary>The row's id on the page, <c>item-&lt;id&gt;</c>, where a tick leads back to.</summary>
     public static string Anchor(Guid id) => "item-" + id.ToString("D");
 
-    /// <summary>A row that cannot be ticked: the base's tick cell with a plain icon where the ring is, so title, left edge and meta line are those of the other rows. Stopgap until the base's <see cref="TickCell"/> has this state (CODE-07).</summary>
-    public static void Static(ref Html h, string icon, string title, string href, bool done, TickPart[] meta, bool compact = false, string? anchor = null)
+    /// <summary>A row that cannot be ticked (a checklist, a project, paused, done): a plain icon in the room of the ring and the title at the edge of the other rows (<see cref="Todo.Pages.NameCell"/>); a phone says the meta line under it.</summary>
+    public static void Static(ref Html h, string icon, string title, string href, bool done, TickPart[] meta, string? anchor = null) =>
+        Todo.Pages.NameCell.Write(ref h, new Icon(icon), done ? new Muted(new Text(title)) { Inline = true } : new Text(title), href, sub: meta.Length > 0 ? new OnlyPhone(new MetaLine(meta)) : null, anchor: anchor);
+
+    /// <summary>The parts of a meta line as the base's quiet words and badges, for a row without the base's tick cell.</summary>
+    private sealed class MetaLine(TickPart[] parts) : IComponent
     {
-        h.Open(Tag.Span); h.Class("tick-cell"u8);
-        if (done) h.Class("is-done"u8);
-        if (compact) h.Class("compact"u8);
-        if (anchor is not null) h.Set(Attr.Id, anchor);
-        h.Open(Tag.Span); h.Class("tick-slot"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
-        h.Open(Tag.A); h.Class("tick-main"u8); h.Set(Attr.Href, href);
-        h.Open(Tag.Span); h.Class("tick-title"u8); if (done) h.Class("done"u8); h.Text(title); h.Close(Tag.Span);
-        if (meta.Length > 0)
+        public void Write(ref Html h)
         {
-            h.Open(Tag.Span); h.Class("tick-sub"u8);
-            foreach (var p in meta)
+            h.Open(Tag.Small); h.Class("cluster"u8);
+            foreach (var p in parts)
             {
-                h.Open(Tag.Span);
-                if (p.Kind == TickPartKind.Late) h.Class("late-text"u8);
-                else if (p.Kind == TickPartKind.Accent) h.Class("tm"u8);
-                else if (p.Kind == TickPartKind.Label) { h.Class("badge"u8); h.Class("cat-soft"u8); h.Class(RowLabels.Cat(p.Colour)); }
-                if (p.Icon is { } mark) Icon.Write(ref h, mark);
-                h.Text(p.Text);
-                h.Close(Tag.Span);
+                if (p.Kind == TickPartKind.Label) { Badge.OfCategory(p.Text, p.Colour).Write(ref h); continue; }
+                var words = new Text(p.Text);
+                new Muted(p.Icon is { } icon ? new El(Tag.Span, new Icon(icon), words).Class("line") : words) { Inline = true }.Write(ref h);
             }
-            h.Close(Tag.Span);
+            h.Close(Tag.Small);
         }
-        h.Close(Tag.A);
-        h.Close(Tag.Span);
     }
 }
 

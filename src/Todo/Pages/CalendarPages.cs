@@ -37,13 +37,12 @@ public sealed class CalendarPage(ReadPlanSwitch read, SavePlanSwitch save) : Pag
     public override void Define(PageBody page)
     {
         page.Title("calendar.title").Sub("calendar.sub").Layout("narrow stack");
-        page.Add(_switch.Connected ? new Notice("ok", new T("calendar.connected")) : new Notice("", new T("calendar.not_connected")));
-        if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub")));
-        page.Add(new Card("calendar.switch_title", new Form("/settings/calendar", Tip.Beside(new FormSwitch("on", "calendar.switch", Form, _switch.On), "switch-tip", "calendar.switch_hint")) { Id = "calendar-form" }));
+        // only what is not in order, and one thing at a time: without a calendar nothing else matters yet
+        if (!_switch.Connected) page.Add(new Notice("", new T("calendar.not_connected")));
+        else if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub")));
+        page.Add(new Card("calendar.switch_title", new Form("/settings/calendar", Tip.Beside(new FormSwitch("on", "calendar.switch", Form, _switch.On), "switch-tip", "calendar.switch_hint")) { Id = "calendar-form", Autosave = true }));
         if (_admin)
-            page.Add(new Card("calendar.import_title", new El(Tag.P, new T("calendar.import_text")).Class("muted"), new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Quiet)));
-        // one save per area, in the pill (UI-26)
-        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "calendar-form", IconName = Ic.Check }) { Pill = true });
+            page.Add(new Card("calendar.import_title", new El(Tag.P, new T("calendar.import_text")).Class("muted"), GBits.Cluster(new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Tonal))));
     }
 }
 
@@ -91,7 +90,7 @@ public sealed class CalendarImportPage(ReadCalendarImport read, RunCalendarImpor
 
     public override void Define(PageBody page)
     {
-        page.Title("calendar.import_title").Sub("calendar.import_sub").Layout("narrow stack");
+        page.Title("calendar.import_go").Sub("calendar.import_sub").Layout("narrow stack").FitBarTitle();
         if (_error is not null) page.Add(new CalendarError(_error));
         if (_preview is null)
         {

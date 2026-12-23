@@ -76,4 +76,5 @@
 /items/new?kind=task&day=2026-12-14
 # slice D: the labels page, and the page that changes a label
 /settings/labels
+/settings/labels/new
 /settings/labels/00000000-0000-7000-8000-000000000171

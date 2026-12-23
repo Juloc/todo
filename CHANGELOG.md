@@ -8,6 +8,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - All: the kind, area and label are filters in one bar beside the search.
 - One item: the facts and, beside them, the note, the steps as a table, the history as a table and the people; Done, Move, Edit and Delete are the page's actions.
 - Today no longer shows the three numbers and the "Upcoming" line under the list; Upcoming's next 14 days are a page action.
+- Less on every page: a count stands once, Inbox is one plain list (no head that repeats its name, no empty columns for day and area), notices say in one sentence what is missing, and the hints under the fields of the item form are gone.
+- Today, Inbox and Upcoming have one way to add a task on a computer, the field at the top; the button for the full form stands at the bottom, and a phone keeps its plus.
+- Reminders, Calendar and the AI switches save at once, without a save button. A new label is a small window like a new area, and a label looks in its list as it does on a task.
 - A wide screen shows more columns (labels, how an item repeats).
 - On a phone, the actions of a page are in the top bar: "Add a task" (a plus) on Today, Inbox, Upcoming and All, "Done" on a task, with Move, Edit and Delete behind the "⋮". No loose buttons in the page any more. The send button of the quick-add sheet is a plus.
 - Calendar and To-Do know each other's time: when Calendar plans an item into a slot, the row says "im Kalender" with the day and time (in Heute, Eingang, Demnächst and Alle), the item shows it as a fact, and your AI reads it with the item. A new due day, a done item, the bin and a dropped item clear it. Calendar can also take back the tick it set itself, and only that one, while nobody ticked the item after it.
@@ -26,7 +29,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Uploading the Google client file works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation. Settings, Google Tasks no longer has a drop of its own: it links to the guide, and to remove the client first is how a new file is dropped.
 - The look of the item page's facts, its history line, the people list, the Google page and the planning title is now the base's: the app keeps less CSS of its own (the facts have no icons any more, the history is the base's fold card).
 - Built on base 2.0.1-dev.64: no step asks you to sign in again.
-- Lists: Upcoming has no "Due" column any more (every row stands under its day; a time of day shows), its day heads read "Wed 23 Dec · Today" and each has its "+". In All a row that cannot be ticked is one line like the others. Dates and labels are no longer cut (more labels say "+1"), an empty cell shows "–" everywhere, and "in turn" stands once.
+- Lists: Upcoming has no "Due" column any more (every row stands under its day; a time of day shows), its day heads read "Wed 23 Dec · Today" and each has its "+". In All a row that cannot be ticked is one line like the others, with its icon where the others have their ring. Dates and labels are no longer cut (more labels say "+1"), an empty cell shows "–" everywhere, and "in turn" stands once.
 - One item: a person who has the item and shares it stands once under People; the history says "45 times, last on Tue 15 Dec".
 - Away and Areas: the form to add is a dialog of the main button. In Away, "Take back" is the red icon of a row and dates are no longer cut.
 - Google Tasks settings: each "i" stands beside the line or button it explains.

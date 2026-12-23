@@ -148,7 +148,6 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         {
             page.Add(new Lists(_card));
             if (_linking is { } id && Array.Find(_card.Lists, l => l.Id == id) is { } open) page.Add(LinkCard(open));
-            page.Add(new Behaviour());
             if (_card.Removed.Length > 0) page.Add(new Removed(_card.Removed));
             if (_card.Log.Length > 0) page.Add(new Events(_card.Log));
         }

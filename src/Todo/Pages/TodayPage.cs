@@ -59,7 +59,7 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
 
         var main = new List<IComponent>();
         main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"));
-        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(new ActionBar(null, null, QuickAdd.Opener())); }
+        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(QuickAdd.Bar(QuickAdd.FullForm())); }
         if (_added is not null) main.Add(_added);
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();
@@ -75,7 +75,7 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
         main.Add(new El(Tag.Div, body).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
         var side = new List<IComponent>
         {
-            new Card("today.week", new WeekStrip("today.week_label", Bits.Week(_view.Strip, "/")), new El(Tag.P, new T("today.week_hint")).Class("muted small")),      // F02: a plain title, the dots explained under it
+            new Card("today.week", new WeekStrip("today.week_label", Bits.Week(_view.Strip, "/"))),
         };
         if (_canWrite && _ai.Card is { } card) side.Add(new WeekCardPart(card, "/"));
         page.Add(new El(Tag.Div, new El(Tag.Div, new El(Tag.Div, [.. main]).Class("today-main"), new El(Tag.Aside, [.. side]).Class("today-side").Set(Swap.PartAttr, "today-side")).Class("today-grid")).Class("today-wrap"));

@@ -16,10 +16,10 @@ internal static class TodayTable
         // Today's table stands beside the week (a narrow table): area and person share what is left there; on Inbox and Upcoming they have their width and the title gives way
         var fixedWidth = kind == TableKind.Today ? ColumnWidth.Auto : ColumnWidth.Narrow;
         var columns = new List<Column<TodayRow>>(6) { new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true } };
-        // Upcoming's rows stand under their day, so there is no Due column; only the time of day (and, for what is late, how late)
-        if (kind != TableKind.Upcoming) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true, Width = fixedWidth });
-        else if (times) columns.Add(new("items.col.time", static (ref Html h, TodayRow r) => AtTime(ref h, r)) { PhoneHide = true, Width = ColumnWidth.Narrow });
-        columns.Add(new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = fixedWidth });
+        // a day still to come has nothing to say about when; Upcoming's rows stand under their day, so there is no Due column; only the time of day (and, for what is late, how late)
+        if (kind == TableKind.Today && day <= today) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true, Width = ColumnWidth.Narrow });
+        else if (kind == TableKind.Upcoming && times) columns.Add(new("items.col.time", static (ref Html h, TodayRow r) => AtTime(ref h, r)) { PhoneHide = true, Width = ColumnWidth.Narrow });
+        if (kind != TableKind.Inbox) columns.Add(new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = fixedWidth });
         columns.Add(new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true, Width = fixedWidth });
         columns.Add(new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium });
         // an open row whose person column says "in turn" does not say it again; a long project name breaks, it is never cut
@@ -66,18 +66,23 @@ internal static class TodayTable
     private static void When(ref Html h, TodayRow r, DateOnly today, DateOnly day)
     {
         if (r.Done is { } d) { if (d.Source == "tap") h.Clock(d.DoneAt); else h.T("row.entered"); return; }
-        if (r.LateDays > 0) { h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", r.LateDays); h.Close(Tag.Span); return; }
-        if (r.Item.Time is { } at) { h.Open(Tag.Span); h.Class("tm"u8); Bits.Time(ref h, at); h.Close(Tag.Span); }
-        else if (r.Due == DateOnly.MaxValue) h.Text("–");          // Eingang: an item without a day
-        else if (day != today) h.Text("–");          // another day: the heading says which day
+        if (LateOrTime(ref h, r)) return;
+        if (day != today) h.Text("–");          // another day: the heading says which day
         else h.T("item.today");
     }
 
     private static void AtTime(ref Html h, TodayRow r)
     {
-        if (r.LateDays > 0) { h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", r.LateDays); h.Close(Tag.Span); return; }
-        if (r.Item.Time is { } at) { h.Open(Tag.Span); h.Class("tm"u8); Bits.Time(ref h, at); h.Close(Tag.Span); }
-        else h.Text("–");
+        if (!LateOrTime(ref h, r)) h.Text("–");
+    }
+
+    /// <summary>How late it is in red, else its time of day; false when it has neither.</summary>
+    private static bool LateOrTime(ref Html h, TodayRow r)
+    {
+        if (r.LateDays > 0) { h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", r.LateDays); h.Close(Tag.Span); return true; }
+        if (r.Item.Time is not { } at) return false;
+        h.Open(Tag.Span); h.Class("tm"u8); Bits.Time(ref h, at); h.Close(Tag.Span);
+        return true;
     }
 
     /// <summary>One group of Today's table: its head is the name in the person's language (a text key; the late group's is marked) and the base's count (<c>TableGroup.Head</c>, decision 600).</summary>
@@ -91,16 +96,30 @@ internal static class TodayTable
     public static IComponent Groups(IReadOnlyList<TableGroup<TodayRow>> groups, DateOnly today, DateOnly day, string next, bool canWrite, RowLabels? labels = null) =>
         List(groups, Columns(today, day, next, labels), "today.title", "today", canWrite, next, "today.empty.title");
 
-    /// <summary>One table of the lists of days (Today, Eingang, Demnächst): raised rows, the row's icons on a computer and its menu.</summary>
+    /// <summary>One table of the lists of days (Today, Demnächst): raised rows in groups, the row's icons on a computer and its menu.</summary>
     public static Table<TodayRow> List(IReadOnlyList<TableGroup<TodayRow>> groups, Column<TodayRow>[] columns, string labelKey, string key, bool canWrite, string next, string emptyKey) =>
         new(new TableGroups<TodayRow>(groups), columns, emptyKey)
         {
             LabelKey = labelKey,
             Explorer = true,
             Key = key,
-            RowMenu = RowDo.Menu<TodayRow>(static r => r.Item.Id, canWrite, next),
-            Actions = canWrite ? (ref Html h, TodayRow r) => RowDo.Icons(ref h, r.Item.Id, r.Done is not null, next) : null,
+            RowMenu = Menu(canWrite, next),
+            Actions = Icons(canWrite, next),
         };
+
+    /// <summary>The same table without groups (Eingang).</summary>
+    public static Table<TodayRow> List(IReadOnlyList<TodayRow> rows, Column<TodayRow>[] columns, string labelKey, string key, bool canWrite, string next, string emptyKey) =>
+        new(rows, columns, emptyKey)
+        {
+            LabelKey = labelKey,
+            Explorer = true,
+            Key = key,
+            RowMenu = Menu(canWrite, next),
+            Actions = Icons(canWrite, next),
+        };
+
+    private static TableMenu<TodayRow>? Menu(bool canWrite, string next) => RowDo.Menu<TodayRow>(static r => r.Item.Id, canWrite, next);
+    private static Cell<TodayRow>? Icons(bool canWrite, string next) => canWrite ? (ref Html h, TodayRow r) => RowDo.Icons(ref h, r.Item.Id, r.Done is not null, next) : null;
 }
 
 /// <summary>The line under the title: the day in words, then how many are open and late ("Tue 8 Dec · 5 open, 2 late").</summary>

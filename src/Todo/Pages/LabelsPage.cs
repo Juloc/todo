@@ -6,17 +6,15 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// The labels (docs/PLAN-daily-use.md, slice D): the household's (anyone with areas.write may add, change or remove one) and the person's own; a short form adds one, the name opens the page that renames and recolours it.
+/// The labels (docs/PLAN-daily-use.md, slice D): the household's (anyone with areas.write may add, change or remove one) and the person's own; a dialog (<see cref="LabelNewPage"/>) adds one, the name opens the page that renames and recolours it.
 /// Removing a label keeps its items, without it. Another person's private label never shows here (<c>Visible.Label</c>).
 /// </summary>
 [Page("/settings/labels", "items.read")]
-public sealed class LabelsPage(ListLabels labels, SaveLabel save) : Page
+public sealed class LabelsPage(ListLabels labels) : Page
 {
     private LabelRow[] _labels = [];
     private bool _canWrite;
     private string? _sortKey, _sortDir;
-
-    private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
 
     /// <summary>The ten colours, in the order of the base's <c>--cat-0</c> to <c>--cat-9</c>.</summary>
     internal static readonly Choice[] Colours = [.. Enumerable.Range(0, SaveLabel.Colours).Select(k => new Choice(k.ToString(System.Globalization.CultureInfo.InvariantCulture), "colour." + k))];
@@ -30,23 +28,14 @@ public sealed class LabelsPage(ListLabels labels, SaveLabel save) : Page
         _labels = a.Value;
     }
 
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        var colour = int.TryParse(form.Get("colour"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
-        var result = await c.Run(save, new LabelInput(null, form.Get("name"), colour, form.Get("whose") != "mine"));
-        return result.Ok ? PageResult.Redirect("/settings/labels", "hint.saved") : PageResult.From(result.Error!);
-    }
-
     private static readonly string[] Sorts = ["name", "whose", "items"];
 
-    /// <summary>A coloured dot and the name (a link to the dialog that changes the label, for a person who may).</summary>
+    /// <summary>The label as its badge, the same as on every row that carries it (a link to the dialog that changes it, for a person who may).</summary>
     private static void Name(ref Html h, LabelRow l, bool link)
     {
-        h.Open(Tag.Span); h.Class("cell-icon"u8);
-        h.Open(Tag.Span); h.Class("cat-dot"u8); h.Class("cat-" + l.Colour.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span);
-        if (link) { h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/labels/", l.Id); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); h.Text(l.Name); h.Close(Tag.A); }
-        else h.Text(l.Name);
-        h.Close(Tag.Span);
+        if (link) { h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/labels/", l.Id); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
+        Badge.OfCategory(l.Name, l.Colour).Write(ref h);
+        if (link) h.Close(Tag.A);
     }
 
     public override void Define(PageBody page)
@@ -79,14 +68,36 @@ public sealed class LabelsPage(ListLabels labels, SaveLabel save) : Page
             Key = "labels",
             Empty = new EmptyState(Ic.Inbox, "labels.empty.title", "labels.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/labels"),
-            Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
         });
-        if (!_canWrite) return;
-        page.Add(new Card("labels.new", new Form("/settings/labels",
-            new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax).Required().Hints("off"),
-            new FormSelect("colour", "labels.colour", Form, Colours, "0"),
-            new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = "label-form" }));
-        page.Add(new ActionBar(null, null, new Button("labels.add", ButtonKind.Primary) { FormId = "label-form", IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        // the form to add is a dialog of its own, opened by the page's main action (as for the areas)
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/settings/labels/new", "labels.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
+    }
+}
+
+/// <summary>Adding a label, as a dialog over the list (decision 483).</summary>
+[Page("/settings/labels/new", "areas.write", MaxBody = 4096)]
+public sealed class LabelNewPage(SaveLabel save) : Page
+{
+    private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
+
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var colour = int.TryParse(form.Get("colour"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+        var result = await c.Run(save, new LabelInput(null, form.Get("name"), colour, form.Get("whose") != "mine"));
+        return result.Ok ? PageResult.Redirect("/settings/labels", "hint.saved") : PageResult.From(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        const string id = "label-form";
+        page.Title("labels.new").AddDialog(new DialogCard("labels.new", "/settings/labels",
+            [new Form("/settings/labels/new",
+                new FormControl("name", "labels.name", Form, maxLength: SaveLabel.NameMax).Required().Hints("off"),
+                new FormSelect("colour", "labels.colour", Form, LabelsPage.Colours, "0"),
+                new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = id }],
+            [], [new LinkButton("/settings/labels", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("labels.add", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus }], 's'));
     }
 }
 

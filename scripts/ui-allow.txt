@@ -16,13 +16,9 @@ class	src/Todo/Pages/Ai/WeekCardPart.cs	card
 class	src/Todo/Pages/Ai/WeekCardPart.cs	lines
 class	src/Todo/Pages/Ai/WeekCardPart.cs	list
 class	src/Todo/Pages/Ai/WeekCardPart.cs	muted
-class	src/Todo/Pages/Ai/WeekCardPart.cs	muted
 class	src/Todo/Pages/Ai/WeekCardPart.cs	row
 class	src/Todo/Pages/Ai/WeekCardPart.cs	small
-class	src/Todo/Pages/Ai/WeekCardPart.cs	small
 class	src/Todo/Pages/AreasPage.cs	cell-icon
-class	src/Todo/Pages/AreasPage.cs	cell-icon
-class	src/Todo/Pages/AwayPage.cs	cell-icon
 class	src/Todo/Pages/AwayPage.cs	muted
 class	src/Todo/Pages/AwayPage.cs	share-cell
 class	src/Todo/Pages/AwayPage.cs	small
@@ -38,8 +34,6 @@ class	src/Todo/Pages/GooglePage.cs	field-hint
 class	src/Todo/Pages/GoogleParts.cs	danger
 class	src/Todo/Pages/GoogleParts.cs	notice
 class	src/Todo/Pages/GoogleParts.cs	notice-text
-class	src/Todo/Pages/InboxPage.cs	day-line
-class	src/Todo/Pages/InboxPage.cs	muted
 class	src/Todo/Pages/InboxPage.cs	today-groups
 class	src/Todo/Pages/InboxPage.cs	today-wrap
 class	src/Todo/Pages/InboxPage.cs	up-wrap
@@ -61,9 +55,6 @@ class	src/Todo/Pages/ItemsPage.cs	late-text
 class	src/Todo/Pages/ItemsPage.cs	muted
 class	src/Todo/Pages/ItemsPage.cs	muted
 class	src/Todo/Pages/ItemsPage.cs	table-foot-row
-class	src/Todo/Pages/LabelsPage.cs	(expression)
-class	src/Todo/Pages/LabelsPage.cs	cat-dot
-class	src/Todo/Pages/LabelsPage.cs	cell-icon
 class	src/Todo/Pages/LinePages.cs	add-row
 class	src/Todo/Pages/LinePages.cs	done
 class	src/Todo/Pages/LinePages.cs	g
@@ -81,8 +72,6 @@ class	src/Todo/Pages/PrivacyPage.cs	head-brand
 class	src/Todo/Pages/PrivacyPage.cs	page-head
 class	src/Todo/Pages/TodayPage.cs	day-line
 class	src/Todo/Pages/TodayPage.cs	muted
-class	src/Todo/Pages/TodayPage.cs	muted
-class	src/Todo/Pages/TodayPage.cs	small
 class	src/Todo/Pages/TodayPage.cs	today-grid
 class	src/Todo/Pages/TodayPage.cs	today-groups
 class	src/Todo/Pages/TodayPage.cs	today-main
@@ -101,7 +90,6 @@ class	src/Todo/Pages/UpcomingPage.cs	day-line
 class	src/Todo/Pages/UpcomingPage.cs	muted
 class	src/Todo/Pages/UpcomingPage.cs	today-groups
 class	src/Todo/Pages/UpcomingPage.cs	today-wrap
-class	src/Todo/Pages/UpcomingPage.cs	up-dayh
 class	src/Todo/Pages/UpcomingPage.cs	up-days
 class	src/Todo/Pages/UpcomingPage.cs	up-wrap
 css	src/Todo/Assets/app.css	.add-row
@@ -128,4 +116,3 @@ css	src/Todo/Assets/app.css	@container today (min-width: 1000px)
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	body, .shell-main, .today-wrap
-css	src/Todo/Pages/UpcomingPage.css	.up-dayh

@@ -65,7 +65,7 @@ public class LabelTests
         var label = await LabelAsync(k, null, "Errands");
         var area = Guid.CreateVersion7();
         await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
-        foreach (var (list, edit, id) in new[] { ("/settings/labels", $"/settings/labels/{label}", "label-form"), ("/settings/areas/new", $"/settings/areas/{area}", "area-form") })
+        foreach (var (list, edit, id) in new[] { ("/settings/labels/new", $"/settings/labels/{label}", "label-form"), ("/settings/areas/new", $"/settings/areas/{area}", "area-form") })
         {
             Assert.Contains($"id=\"{id}\"", await PageAsync(k, list, w.Anna.Token));
             var dialog = await PageAsync(k, edit, w.Anna.Token);
@@ -106,15 +106,15 @@ public class LabelTests
     {
         await using var w = await StartAsync();
         var k = w.Kit;
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", w.Ben.Token, ("name", "Errands"), ("colour", "9"), ("whose", "household"))).StatusCode);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", w.Ben.Token, ("name", "Mine"), ("colour", "1"), ("whose", "mine"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", w.Ben.Token, ("name", "Errands"), ("colour", "9"), ("whose", "household"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", w.Ben.Token, ("name", "Mine"), ("colour", "1"), ("whose", "mine"))).StatusCode);
         Assert.Equal(1L, await CountAsync(k, "select count(*) from label where owner_id is null"));
         Assert.Equal(1L, await CountAsync(k, "select count(*) from label where owner_id = $1", w.Ben.Id));
         // the name is taken (without regard to case) for the household; the same name private to another person is fine
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", w.Anna.Token, ("name", "ERRANDS"), ("colour", "1"), ("whose", "household"))).StatusCode);
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", w.Anna.Token, ("name", "Plain"), ("colour", "10"), ("whose", "mine"))).StatusCode);
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", w.Anna.Token, ("name", "@bad"), ("colour", "1"), ("whose", "mine"))).StatusCode);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", w.Anna.Token, ("name", "mine"), ("colour", "1"), ("whose", "mine"))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", w.Anna.Token, ("name", "ERRANDS"), ("colour", "1"), ("whose", "household"))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", w.Anna.Token, ("name", "Plain"), ("colour", "10"), ("whose", "mine"))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", w.Anna.Token, ("name", "@bad"), ("colour", "1"), ("whose", "mine"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", w.Anna.Token, ("name", "mine"), ("colour", "1"), ("whose", "mine"))).StatusCode);
         Assert.Equal(2L, await CountAsync(k, "select count(*) from label where lower(name) = 'mine'"));
     }
 
@@ -127,7 +127,7 @@ public class LabelTests
         var shared = await LabelAsync(k, null, "Errands");
         Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/settings/labels/{shared}", reader.Token, ("name", "Renamed"), ("colour", "3"))).StatusCode);
         Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/settings/labels/{shared}/delete", reader.Token)).StatusCode);
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels", reader.Token, ("name", "New"), ("colour", "3"), ("whose", "household"))).StatusCode);
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync("/settings/labels/new", reader.Token, ("name", "New"), ("colour", "3"), ("whose", "household"))).StatusCode);
         Assert.Equal("Errands", await k.SqlAsync("select name from label where id = $1", shared));
         Assert.Equal(1L, await CountAsync(k, "select count(*) from label"));
         // a member (areas.write, like areas) may rename a household label

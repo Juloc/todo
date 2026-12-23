@@ -40,7 +40,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
     {
         var item = _v.Item;
         // the way back and the title are in the top bar; every act is the page's (the base's ActionBar: a pill on a computer, the top bar on a phone)
-        page.TitleOf(item.Title).Back(_back).Layout("stack");
+        page.TitleOf(item.Title).Back(_back).Layout("stack").FitBarTitle();
         if (_fromGiven) page.Place(_back.Split('?')[0]);      // opened from Today, Today stays marked in the pill and the side list (the shell ignores a place this person cannot see)
         // Done's form stays in the page without a button of its own (the swapped part "item-bar"), so its post still swaps the parts the tick changes; a project's Done is its next step
         List<IComponent> forms = [];
@@ -157,7 +157,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             [
                 new("lines.col.step", (ref Html h, Step r) => Title(ref h, r, write, back, open, last)) { Wrap = true, KeepWide = true },
                 new("lines.col.size", static (ref Html h, Step r) => { if (r.Line.Minutes is { } m) h.T("lines.min", [("n", m)]); else h.Text("–"); }) { Width = ColumnWidth.Small, From = ColumnFrom.M, PhoneText = static r => r.Line.Minutes is null ? "" : null },
-                new("lines.col.when", static (ref Html h, Step r) => { if (r.Line.State == "done" && r.Line.DoneOn is { } on) { h.T("lines.done_on"); h.Text(" "); h.ShortDate(on); } else h.Text("–"); }) { Width = ColumnWidth.Narrow, From = ColumnFrom.M, PhoneText = static r => r.Line.State == "done" && r.Line.DoneOn is not null ? null : "" },
+                new("lines.col.when", static (ref Html h, Step r) => { if (r.Line.State == "done" && r.Line.DoneOn is { } on) { h.ShortDate(on); } else h.Text("–"); }) { Width = ColumnWidth.Narrow, From = ColumnFrom.M, PhoneText = static r => r.Line.State == "done" && r.Line.DoneOn is not null ? null : "" },
                 new("items.col.state", static (ref Html h, Step r) =>
                 {
                     if (r.Line.State == "done") StateTag.Write(ref h, "ok", "today.state.done", icon: Ic.CheckCircle);

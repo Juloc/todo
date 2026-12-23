@@ -41,11 +41,11 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
 
     private static Column<AwayRow>[] Columns(DateOnly today) =>
     [
-        new("away.col.who", static (ref Html h, AwayRow a) => h.Text(a.UserName)) { SortKey = "who" },
-        new("away.col.from", static (ref Html h, AwayRow a) => h.ShortDate(a.From)) { SortKey = "from" },
-        new("away.col.to", static (ref Html h, AwayRow a) => h.ShortDate(a.To)) { SortKey = "to" },
+        new("away.col.who", static (ref Html h, AwayRow a) => h.Text(a.UserName)) { SortKey = "who", Width = ColumnWidth.Medium },
+        new("away.col.from", static (ref Html h, AwayRow a) => h.ShortDate(a.From)) { SortKey = "from", Width = ColumnWidth.Narrow },
+        new("away.col.to", static (ref Html h, AwayRow a) => h.ShortDate(a.To)) { SortKey = "to", Width = ColumnWidth.Narrow },
         // on a phone the two days share a line and the state has its own, so no date is cut
-        new("away.col.state", (ref Html h, AwayRow a) => { if (a.From <= today) StateTag.Write(ref h, "ok", "away.state.now"); else StateTag.Write(ref h, "waiting", "away.state.ahead"); }) { OwnLine = true },
+        new("away.col.state", (ref Html h, AwayRow a) => { if (a.From <= today) StateTag.Write(ref h, "waiting", "away.state.now"); else StateTag.Write(ref h, "hidden", "away.state.ahead", icon: Ic.Calendar); }) { OwnLine = true, Width = ColumnWidth.Narrow },
     ];
 
     // the name takes a fixed width, so the others share the rest and the state stays in sight beside the long span
@@ -56,16 +56,16 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         var today = _away.Today;
         return
         [
-            new("family.col.name", static (ref Html h, FamilyRow r) => { h.Open(Tag.Span); h.Class("cell-icon"u8); new Avatar(r.Name).Write(ref h); h.Open(Tag.Span); h.Text(r.Name); h.Close(Tag.Span); h.Close(Tag.Span); }) { Width = ColumnWidth.Medium },
-            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true },
-            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            new("family.col.name", static (ref Html h, FamilyRow r) => { h.Open(Tag.Span); h.Class("line"u8); new Avatar(r.Name).Write(ref h); h.Open(Tag.Span); h.Text(r.Name); h.Close(Tag.Span); h.Close(Tag.Span); }) { Width = ColumnWidth.Medium },
+            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true, From = ColumnFrom.L },
+            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))) { PhoneHide = true },      // a bare number says nothing without its head
             new("family.col.share", (ref Html h, FamilyRow r) =>
             {
                 h.Open(Tag.Span); h.Class("share-cell"u8);
                 new Meter(r.DoneThisMonth, total) { Bare = true, LabelKey = "family.col.share", Text = "" }.Write(ref h);
                 h.Open(Tag.Span); h.Class("muted small"u8); h.Text((100 * r.DoneThisMonth / total).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %"); h.Close(Tag.Span);
                 h.Close(Tag.Span);
-            }) { PhoneHide = true },
+            }) { PhoneHide = true, From = ColumnFrom.L },
             new("family.col.away", (ref Html h, FamilyRow r) =>
             {
                 var span = spans.Where(x => x.UserId == r.Id).OrderBy(x => x.From).FirstOrDefault();
@@ -97,7 +97,6 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
             Key = "away",
             Empty = new EmptyState("plane", "away.empty.title", "away.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/away"),
-            Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             Actions = _canWrite ? static (ref Html h, AwayRow a) => RowAction.Post(ref h, "/settings/away/", a.Id, "/delete", "away.remove", Ic.Trash, RowKind.Danger, "do", "1", "/settings/away") : null,
             RowMenu = _canWrite ? new TableMenu<AwayRow>(static a => a.Id, MenuItem.Post("away.remove", "/settings/away/" + TableMenu<AwayRow>.IdMark + "/delete", Ic.Trash, true, ("next", TableMenu<AwayRow>.HereMark))) { PhoneOnly = true } : null,
         });
@@ -156,7 +155,7 @@ public sealed class AwayNewPage(ListAway list, ListFamily family, SaveAway save)
                 new FormSelect("user", "away.who", Form, choices, _me.ToString("D")),
                 new FormControl("from", "away.from", Form, ControlKind.Date, start: today).Required(),
                 new FormControl("to", "away.to", Form, ControlKind.Date, start: today).Required()) { Id = id }],
-            [], [new LinkButton("/settings/away", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("away.add", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus }], 's'));
+            [], [new LinkButton("/settings/away", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], 's'));
     }
 }
 

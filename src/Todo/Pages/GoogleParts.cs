@@ -134,18 +134,6 @@ internal sealed class Lists(GoogleCard card) : IComponent
     }
 }
 
-/// <summary>How the sync behaves, as it is built: ticks go both ways, a task deleted in Google removes the item here (hidden, with Undo), and what a chore does. These are not switches: there is nothing to switch (docs/GOOGLE-SYNC.md, section 2).</summary>
-internal sealed class Behaviour : IComponent
-{
-    public void Write(ref Html h)
-    {
-        GBits.Section("g-how", "google.how",
-            new RowList(Row("google.how.ticks", "google.how.ticks_text"), Row("google.how.deleted", "google.how.deleted_text")), new Notice("", new T("google.chore"))).Write(ref h);
-    }
-
-    private static Base.Ui.ListRow Row(string title, string text) => new(new Lead(Ic.CheckCircle), new T(title), new T(text));
-}
-
 /// <summary>The items removed because Google deleted their task, each with "Undo" for 30 days.</summary>
 internal sealed class Removed(RemovedView[] rows) : IComponent
 {

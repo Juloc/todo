@@ -93,6 +93,6 @@ internal sealed class RotationLine(Todo.Services.RotationRow row, DateOnly today
 internal static class Tip
 {
     /// <summary>The control with its tip beside it on one row; <paramref name="id"/> is unique on the page.</summary>
-    public static IComponent Beside(IComponent control, string id, string textKey) => new El(Tag.Div, new El(Tag.Div, control).Class("grow"), new InfoTip(id, textKey)).Class("cluster").Class("tip-row");
+    public static IComponent Beside(IComponent control, string id, string textKey) => new El(Tag.Div, new El(Tag.Div, control).Class("grow"), new InfoTip(id, textKey)).Class("line").Class("tip-row");
 
 }

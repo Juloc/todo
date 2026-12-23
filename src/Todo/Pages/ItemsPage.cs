@@ -63,7 +63,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         if (!canWrite || done || r.Paused || r.Holds is not null)
         {
             var mark = done ? Ic.CheckCircle : r.Paused ? Ic.Clock : r.Holds == "project" ? Ic.Folder : r.Holds is not null ? Ic.List : Ic.CheckCircle;
-            TaskCell.Static(ref h, mark, r.Title, "/items/" + id + from, done, meta, compact: true, anchor: TaskCell.Anchor(r.Id));
+            TaskCell.Static(ref h, mark, r.Title, "/items/" + id + from, done, meta, TaskCell.Anchor(r.Id));
             return;
         }
         new TickCell(r.Title, "/items/" + id + from, "/items/" + id + "/done", "row.tick")
@@ -157,8 +157,8 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         if (_labels.Length > 0)
             filters.Add(FilterItem.Select("label", "items.filter.label", [new("", "items.filter.all"), .. _labels.Select(l => new Choice(l.Id.ToString("D"), "", Text: l.Name))], _label?.ToString("D") ?? ""));
         var head = new FilterBar("items.search", "/items", [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "items.search", Keep = keep };
-        var shown = new El(Tag.Div,
-            new Say(_list.Capped ? "items.shown_cut" : "table.shown", ("n", N(_list.Items.Items.Count))),
+        var shown = !_list.Capped && _list.Items.Next is null ? null : new El(Tag.Div,
+            _list.Capped ? new Say("items.shown_cut", ("n", N(_list.Items.Items.Count))) : new Text(""),      // how many there are stands at the top
             new Pager(_list.Items.Next is { } next ? Address(_kind, _area, next) : null)).Class("table-foot-row");
         if (_canWrite) { page.Add(new QuickAdd(back, _words)); }      // the sheet the main action opens, leading back here with the new item shown
         if (_added is not null) page.Add(_added);
@@ -176,7 +176,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             Selection = _canWrite ? choose : null,
         }));
         // the main action opens the quick-add sheet (the same as Today, ENTSCHEIDUNGEN 21.12.: in the top bar, never a loose button); the full form of a new item is the second action, behind the "⋮"
-        var newItem = new LinkButton("/items/new", "items.new_full", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        var newItem = QuickAdd.FullForm();
         if (_canWrite && _list.Items.Items.Count == 0) page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem));
         if (_canWrite && _list.Items.Items.Count > 0)
             page.Add(new ActionBar(null, null, QuickAdd.Opener(), newItem) { Pill = true, InHeadWide = true, SelectionForm = choose.FormId, SelectionActions = choose.PillActions() });

@@ -49,7 +49,7 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
         if (_canWrite) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); }      // the capture leads to Today, where its toast says what, when and where
         // the next window (this one's last day and one more) is a page action, never a button in the list
         var later = new LinkButton("/upcoming?day=" + Days.Text(_view.Start.AddDays(UpcomingPlan.Span)), "up.more", ButtonKind.Tonal) { IconName = Ic.Right };
-        page.Add(new ActionBar(null, null, _canWrite ? [QuickAdd.Opener(), later] : [later]));
+        page.Add(_canWrite ? QuickAdd.Bar(later) : new ActionBar(null, null, later));
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();
         for (var k = 0; k < _view.Days.Length; k++)

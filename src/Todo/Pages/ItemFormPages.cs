@@ -116,7 +116,7 @@ internal static class ItemForm
         return [.. state.Values("labels", []).Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
     }
 
-    private static readonly Choice[] Kinds = [new("task", "kind.task", Ic.CheckCircle), new("chore", "kind.chore", Ic.Refresh), new("list", "kind.list", Ic.List), new("project", "kind.project", Ic.Folder)];
+    private static readonly Choice[] Kinds = [new("task", "kind.task"), new("chore", "kind.chore"), new("list", "kind.list"), new("project", "kind.project")];      // words without icons: four of them fit a phone
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
     /// <summary>The five day buttons, one list for the item form and the bulk "Move" dialog.</summary>
@@ -250,8 +250,8 @@ internal static class ItemForm
                 new ShownWhen(state, "comes", ["weekdays"], new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field"))),
             new ShownWhen(state, "kind", ["chore"], new FormSegmented("dayq", "form.day", state, DayChoices, dayChoice)) { Not = true },
             new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "dayq", ["date"], new FormControl("due", "form.day.date", state, ControlKind.Date, start: dueText))) { Not = true },
-            new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText).Hint("form.starts_hint")),
-            new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "").Hint("form.time_hint"),
+            new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText)),
+            new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
         };
         if (!foreign)
         {

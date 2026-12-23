@@ -35,8 +35,6 @@ public sealed class ReminderPage(ReadReminderChoice read, SaveReminderChoice sav
         if (!_choice.Hub) page.Add(new Notice("warn", new T("reminders.no_hub")));
         page.Add(new Card("reminders.card", new Form("/settings/reminders",
             Tip.Beside(new FormSwitch("enabled", "reminders.enabled", Form, _choice.Enabled), "enabled-tip", "reminders.enabled_hint"),
-            Tip.Beside(new FormControl("at", "reminders.at", Form, ControlKind.Time, start: _choice.AtText).Required(), "at-tip", "reminders.at_hint")) { Id = "reminders-form" }));
-        // one save per area, in the pill (UI-26)
-        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "reminders-form", IconName = Ic.Check }) { Pill = true });
+            Tip.Beside(new FormControl("at", "reminders.at", Form, ControlKind.Time, start: _choice.AtText).Required(), "at-tip", "reminders.at_hint")) { Id = "reminders-form", Autosave = true }));
     }
 }

@@ -140,7 +140,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
         }
         var title = "bulk." + _act + "_title";
         page.Title(title).AddDialog(new DialogCard(title, _next,
-            [new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(_next), [.. fields]) { Id = id, Layout = "stack" }],
+            [_ids.Length == 1 ? new Text("") : new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(_next), [.. fields]) { Id = id, Layout = "stack" }],
             [], [new LinkButton(_next, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
     }
 }

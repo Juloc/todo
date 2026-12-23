@@ -27,8 +27,8 @@ public sealed class AreasPage(ListAreas areas) : Page
     private Column<AreaRow>[] Columns =>
     [
         new("areas.col.name", _canWrite
-            ? static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Open(Tag.A); h.SetUrl(Attr.Href, "/settings/areas/", a.Id); h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); h.Text(a.Name); h.Close(Tag.A); h.Close(Tag.Span); }
-            : static (ref Html h, AreaRow a) => { h.Open(Tag.Span); h.Class("cell-icon"u8); Icon.Write(ref h, a.Icon); h.Text(a.Name); h.Close(Tag.Span); }) { SortKey = "name" },
+            ? static (ref Html h, AreaRow a) => NameCell.Write(ref h, new Icon(a.Icon), new Text(a.Name), "/settings/areas/" + a.Id.ToString("D"), dialog: true)
+            : static (ref Html h, AreaRow a) => NameCell.Write(ref h, new Icon(a.Icon), new Text(a.Name))) { SortKey = "name" },
         new("areas.col.whose", static (ref Html h, AreaRow a) => h.T(Components.Bits.Whose(a.Household))) { SortKey = "whose" },
         new("areas.col.items", static (ref Html h, AreaRow a) => h.Plural("areas.items", a.Items)) { SortKey = "items", End = true },
     ];
@@ -56,10 +56,35 @@ public sealed class AreasPage(ListAreas areas) : Page
             Key = "areas",
             Empty = new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"),
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/areas"),
-            Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
         });
         // the form to add is a dialog of its own, opened by the page's main action
         if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/settings/areas/new", "areas.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
+    }
+}
+
+/// <summary>
+/// An icon and a name in a table cell, the ONE place of <c>.cell-icon</c> (areas, labels, the rows of a list that cannot be ticked): the icon stands in the room of a tick ring, so every name starts at the same edge. With <c>href</c> the name is a link
+/// (<c>dialog</c>: over the page), <c>sub</c> stands under it.
+/// </summary>
+internal static class NameCell
+{
+    public static void Write(ref Html h, IComponent? icon, IComponent name, string? href = null, bool dialog = false, IComponent? sub = null, string? anchor = null)
+    {
+        h.Open(Tag.Div); h.Class("cell-icon"u8);
+        if (anchor is not null) h.Set(Attr.Id, anchor);
+        icon?.Write(ref h);
+        h.Open(Tag.Div);
+        if (href is not null)
+        {
+            h.Open(Tag.A); h.Set(Attr.Href, href);
+            if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
+            name.Write(ref h);
+            h.Close(Tag.A);
+        }
+        else name.Write(ref h);
+        sub?.Write(ref h);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
     }
 }
 

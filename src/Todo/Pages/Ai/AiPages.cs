@@ -18,7 +18,7 @@ namespace Todo.Ai;
 internal static class AiBits
 {
     /// <summary>The note a page shows when the AI cannot be used (no hub, or the person has not switched it on).</summary>
-    public static IComponent Off() => new Card("tai.card", new Notice("info", new T("tai.off")), new El(Tag.P, new LinkButton("/settings/ai", "tai.off_link", ButtonKind.Tonal) { IconName = Ic.Star }));
+    public static IComponent Off() => new Card(null, new Notice("info", new T("tai.off")), new El(Tag.P, new LinkButton("/settings/ai", "tai.off_link", ButtonKind.Tonal) { IconName = Ic.Star }));
 
     public static Choice[] AreaChoices(AiArea[] areas)
     {
@@ -177,7 +177,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
         if (!_available && !_posted) { page.Add(AiBits.Off()); return; }
         if (_steps is null)
         {
-            page.Add(new Card("tai.card", new Form(back + "/steps-ai", new HiddenField("step", "ask"), new Button("tai.steps.ask", ButtonKind.Primary) { IconName = Ic.Star })));
+            page.Add(new Card(null, new Form(back + "/steps-ai", new HiddenField("step", "ask"), new Button("tai.steps.ask", ButtonKind.Primary) { IconName = Ic.Star })));
             return;
         }
         var rows = new List<IComponent>();
@@ -256,7 +256,7 @@ public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, Prop
         if (_error is not null) page.Add(new Notice("warn", new T("err." + _error.Code)));
         if (_s is null)
         {
-            page.Add(new Card("tai.card", new Form(back + "/fill-ai", new HiddenField("step", "ask"), new Button("tai.fill.ask", ButtonKind.Primary) { IconName = Ic.Star })));
+            page.Add(new Card(null, new Form(back + "/fill-ai", new HiddenField("step", "ask"), new Button("tai.fill.ask", ButtonKind.Primary) { IconName = Ic.Star })));
             return;
         }
         var fields = new List<IComponent>();
@@ -298,10 +298,8 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseApp
         if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off")));
         page.Add(new Card("aiset.card", new Form("/settings/ai-todo",
             Tip.Beside(new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest), "suggest-tip", "aiset.suggest_hint"),
-            Tip.Beside(new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly), "weekly-tip", "aiset.weekly_hint")) { Id = "aiset-form" }));
+            Tip.Beside(new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly), "weekly-tip", "aiset.weekly_hint")) { Id = "aiset-form", Autosave = true }));
         page.Add(new El(Tag.P, new LinkButton("/settings/ai", "aiset.base", ButtonKind.Quiet)));
-        // one save per area, in the pill (UI-26)
-        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "aiset-form", IconName = Ic.Check }) { Pill = true });
     }
 }
 
