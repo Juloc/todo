@@ -5,7 +5,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 ## Now (2026-12-23, branch `claude/focused-tesla-6ne80o`, started from `feat/new-look`)
 
 - **Second round of the look: done.** The ui guard is green (13 lines of its list are gone), one way to add per page, settings that save at once, less text. Looked at in 375, 820, 1440 and 2560 px, light and dark.
-- **Next:** base dev.79 from `dev`, then the switch per Google list "the AI may write here", then what each tool says about itself.
+- **Base dev.79** from `dev` is merged in. **Next:** the switch per Google list "the AI may write here", then what each tool says about itself.
 - **Cloud session:** .NET, Docker and Chromium work there; the GitHub workflow is not started yet.
 
 ## Where To-Do stands
