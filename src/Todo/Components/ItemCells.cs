@@ -23,11 +23,11 @@ internal static class ItemCells
         }
     }
 
-    /// <summary>Who it is for: a round mark with the initial and the name, else "Household" or "Private" in words.</summary>
+    /// <summary>Who it is for: the name, else "Household" or "Private" in words.</summary>
     public static void Who(ref Html h, ItemRow i)
     {
         h.Open(Tag.Span); h.Class("who"u8);
-        if (i.AssigneeName is { } name) { new Avatar(name).Write(ref h); h.Open(Tag.Span); h.Text(name); h.Close(Tag.Span); }
+        if (i.AssigneeName is { } name) h.Text(name);
         else h.T(Bits.Whose(i.Household));
         h.Close(Tag.Span);
     }
@@ -42,69 +42,43 @@ internal static class ItemCells
     }
 }
 
-/// <summary>The ring and the title of an item with its note under it (the item page and the panel, v3 ".bigtitle" and ".note"): the ring is only a mark, its colour is the priority.</summary>
-internal sealed class ItemHead(ItemView v) : IComponent
+/// <summary>The facts of an item for the base's item body (<see cref="ItemSpec.Facts"/>): Fällig (late in red), Wiederholung or Fortschritt, Bereich, Für, Dauer, Priorität, Labels. A fact that is empty is left out; what a tick changes is a part of its own (<see cref="Swaps.Item"/>).</summary>
+internal static class ItemDetails
 {
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("item-title"u8);
-        h.Open(Tag.Span); h.Class("ring"u8); h.Class(TodayTable.Priority(v.Item.Priority)); if (ListItems.IsDone(v.Item, v.Today)) h.Class("done"u8); h.Set(Attr.AriaHidden, "true"); if (ListItems.IsDone(v.Item, v.Today)) Icon.Write(ref h, Ic.Check); h.Close(Tag.Span);
-        h.Open(Tag.P); h.Class("item-title-text"u8); h.Text(v.Item.Title); h.Close(Tag.P);      // not a heading: the page's one h1 is the page head's (PAGE-01); on a computer it is hidden for the eye and this stands beside the ring
-        h.Close(Tag.Div);
-        if (v.Note.Length > 0) { h.Open(Tag.P); h.Class("item-note"u8); h.Text(v.Note); h.Close(Tag.P); }
-    }
-}
-
-/// <summary>The facts of an item as the base's list of facts (<see cref="Facts"/>): Fällig (late in red), Wiederholung or Fortschritt, Bereich, Für, Dauer, Labels. A fact that is empty is left out.</summary>
-internal sealed class ItemFactRows(ItemView v) : IComponent
-{
-    public void Write(ref Html h)
+    public static ItemFact[] Of(ItemView v)
     {
         var i = v.Item;
-        List<(string, IComponent)> rows = [];
+        List<ItemFact> rows = [];
+        static ItemFact Fact(string key, Todo.Pages.PutWords words) => new(key, Todo.Pages.GBits.Words(words));
+        static ItemFact Live(string key, string part, Todo.Pages.PutWords words) => new(key, new SwapPart(part, Todo.Pages.GBits.Words(words)));
+        if (ListItems.IsDone(i, v.Today)) rows.Add(Live("items.col.state", "item-state", (ref Html w) => w.T("today.state.done")));
         if (v.Due is { } due)
-            rows.Add(("items.col.due", Todo.Pages.GBits.Words((ref Html w) =>
+            rows.Add(Live("items.col.due", "item-due", (ref Html w) =>
             {
                 if (v.LateDays > 0) { w.Open(Tag.Span); w.Class("late-text"u8); w.ShortDate(due); w.Text(" · "); w.Plural("row.late", v.LateDays); w.Close(Tag.Span); }
                 else if (due == v.Today) w.T("item.today");
                 else w.ShortDate(due);
                 if (i.Time is { } at) { w.Text(", "); Bits.Time(ref w, at); }
                 if (i.Paused) { w.Text(" · "); w.T("item.paused"); }
-            })));
-        if (i.Kind == "chore") rows.Add(("item.f.repeat", Todo.Pages.GBits.Words((ref Html w) => ItemCells.Progress(ref w, i))));
+            }));
+        if (i.Kind == "chore") rows.Add(Live("item.f.repeat", "item-progress", (ref Html w) => ItemCells.Progress(ref w, i)));
         else if (i.Kind is "list" or "project")
-            rows.Add(("panel.progress", Todo.Pages.GBits.Words((ref Html w) =>
+            rows.Add(Live("panel.progress", "item-progress", (ref Html w) =>
             {
                 if (i.LinesTotal > 0) w.T("kind.n_of", [("n", i.LinesDone), ("of", i.LinesTotal)]);      // F29: "1 von 3", as Alle says it
                 else w.T("lines.none_yet");
-            })));
+            }));
         if (v.PlannedSlot is { } slot)
-            rows.Add(("item.f.planned", Todo.Pages.GBits.Words((ref Html w) =>
+            rows.Add(Fact("item.f.planned", (ref Html w) =>
             {
                 w.ShortDate(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, w.Context.Zone).DateTime)); w.Text(" "); w.Clock(slot.Start); w.Text("–"); w.Clock(slot.End);
-            })));
-        if (i.AreaName is { } area) rows.Add(("items.col.area", new Text(area)));
-        rows.Add(("items.col.whose", Todo.Pages.GBits.Words((ref Html w) => ItemCells.WhoText(ref w, v))));
+            }));
+        if (i.AreaName is { } area) rows.Add(new("items.col.area", new Text(area)));
+        rows.Add(Fact("items.col.whose", (ref Html w) => ItemCells.WhoText(ref w, v)));
+        if (i.Priority is 1 or 3) rows.Add(Fact("form.priority", (ref Html w) => w.T(i.Priority == 1 ? "form.priority.first" : "form.priority.last")));
         if (v.Labels is { Length: > 0 } labels)
-            rows.Add(("item.f.labels", Todo.Pages.GBits.Words((ref Html w) => { foreach (var l in labels) RowLabels.Chip(ref w, l); })));
-        if (i.Minutes is { } min) rows.Add(("item.f.duration", Todo.Pages.GBits.Words((ref Html w) => w.T("lines.min", [("n", min)]))));
-        new Facts([.. rows]).Write(ref h);
-    }
-}
-
-/// <summary>"Verlauf" as the base's fold card ("zuletzt 3. Dez. · 8-mal" in its head), the history inside (<c>details</c>, no script).</summary>
-internal sealed class HistoryFold(ItemView v, IComponent inside) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        new FoldCard("item.history", inside)
-        {
-            Lead = new Icon(Ic.Bookmark),
-            Values = Todo.Pages.GBits.Words((ref Html w) =>
-            {
-                if (HistoryLine.Of(v.Last?.DoneOn, v.Total) is { } last) { w.ShortDate(last); w.Text(" · "); w.Plural("item.times", v.Total); }
-                else w.T("item.never");
-            }),
-        }.Write(ref h);
+            rows.Add(Fact("item.f.labels", (ref Html w) => { foreach (var l in labels) Badge.OfCategory(l.Name, l.Colour).Write(ref w); }));
+        if (i.Minutes is { } min) rows.Add(Fact("item.f.duration", (ref Html w) => w.T("lines.min", [("n", min)])));
+        return [.. rows];
     }
 }

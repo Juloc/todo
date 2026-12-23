@@ -9,11 +9,11 @@ internal static class Swaps
     /// <summary>Alle: the line under the title and the table (its head, rows and foot).</summary>
     public static readonly string[] All = ["items-sum", "items-list"];
 
-    /// <summary>The item page after the item's Done or a step's tick: the ring and title, the facts (progress, due), the bar of Done and Move, the steps or lines, the people and months, the history.</summary>
-    public static readonly string[] Item = ["item-head", "item-facts", "item-bar", "item-lines", "item-side", "item-history"];
+    /// <summary>The item page after the item's Done or a step's tick: the facts that change (state, due, progress), the forms of Done and Delete, the steps or lines, the months and people, the history.</summary>
+    public static readonly string[] Item = ["item-state", "item-due", "item-progress", "item-bar", "item-lines", "item-months", "item-people", "item-history"];
 
     /// <summary>The item page after a tick of a checklist line: no completion is made, so the history stays (an open fold is not closed).</summary>
-    public static readonly string[] ItemLines = ["item-head", "item-facts", "item-bar", "item-lines"];
+    public static readonly string[] ItemLines = ["item-progress", "item-bar", "item-lines"];
 
     /// <summary>
     /// The parts a tick on the item page may swap, or null for a plain post that loads the page: the actions in the top bar (Done, Move) are outside the parts, so a tick that closes the item (the last open step or line, a one-off task)

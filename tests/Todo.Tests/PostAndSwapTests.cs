@@ -115,13 +115,13 @@ public class PostAndSwapTests
         await kit.SqlAsync("insert into item (id, owner_id, parent_id, title, position) values ($1, $2, $3, 'Milk', 1), ($4, $2, $3, 'Eggs', 2), ($5, $2, $6, 'Sand', 1), ($7, $2, $6, 'Prime', 2)",
             Guid.CreateVersion7(), anna.Id, list, Guid.CreateVersion7(), Guid.CreateVersion7(), project, Guid.CreateVersion7());
         var lines = await (await kit.Client.SendAsync(kit.Get($"/items/{list}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("data-parts=\"item-head item-facts item-bar item-lines\"", lines);
-        foreach (var part in new[] { "item-head", "item-facts", "item-bar", "item-lines" }) Assert.Contains($"data-swap=\"{part}\"", lines);
+        Assert.Contains("data-parts=\"item-progress item-bar item-lines\"", lines);
+        foreach (var part in new[] { "item-progress", "item-bar", "item-lines" }) Assert.Contains($"data-swap=\"{part}\"", lines);
         Assert.True(InsidePart(lines, "Milk"), "the lines stand inside a swapped part");
         Assert.False(InsidePart(lines, "id=\"line-form\""), "the add form stays outside the swapped parts");
         var steps = await (await kit.Client.SendAsync(kit.Get($"/items/{project}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("data-parts=\"item-head item-facts item-bar item-lines item-side item-history\"", steps);
-        foreach (var part in new[] { "item-head", "item-facts", "item-bar", "item-lines", "item-history" }) Assert.Contains($"data-swap=\"{part}\"", steps);
+        Assert.Contains("data-parts=\"item-state item-due item-progress item-bar item-lines item-months item-people item-history\"", steps);
+        foreach (var part in new[] { "item-progress", "item-bar", "item-lines", "item-history" }) Assert.Contains($"data-swap=\"{part}\"", steps);
         Assert.True(InsidePart(steps, "Prime"), "the steps stand inside a swapped part");
         // the page's own Done (a project's next step) is a swapping form inside the bar's part
         Assert.Contains("<b-swap", steps[steps.IndexOf("data-swap=\"item-bar\"", StringComparison.Ordinal)..]);
