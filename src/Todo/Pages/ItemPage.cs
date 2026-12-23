@@ -45,6 +45,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         // Done's form stays in the page without a button of its own (the swapped part "item-bar"), so its post still swaps the parts the tick changes; a project's Done is its next step
         List<IComponent> forms = [];
         var actions = new List<IComponent>();
+        // adding a line or a step: a checklist has no Done of its own, so it is its main action (and stands in a phone's top bar)
+        void AddLine() { if (item.Holds is not null) actions.Add(new Button(item.Holds == "project" ? "lines.new_step" : "lines.new_line", item.Holds == "project" ? ButtonKind.Tonal : ButtonKind.Primary) { FormId = LineFormId, IconName = Ic.Plus }); }
         if (_canWrite && item.State == "open")
         {
             string? done = null, label = null;
@@ -52,10 +54,12 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             if (item.Holds == "project") { if (Array.Find(_v.Lines, l => l.State != "done") is { } next) { done = "/items/" + next.Id.ToString("D") + "/done"; label = "item.step_done"; } }
             else if (item.Holds is null) { done = _here + "/done"; label = "bulk.done"; }
             if (done is not null) { forms.Add(DoneForm(done, closes)); actions.Add(new Button(label!, ButtonKind.Primary) { FormId = DoneFormId, IconName = Ic.Check }); }
-            actions.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Calendar, Dialog = true });
+            AddLine();
+            actions.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Calendar, Dialog = true, InMenu = item.Holds == "project" });      // a project has "New step" in its place: three words fit the bar, a fourth makes all of them icons
         }
         if (_canWrite)
         {
+            if (item.State != "open") AddLine();      // a new step opens a project again
             actions.Add(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
             if (item.State == "open" && item.Kind == "chore") actions.Add(new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Quiet) { IconName = Ic.Clock, Dialog = true, InMenu = true });
             // milestone 5: the AI's helps on this item; the press asks at once, the page that opens shows the proposal
@@ -81,9 +85,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         if (item.Holds is { } holds)
         {
             var add = new Form(_here + "/lines",
-                new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).LabelHidden(holds == "project" ? "lines.new_step" : "lines.new_line").Hints("off"),
-                new HiddenField("do", "add"), new HiddenField("next", _here),
-                new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "line-form", Layout = "line" };
+                new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).LabelHidden(holds == "project" ? "lines.new_step" : "lines.new_line").Required().Hints("off"),
+                new HiddenField("do", "add"), new HiddenField("next", _here)) { Id = LineFormId, Layout = "" };      // Enter adds, or the button of the page's bar; pressed with nothing typed it puts the cursor in the field
             // the ticks of both swap the parts of Swaps.Item (the add form stays outside, so what is typed stays); a table stands without a card of its own, a list of lines in one
             var body = new SwapPart("item-lines", holds == "project" ? new El(Tag.Div, new StepsTable(_v, _canWrite, _here)).Class("steps-table") : new Lines(_v, _canWrite, _here));
             IComponent[] both = _canWrite ? [body, holds == "project" ? new Card(null, add) : add] : [body];
@@ -99,6 +102,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
 
     private const string DoneFormId = "item-done";
     private const string DeleteFormId = "item-delete";
+    private const string LineFormId = "line-form";
 
     /// <summary>The item's own Done (a project's next step): a form without a button of its own (the button is the page's main action, <c>form=</c> this id) that posts in the background and swaps the parts of the page the tick changes (<see cref="Swaps.WhileOpen"/>: a Done that closes the item loads the page); without script the plain post (PAGE-01).</summary>
     private Base.Ui.Form DoneForm(string action, bool closes) =>

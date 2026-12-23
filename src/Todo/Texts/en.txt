@@ -379,7 +379,6 @@ lines.empty.checklist = No lines yet. Add what has to be packed, checked or boug
 lines.empty.project = No steps yet. Add the first step. Its next open step shows on Today.
 lines.new_line = New line
 lines.new_step = New step
-lines.add = Add
 lines.up = Move up
 lines.down = Move down
 lines.remove = Delete

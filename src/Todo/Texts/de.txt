@@ -379,7 +379,6 @@ lines.empty.checklist = Noch keine Zeilen. Füge hinzu, was gepackt, geprüft od
 lines.empty.project = Noch keine Schritte. Füge den ersten hinzu. Der nächste offene Schritt steht auf Heute.
 lines.new_line = Neue Zeile
 lines.new_step = Neuer Schritt
-lines.add = Hinzufügen
 lines.up = Nach oben
 lines.down = Nach unten
 lines.remove = Löschen
