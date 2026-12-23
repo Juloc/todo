@@ -6,7 +6,7 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// The widget "Due today" (SHELL-04, decision 402), a part at <c>/widgets/today</c> that the desk frames at the tile's size: 1x1 the number due today for the person and the next one, 2x1 up to three rows with their tick, 2x2 up to six
+/// The widget "Due today" (SHELL-04, decision 402), a part at <c>/widgets/today</c> that the desk frames at the tile's size: small the number due today for the person and the next one, medium up to three rows with their tick, large up to six
 /// and, in one line, how many more there are and how many are late (both when both apply). One service call, the same <see cref="ReadToday"/> as the page (the one visibility condition; what is another person's turn is not in the person's rows). A tick is the page's own post to
 /// <c>/items/&lt;id&gt;/done</c> (the completion's id made here, <c>next</c> leading back to this widget), so it settles like a tick on Today and works without script. No colour value: only kit classes.
 /// </summary>
@@ -32,7 +32,9 @@ public sealed class TodayWidget(ReadToday read) : Widget
     protected override IComponent Content(string size)
     {
         var open = _view.Rows.Where(r => r.Done is null).ToArray();
-        return new Tile(open, size, _canWrite, Address + "?size=" + size);
+        // the way back after a tick asks in cells (decision 900): read as cells, the preset words 2x1 and 2x2 are the small tile
+        var (w, h) = WidgetSize.Cells(size);
+        return new Tile(open, size, _canWrite, $"{Address}?size={w}x{h}");
     }
 
     private sealed class Tile(TodayRow[] open, string size, bool canWrite, string next) : IComponent
