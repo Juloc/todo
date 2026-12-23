@@ -344,6 +344,29 @@ public class ListsTests
     }
 
     [Fact]
+    public async Task All_has_one_kind_of_row_a_checklist_and_a_project_are_ticked_and_taken_back_there()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (list, _) = await HolderAsync(k, null, "checklist", "Trip", "Tent");
+        var (project, _) = await HolderAsync(k, null, "project", "Paint the shed", "Sand", "Prime");
+        await k.SqlAsync("insert into item (id, title, paused, due_on) values ($1, 'Gutters', true, current_date)", Guid.CreateVersion7());
+        var page = await PageAsync(w, "/items", w.Ben.Token);
+        Assert.Equal(3, page.Split("class=\"tick-cell").Length - 1);
+        Assert.DoesNotContain("cell-icon", page);                                      // no second kind of row
+        Assert.Contains($"/items/{project}/done", page);
+
+        foreach (var id in new[] { list, project })
+        {
+            Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{id}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/items"))).StatusCode);
+            var done = (Guid)(await k.SqlAsync("select id from completion where item_id = $1", id))!;
+            Assert.Contains($"/completions/{done}/remove", await PageAsync(w, "/items", w.Ben.Token));      // the done row takes its tick back
+            Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{done}/remove", w.Ben.Token, ("next", "/items"))).StatusCode);
+            Assert.Equal("open", await StateAsync(k, id));
+        }
+    }
+
+    [Fact]
     public async Task A_deleted_step_goes_to_the_bin_with_undo_and_the_project_follows_what_is_left()
     {
         await using var w = await StartAsync();

@@ -40,7 +40,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         return
         [
             new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true },
-            new("items.col.due", (ref Html h, ItemRow r) => { Due(ref h, r, today); if (ListItems.IsDone(r, today)) return; ItemCells.First(ref h, r); ItemCells.Slot(ref h, labels.Slot(r.Id), today, TodayPlan.Due(r)); }) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Medium, Wrap = true },
+            new("items.col.due", (ref Html h, ItemRow r) => { Due(ref h, r, today); if (ListItems.IsDone(r, today)) return; ItemCells.Paused(ref h, r); ItemCells.First(ref h, r); ItemCells.Slot(ref h, labels.Slot(r.Id), today, TodayPlan.Due(r)); }) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Medium, Wrap = true },
             new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area", Width = ColumnWidth.Narrow },
             // on a narrow table (a tablet) this column goes first, so the title keeps its room; the item's page says it
             new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
@@ -49,7 +49,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         ];
     }
 
-    /// <summary>The base's tick cell (the ring, its tone by priority, the title as a link; a done row is struck through), one line on a computer's wide table, the meta line (<see cref="RowMeta"/>) on a phone. A row that cannot be ticked has a plain icon instead of the ring.</summary>
+    /// <summary>The base's tick cell (the ring, its tone by priority, the title as a link; a done row is struck through), one line on a computer's wide table, the meta line (<see cref="RowMeta"/>) on a phone. Every row has the ring, as on Today: a checklist, a project and a paused item are done by hand like any item, a done row takes its tick back. Only a person who may not write sees plain icons, in every row.</summary>
     private static void Title(ref Html h, ItemRow r, DateOnly today, bool canWrite, string next, string from, RowLabels labels)
     {
         var done = ListItems.IsDone(r, today);
@@ -61,16 +61,19 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
             var late = due is { } d && d < today && !r.Paused ? today.DayNumber - d.DayNumber : 0;
             meta = RowMeta.Ticks(h.Texts, h.Context.Zone, r, RowMeta.Parts(r, late, r.AssigneeName, due, labels.For(r.Id), labels.Slot(r.Id)), today);
         }
-        if (!canWrite || done || r.Paused || r.Holds is not null)
+        else if (r.AreaName is not null) meta = RowMeta.Ticks(h.Texts, h.Context.Zone, r, RowMeta.Parts(r, 0, null).Where(p => p.Kind == MetaKind.Area).ToList(), today);      // as on Today
+        if (!canWrite || (done && r.DoneId is null))
         {
-            var mark = done ? Ic.CheckCircle : r.Paused ? Ic.Clock : r.Holds == "project" ? Ic.Folder : r.Holds is not null ? Ic.List : Ic.CheckCircle;
-            TaskCell.Static(ref h, mark, r.Title, "/items/" + id + from, done, meta, TaskCell.Anchor(r.Id));
+            TaskCell.Static(ref h, Ic.CheckCircle, r.Title, "/items/" + id + from, done, meta, TaskCell.Anchor(r.Id));
             return;
         }
         new TickCell(r.Title, "/items/" + id + from, "/items/" + id + "/done", "row.tick")
         {
             Tone = TaskCell.Tone(r.Priority),
-            Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)],
+            Done = done,
+            DoneAction = r.DoneId is { } was && done ? "/completions/" + was.ToString("D") + "/remove" : null,
+            DoneLabelKey = "row.untick",
+            Fields = done ? [("next", next)] : [("cid", Guid.CreateVersion7().ToString("D")), ("next", next)],
             Meta = meta,
             AnchorId = TaskCell.Anchor(r.Id),
             SwapParts = Swaps.All,
@@ -81,7 +84,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
     private static void Due(ref Html h, ItemRow r, DateOnly today)
     {
         if (ListItems.IsDone(r, today)) { h.Open(Tag.Span); h.Class("muted"u8); h.T("item.today"); h.Close(Tag.Span); return; }
-        if (TodayPlan.Due(r) is not { } due) { h.Text("–"); return; }
+        if (TodayPlan.Due(r) is not { } due) { if (!r.Paused && r.Priority != 1) h.Text("–"); return; }
         var late = due < today && !r.Paused;
         if (late) { h.Open(Tag.Span); h.Class("late-text"u8); }
         h.ShortDate(due);

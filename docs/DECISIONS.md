@@ -243,3 +243,7 @@ Small decisions, one sentence each with its reason (C-11).
 ## The points left open by the second look (2026-12-23)
 
 - **"Unlink" of a Google list has an Undo in its toast, no question before it.** It links the same list to the same area again, through the same service; the pairs the unlink kept come back. The AI's switch stays off, as after every new link.
+- **A high importance is said with a flag and the word "First"**, beside the day; a list without a day column has a column for it, only while a row needs it. The red ring stays.
+- **All on a tablet drops the column "For" first** (below 900 px of the table), so a title keeps its room.
+- **Adding a line or a step is an action of the page's bar.** The field stays under the lines, so several go in one after the other with Enter; the button pressed with nothing typed puts the cursor in it. A project's "Move" is in the "…" for it.
+- **All has one kind of row.** Every row is the base's tick cell, as on Today: a checklist, a project and a paused item can be ticked there (a project is then done by hand, which "Done" in the bar did already; Undo is in the toast). Rejected: a plain icon in place of the ring, it cannot look like the other rows with the base's parts.

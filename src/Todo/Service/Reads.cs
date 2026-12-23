@@ -214,7 +214,8 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
         const string shown = "i.parent_id is null and (i.state = 'open' or (i.state = 'done' and exists (select 1 from completion k where k.item_id = i.id and k.done_on = $8)))";
         var batch = c.Sql.Batch();
         var rows = batch.Add($"""
-            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null), (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null and l.state = 'done')
+            select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null), (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null and l.state = 'done'),
+              (select k.id from completion k where k.item_id = i.id and k.done_on = $8 order by k.done_at desc, k.id desc limit 1)
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and {shown}
               and ($2::uuid is null or i.area_id = $2)
@@ -225,7 +226,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
               and ($10::uuid is null or i.assignee_id = $10)
               and ($11::smallint is null or i.priority = $11)
             order by lower(i.title), i.id limit $6
-            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today, c.In.Label, c.In.Person, (short?)c.In.Priority);
+            """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), DoneId = r.IsDBNull(ItemSql.Width + 2) ? null : r.GetGuid(ItemSql.Width + 2) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today, c.In.Label, c.In.Person, (short?)c.In.Priority);
         var counts = batch.Add($"""
             select count(*) filter (where i.holds is null and i.rule_kind is null)::int, count(*) filter (where i.holds is null and i.rule_kind is not null)::int,
                    count(*) filter (where i.holds = 'checklist')::int, count(*) filter (where i.holds = 'project')::int

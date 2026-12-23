@@ -21,13 +21,14 @@ public sealed record ItemLabel(Guid ItemId, Guid LabelId, string Name, int Colou
 /// <summary>
 /// An open item as Today and the list need it: its rule (or its one-off day), its area, and what its history says (the newest day done, the newest due day a completion settled).
 /// <see cref="Rule"/> is null for a one-off item. <see cref="Holds"/> is "checklist", "project" or null; <see cref="Under"/> is the title of the project when this row is a project's next step on Today. <see cref="Time"/> is the optional time of day (null: some time on its day).
+/// <see cref="DoneId"/> is the completion of today in the list All (what a tick there takes back), null when it is not done today or the read does not ask.
 /// </summary>
 public sealed record ItemRow(
     Guid Id, string Title, bool Household, string? AreaName, string? AreaIcon,
     Rule? Rule, DateOnly? StartsOn, DateOnly? DueOn, int? Minutes, string State, bool Paused, int Version,
     DateOnly? LastDoneOn, DateOnly? LastDueOn, Guid? AssigneeId = null, string? AssigneeName = null, bool Rotates = false,
     string? Holds = null, string? Under = null, TimeOnly? Time = null,
-    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false, int Priority = 2)
+    int LinesTotal = 0, int LinesDone = 0, int StepNo = 0, int StepOf = 0, bool Google = false, int Priority = 2, Guid? DoneId = null)
 {
     /// <summary>The kind in one word: "list" (a checklist), "project", "chore" (it comes back) or "task". What the item holds wins over its rule.</summary>
     public string Kind => Holds == "checklist" ? "list" : Holds == "project" ? "project" : Rule is not null ? "chore" : "task";

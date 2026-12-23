@@ -9,6 +9,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 - **"AI may write here" per Google list: done** (migration 019, docs/GOOGLE-SYNC.md section 10), with the two tools that ask.
 - **Every tool says whether it goes out and whether it answers foreign text: done.**
 - **A second look by someone who built nothing: its points are fixed** (cursor in the title, "Discard changes?", icons in every row on a computer, the calendar's time as a tag, several pasted lines with a preview, "No day" in the form, the Google page's buttons in its bar). **Left for base:** dots in the week strip, endless scrolling, the word "Filter" on a phone.
+- **The app's own open points of that look: done** on branch `claude/open-points` (Undo for a checklist line and for "Unlink", importance in words, titles on a tablet, adding in the bar, one kind of row in All); the reasons are the last section of DECISIONS.md.
 - **Cloud session:** .NET, Docker and Chromium work there; the GitHub workflow is started by hand with `gh api`.
 
 ## Where To-Do stands

@@ -4,7 +4,7 @@ using Todo.Data;
 namespace Todo.Components;
 
 /// <summary>What one part of a row's meta line says (docs/mockups/2026-12-11-daily-use-v3.html, ".m"): small icon and words, never a kind word and never "Haushalt".</summary>
-internal enum MetaKind { Late, Day, First, Time, Planned, Rotates, Rule, Checklist, Step, Area, Private, For, Label }
+internal enum MetaKind { Late, Day, Paused, First, Time, Planned, Rotates, Rule, Checklist, Step, Area, Private, For, Label }
 
 /// <summary>One part of the meta line: the kind, a number or two (days late, "1 of 3"), a word (the area, the person, the project) and a day.</summary>
 internal readonly record struct MetaPart(MetaKind Kind, int N = 0, int Of = 0, string? Text = null, DateOnly? Day = null, Rule? Rule = null, string? Icon = null, SlotSpan? Slot = null);
@@ -26,11 +26,13 @@ internal static class RowMeta
         var parts = new List<MetaPart>(6);
         if (lateDays > 0) parts.Add(new MetaPart(MetaKind.Late, lateDays));
         else if (day is { } d) parts.Add(new MetaPart(MetaKind.Day, Day: d));
+        if (i.Paused) parts.Add(new MetaPart(MetaKind.Paused));
         if (i.Priority == 1) parts.Add(new MetaPart(MetaKind.First));
         if (i.Time is not null) parts.Add(new MetaPart(MetaKind.Time));
         if (slot is not null) parts.Add(new MetaPart(MetaKind.Planned, Slot: slot));
         if (i.StepOf > 0 && i.StepNo > 0) parts.Add(new MetaPart(MetaKind.Step, i.StepNo, i.StepOf, i.Under));
-        else if (i.Holds == "checklist" && i.LinesTotal > 0) parts.Add(new MetaPart(MetaKind.Checklist, i.LinesDone, i.LinesTotal));
+        else if (i.Holds == "checklist") parts.Add(new MetaPart(MetaKind.Checklist, i.LinesDone, i.LinesTotal));
+        else if (i.Holds == "project") parts.Add(new MetaPart(MetaKind.Step, Math.Min(i.LinesDone + 1, i.LinesTotal), i.LinesTotal));
         else if (i.Rule is not null) parts.Add(i.Rotates ? new MetaPart(MetaKind.Rotates) : new MetaPart(MetaKind.Rule, Rule: i.Rule));
         if (i.AreaName is { } area) parts.Add(new MetaPart(MetaKind.Area, Text: area, Icon: i.AreaIcon));
         if (forName is not null) parts.Add(new MetaPart(MetaKind.For, Text: forName));
@@ -59,11 +61,15 @@ internal static class RowMeta
             {
                 case MetaKind.Late: ticks.Add(new(PlainText.Plural(texts, "row.late", p.N), Kind: TickPartKind.Late)); break;
                 case MetaKind.Day: ticks.Add(new(p.Day == today ? PlainText.Of(texts, "item.today") : new string(b[..Format.ShortDate(b, p.Day!.Value, today, texts.Format)]))); break;
+                case MetaKind.Paused: ticks.Add(new(PlainText.Of(texts, "item.paused"), Ic.Pause)); break;
                 case MetaKind.First: ticks.Add(new(PlainText.Of(texts, "form.priority.first"), Ic.Flag)); break;
                 case MetaKind.Time: ticks.Add(new(i.Time!.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), Ic.Clock, TickPartKind.Accent)); break;
                 case MetaKind.Planned: ticks.Add(new(PlainText.Of(texts, "row.planned") + " " + PlannedAt(texts.Format, zone, p.Slot!, today), Ic.Calendar)); break;
                 case MetaKind.Rotates: ticks.Add(new(PlainText.Of(texts, "today.rotates"), Ic.Refresh)); break;
                 case MetaKind.Rule: ticks.Add(new(Bits.RuleWords(texts, p.Rule), Ic.Refresh)); break;
+                // one that holds nothing yet says what it is
+                case MetaKind.Checklist when p.Of == 0: ticks.Add(new(PlainText.Of(texts, "kind.list"), Ic.List)); break;
+                case MetaKind.Step when p.Of == 0: ticks.Add(new(PlainText.Of(texts, "kind.project"), Ic.Folder)); break;
                 case MetaKind.Checklist: ticks.Add(new(PlainText.Of(texts, "kind.n_of", ("n", N(p.N)), ("of", N(p.Of))), Ic.List)); break;
                 case MetaKind.Step:
                     var step = PlainText.Of(texts, "kind.step_of", ("n", N(p.N)), ("of", N(p.Of)));

@@ -47,6 +47,12 @@ internal static class ItemCells
         return true;
     }
 
+    /// <summary>The tag "pausiert" of a row on a computer; a phone says it in the meta line.</summary>
+    public static void Paused(ref Html h, ItemRow i)
+    {
+        if (i.Paused) Mark(ref h, Ic.Pause, new T("item.paused"));
+    }
+
     /// <summary>A small tag of a row: an icon and a word.</summary>
     private static void Mark(ref Html h, string icon, IComponent words)
     {
