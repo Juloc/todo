@@ -44,7 +44,8 @@ public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
 [Tool]
 public sealed class SaveAiChoice : ToolWrite<AiChoiceInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.read") { GoesOut = false };
+    // it goes out: switched on, titles go to the AI by themselves, so an AI asks the person each time before it opens that for itself
+    public override ServiceInfo Info => new(Op.Write, "items.read") { GoesOut = true };
 
     protected override async ValueTask<Result<None>> Write(Call<AiChoiceInput> c)
     {

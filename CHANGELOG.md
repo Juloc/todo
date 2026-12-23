@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Your AI asks you each time before it turns its own proposals or the weekly card on or off.
 - A deleted line of a checklist and an unlinked Google list can be taken back at once with "Undo".
 - The new look of the family: the lists are raised rows, labels are the family's badges, and To-Do no longer draws its own rows, chips, buttons or form controls over it. On a computer a row carries the icons to move and delete it, and every row has its menu (the "⋮" on a phone).
 - All: the kind, area and label are filters in one bar beside the search.
