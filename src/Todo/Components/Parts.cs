@@ -95,6 +95,4 @@ internal static class Tip
     /// <summary>The control with its tip beside it on one row; <paramref name="id"/> is unique on the page.</summary>
     public static IComponent Beside(IComponent control, string id, string textKey) => new El(Tag.Div, new El(Tag.Div, control).Class("grow"), new InfoTip(id, textKey)).Class("cluster").Class("tip-row");
 
-    /// <summary>The tip of a card or a list alone, on a row of its own, with the links that belong to it.</summary>
-    public static IComponent Alone(string id, string textKey, params IComponent[] more) => new El(Tag.Div, [new InfoTip(id, textKey), .. more]).Class("cluster");
 }

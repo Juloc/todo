@@ -1,2 +1,0 @@
-/* the head of a day (a group head) is the day's number and month, then its words */
-.up-dayh { display: inline-flex; gap: var(--s2); }

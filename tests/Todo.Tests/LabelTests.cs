@@ -65,7 +65,7 @@ public class LabelTests
         var label = await LabelAsync(k, null, "Errands");
         var area = Guid.CreateVersion7();
         await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
-        foreach (var (list, edit, id) in new[] { ("/settings/labels", $"/settings/labels/{label}", "label-form"), ("/settings/areas", $"/settings/areas/{area}", "area-form") })
+        foreach (var (list, edit, id) in new[] { ("/settings/labels", $"/settings/labels/{label}", "label-form"), ("/settings/areas/new", $"/settings/areas/{area}", "area-form") })
         {
             Assert.Contains($"id=\"{id}\"", await PageAsync(k, list, w.Anna.Token));
             var dialog = await PageAsync(k, edit, w.Anna.Token);

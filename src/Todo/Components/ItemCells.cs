@@ -9,14 +9,14 @@ namespace Todo.Components;
 internal static class ItemCells
 {
     /// <summary>How a chore comes back ("every 7 days", "turn by turn, every 2 days"), how far a checklist is ("4 of 9") or a project ("step 2 of 7"); a task has none.</summary>
-    public static void Progress(ref Html h, ItemRow i)
+    public static void Progress(ref Html h, ItemRow i, bool sayTurn = true)
     {
         switch (i.Kind)
         {
             case "list" when i.LinesTotal > 0: h.T("kind.n_of", [("n", i.LinesDone), ("of", i.LinesTotal)]); break;
             case "project" when i.LinesTotal > 0: h.T("kind.step_of", [("n", Math.Min(i.LinesDone + 1, i.LinesTotal)), ("of", i.LinesTotal)]); break;
             case "chore":
-                if (i.Rotates) { h.T("today.rotates"); h.Text(", "); }
+                if (i.Rotates && sayTurn) { h.T("today.rotates"); h.Text(", "); }
                 Bits.Rule(ref h, i.Rule);
                 break;
             default: h.Text("–"); break;

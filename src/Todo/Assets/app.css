@@ -35,6 +35,10 @@ body, .shell-main, .today-wrap { overflow-anchor: none; }
 .plan-group { gap: var(--s2); }
 .plan-switches { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
 
+/* a row that cannot be ticked (TaskCell.Static): our own icon in the room of the tick cell's ring, so its title starts where the others do */
+.tick-slot { display: grid; place-items: center; flex: none; width: var(--touch); height: var(--touch); margin-left: -9px; color: var(--text-2); }
+.tick-slot .icon { width: 18px; height: 18px; }
+
 /* an icon or a mark and a name in one table cell, side by side; the family table's share: meter and number on one line */
 .cell-icon { display: inline-flex; align-items: center; gap: var(--s2); }
 .share-cell { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; white-space: nowrap; }

@@ -3,22 +3,28 @@ using Todo.Data;
 
 namespace Todo.Components;
 
+/// <summary>Which list of days the table is: they differ in the day column and in the widths.</summary>
+internal enum TableKind { Today, Inbox, Upcoming }
+
 /// <summary>The columns of Today as an explorer table (UI rule A11, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
 internal static class TodayTable
 {
-    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null)
+    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null, TableKind kind = TableKind.Today, bool times = false)
     {
         var from = "?from=" + Uri.EscapeDataString(next);      // a row opens the item's own page; the way back leads to this list (Back.Path checks it)
         var tags = labels ?? RowLabels.None;
-        return
-        [
-            new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true },
-            new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true },
-            new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true },
-            new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true },
-            new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L },
-            new("items.col.repeats", static (ref Html h, TodayRow r) => ItemColumns.Repeats(ref h, r.Item)) { PhoneHide = true, From = ColumnFrom.Xl },
-        ];
+        // Today's table stands beside the week (a narrow table): area and person share what is left there; on Inbox and Upcoming they have their width and the title gives way
+        var fixedWidth = kind == TableKind.Today ? ColumnWidth.Auto : ColumnWidth.Narrow;
+        var columns = new List<Column<TodayRow>>(6) { new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true } };
+        // Upcoming's rows stand under their day, so there is no Due column; only the time of day (and, for what is late, how late)
+        if (kind != TableKind.Upcoming) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true, Width = fixedWidth });
+        else if (times) columns.Add(new("items.col.time", static (ref Html h, TodayRow r) => AtTime(ref h, r)) { PhoneHide = true, Width = ColumnWidth.Narrow });
+        columns.Add(new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = fixedWidth });
+        columns.Add(new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true, Width = fixedWidth });
+        columns.Add(new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium });
+        // an open row whose person column says "in turn" does not say it again; a long project name breaks, it is never cut
+        columns.Add(new("items.col.repeats", static (ref Html h, TodayRow r) => ItemColumns.Repeats(ref h, r.Item, sayTurn: r.Done is not null)) { PhoneHide = true, From = ColumnFrom.Xl, Wrap = true });
+        return [.. columns];
     }
 
     /// <summary>The base's tick cell: the ring (a post that leads back to <c>#item-&lt;id&gt;</c>; its tone is the priority) and the title as a link to the item, then the meta line of a phone (<see cref="RowMeta"/>); on a computer's wide table the cell is one line and the columns say it.</summary>
@@ -63,8 +69,15 @@ internal static class TodayTable
         if (r.LateDays > 0) { h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", r.LateDays); h.Close(Tag.Span); return; }
         if (r.Item.Time is { } at) { h.Open(Tag.Span); h.Class("tm"u8); Bits.Time(ref h, at); h.Close(Tag.Span); }
         else if (r.Due == DateOnly.MaxValue) h.Text("–");          // Eingang: an item without a day
-        else if (day != today) h.Text("–");          // Upcoming and another day: the heading says which day
+        else if (day != today) h.Text("–");          // another day: the heading says which day
         else h.T("item.today");
+    }
+
+    private static void AtTime(ref Html h, TodayRow r)
+    {
+        if (r.LateDays > 0) { h.Open(Tag.Span); h.Class("late-text"u8); h.Plural("row.late", r.LateDays); h.Close(Tag.Span); return; }
+        if (r.Item.Time is { } at) { h.Open(Tag.Span); h.Class("tm"u8); Bits.Time(ref h, at); h.Close(Tag.Span); }
+        else h.Text("–");
     }
 
     /// <summary>One group of Today's table: its head is the name in the person's language (a text key; the late group's is marked) and the base's count (<c>TableGroup.Head</c>, decision 600).</summary>

@@ -40,15 +40,15 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         return
         [
             new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true },
-            new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due" },
-            new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area" },
-            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who" },
-            new("item.f.labels", (ref Html h, ItemRow r) => ItemColumns.Labels(ref h, r, labels)) { PhoneHide = true, From = ColumnFrom.L },
-            new("items.col.repeats", static (ref Html h, ItemRow r) => ItemColumns.Repeats(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl },
+            new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Narrow, Wrap = true },
+            new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area", Width = ColumnWidth.Narrow },
+            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow },
+            new("item.f.labels", (ref Html h, ItemRow r) => ItemColumns.Labels(ref h, r, labels)) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium },
+            new("items.col.repeats", static (ref Html h, ItemRow r) => ItemColumns.Repeats(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Wrap = true },
         ];
     }
 
-    /// <summary>The base's tick cell (the ring, its tone by priority, the title as a link; a done row is struck through), one line on a computer's wide table, the meta line (<see cref="RowMeta"/>) on a phone. A row that cannot be ticked has a round mark instead.</summary>
+    /// <summary>The base's tick cell (the ring, its tone by priority, the title as a link; a done row is struck through), one line on a computer's wide table, the meta line (<see cref="RowMeta"/>) on a phone. A row that cannot be ticked has a plain icon instead of the ring.</summary>
     private static void Title(ref Html h, ItemRow r, DateOnly today, bool canWrite, string next, string from, RowLabels labels)
     {
         var done = ListItems.IsDone(r, today);
@@ -63,7 +63,7 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         if (!canWrite || done || r.Paused || r.Holds is not null)
         {
             var mark = done ? Ic.CheckCircle : r.Paused ? Ic.Clock : r.Holds == "project" ? Ic.Folder : r.Holds is not null ? Ic.List : Ic.CheckCircle;
-            TaskCell.Static(ref h, mark, r.Title, "/items/" + id + from, done, meta);
+            TaskCell.Static(ref h, mark, r.Title, "/items/" + id + from, done, meta, compact: true, anchor: TaskCell.Anchor(r.Id));
             return;
         }
         new TickCell(r.Title, "/items/" + id + from, "/items/" + id + "/done", "row.tick")

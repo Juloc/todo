@@ -111,17 +111,28 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         {
             var i = v.Item;
             List<IComponent> rows = [];
+            // one row a person: who is also shared with says so beside the rest
+            var listed = new HashSet<Guid>();
+            bool Also(Guid user) { listed.Add(user); return Array.Exists(v.Shared, p => p.Id == user); }
             if (v.Rota.Length > 0)
                 foreach (var s in v.Rota)
+                {
+                    var shared = Also(s.User);
                     rows.Add(Person(s.Name ?? "", null, (ref Html w) =>
                     {
                         w.Plural("item.times", s.Times);
                         if (Array.IndexOf(v.AwayToday, s.User) >= 0) { w.Text(" · "); w.T("item.who.away"); }
                         if (v.Next is { } next && next.User == s.User) { w.Text(" · "); w.T("item.who.next"); }
+                        if (shared) { w.Text(" · "); w.T("item.who.shared_short"); }
                     }));
-            else if (i.AssigneeName is { } name) rows.Add(Person(name, "item.who.given"));
+                }
+            else if (i.AssigneeName is { } name)
+            {
+                if (i.AssigneeId is { } given && Also(given)) rows.Add(Person(name, null, static (ref Html w) => { w.T("item.who.given"); w.Text(" · "); w.T("item.who.shared_short"); }));
+                else rows.Add(Person(name, "item.who.given"));
+            }
             else rows.Add(new Base.Ui.ListRow(null, new T(Bits.Whose(i.Household)), null));
-            foreach (var p in v.Shared) rows.Add(Person(p.Name, "item.who.shared_short"));
+            foreach (var p in v.Shared) if (!listed.Contains(p.Id)) rows.Add(Person(p.Name, "item.who.shared_short"));
             new RowList(rows).Write(ref h);
         }
     }
@@ -190,7 +201,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             if (v.History.Length == 0) { new Muted(new T("item.history.empty")).Write(ref h); return; }
             if (HistoryLine.Of(v.Last?.DoneOn, v.Total) is { } newest)
             {
-                new Muted(Todo.Pages.GBits.Words((ref Html w) => { w.ShortDate(newest); w.Text(" · "); w.Plural("item.times", v.Total); })).Write(ref h);
+                new Muted(Todo.Pages.GBits.Words((ref Html w) => { w.Plural("item.times", v.Total); w.Text(", "); w.T("item.history.last_on"); w.Text(" "); w.ShortDate(newest); })).Write(ref h);
             }
             var item = v.Item.Id;
             var write = canWrite;

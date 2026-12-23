@@ -156,4 +156,17 @@ public class UpcomingTests
         Assert.Contains("Annas private note", annas);
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/upcoming", ben.Token))).StatusCode);
     }
+
+    [Fact]
+    public async Task A_later_day_of_upcoming_never_says_today()
+    {
+        await using var kit = await AppKit.StartAsync();
+        var ben = await kit.AddPersonAsync("ben", "member");
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on, due_time) values ($1, $2, 'Later with a time', current_date + 3, time '17:00')", Guid.CreateVersion7(), ben.Id);
+        var page = await (await kit.Client.SendAsync(kit.Get("/upcoming", ben.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("Later with a time", page);
+        Assert.Contains("17:00", page);
+        Assert.DoesNotContain(">heute<", page);
+        Assert.DoesNotContain(">today<", page);
+    }
 }

@@ -17,8 +17,6 @@ internal static class GBits
     /// <summary>A part written straight into the writer, as a child of a base part (a row's second line, with a moment or a plural in it).</summary>
     public static IComponent Words(PutWords put) => new Inline(put);
 
-    public static IComponent Tip(string id, string key) => Todo.Components.Tip.Alone(id, key);
-
     public static IComponent Post(string action, string labelKey, ButtonKind kind, string? icon, params (string, string)[] fields) =>
         new PostButton(GoogleProvider.ReturnPath, labelKey) { Kind = kind, Mini = false, IconName = icon, Fields = [("do", action), .. fields] };
 
@@ -58,8 +56,8 @@ internal sealed class Connection(GoogleCard card) : IComponent
         else if (card.Status == "none" && !card.FlowWaiting) parts.Add(new Notice("accent", new El(Tag.B, new T("google.none.title")), new Text(" "), new T("google.none.text"), ConnectCluster("google.connect")));
         else if (card.Status == "needs_reconnect") parts.Add(new Notice("warn", new El(Tag.B, new T("google.again.title")), new Text(" "), new T("google.again.text"), ConnectCluster("google.again.go")));
         else if (card.Status == "connected") Connected(parts);
-        parts.Add(Todo.Components.Tip.Alone("conn-tip", "google.conn.hint", new LinkButton("/privacy", "google.privacy", ButtonKind.Quiet)));
-        new Card("google.conn", [.. parts]) { Id = "g-conn" }.Write(ref h);
+        parts.Add(GBits.Cluster(new LinkButton("/privacy", "google.privacy", ButtonKind.Quiet)));
+        new Card("google.conn", [.. parts]) { Id = "g-conn", Action = new InfoTip("conn-tip", "google.conn.hint") }.Write(ref h);
     }
 
     // the connect is a form of its own door (the session's token and the own origin are checked there)
@@ -131,9 +129,8 @@ internal sealed class Lists(GoogleCard card) : IComponent
             if (l.State == "catching_up" && l.Chosen) parts.Add(new Notice("warn", new El(Tag.B, new Say("google.big.title", ("title", l.Title))), new Text(" "), new T("google.big.text")));
             else if (l.State == "gone" && l.Chosen) parts.Add(new Notice("warn", new El(Tag.B, new Say("google.gone.title", ("title", l.Title))), new Text(" "), new T("google.gone.text")));
         }
-        parts.Add(GBits.Tip("lists-tip", "google.lists.hint"));
         parts.Add(GBits.Cluster(GBits.Post("refresh", "google.refresh", ButtonKind.Tonal, Ic.Refresh)));
-        new Card("google.lists", [.. parts]) { Id = "g-lists" }.Write(ref h);
+        new Card("google.lists", [.. parts]) { Id = "g-lists", Action = new InfoTip("lists-tip", "google.lists.hint") }.Write(ref h);
     }
 }
 
@@ -191,7 +188,7 @@ internal sealed class Events(SyncLine[] lines) : IComponent
             var sub = GBits.Words((ref Html w) => { w.T("google.ev." + badge + "_text"); w.Text(" · "); w.Stamp(l.At); });
             list.Add(new Base.Ui.ListRow(new Lead(icon), new T("google.ev." + badge), sub, new Badge("google.ev." + badge + "_badge", kind)));
         }
-        new Card("google.events", new RowList(list), GBits.Tip("events-tip", "google.events.hint")) { Id = "g-log" }.Write(ref h);
+        new Card("google.events", new RowList(list)) { Id = "g-log", Action = new InfoTip("events-tip", "google.events.hint") }.Write(ref h);
     }
 }
 

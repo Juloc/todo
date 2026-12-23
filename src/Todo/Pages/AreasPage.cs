@@ -4,15 +4,13 @@ using Todo.Services;
 
 namespace Todo.Pages;
 
-/// <summary>The areas: the household's (anyone may add or remove one) and the person's own; a short form adds one. Removing an area keeps its items, without an area.</summary>
+/// <summary>The areas: the household's (anyone may add or remove one) and the person's own; a dialog (<see cref="AreaNewPage"/>) adds one. Removing an area keeps its items, without an area.</summary>
 [Page("/settings/areas", "items.read")]
-public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
+public sealed class AreasPage(ListAreas areas) : Page
 {
     private AreaRow[] _areas = [];
     private bool _canWrite;
     private string? _sortKey, _sortDir;
-
-    private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -21,12 +19,6 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
         var a = await c.Run(areas, new Base.Service.None());
         if (!a.Ok) { c.Fail(a.Error!); return; }
         _areas = a.Value;
-    }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        var result = await c.Run(save, new AreaInput(null, form.Get("name"), form.Get("icon") is { Length: > 0 } i ? i : "home", form.Get("whose") != "mine"));
-        return result.Ok ? PageResult.Redirect("/settings/areas", "hint.saved") : PageResult.From(result.Error!);
     }
 
     // the columns that sort (UI-17): the small list is ordered here, from the rows the service gave; the key is checked against this list
@@ -66,15 +58,36 @@ public sealed class AreasPage(ListAreas areas, SaveArea save) : Page
             Sort = new TableSort(sort.Key, sort.Descending, "/settings/areas"),
             Foot = new Say("table.shown", ("n", rows.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))),
         });
-        if (!_canWrite) return;
+        // the form to add is a dialog of its own, opened by the page's main action
+        if (_canWrite) page.Add(new ActionBar(null, null, new LinkButton("/settings/areas/new", "areas.add", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }));
+    }
+}
+
+/// <summary>Adding an area, as a dialog over the list (decision 483).</summary>
+[Page("/settings/areas/new", "areas.write", MaxBody = 4096)]
+public sealed class AreaNewPage(SaveArea save) : Page
+{
+    private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
+
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var result = await c.Run(save, new AreaInput(null, form.Get("name"), form.Get("icon") is { Length: > 0 } i ? i : "home", form.Get("whose") != "mine"));
+        return result.Ok ? PageResult.Redirect("/settings/areas", "hint.saved") : PageResult.From(result.Error!);
+    }
+
+    public override void Define(PageBody page)
+    {
+        const string id = "area-form";
         var icons = new Choice[SaveArea.Icons.Length];
         for (var k = 0; k < icons.Length; k++) icons[k] = new Choice(SaveArea.Icons[k], "icon." + SaveArea.Icons[k], SaveArea.Icons[k]);
-        page.Add(new Card("areas.new", new Form("/settings/areas",
-            new FormControl("name", "areas.name", Form, maxLength: 60).Required().Hints("off"),
-            new FormSelect("icon", "areas.icon", Form, icons, "home"),
-            new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = "area-form" }));
-        // one save per area, in the pill (UI-26)
-        page.Add(new ActionBar(null, null, new Button("areas.add", ButtonKind.Primary) { FormId = "area-form", IconName = Ic.Plus }) { Pill = true, InHeadWide = true });
+        page.Title("areas.new").AddDialog(new DialogCard("areas.new", "/settings/areas",
+            [new Form("/settings/areas/new",
+                new FormControl("name", "areas.name", Form, maxLength: 60).Required().Hints("off"),
+                new FormSelect("icon", "areas.icon", Form, icons, "home"),
+                new FormSegmented("whose", "form.whose", Form, Whose, "household")) { Id = id }],
+            [], [new LinkButton("/settings/areas", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("areas.add", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus }], 's'));
     }
 }
 

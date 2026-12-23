@@ -26,6 +26,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Uploading the Google client file works again (before it ended in an error page after the sign-in check); the upload's send button is the confirmation. Settings, Google Tasks no longer has a drop of its own: it links to the guide, and to remove the client first is how a new file is dropped.
 - The look of the item page's facts, its history line, the people list, the Google page and the planning title is now the base's: the app keeps less CSS of its own (the facts have no icons any more, the history is the base's fold card).
 - Built on base 2.0.1-dev.64: no step asks you to sign in again.
+- Lists: Upcoming has no "Due" column any more (every row stands under its day; a time of day shows), its day heads read "Wed 23 Dec · Today" and each has its "+". In All a row that cannot be ticked is one line like the others. Dates and labels are no longer cut (more labels say "+1"), an empty cell shows "–" everywhere, and "in turn" stands once.
+- One item: a person who has the item and shares it stands once under People; the history says "45 times, last on Tue 15 Dec".
+- Away and Areas: the form to add is a dialog of the main button. In Away, "Take back" is the red icon of a row and dates are no longer cut.
+- Google Tasks settings: each "i" stands beside the heading it explains.
 
 ## 0.7.4 (2026-12-14)
 

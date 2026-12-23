@@ -8,8 +8,8 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// Demnächst (slice C of docs/PLAN-daily-use.md, docs/ARCHITECTURE.md section 7): the week of the first day as a strip, then the next 14 days as day groups ("11. Dez. · Heute · Freitag"), each with its open items (a chore's
-/// next occurrence too) in the rows of Today (<see cref="TodayTable.Columns"/>), and under each of the first seven days the link "Aufgabe hinzufügen" that opens the new-item form with that day set. <c>?day=</c> moves the
+/// Demnächst (slice C of docs/PLAN-daily-use.md, docs/ARCHITECTURE.md section 7): the week of the first day as a strip, then the next 14 days as day groups ("Fr. 11. Dez. · Heute"), each with its open items (a chore's
+/// next occurrence too) in the rows of Today (<see cref="TodayTable.Columns"/>), and in the head of each day shown the "+", "Aufgabe hinzufügen" that opens the new-item form with that day set. <c>?day=</c> moves the
 /// window. One service call (one batch); no script. The menu's badges (Heute, Demnächst, Eingang) come from what the call read.
 /// </summary>
 // PERF-04 (2026-12-23: every row also carries the icons to move and delete, each with its own token): up to 50 rows a day over 14 days at about 1 kB a row, so the page may write 160 kB
@@ -55,17 +55,16 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
         for (var k = 0; k < _view.Days.Length; k++)
         {
             var day = _view.Days[k];
-            var withAdd = _canWrite && k < 7;
-            if (day.Rows.Length == 0 && !withAdd) continue;
+            if (day.Rows.Length == 0 && !(_canWrite && k < 7)) continue;      // the first week stands also when empty; every day shown has its "+"
             // one group a day: the head says the day in words, the "+" at its right opens the new-item form with that day set
             groups.Add(new TableGroup<TodayRow>(Days.Text(day.Day), day.Rows)
             {
                 Head = new DayHeading(day.Day, _view.Today),
-                Actions = withAdd ? (ref Html h) => AddDay.Write(ref h, day.Day) : null,
+                Actions = _canWrite ? (ref Html h) => AddDay.Write(ref h, day.Day) : null,
             });
         }
         IComponent body = groups.Count > 0
-            ? TodayTable.List(groups, TodayTable.Columns(_view.Today, _view.Today, _next, _labels), "up.table", "upcoming", _canWrite, _next, "up.empty.title")
+            ? TodayTable.List(groups, TodayTable.Columns(_view.Today, _view.Today, _next, _labels, TableKind.Upcoming, _view.Days.SelectMany(d => d.Rows).Any(r => r.Item.Time is not null || r.LateDays > 0)), "up.table", "upcoming", _canWrite, _next, "up.empty.title")
             : new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null);
         main.Add(new El(Tag.Div, body).Class("today-groups").Class("up-days").Set(Swap.PartAttr, "up-days"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap").Class("stack"));
@@ -83,21 +82,15 @@ internal sealed class RangeLine(DateOnly start, int span) : IComponent
     }
 }
 
-/// <summary>The head of a day group in the person's language: "11. Dez. · Heute · Freitag" (today and tomorrow named, every other day only with its weekday).</summary>
+/// <summary>The head of a day group in the person's language, one run of text so it never breaks apart: "Wed 23 Dec · Today" (today and tomorrow named).</summary>
 internal sealed class DayHeading(DateOnly day, DateOnly today) : IComponent
 {
-    public static readonly string[] Weekdays = ["up.wd.1", "up.wd.2", "up.wd.3", "up.wd.4", "up.wd.5", "up.wd.6", "up.wd.7"];
-    private static readonly string[] Months = ["fmt.month.1", "fmt.month.2", "fmt.month.3", "fmt.month.4", "fmt.month.5", "fmt.month.6", "fmt.month.7", "fmt.month.8", "fmt.month.9", "fmt.month.10", "fmt.month.11", "fmt.month.12"];
-
     public void Write(ref Html h)
     {
-        h.Open(Tag.Span); h.Class("up-dayh"u8);
-        h.Open(Tag.Time); h.Set(Attr.Of("datetime"), Days.Text(day)); h.T("up.dnum", [("d", day.Day)]); h.Text(" "); h.T(Months[day.Month - 1]); h.Close(Tag.Time);
         h.Open(Tag.Span);
-        if (day == today) { h.Text("· "); h.T("fmt.today"); h.Text(" "); }
-        else if (day == today.AddDays(1)) { h.Text("· "); h.T("fmt.tomorrow"); h.Text(" "); }
-        h.Text("· "); h.T(Weekdays[Recurrence.DayBit(day)]);
-        h.Close(Tag.Span);
+        h.ShortDate(day);
+        if (day == today) { h.Text(" · "); h.T("fmt.today"); }
+        else if (day == today.AddDays(1)) { h.Text(" · "); h.T("fmt.tomorrow"); }
         h.Close(Tag.Span);
     }
 }

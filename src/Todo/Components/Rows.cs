@@ -23,7 +23,7 @@ internal static class PlainText
     }
 }
 
-/// <summary>The task cell of a row: the base's <see cref="TickCell"/>, or, for a row that cannot be ticked, a round mark (<see cref="Lead"/>) with the title as a link (the base's tick cell has no such state yet).</summary>
+/// <summary>The task cell of a row: the base's <see cref="TickCell"/>, or, for a row that cannot be ticked, the same cell with a plain icon (<see cref="Static"/>).</summary>
 internal static class TaskCell
 {
     /// <summary>The ring's tone by priority: 1 red, 2 plain, 3 accent.</summary>
@@ -32,12 +32,33 @@ internal static class TaskCell
     /// <summary>The row's id on the page, <c>item-&lt;id&gt;</c>, where a tick leads back to.</summary>
     public static string Anchor(Guid id) => "item-" + id.ToString("D");
 
-    public static void Static(ref Html h, string icon, string title, string href, bool done, TickPart[] meta)
+    /// <summary>A row that cannot be ticked: the base's tick cell with a plain icon where the ring is, so title, left edge and meta line are those of the other rows. Stopgap until the base's <see cref="TickCell"/> has this state (CODE-07).</summary>
+    public static void Static(ref Html h, string icon, string title, string href, bool done, TickPart[] meta, bool compact = false, string? anchor = null)
     {
-        var words = new List<IComponent> { new El(Tag.A, new Text(title)).Set(Attr.Href, href) };
-        if (done) words.Add(Badge.Ok("today.state.done"));
-        if (meta.Length > 0) words.Add(new Muted(new Text(string.Join(" · ", meta.Select(m => m.Text)))));
-        new El(Tag.Span, new Lead(icon), new El(Tag.Span, [.. words]).Class("stack").Class("s")).Class("line").Write(ref h);
+        h.Open(Tag.Span); h.Class("tick-cell"u8);
+        if (done) h.Class("is-done"u8);
+        if (compact) h.Class("compact"u8);
+        if (anchor is not null) h.Set(Attr.Id, anchor);
+        h.Open(Tag.Span); h.Class("tick-slot"u8); Icon.Write(ref h, icon); h.Close(Tag.Span);
+        h.Open(Tag.A); h.Class("tick-main"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.Span); h.Class("tick-title"u8); if (done) h.Class("done"u8); h.Text(title); h.Close(Tag.Span);
+        if (meta.Length > 0)
+        {
+            h.Open(Tag.Span); h.Class("tick-sub"u8);
+            foreach (var p in meta)
+            {
+                h.Open(Tag.Span);
+                if (p.Kind == TickPartKind.Late) h.Class("late-text"u8);
+                else if (p.Kind == TickPartKind.Accent) h.Class("tm"u8);
+                else if (p.Kind == TickPartKind.Label) { h.Class("badge"u8); h.Class("cat-soft"u8); h.Class(RowLabels.Cat(p.Colour)); }
+                if (p.Icon is { } mark) Icon.Write(ref h, mark);
+                h.Text(p.Text);
+                h.Close(Tag.Span);
+            }
+            h.Close(Tag.Span);
+        }
+        h.Close(Tag.A);
+        h.Close(Tag.Span);
     }
 }
 
@@ -70,15 +91,42 @@ internal static class RowDo
 /// <summary>The columns a wide table shows beside what Today has: how it comes back or how far it is, and its labels (a narrow table folds them away; a phone says them in the meta line).</summary>
 internal static class ItemColumns
 {
-    public static void Repeats(ref Html h, ItemRow i)
+    public static void Repeats(ref Html h, ItemRow i, bool sayTurn = true)
     {
         if (i.Under is { } project) { h.Text(project); if (i.StepOf > 0) { h.Text(" · "); h.T("kind.step_of", [("n", i.StepNo), ("of", i.StepOf)]); } }
-        else ItemCells.Progress(ref h, i);
+        else ItemCells.Progress(ref h, i, sayTurn);
+    }
+
+    /// <summary>The room of the labels column in pixels (<see cref="ColumnWidth.Medium"/> less the cell's padding), and what a badge and the "+n" take in it.</summary>
+    private const double Room = 168, Plus = 36;
+
+    private static double Width(string name) => 18 + 6.5 * name.Length;
+
+    /// <summary>How many of the names stand in the column; the rest is said as "+n". Always at least one (a name too long for the room is shortened inside its badge).</summary>
+    public static int Fitting(IReadOnlyList<string> names)
+    {
+        var used = 0.0;
+        var all = names.Sum(n => Width(n) + 6) - 6;
+        if (all <= Room) return names.Count;
+        var k = 0;
+        while (k < names.Count && used + Width(names[k]) <= Room - Plus) used += Width(names[k++]) + 6;
+        return Math.Max(1, k);
     }
 
     public static void Labels(ref Html h, ItemRow i, RowLabels labels)
     {
-        foreach (var l in labels.For(i.Id)) { h.Gap(); Badge.OfCategory(l.Name, l.Colour).Write(ref h); }
-        if (i.Google) { h.Gap(); Badge.OfText("Google").Write(ref h); }
+        var all = labels.For(i.Id);
+        var names = all.Select(l => l.Name).ToList();
+        if (i.Google) names.Add("Google");
+        if (names.Count == 0) { h.Text("–"); return; }
+        var shown = Fitting(names);
+        var max = (int)((Room - (shown < names.Count ? Plus : 0) - 18) / 6.5);
+        for (var k = 0; k < shown; k++)
+        {
+            var name = names[k].Length > max ? names[k][..(max - 1)] + "…" : names[k];
+            h.Gap();
+            if (k < all.Length) Badge.OfCategory(name, all[k].Colour).Write(ref h); else Badge.OfText(name).Write(ref h);
+        }
+        if (shown < names.Count) { h.Gap(); Badge.OfText("+" + (names.Count - shown).ToString(System.Globalization.CultureInfo.InvariantCulture)).Write(ref h); }
     }
 }

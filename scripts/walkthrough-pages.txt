@@ -14,6 +14,7 @@
 /items/00000000-0000-7000-8000-000000000122/edit
 /items/00000000-0000-7000-8000-000000000123
 /settings/away
+/settings/away/new
 # milestone 3: a checklist, a project (its steps with the arrows), their forms
 /items/00000000-0000-7000-8000-000000000131
 /items/00000000-0000-7000-8000-000000000131/edit
@@ -32,6 +33,7 @@
 /items?q=clean
 /settings
 /settings/areas
+/settings/areas/new
 /base/catalog
 # the base's own pages (1.0 step 6a). Taken by hand, not here: /confirm (it leads on at once while the proof of the sign-in stands), the pages of an invitation (a link is a secret shown once, and a dead link counts against the address, so twelve visits would lock it).
 /account
