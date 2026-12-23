@@ -1,5 +1,5 @@
 // Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, and the chips under it (day, priority, area) show them and set them. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
-// The markup is the plain form of QuickAdd.cs; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
+// The field is the base's marked field; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
 // it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
 // a capture leaves ?added=<id> in the address for the line under the field; a reload must not show it again
 if (new URL(location.href).searchParams.has('added')) {
@@ -10,11 +10,11 @@ if (new URL(location.href).searchParams.has('added')) {
 
 const sheet = document.getElementById('quick-add');
 const data = sheet?.querySelector('.qa-data');
-// F24: the same rules colour the words in the wide add row (the field of `.add-row`); its words come from the sheet's data (both are on the page), so there is one copy of the token rules
-const rowInput = document.querySelector('.add-row input[name="text"]');
-const input = sheet?.querySelector('.qa-input');
+// F24: the same rules mark the words in the wide add row (the field of `.add-row`); its words come from the sheet's data (both are on the page), so there is one copy of the token rules
+const rowInput = document.querySelector('.add-row .mf-input');
+const input = sheet?.querySelector('.mf-input');
 const form = input?.form;
-const chipsEl = sheet?.querySelector('.qa-chips');
+const chipsEl = sheet?.querySelector('.mf-chips');
 function attach(input, chipsEl, wide) {
   let vocab = { a: [], l: [], p: [] };
   try { vocab = { a: [], l: [], p: [], ...JSON.parse(data?.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
@@ -194,37 +194,12 @@ function attach(input, chipsEl, wide) {
     return marks;
   }
 
-  const mirror = document.createElement('div');
-  mirror.className = wide ? 'qa-mirror ar-mirror' : 'qa-mirror';
-  mirror.setAttribute('aria-hidden', 'true');
-  input.before(mirror);
-  if (wide) {
-    // one line: the mirror takes the field's own font and padding, so the words sit exactly under the typed ones
-    const cs = getComputedStyle(input);
-    for (const k of ['font', 'letterSpacing', 'paddingLeft', 'paddingRight']) mirror.style[k] = cs[k];
-    mirror.style.lineHeight = input.clientHeight + 'px';
-    input.parentElement.classList.add('ar-js');
-  } else sheet.classList.add('qa-js');
-
-  const kinds = ['day', 'time', 'prio', 'area', 'repeat', 'person', 'label'];
-  function paint() {
-    const text = input.value, { w, marks } = read(text);
-    const marked = new Array(w.length).fill(false);
-    for (const m of marks) for (let k = 0; k < m.n; k++) marked[m.from + k] = true;
-    // text nodes only, never markup from text (SEC-05)
-    const parts = [];
-    let pos = 0;
-    for (let i = 0; i < w.length; i++) {
-      parts.push(text.slice(pos, w[i].from));
-      if (marked[i]) { const s = document.createElement('span'); s.className = 'tok'; s.textContent = w[i].t; parts.push(s); }
-      else parts.push(w[i].t);
-      pos = w[i].to;
-    }
-    parts.push(text.slice(pos) + ' ');
-    mirror.replaceChildren(...parts);
-    mirror.scrollTop = input.scrollTop;
+  // the base's marked field asks which words to mark (its mirror paints them); the chips follow the same reading
+  input.addEventListener('marks', (e) => {
+    const { w, marks } = read(e.detail.text);
+    for (const m of marks) for (let k = 0; k < m.n; k++) e.detail.marks.push({ from: w[m.from + k].from, length: w[m.from + k].to - w[m.from + k].from });
     if (chipsEl) chips(w, marks);
-  }
+  });
 
   // the line without the words of one kind, then the new words at its end
   function put(kind, add) {
@@ -269,15 +244,13 @@ function attach(input, chipsEl, wide) {
     chipsEl.replaceChildren(...list);
   }
 
-  input.addEventListener('input', paint);
-  input.addEventListener('scroll', () => { mirror.scrollTop = input.scrollTop; });
   if (!wide) {
     // Enter sends (Shift+Enter is a new line); the field is never sent empty
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
     });
   }
-  paint();
+  input.dispatchEvent(new Event('input'));      // the first marks and chips (the field may have painted before this listened)
 }
 if (sheet && input && form && chipsEl) attach(input, chipsEl, false);
 if (sheet && rowInput) attach(rowInput, null, true);

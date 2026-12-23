@@ -39,7 +39,7 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
             }
             if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, false), swapFocus: line.Id.ToString("D"));
             else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, last), swapFocus: line.Id.ToString("D"));
-            h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn line-title"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
             PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
             h.Close(Tag.Li);
         }
@@ -65,7 +65,8 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
         var next = "/items/" + parent.ToString("D");
         if (form.Get("next") is { Length: > 0 } n) next = n;
         Guid.TryParse(form.Get("line"), out var line);
-        switch (form.Get("do"))
+        var act = form.Get("do") is { Length: > 0 } posted ? posted : c.Query("do");      // the icon of a step's row says it in the address
+        switch (act)
         {
             case "add":
             {
@@ -75,7 +76,7 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
             }
             case "tick" or "untick":
             {
-                var result = await c.Run(tick, new TickLineInput(line, form.Get("do") == "tick"));
+                var result = await c.Run(tick, new TickLineInput(line, act == "tick"));
                 return result.Ok ? PageResult.Redirect(Back.To(next, line)) : PageResult.From(result.Error!);
             }
             case "delete":
@@ -89,7 +90,7 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
             }
             case "up" or "down":
             {
-                var result = await c.Run(move, new MoveStepInput(line, form.Get("do") == "up" ? -1 : 1));
+                var result = await c.Run(move, new MoveStepInput(line, act == "up" ? -1 : 1));
                 return result.Ok ? PageResult.Redirect(Back.To(next, line)) : PageResult.From(result.Error!);
             }
             default:
@@ -103,16 +104,14 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
 /// </summary>
 internal sealed class CaptureBar(FormState state, string next) : IComponent
 {
-    // a wide screen: the add row at the top of the list (v3 ".addrow": a plus, the hint text, "Enter" at the right); a phone has the AddBar above the pill instead (app.css hides this one there)
+    // a wide screen: the add row at the top of the list, the base's marked field (QuickAdd.js marks the words it reads); a phone has the sheet from the top bar instead (app.css hides this one there)
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("add-row"u8);
-        Icon.Write(ref h, Ic.Plus);
         new Form("/capture",
-            new FormControl("text", "capture.label", state, maxLength: 400).LabelHidden("capture.placeholder").Hints("off"),
+            new MarkedField("text", "capture.label", state) { Id = "capture-text", PlaceholderKey = "capture.placeholder", MaxLength = 400, Required = true },
             new HiddenField("next", next),
-            new Button("capture.add", ButtonKind.Primary)) { Id = "capture-form", Layout = "line" }.Write(ref h);
-        h.Open(Tag.Span); h.Class("hint"u8); h.T("capture.enter"); h.Close(Tag.Span);
+            new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true }) { Id = "capture-form", Layout = "line" }.Write(ref h);
         new InfoTip("capture-tip", "capture.hint").Write(ref h);
         h.Close(Tag.Div);
     }

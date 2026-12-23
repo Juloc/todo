@@ -38,26 +38,12 @@ internal sealed class QuickAdd(string next, CaptureWords words) : IComponent
                 p = words.People.Select(x => x.Name),
             }));
             h.AttrT(TToday, "qa.today"); h.AttrT(TTomorrow, "qa.tomorrow"); h.AttrT(TDay, "qa.day"); h.AttrT(TPrio, "qa.priority"); h.AttrT(TArea, "qa.area");
-            new Form("/capture", new QuickField(), new HiddenField("next", next), new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true }) { Id = "quick-form", Layout = "" }.Write(ref h);
-            h.Open(Tag.Div); h.Class("qa-chips"u8); h.Close(Tag.Div);
+            // the base's marked field (two lines and more; one line makes one item, several lines, one per item, open the preview of /capture) with the chip row QuickAdd.js fills
+            new Form("/capture", new MarkedField("text", "capture.label") { Id = "qa-text", Rows = 3, PlaceholderKey = "qa.placeholder", MaxLength = 4000, Required = true, Chips = true }, new HiddenField("next", next), new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus }) { Id = "quick-form" }.Write(ref h);
             // the icons of the chips, for the script to copy (the sprite is the base's, an icon is written by Icon.Write only)
             h.Open(Tag.Div); h.Class("qa-icons"u8); h.Set(Attr.Hidden, "");
             foreach (var name in new[] { Ic.Clock, Ic.Star, "home" }) { h.Open(Tag.Span); h.Set(IconName, name); Icon.Write(ref h, name); h.Close(Tag.Span); }
             h.Close(Tag.Div);
-            h.Close(Tag.Div);
-        }
-    }
-
-    /// <summary>The field: a textarea of two lines (one line makes one item; several lines, one per item, open the preview of <c>/capture</c>) (an own id, so it does not clash with the wide add row's field), the label for screen readers.</summary>
-    private sealed class QuickField : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Div); h.Class("qa-field"u8);
-            h.Open(Tag.Label); h.Class("sr-only"u8); h.Set(Attr.For, "qa-text"); h.T("capture.label"); h.Close(Tag.Label);
-            h.Open(Tag.Textarea); h.Class("qa-input"u8); h.Set(Attr.Id, "qa-text"); h.Set(Attr.NameOf, "text"); h.Set(Attr.Rows, "2"); h.Set(Attr.Maxlength, "4000"); h.Flag(Attr.Required);
-            h.AttrT(Attr.Placeholder, "qa.placeholder"); h.Set(Attr.Autocomplete, "off");
-            h.Close(Tag.Textarea);
             h.Close(Tag.Div);
         }
     }

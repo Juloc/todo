@@ -159,16 +159,17 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
     {
         var fields = new List<IComponent> { new HiddenField("do", "link"), new HiddenField("list", list.Id.ToString("D")), new El(Tag.P, new Text(list.Title)) };
         if (_own.Length > 0) fields.Add(new FormSegmented("mode", "google.link.area", Form, [new("new", "google.link.new"), new("mine", "google.link.mine")], "new"));
-        fields.Add(new El(Tag.Div, new FormControl("new_name", "google.link.name", Form, maxLength: 60, start: list.Title)).Class("when-new"));
+        var newName = new FormControl("new_name", "google.link.name", Form, maxLength: 60, start: list.Title);
+        fields.Add(_own.Length > 0 ? new ShownWhen(Form, "mode", ["new"], newName) : newName);
         if (_own.Length > 0)
         {
             var choices = new Choice[_own.Length];
             for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_own[k].Id.ToString("D"), "", Text: _own[k].Name);
-            fields.Add(new El(Tag.Div, new FormSelect("area", "google.link.which", Form, choices, choices[0].Value)).Class("when-mine"));
+            fields.Add(new ShownWhen(Form, "mode", ["mine"], new FormSelect("area", "google.link.which", Form, choices, choices[0].Value)));
         }
         fields.Add(Tip.Alone("link-tip", "google.link.hint"));
         fields.Add(new El(Tag.Div, new Button("google.link.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton(Path, "common.cancel", ButtonKind.Quiet)).Class("cluster"));
-        return new Card("google.link.title", new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack link-form" }) { Id = "g-link" };
+        return new Card("google.link.title", new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack" }) { Id = "g-link" };
     }
 
     private IComponent AdminCard()

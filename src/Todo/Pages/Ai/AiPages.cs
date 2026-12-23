@@ -93,15 +93,15 @@ public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveIte
             new FormControl("title", "form.title", Form, maxLength: 200, start: p.Title).Required().Hints("off"),
             new FormSegmented("whose", "form.whose", Form, Whose, household ? "household" : "mine"),
             new FormSelect("area", "form.area", Form, AiBits.AreaChoices(areas), p.AreaId?.ToString("D") ?? ""),
-            new El(Tag.Div, new FormSegmented("comes", "form.comes", Form, Comes, p.Comes)).Class("comes-choice"),
-            new El(Tag.Div,
+            new FormSegmented("comes", "form.comes", Form, Comes, p.Comes),
+            new ShownWhen(Form, "comes", ["once"], new El(Tag.Div,
                 new FormControl("n", "form.n", Form, ControlKind.Number, start: AiBits.Num(p.N)).Range("1", "365"),
-                new El(Tag.Div, new FormSelect("unit", "form.unit", Form, Units, p.Unit)).Class("when-unit")).Class("form-row").Class("when-rule"),
-            new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field").Class("when-weekdays"),
-            new El(Tag.Div, new FormControl("due", "form.due", Form, ControlKind.Date, start: p.DueOn is { } due ? Days.Text(due) : "")).Class("when-once"),
+                new ShownWhen(Form, "comes", ["weekdays"], new FormSelect("unit", "form.unit", Form, Units, p.Unit)) { Not = true }).Class("form-row")) { Not = true },
+            new ShownWhen(Form, "comes", ["weekdays"], new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field")),
+            new ShownWhen(Form, "comes", ["once"], new FormControl("due", "form.due", Form, ControlKind.Date, start: p.DueOn is { } due ? Days.Text(due) : "")),
             new FormControl("minutes", "form.minutes", Form, ControlKind.Number, start: p.Minutes is { } m ? AiBits.Num(m) : "").Range("1", "600"),
             new HiddenField("step", "take"),
-            new El(Tag.Div, new LinkButton("/", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tai.take", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster")) { Id = "ai-item-form", Layout = "stack item-form" }));
+            new El(Tag.Div, new LinkButton("/", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tai.take", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster")) { Id = "ai-item-form", Layout = "stack" }));
     }
 }
 
