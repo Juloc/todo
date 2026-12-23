@@ -12,10 +12,10 @@ internal static class TodayTable
         var tags = labels ?? RowLabels.None;
         return
         [
-            new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true, KeepWide = true },
-            new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true, Width = ColumnWidth.Narrow },
-            new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
-            new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true, Width = ColumnWidth.Narrow },
+            new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true },
+            new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true },
+            new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true },
+            new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true },
             new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L },
             new("items.col.repeats", static (ref Html h, TodayRow r) => ItemColumns.Repeats(ref h, r.Item)) { PhoneHide = true, From = ColumnFrom.Xl },
         ];

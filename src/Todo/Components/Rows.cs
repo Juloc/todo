@@ -37,7 +37,7 @@ internal static class TaskCell
         var words = new List<IComponent> { new El(Tag.A, new Text(title)).Set(Attr.Href, href) };
         if (done) words.Add(Badge.Ok("today.state.done"));
         if (meta.Length > 0) words.Add(new Muted(new Text(string.Join(" · ", meta.Select(m => m.Text)))));
-        new El(Tag.Span, new Lead(icon), new El(Tag.Span, [.. words]).Class("stack").Class("s")).Class("cluster").Write(ref h);
+        new El(Tag.Span, new Lead(icon), new El(Tag.Span, [.. words]).Class("stack").Class("s")).Class("line").Write(ref h);
     }
 }
 

@@ -145,8 +145,8 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             Column<Step>[] columns =
             [
                 new("lines.col.step", (ref Html h, Step r) => Title(ref h, r, write, back, open, last)) { Wrap = true, KeepWide = true },
-                new("lines.col.size", static (ref Html h, Step r) => { if (r.Line.Minutes is { } m) h.T("lines.min", [("n", m)]); else h.Text("–"); }) { Width = ColumnWidth.Small, From = ColumnFrom.M },
-                new("lines.col.when", static (ref Html h, Step r) => { if (r.Line.State == "done" && r.Line.DoneOn is { } on) { h.T("lines.done_on"); h.Text(" "); h.ShortDate(on); } else h.Text("–"); }) { Width = ColumnWidth.Narrow, From = ColumnFrom.M },
+                new("lines.col.size", static (ref Html h, Step r) => { if (r.Line.Minutes is { } m) h.T("lines.min", [("n", m)]); else h.Text("–"); }) { Width = ColumnWidth.Small, From = ColumnFrom.M, PhoneText = static r => r.Line.Minutes is null ? "" : null },
+                new("lines.col.when", static (ref Html h, Step r) => { if (r.Line.State == "done" && r.Line.DoneOn is { } on) { h.T("lines.done_on"); h.Text(" "); h.ShortDate(on); } else h.Text("–"); }) { Width = ColumnWidth.Narrow, From = ColumnFrom.M, PhoneText = static r => r.Line.State == "done" && r.Line.DoneOn is not null ? null : "" },
                 new("items.col.state", static (ref Html h, Step r) =>
                 {
                     if (r.Line.State == "done") StateTag.Write(ref h, "ok", "today.state.done", icon: Ic.CheckCircle);

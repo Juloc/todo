@@ -39,10 +39,10 @@ public sealed class ItemsPage(ListItems list, ListAreas areas, ReadRowExtras rea
         var from = "?from=" + Uri.EscapeDataString(next);      // a row opens the item's own page; the way back leads to this list with its filters
         return
         [
-            new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true, KeepWide = true },
-            new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due", Width = ColumnWidth.Narrow },
-            new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area", Width = ColumnWidth.Narrow, Priority = ColumnPriority.Medium },
-            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who", Width = ColumnWidth.Narrow },
+            new("items.col.title", (ref Html h, ItemRow r) => Title(ref h, r, today, canWrite, next, from, labels)) { SortKey = "title", Wrap = true },
+            new("items.col.due", (ref Html h, ItemRow r) => Due(ref h, r, today)) { PhoneHide = true, SortKey = "due" },
+            new("items.col.area", static (ref Html h, ItemRow r) => { if (r.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, SortKey = "area" },
+            new("items.col.whose", static (ref Html h, ItemRow r) => ItemCells.Who(ref h, r)) { PhoneHide = true, SortKey = "who" },
             new("item.f.labels", (ref Html h, ItemRow r) => ItemColumns.Labels(ref h, r, labels)) { PhoneHide = true, From = ColumnFrom.L },
             new("items.col.repeats", static (ref Html h, ItemRow r) => ItemColumns.Repeats(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl },
         ];
