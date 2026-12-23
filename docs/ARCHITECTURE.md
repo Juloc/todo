@@ -295,7 +295,7 @@ A door of its own (SEC-07), `PlanDoor`, under `/api/v1`. Calendar is an app conn
 ## 12. The widget "Due today" (milestone 3; SHELL-04)
 
 - A `Widget` part at `/widgets/today` (`Pages/TodayWidget.cs`), declared in `BaseAppOptions.Widgets` (id `today`, sizes 1x1, 2x1, 2x2, permission `items.read`), so `/api/about` lists it (no permission in it) and a hub desk frames it.
-- One service call, the page's own `ReadToday`: the person's open rows of today (late first), so what the person may not see (Logic `Visible`) and what is another person's turn never appears. Small (2x2 cells, preset `1x1`): the number and the next one; medium (4x2, `2x1`): three rows with a tick; large (4x4, `2x2`): six rows and how many are late. The desk asks for cells (`?size=4x2`), and so does the way back after a tick. Nothing to do shows "0, nothing due today".
+- One service call, the page's own `ReadToday`: the person's open rows of today (late first), so what the person may not see (Logic `Visible`) and what is another person's turn never appears. Small (2x2 cells, preset `1x1`): the number and the next one; medium (4x2, `2x1`): three rows with a tick; large (4x4, `2x2`): six rows and how many are late. The desk asks for the word and the cells (`?size=2x1&cells=4x2`), and so does the way back after a tick. Nothing to do shows "0, nothing due today".
 - A tick is the page's own post to `/items/<id>/done` with a fresh completion id and `next` leading back to the widget, so it settles exactly like a tick on Today and needs no script. A person without `items.write` sees the rows without a tick.
 
 ## 13. The AI (milestone 5; AI-01, scope rule 5)

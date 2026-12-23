@@ -1,15 +1,18 @@
 using System.Net;
 using System.Text.Json;
+using Base.Ui;
 
 namespace Todo.Tests;
 
 /// <summary>The widget "Due today" (SHELL-04): told in /api/about without its permission, shows only what the person sees (the one visibility condition), per size, and its tick settles like a tick on Today.</summary>
 public class WidgetTests
 {
-    /// <summary>The tile as the desk's frame asks for it: <paramref name="size"/> in cells (decision 900), small 2x2, medium 4x2, large 4x4.</summary>
+    private static string Ask(string size) { var (w, h) = WidgetSize.Cells(size); return WidgetSize.Query(w, h); }
+
+    /// <summary>The tile as the desk's frame asks for it: the word <paramref name="size"/> and its cells (decisions 900 and 968).</summary>
     private static async Task<string> WidgetAsync(AppKit kit, string token, string size)
     {
-        var request = kit.Get("/widgets/today?size=" + size, token);
+        var request = kit.Get("/widgets/today" + Ask(size), token);
         request.Headers.Add("Accept", "text/html");
         var response = await kit.Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -36,7 +39,7 @@ public class WidgetTests
         var anna = await kit.AddPersonAsync("anna", "admin");
         for (var n = 0; n < 8; n++)
             await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, $2, current_date - $3)", Guid.NewGuid(), "Chore " + n, n < 2 ? 2 : 0);
-        var large = await WidgetAsync(kit, anna.Token, "4x4");
+        var large = await WidgetAsync(kit, anna.Token, WidgetSize.Large);
         Assert.Contains("2 weitere", large);
         Assert.Contains("2 überfällig", large);
     }
@@ -51,27 +54,27 @@ public class WidgetTests
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, 'Water the plants', current_date), ($2, $3, 'Secret of Ben', current_date), ($4, null, 'Sweep one', current_date - 2), ($5, null, 'Sweep two', current_date), ($6, null, 'Sweep three', current_date), ($7, null, 'Sweep four', current_date)",
             mine, Guid.NewGuid(), ben.Id, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
-        var small = await WidgetAsync(kit, anna.Token, "2x2");
+        var small = await WidgetAsync(kit, anna.Token, WidgetSize.Small);
         Assert.Contains("wg-s-1x1", small);
         Assert.DoesNotContain("Secret of Ben", small);
         Assert.Contains("<b>5</b>", small);                                                      // five due for Anna, not Ben's private one
-        var wide = await WidgetAsync(kit, anna.Token, "4x2");
+        var wide = await WidgetAsync(kit, anna.Token, WidgetSize.Wide);
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(wide, "class=\"tick-row[ \"]").Count);
-        var large = await WidgetAsync(kit, anna.Token, "4x4");
+        var large = await WidgetAsync(kit, anna.Token, WidgetSize.Large);
         Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(large, "class=\"tick-row[ \"]").Count);
         Assert.Contains("1 überfällig", large);
         Assert.Contains("/items/" + mine.ToString("D") + "/done", large);
-        Assert.Contains("Secret of Ben", await WidgetAsync(kit, ben.Token, "4x4"));
+        Assert.Contains("Secret of Ben", await WidgetAsync(kit, ben.Token, WidgetSize.Large));
 
         // the tick leads back to the same tile: the address in the form draws the size it was pressed in
         Assert.Contains("wg-s-2x1", wide);
-        Assert.Contains("/widgets/today?size=4x2", wide);
+        Assert.Contains("/widgets/today" + Ask(WidgetSize.Wide), WebUtility.HtmlDecode(wide));
         Assert.Contains("wg-s-2x2", large);
-        Assert.Contains("/widgets/today?size=4x4", large);
+        Assert.Contains("/widgets/today" + Ask(WidgetSize.Large), WebUtility.HtmlDecode(large));
 
-        var done = await kit.PostAsync("/items/" + mine.ToString("D") + "/done", anna.Token, ("cid", Guid.NewGuid().ToString("D")), ("next", "/widgets/today?size=4x2"));
+        var done = await kit.PostAsync("/items/" + mine.ToString("D") + "/done", anna.Token, ("cid", Guid.NewGuid().ToString("D")), ("next", "/widgets/today" + Ask(WidgetSize.Wide)));
         Assert.Equal(HttpStatusCode.SeeOther, done.StatusCode);
-        Assert.StartsWith("/widgets/today?size=4x2", done.Headers.Location!.OriginalString);
+        Assert.StartsWith("/widgets/today" + Ask(WidgetSize.Wide), done.Headers.Location!.OriginalString);
         Assert.Equal(1, Convert.ToInt32(await kit.SqlAsync("select count(*) from completion where item_id = $1 and done_by = $2", mine, anna.Id)));
     }
 }

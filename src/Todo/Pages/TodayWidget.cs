@@ -32,9 +32,9 @@ public sealed class TodayWidget(ReadToday read) : Widget
     protected override IComponent Content(string size)
     {
         var open = _view.Rows.Where(r => r.Done is null).ToArray();
-        // the way back after a tick asks in cells (decision 900): read as cells, the preset words 2x1 and 2x2 are the small tile
+        // the way back after a tick asks as the desk's frame does (decision 968), so the tile keeps its size
         var (w, h) = WidgetSize.Cells(size);
-        return new Tile(open, size, _canWrite, $"{Address}?size={w}x{h}");
+        return new Tile(open, size, _canWrite, Address + WidgetSize.Query(w, h));
     }
 
     private sealed class Tile(TodayRow[] open, string size, bool canWrite, string next) : IComponent
