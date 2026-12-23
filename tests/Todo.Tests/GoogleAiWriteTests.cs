@@ -289,6 +289,15 @@ public class GoogleAiWriteTests
         await w.LinkAsync(w.Ben, "Errands", area);
         Assert.Equal(false, await On());
         await SetAsync(true);
+
+        // "Unlink" on the page: the toast's Undo links the same list to the same area again, with the switch as it stood
+        var unlinked = await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "unlink"), ("list", list.ToString()));
+        Assert.Equal(false, await On());
+        var undo = $"/settings/google?do=relink&list={list:D}&area={area:D}&ai=1";
+        Assert.Contains(undo, Uri.UnescapeDataString(string.Join(";", unlinked.Headers.GetValues("Set-Cookie"))));
+        Assert.Equal(HttpStatusCode.SeeOther, (await w.Kit.PostAsync(undo, w.Ben.Token)).StatusCode);
+        Assert.Equal(true, await On());
+        Assert.Equal(area, await w.Kit.SqlAsync("select area_id from google_list where id = $1 and chosen", list));
         Assert.True((await w.RunAsync(w.Ben.Token, w.Svc<DeleteArea>(), area)).Ok);
         Assert.Equal(false, await On());
 

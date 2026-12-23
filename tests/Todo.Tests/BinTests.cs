@@ -38,6 +38,26 @@ public class BinTests
     }
 
     [Fact]
+    public async Task A_deleted_line_of_a_checklist_leaves_the_page_and_comes_back_with_the_undo()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        Guid list = Guid.CreateVersion7(), line = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, title, holds) values ($1, 'Holiday bag', 'checklist')", list);
+        await kit.SqlAsync("insert into item (id, parent_id, title, state) values ($1, $2, 'Sun cream', 'done'), ($3, $2, 'Towels', 'open')", line, list, Guid.CreateVersion7());
+
+        var deleted = await kit.PostAsync($"/items/{list}/lines", anna.Token, ("do", "delete"), ("line", line.ToString()), ("next", $"/items/{list}"));
+        Assert.Contains($"/items/restore?id={line}", Uri.UnescapeDataString(string.Join(";", deleted.Headers.GetValues("Set-Cookie"))));
+        var without = await PageAsync(kit, $"/items/{list}", anna.Token);
+        Assert.DoesNotContain("Sun cream", without);
+        Assert.Contains("Towels", without);
+
+        await kit.PostAsync($"/items/restore?id={line}", anna.Token, ("next", $"/items/{list}"));
+        Assert.Contains("Sun cream", await PageAsync(kit, $"/items/{list}", anna.Token));
+        Assert.Equal("done", await kit.SqlAsync("select state from item where id = $1", line));        // its tick is kept
+    }
+
+    [Fact]
     public async Task The_toast_of_a_bulk_delete_counts_and_one_item_says_it_plainly()
     {
         await using var kit = await AppKit.StartAsync(background: false);

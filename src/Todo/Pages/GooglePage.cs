@@ -80,7 +80,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        switch (form.Get("do"))
+        switch (form.Get("do") is { Length: > 0 } posted ? posted : c.Query("do"))          // the toast's Undo says it in the address
         {
             case "finish":
             {
@@ -114,8 +114,21 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             case "unlink":
             {
                 if (!Guid.TryParse(form.Get("list"), out var list)) return Failed(Error.NotFound());
+                var card = await c.Run(read, new None());
+                var was = card.Ok ? Array.Find(card.Value.Lists, l => l.Id == list) : null;
                 var r = await c.Run(unlink, list);
-                return r.Ok ? Back("hint.google_unlinked") : Failed(r.Error!);
+                if (!r.Ok) return Failed(r.Error!);
+                // Undo: the same list to the same area again (the pairs an unlink kept come back, so nothing comes in twice), with the switch for the AI as it stood
+                return was?.AreaId is { } area
+                    ? PageResult.Redirect(Path, "hint.google_unlinked", null, new HintAction(Path + "?do=relink&list=" + list.ToString("D") + "&area=" + area.ToString("D") + (was.AiMayWrite ? "&ai=1" : ""), "common.undo", Post: true))
+                    : Back("hint.google_unlinked");
+            }
+            case "relink":
+            {
+                if (c.QueryGuid("list") is not { } list || c.QueryGuid("area") is not { } area) return Failed(Error.NotFound());
+                var r = await c.Run(link, new LinkInput(list, area));
+                if (r.Ok && c.Query("ai") == "1") await c.Run(aiWrite, new AiWriteInput(list, true));
+                return r.Ok ? Back("hint.google_linked") : Failed(r.Error!);
             }
             case "ai_write":
             {
