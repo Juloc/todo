@@ -82,7 +82,7 @@ public sealed class ApplyFill : Service<ApplyFillInput, None>
 /// start), "drop" (the item is archived, not deleted: its state is "dropped" and "restore" brings it back, the card keeps the line for that), "restore". The entry must be the caller's own.
 /// </summary>
 [Tool]
-public sealed class ActOnWeekCard(Zones zones, TimeProvider time) : Service<WeekActInput, None>
+public sealed class ActOnWeekCard(Zones zones, TimeProvider time) : ToolWrite<WeekActInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -93,7 +93,7 @@ public sealed class ActOnWeekCard(Zones zones, TimeProvider time) : Service<Week
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<WeekActInput> c)
+    protected override async ValueTask<Result<None>> Write(Call<WeekActInput> c)
     {
         var found = await c.Tx.QueryAsync($"""
             select e.item_id, e.state, i.rule_kind is not null, i.state from ai_week_entry e join item i on i.id = e.item_id

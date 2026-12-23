@@ -67,8 +67,7 @@ public class ToolWriteTests
         var names = main.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).ToHashSet();
         foreach (var name in new[] { "read_today", "list_items", "read_item", "list_areas", "add_item", "capture_item", "update_item", "complete", "move_items" }) Assert.Contains(name, names);
         Assert.DoesNotContain("complete_items", names);                     // found by search, not listed
-        var all = await ToolTests.RpcAsync(kit, token, "tools/list", new { all = true });
-        var tools = all.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+        var tools = await ToolTests.AllAsync(kit, token);
         foreach (var name in Tools.Concat(["undo_update_item", "undo_add_item", "remove_completion", "restore_completion", "restore_items", "save_reminder_choice", "save_ai_choice", "sync_google_now", "refresh_google_lists", "restore_sync_removal"]))
         {
             Assert.Contains(name, tools.Keys);

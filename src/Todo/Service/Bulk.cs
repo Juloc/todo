@@ -39,13 +39,13 @@ public static class ItemDay
 
 /// <summary>Ticks the chosen items off for today (the page's bar of the list, "Done"). An item done today already, and a line of a checklist, is left alone.</summary>
 [Tool]
-public sealed class CompleteItems(Zones zones, TimeProvider time) : Service<BulkInput, BulkResult>
+public sealed class CompleteItems(Zones zones, TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
-    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
     {
         var today = Days.Today(zones, c.Caller, time);
         var zone = zones.For(c.Caller);
@@ -63,7 +63,7 @@ public sealed class CompleteItems(Zones zones, TimeProvider time) : Service<Bulk
 
 /// <summary>Moves the chosen items to a day: a task's due day, a chore's first day (the same as the weekly card's "later"). A private item only its owner or a person it is shared with moves, as for a change of the item. A task's "not before" day never stays after its new due day (the form's rule, docs/DECISIONS.md, 2026-12-05).</summary>
 [Tool(Main = true)]
-public sealed class MoveItems(Zones zones, TimeProvider time) : Service<BulkInput, BulkResult>
+public sealed class MoveItems(Zones zones, TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -75,7 +75,7 @@ public sealed class MoveItems(Zones zones, TimeProvider time) : Service<BulkInpu
         return v.Error;
     }
 
-    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
     {
         var day = c.In.Day!.Value;
         var today = Days.Today(zones, c.Caller, time);
@@ -87,39 +87,41 @@ public sealed class MoveItems(Zones zones, TimeProvider time) : Service<BulkInpu
 
 /// <summary>Puts the chosen items into an area (or into none). A private item that is only shared with the person is skipped (only its owner files it, as in the item's form). The area must be one the person may use, and an item of the household only sits in a household area, as in the item's form.</summary>
 [Tool]
-public sealed class SetAreaOfItems : Service<BulkInput, BulkResult>
+public sealed class SetAreaOfItems : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
-    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    protected override ValueTask<Result<BulkResult>> Write(Call<BulkInput> c) => SetAsync(c.Tx, c.UserId, c.In.Ids.Distinct().ToArray(), c.In.Target, c.Ct);
+
+    /// <summary>The one move of items into an area (null: out of any), also for <see cref="Todo.Google.TakeOutOfGoogle"/>.</summary>
+    internal static async ValueTask<Result<BulkResult>> SetAsync(SqlTx tx, Guid user, Guid[] ids, Guid? target, CancellationToken ct)
     {
-        var ids = c.In.Ids.Distinct().ToArray();
-        if (c.In.Target is { } area)
+        if (target is { } area)
         {
-            var ok = await c.Tx.QueryAsync($"select a.owner_id is null from area a where {Visible.Area} and a.id = $2", r => r.GetBoolean(0), c.Ct, c.UserId, area);
+            var ok = await tx.QueryAsync($"select a.owner_id is null from area a where {Visible.Area} and a.id = $2", r => r.GetBoolean(0), ct, user, area);
             if (ok.Count == 0) return new Error(ErrorKind.Invalid, "invalid", "The area is not one this person may use.", new Dictionary<string, string> { ["area"] = Validator.NotValid });
-            var n = await c.Tx.ExecAsync($"""
+            var n = await tx.ExecAsync($"""
                 update item i set area_id = $3, version = i.version + 1, updated_at = now()
                 where {Visible.Item} and i.parent_id is null and i.id = any($2) and {Visible.ItemMayChangeArea} and (i.owner_id is not null or $4)
-                """, c.Ct, c.UserId, ids, area, ok[0]);
+                """, ct, user, ids, area, ok[0]);
             return new BulkResult(n, ids.Length - n);
         }
-        var cleared = await c.Tx.ExecAsync($"update item i set area_id = null, version = i.version + 1, updated_at = now() where {Visible.Item} and i.parent_id is null and i.id = any($2) and {Visible.ItemMayChangeArea}", c.Ct, c.UserId, ids);
+        var cleared = await tx.ExecAsync($"update item i set area_id = null, version = i.version + 1, updated_at = now() where {Visible.Item} and i.parent_id is null and i.id = any($2) and {Visible.ItemMayChangeArea}", ct, user, ids);
         return new BulkResult(cleared, ids.Length - cleared);
     }
 }
 
 /// <summary>Gives the chosen items to a person (or to nobody in particular). The person is checked as in the item's form (a person of the household; for a private item its owner or a person it is shared with); an item that cannot be given to them is skipped.</summary>
 [Tool]
-public sealed class AssignItems : Service<BulkInput, BulkResult>
+public sealed class AssignItems : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
-    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
     {
         int changed = 0, skipped = 0;
         foreach (var id in c.In.Ids.Distinct())
@@ -135,13 +137,13 @@ public sealed class AssignItems : Service<BulkInput, BulkResult>
 
 /// <summary>Moves the chosen items to the bin (no question; the toast offers Undo, decision 484). A household item any adult may delete; a private item only its owner, so one that is only shared with the person is skipped, like <see cref="DeleteItem"/>.</summary>
 [Tool]
-public sealed class DeleteItems(TimeProvider time) : Service<BulkInput, BulkResult>
+public sealed class DeleteItems(TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
-    protected override async ValueTask<Result<BulkResult>> Run(Call<BulkInput> c)
+    protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
     {
         var ids = c.In.Ids.Distinct().ToArray();
         var at = Items.Moment(time);

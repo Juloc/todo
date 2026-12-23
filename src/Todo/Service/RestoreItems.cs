@@ -6,7 +6,7 @@ namespace Todo.Services;
 
 /// <summary>Takes items out of the bin (the undo of a delete): by id, or all that a bulk delete put in at one moment. Only the person's own sight and right, only within 30 days.</summary>
 [Tool]
-public sealed class RestoreItems(TimeProvider time) : Service<RestoreInput, int>
+public sealed class RestoreItems(TimeProvider time) : ToolWrite<RestoreInput, int>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -18,7 +18,7 @@ public sealed class RestoreItems(TimeProvider time) : Service<RestoreInput, int>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<int>> Run(Call<RestoreInput> c)
+    protected override async ValueTask<Result<int>> Write(Call<RestoreInput> c)
     {
         var n = await Items.UnbinAsync(c.Tx, c.UserId, c.In.Ids, c.In.At, time.GetUtcNow(), c.Ct);
         return n == 0 ? Error.NotFound() : n;

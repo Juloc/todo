@@ -47,7 +47,7 @@ internal static class CaptureMake
 /// <c>!1</c> to <c>!3</c> (the priority), a size, and a day word, a time of day and a repeat (a repeat makes a chore); the rest is the title. Without <c>@</c> the item is private to the writer, as an item an agent makes. Returns the new item's id.
 /// </summary>
 [Tool(Main = true)]
-public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<CaptureInput, Guid>
+public sealed class CaptureItem(Zones zones, TimeProvider time) : ToolWrite<CaptureInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
 
@@ -58,7 +58,7 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : Service<Captur
         return v.Error;
     }
 
-    protected override async ValueTask<Result<Guid>> Run(Call<CaptureInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<CaptureInput> c)
     {
         var words = await CaptureMake.WordsAsync(c.Tx, c.UserId, c.Ct);
         var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), words.Areas, words.People, words.Labels);

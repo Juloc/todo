@@ -24,6 +24,21 @@ public class ToolTests
         return made.Token;
     }
 
+    /// <summary>Every tool the person may use, by name: all pages of the list.</summary>
+    internal static async Task<Dictionary<string, JsonElement>> AllAsync(AppKit kit, string token)
+    {
+        var tools = new Dictionary<string, JsonElement>();
+        string? cursor = null;
+        do
+        {
+            var page = (await RpcAsync(kit, token, "tools/list", cursor is null ? new { all = true } : new { all = true, cursor })).GetProperty("result");
+            foreach (var t in page.GetProperty("tools").EnumerateArray()) tools.Add(t.GetProperty("name").GetString()!, t);
+            cursor = page.TryGetProperty("nextCursor", out var next) ? next.GetString() : null;
+        }
+        while (cursor is not null);
+        return tools;
+    }
+
     internal static async Task<JsonElement> RpcAsync(AppKit kit, string token, string method, object? parameters = null)
     {
         var body = JsonSerializer.Serialize(new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = method, ["params"] = parameters });
@@ -40,8 +55,7 @@ public class ToolTests
         await using var kit = await AppKit.StartAsync();
         var anna = await kit.AddPersonAsync("anna", "member");
         var token = await TokenAsync(kit, anna.Id);
-        var list = await RpcAsync(kit, token, "tools/list", new { all = true });
-        var tools = list.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+        var tools = await AllAsync(kit, token);
         foreach (var name in new[] { "add_item", "complete", "list_areas", "list_away", "list_items", "list_people", "read_item", "read_today", "read_inbox", "read_upcoming", "list_labels", "read_rotations", "list_bin", "read_week_card", "read_settings" }) Assert.Contains(name, tools.Keys);       // the base adds tools of its own (the person's settings)
         foreach (var never in new[] { "save_item", "save_sharing", "save_assignment", "finish_google", "disconnect_google", "save_google_client", "remove_google_client", "save_plan_switch" }) Assert.DoesNotContain(never, tools.Keys);
         Assert.True(tools["read_today"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());

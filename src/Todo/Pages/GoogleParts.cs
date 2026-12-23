@@ -75,7 +75,7 @@ internal sealed class Connection(GoogleCard card) : IComponent
                 if (next > h.Context.Now) { h.T("google.next_sync"); h.Text(" "); h.Ago(next); } else h.T("google.next_due");
             }
         });
-        parts.Add(new RowList(new Base.Ui.ListRow(new Lead("cloud"), new T("google.connected"), sub, new Badge("google.badge.connected", "ok"))));
+        parts.Add(new RowList(new Base.Ui.ListRow(new Lead("cloud"), new T("google.connected"), sub)));
         // Google was busy or could not be reached: the sync tries again by itself (the class of the last error is kept, never Google's own words)
         parts.Add(GBits.Words((ref Html h) =>
         {
@@ -95,8 +95,8 @@ internal sealed class AgoOf(DateTimeOffset at) : IComponent
     public void Write(ref Html h) => h.Ago(at);
 }
 
-/// <summary>The task lists of the Google account: a linked one with its area and a badge, an unlinked one with "Link…"; "Look for new lists"; a note for a big list and for one that is gone.</summary>
-internal sealed class Lists(GoogleCard card) : IComponent
+/// <summary>The task lists of the Google account: a linked one with its area, the switch for the AI and a badge when something is up, an unlinked one with "Link…"; "Look for new lists"; a note for a big list and for one that is gone.</summary>
+internal sealed class Lists(GoogleCard card, FormState form) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -117,9 +117,9 @@ internal sealed class Lists(GoogleCard card) : IComponent
             });
             IComponent[] end = !l.Chosen
                 ? [new LinkButton(GoogleProvider.ReturnPath + "?link=" + l.Id.ToString("D") + "#g-link", "google.link", ButtonKind.Tonal)]
-                : [l.State == "gone" ? new Badge("google.badge.gone", "gone") { IconName = Ic.Alert }
-                    : l.State == "catching_up" ? new Badge("google.badge.reading", "wait") { IconName = Ic.Clock }
-                    : new Badge("google.badge.in_step", "ok") { IconName = Ic.Check },
+                : [.. (IComponent[])(l.State == "gone" ? [new Badge("google.badge.gone", "gone") { IconName = Ic.Alert }] : l.State == "catching_up" ? [new Badge("google.badge.reading", "wait") { IconName = Ic.Clock }] : []),          // a list in step says nothing
+                   // the person's switch for the AI, saved at once; the label names it, the row says which list
+                   new Form(GoogleProvider.ReturnPath, new HiddenField("do", "ai_write"), new HiddenField("list", l.Id.ToString("D")), new FormSwitch("on", "google.ai_write", form, l.AiMayWrite)) { Id = "ai-" + l.Id.ToString("N"), Autosave = true, Layout = "" },
                    GBits.Post("unlink", "google.unlink", ButtonKind.Quiet, null, ("list", l.Id.ToString("D")))];
             rows.Add(new Base.Ui.ListRow(new Lead(Ic.List), new Text(l.Title), sub, end));
         }

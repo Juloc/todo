@@ -57,13 +57,15 @@ public sealed record UpdateItemInput(
 /// whose it is and its area. The tool's history keeps the item before and after, so the person can undo it (<see cref="UndoUpdateItem"/>).
 /// </summary>
 [Tool(Main = true)]
-public sealed class UpdateItem(Zones zones, TimeProvider time) : Service<UpdateItemInput, Guid>
+public sealed class UpdateItem(Zones zones, TimeProvider time) : ToolWrite<UpdateItemInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoUpdateItem) };
 
-    protected override async ValueTask<Result<Guid>> Run(Call<UpdateItemInput> c)
+    protected override ValueTask<Result<Guid>> Write(Call<UpdateItemInput> c) => ChangeAsync(c, c.In, zones, time);
+
+    /// <summary>The one change of an item by a tool, also for <see cref="Todo.Google.WriteGoogleItem"/>.</summary>
+    internal static async ValueTask<Result<Guid>> ChangeAsync<T>(Call<T> c, UpdateItemInput i, Zones zones, TimeProvider time)
     {
-        var i = c.In;
         var was = await ItemSnap.ReadAsync(c.Tx, c.UserId, i.Id, c.Ct);
         if (was is null) return Error.NotFound();
         if (was.Version != i.Version) return Error.Conflict("item.changed", "The item changed meanwhile.");
@@ -90,11 +92,11 @@ public sealed class UpdateItem(Zones zones, TimeProvider time) : Service<UpdateI
 /// save. It works only for a call whose Undo the person pressed (base marks the change as undone inside this transaction), so called by itself it does nothing.
 /// </summary>
 [Tool]
-public sealed class UndoUpdateItem(Zones zones, TimeProvider time) : Service<Guid, Guid>
+public sealed class UndoUpdateItem(Zones zones, TimeProvider time) : ToolWrite<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {
         var kept = await c.Tx.QueryAsync("""
             select before_json::text, after_json::text from ai_changes

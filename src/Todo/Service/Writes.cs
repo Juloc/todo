@@ -94,14 +94,14 @@ public sealed record AddItemInput(
 
 /// <summary>Makes a new item from the short input of <see cref="AddItemInput"/>: the same checks and the same insert as the form (<see cref="Items.CreateAsync{T}"/>). Never changes an existing item.</summary>
 [Tool(Main = true)]
-public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInput, Guid>
+public sealed class AddItem(Zones zones, TimeProvider time) : ToolWrite<AddItemInput, Guid>
 {
     // the undo is its own tool (not DeleteItem): base's undo takes the one id the call is recorded with, and DeleteItem asks for the version too
     public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
 
     protected override Error? Validate(AddItemInput input) => input.ToItem().Check();
 
-    protected override async ValueTask<Result<Guid>> Run(Call<AddItemInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<AddItemInput> c)
     {
         var made = await Items.CreateAsync(c, c.In.ToItem(), zones, time);
         if (made.Ok && c.In.Labels is { Length: > 0 } labels && await Labels.SetAsync(c.Tx, c.UserId, made.Value, labels, c.Ct) is { } problem) return problem;          // the form's rule for labels; an error rolls the new item back
@@ -115,11 +115,11 @@ public sealed class AddItem(Zones zones, TimeProvider time) : Service<AddItemInp
 /// made and that the person pressed Undo for (base marks the change as undone inside this very transaction), so called by itself it does nothing but answer "not found".
 /// </summary>
 [Tool]
-public sealed class UndoAddItem(TimeProvider time) : Service<Guid, Guid>
+public sealed class UndoAddItem(TimeProvider time) : ToolWrite<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {
         if (await Items.ClaimedAsync(c.Tx, c.UserId, ["add_item", "capture_item"], c.In, c.Ct) is not { } left) return Error.NotFound();
         var now = await c.Tx.QueryAsync($"select i.version from item i where {Visible.Item} and i.id = $2", r => r.GetInt32(0), c.Ct, c.UserId, c.In);
@@ -133,11 +133,11 @@ public sealed record ItemVersion(Guid Id, int Version);
 
 /// <summary>Moves an item to the bin (no question, Undo for 30 days, base's <see cref="Bin"/> on the owner key). Only the version the page showed: a tick on another device meanwhile is 409. A household item any adult may delete; a private item only its owner (403 for a person it is shared with).</summary>
 [Tool(Main = true)]
-public sealed class DeleteItem(TimeProvider time) : Service<ItemVersion, None>
+public sealed class DeleteItem(TimeProvider time) : ToolWrite<ItemVersion, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<None>> Run(Call<ItemVersion> c)
+    protected override async ValueTask<Result<None>> Write(Call<ItemVersion> c)
     {
         // into the bin, not away (decision 484): it stays 30 days and the page's toast offers Undo
         var gone = await Items.BinAsync(c.Tx, c.UserId, [c.In.Id], c.In.Version, Items.Moment(time), c.Ct);
@@ -158,11 +158,11 @@ public sealed record CompleteInput(Guid ItemId, Guid CompletionId, DateOnly? On)
 /// person, else <c>invalid</c>: a re-used or guessed id never says "done" for nothing and never touches another row. The item is found through the visibility condition and locked.
 /// </summary>
 [Tool(Main = true)]
-public sealed class Complete(Zones zones, TimeProvider time) : Service<CompleteInput, Guid>
+public sealed class Complete(Zones zones, TimeProvider time) : ToolWrite<CompleteInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(RemoveCompletion) };
 
-    protected override async ValueTask<Result<Guid>> Run(Call<CompleteInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<CompleteInput> c)
     {
         var today = Days.Today(zones, c.Caller, time);
         if (c.In.On is { } on && (on > today || on.DayNumber < today.DayNumber - 365))
@@ -180,12 +180,12 @@ public sealed record CompletionTaken(Guid Id, Guid ItemId);
 
 /// <summary>Removes one completion of a visible item into the trash, where it waits ten minutes for its undo (scope rule 2: never silently). A one-off item opens again.</summary>
 [Tool]
-public sealed class RemoveCompletion : Service<Guid, CompletionTaken>
+public sealed class RemoveCompletion : ToolWrite<Guid, CompletionTaken>
 {
     // dangerous (it deletes history): so it asks every time, and base lets only a routine tool name an Undo
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<CompletionTaken>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<CompletionTaken>> Write(Call<Guid> c)
     {
         if (await Items.TakeCompletionAsync(c.Tx, c.UserId, c.In, c.Ct) is not { } item) return Error.NotFound();
         return new CompletionTaken(c.In, item);
@@ -194,11 +194,11 @@ public sealed class RemoveCompletion : Service<Guid, CompletionTaken>
 
 /// <summary>Puts a removed completion back exactly as it was: only for the person who removed it, only within ten minutes, only on an item they still see.</summary>
 [Tool]
-public sealed class RestoreCompletion : Service<Guid, Guid>
+public sealed class RestoreCompletion : ToolWrite<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {
         var back = await c.Tx.QueryAsync($"""
             with back as (
@@ -217,7 +217,7 @@ public sealed record AreaInput(Guid? Id, string Name, string Icon, bool Househol
 
 /// <summary>Makes or renames an area: the household's (any person) or the person's own. A name is unique per owner without regard to case.</summary>
 [Tool]
-public sealed class SaveArea : Service<AreaInput, Guid>
+public sealed class SaveArea : ToolWrite<AreaInput, Guid>
 {
     public static readonly string[] Icons = ["home", "drop", "flame", "coffee", "paw", "child", "car", "heart", "pill", "cart", "bag", "gift", "plug", "sun", "folder", "file", "receipt", "list"];
 
@@ -231,7 +231,7 @@ public sealed class SaveArea : Service<AreaInput, Guid>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<Guid>> Run(Call<AreaInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<AreaInput> c)
     {
         // a new area has the owner the form says; a change keeps the area's real owner (the edit form does not say), so the name is checked against that one
         object? owner = c.In.Household ? null : c.UserId;
@@ -259,11 +259,11 @@ public sealed class SaveArea : Service<AreaInput, Guid>
 
 /// <summary>Deletes an area (the household's, or one's own); its items stay, without an area.</summary>
 [Tool]
-public sealed class DeleteArea : Service<Guid, None>
+public sealed class DeleteArea : ToolWrite<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<None>> Write(Call<Guid> c)
     {
         // a Google list linked to the area is unlinked first (the one unlink: no delete is queued, the tasks stay at Google); only then the items lose their area
         await Todo.Google.GoogleUnlinking.EndForAreaAsync(c.Tx, c.UserId, c.In, c.Ct);

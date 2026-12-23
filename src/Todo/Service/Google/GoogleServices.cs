@@ -6,6 +6,7 @@ using Base.Service;
 using Base.Web;
 using Npgsql;
 using Todo.Logic;
+using Todo.Services;
 
 namespace Todo.Google;
 
@@ -219,12 +220,12 @@ public sealed record LinkInput(Guid ListId, Guid? AreaId, string? NewName = null
 
 /// <summary>Links a Google list to a private area of the person; every item of that area is then queued for Google, and the list is read in full. A new area is made when none is named.</summary>
 [Tool]
-public sealed class LinkGoogleList : Service<LinkInput, Guid>
+public sealed class LinkGoogleList : ToolWrite<LinkInput, Guid>
 {
     // dangerous: it sends a whole area of items to Google, so it always asks
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<Guid>> Run(Call<LinkInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<LinkInput> c)
     {
         var list = await c.Tx.QueryAsync("select title, chosen, google_id from google_list where id = $2 and user_id = $1 and state <> 'gone'", r => (Title: r.GetString(0), Chosen: r.GetBoolean(1), GoogleId: r.GetString(2)), c.Ct, c.UserId, c.In.ListId);
         if (list.Count == 0) return Error.NotFound();
@@ -255,7 +256,7 @@ public sealed class LinkGoogleList : Service<LinkInput, Guid>
                 if (n > 8) return Error.Conflict("google.area_name", "No free name for the new area.");
             }
         }
-        await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
+        await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, ai_write = false, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
         // the same list linked to the same area again: the pairs an unlink kept come back, so the first pull decides each pair by its fingerprint and nothing is made twice
         await c.Tx.ExecAsync(GoogleStore.RestorePairsSql, c.Ct, c.In.ListId, c.UserId, list[0].GoogleId, area);
         // what is in the area already goes to Google (an item that is paired already is left to the pull); what is in the list comes in with the first pull
@@ -280,7 +281,7 @@ internal static class GoogleUnlinking
         await tx.ExecAsync(GoogleStore.KeepPairsSql, ct, listId);
         await tx.ExecAsync("delete from google_skipped where list_id = $1", ct, listId);
         await tx.ExecAsync("delete from google_link where list_id = $1", ct, listId);
-        await tx.ExecAsync("update google_list set chosen = false, area_id = null, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", ct, listId);
+        await tx.ExecAsync("update google_list set chosen = false, area_id = null, ai_write = false, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0 where id = $1", ct, listId);
     }
 
     /// <summary>The chosen list linked to the area, if any, is unlinked; for the deleting of an area, before the delete.</summary>
@@ -293,11 +294,11 @@ internal static class GoogleUnlinking
 
 /// <summary>Takes a list out of the sync. Nothing is deleted on either side: the items stay in Todo, the tasks stay in Google, the links end (the pairs are kept for a new link of the same list to the same area).</summary>
 [Tool]
-public sealed class UnlinkGoogleList : Service<Guid, None>
+public sealed class UnlinkGoogleList : ToolWrite<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<None>> Write(Call<Guid> c)
     {
         var list = await c.Tx.QueryAsync("select area_id from google_list where id = $2 and user_id = $1 and chosen", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, c.In);
         if (list.Count == 0) return Error.NotFound();
@@ -324,11 +325,11 @@ public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : 
 
 /// <summary>The Undo of a removal by the sync (Google deleted the task): the item opens again and is sent to Google as a new task. Only within 30 days, only the person's own item.</summary>
 [Tool]
-public sealed class RestoreSyncRemoval : Service<Guid, Guid>
+public sealed class RestoreSyncRemoval : ToolWrite<Guid, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<Guid>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {
         // an update outside the sync: the trigger queues the insert at Google (the link ended with the removal)
         var back = await c.Tx.ExecAsync($"""
@@ -340,7 +341,8 @@ public sealed class RestoreSyncRemoval : Service<Guid, Guid>
     }
 }
 
-public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt, int Tasks = 0);
+/// <param name="AiMayWrite">The switch "the AI may write here" (<see cref="SaveGoogleAiWrite"/>); an AI reads it, only the person sets it.</param>
+public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt, int Tasks = 0, bool AiMayWrite = false);
 public sealed record RemovedView(Guid ItemId, string Title, DateTimeOffset At);
 
 /// <summary>What the Settings card "Google Tasks" shows. No token, no account label, no text of Google: only what the person needs.</summary>
@@ -366,9 +368,9 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
         var flow = batch.Add("select 1 from outside_flows where user_id = $1 and provider = $3 and session_hash = $2 and code_sealed is not null and expires_at > now()", r => r.GetInt32(0), c.UserId, OutsideRules.SessionHash(c.Caller.SessionId), GoogleProvider.Name);
         var counts = batch.Add("select count(*) filter (where not failed), count(*) filter (where failed) from google_outbox where user_id = $1", r => (r.GetInt64(0), r.GetInt64(1)), c.UserId);
         var lists = batch.Add("""
-            select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at, (select count(*)::int from google_link k where k.list_id = l.id) from google_list l left join area a on a.id = l.area_id
+            select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at, (select count(*)::int from google_link k where k.list_id = l.id), l.ai_write from google_list l left join area a on a.id = l.area_id
             where l.user_id = $1 order by lower(l.title), l.id
-            """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt32(7)), c.UserId);
+            """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt32(7), r.GetBoolean(8)), c.UserId);
         var removed = batch.Add("select id, title, removed_by_sync_at from item where owner_id = $1 and state = 'dropped' and removed_by_sync_at > now() - interval '30 days' order by removed_by_sync_at desc limit 20",
             r => new RemovedView(r.GetGuid(0), r.GetString(1), r.Time(2)), c.UserId);
         var log = batch.Add("select at, kind, detail from google_log where user_id = $1 order by id desc limit 20", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), c.UserId);

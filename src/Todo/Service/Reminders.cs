@@ -37,7 +37,7 @@ public sealed class ReadReminderChoice : Service<None, ReminderChoice>
 
 /// <summary>Saves the caller's own choice. The row is the person's; nobody else's is ever touched.</summary>
 [Tool]
-public sealed class SaveReminderChoice : Service<ReminderInput, None>
+public sealed class SaveReminderChoice : ToolWrite<ReminderInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.read");
 
@@ -48,7 +48,7 @@ public sealed class SaveReminderChoice : Service<ReminderInput, None>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<ReminderInput> c)
+    protected override async ValueTask<Result<None>> Write(Call<ReminderInput> c)
     {
         await c.Tx.ExecAsync("""
             insert into person_reminder (user_id, enabled, at_minute) values ($1, $2, $3)

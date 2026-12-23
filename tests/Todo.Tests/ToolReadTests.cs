@@ -23,8 +23,7 @@ public class ToolReadTests
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var anna = await kit.AddPersonAsync("anna", "member");
-        var list = await ToolTests.RpcAsync(kit, await ToolTests.TokenAsync(kit, anna.Id), "tools/list", new { all = true });
-        var tools = list.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
+        var tools = await ToolTests.AllAsync(kit, await ToolTests.TokenAsync(kit, anna.Id));
         foreach (var name in Reads)
         {
             Assert.Contains(name, tools.Keys);

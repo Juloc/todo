@@ -80,7 +80,7 @@ public sealed record UnshareInput(Guid ItemId, int Version, Guid[] UserIds);
 /// another person 404, a household item 400). Whoever loses the item also loses it as assignee and from its rotation (never their completions). The version is the one the writer read (409 otherwise); it grows.
 /// </summary>
 [Tool]
-public sealed class UnshareItem : Service<UnshareInput, None>
+public sealed class UnshareItem : ToolWrite<UnshareInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -91,7 +91,7 @@ public sealed class UnshareItem : Service<UnshareInput, None>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<UnshareInput> c)
+    protected override async ValueTask<Result<None>> Write(Call<UnshareInput> c)
     {
         var found = await Family.LockAsync(c.Tx, c.UserId, c.In.ItemId, c.Ct);
         if (found is null) return Error.NotFound();
@@ -169,7 +169,7 @@ public sealed record AwayInput(Guid UserId, DateOnly From, DateOnly To);
 /// spans are allowed (they add up).
 /// </summary>
 [Tool]
-public sealed class SaveAway(Zones zones, TimeProvider time) : Service<AwayInput, Guid>
+public sealed class SaveAway(Zones zones, TimeProvider time) : ToolWrite<AwayInput, Guid>
 {
     public const int MaxDays = 366;
 
@@ -183,7 +183,7 @@ public sealed class SaveAway(Zones zones, TimeProvider time) : Service<AwayInput
         return v.Error;
     }
 
-    protected override async ValueTask<Result<Guid>> Run(Call<AwayInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<AwayInput> c)
     {
         if (c.In.To < Days.Today(zones, c.Caller, time)) return new Error(ErrorKind.Invalid, "invalid", "That span is over already.", new Dictionary<string, string> { ["to"] = Validator.OutOfRange });
         if (!await Family.AllPeopleAsync(c.Tx, [c.In.UserId], c.Ct)) return Family.NotAPerson("user");
@@ -195,11 +195,11 @@ public sealed class SaveAway(Zones zones, TimeProvider time) : Service<AwayInput
 
 /// <summary>Takes an away span back (any adult may). 404 for an id that is none.</summary>
 [Tool]
-public sealed class DeleteAway : Service<Guid, None>
+public sealed class DeleteAway : ToolWrite<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
+    protected override async ValueTask<Result<None>> Write(Call<Guid> c) =>
         await c.Tx.ExecAsync("delete from person_away where id = $1", c.Ct, c.In) == 1 ? new None() : Error.NotFound();
 }
 

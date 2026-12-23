@@ -23,13 +23,13 @@ public sealed record LineInput(Guid Parent, string Title)
 /// At most <see cref="ReadItem.LineCap"/> children. A new step reopens a project that was done.
 /// </summary>
 [Tool]
-public sealed class AddLine : Service<LineInput, Guid>
+public sealed class AddLine : ToolWrite<LineInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteLine) };
 
     protected override Error? Validate(LineInput input) => input.Check();
 
-    protected override async ValueTask<Result<Guid>> Run(Call<LineInput> c) => await Lines.AddAsync(c.Tx, c.UserId, c.In.Parent, c.In.Title, null, c.Ct);
+    protected override async ValueTask<Result<Guid>> Write(Call<LineInput> c) => await Lines.AddAsync(c.Tx, c.UserId, c.In.Parent, c.In.Title, null, c.Ct);
 }
 
 /// <summary>The one insert of a line or a step (the page's field and the steps the AI proposed and the person took over come here).</summary>
@@ -67,11 +67,11 @@ public sealed record TickLineInput(Guid Line, bool Done);
 /// a line: it is ticked like any item and has its own completions (invalid here). Another person's private item is 404.
 /// </summary>
 [Tool]
-public sealed class TickLine : Service<TickLineInput, None>
+public sealed class TickLine : ToolWrite<TickLineInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<TickLineInput> c)
+    protected override async ValueTask<Result<None>> Write(Call<TickLineInput> c)
     {
         var found = await c.Tx.QueryAsync($"select p.holds from item i join item p on p.id = i.parent_id where {Visible.Item} and i.id = $2 for update of i", r => r.IsDBNull(0) ? "" : r.GetString(0), c.Ct, c.UserId, c.In.Line);
         if (found.Count == 0) return Error.NotFound();
@@ -86,11 +86,11 @@ public sealed class TickLine : Service<TickLineInput, None>
 /// sees the parent may. Another person's private item is 404. A project is done or open again by what is left.
 /// </summary>
 [Tool]
-public sealed class DeleteLine(TimeProvider time) : Service<Guid, bool>
+public sealed class DeleteLine(TimeProvider time) : ToolWrite<Guid, bool>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<bool>> Run(Call<Guid> c)
+    protected override async ValueTask<Result<bool>> Write(Call<Guid> c)
     {
         var rows = await c.Tx.QueryAsync($"select i.parent_id, p.holds, i.owner_key from item i join item p on p.id = i.parent_id where {Visible.Item} and i.parent_id is not null and i.id = $2", r => (Parent: r.GetGuid(0), Holds: r.IsDBNull(1) ? "" : r.GetString(1), Key: r.GetGuid(2)), c.Ct, c.UserId, c.In);
         if (rows.Count == 0) return Error.NotFound();
@@ -115,7 +115,7 @@ public sealed record MoveStepInput(Guid Line, int Dir);
 
 /// <summary>Moves a step of a project one place up or down: the positions of the project's steps are written again 1, 2, 3 … in the new order. A line of a checklist has no order (invalid). Another person's private item is 404.</summary>
 [Tool]
-public sealed class MoveStep : Service<MoveStepInput, None>
+public sealed class MoveStep : ToolWrite<MoveStepInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
@@ -126,7 +126,7 @@ public sealed class MoveStep : Service<MoveStepInput, None>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<MoveStepInput> c)
+    protected override async ValueTask<Result<None>> Write(Call<MoveStepInput> c)
     {
         var found = await c.Tx.QueryAsync($"select p.id, p.holds from item i join item p on p.id = i.parent_id where {Visible.Item} and i.id = $2", r => (Parent: r.GetGuid(0), Holds: r.IsDBNull(1) ? "" : r.GetString(1)), c.Ct, c.UserId, c.In.Line);
         if (found.Count == 0) return Error.NotFound();

@@ -42,11 +42,11 @@ public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
 
 /// <summary>Saves the caller's own two switches. The row is the person's; nobody else's is ever touched.</summary>
 [Tool]
-public sealed class SaveAiChoice : Service<AiChoiceInput, None>
+public sealed class SaveAiChoice : ToolWrite<AiChoiceInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.read");
 
-    protected override async ValueTask<Result<None>> Run(Call<AiChoiceInput> c)
+    protected override async ValueTask<Result<None>> Write(Call<AiChoiceInput> c)
     {
         await c.Tx.ExecAsync("""
             insert into person_ai (user_id, suggest, weekly) values ($1, $2, $3)

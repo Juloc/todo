@@ -234,3 +234,8 @@ Small decisions, one sentence each with its reason (C-11).
 - **What a base part cannot do yet stays visible instead of being worked round:** endless list with page size and page jump (All keeps the pager's "Next"), a tick cell without a tick (a small own cell with the base's classes), a dialog for a row icon, counts in filter choices, up/down as row icons for steps.
 - **Gone from Today:** the three numbers and the line "Upcoming · n" (a page starts with its work; the menu has Upcoming).
 
+## The AI and the Google lists (owner, 2026-12-23)
+
+- **The AI writes without asking only in Google lists the person opened one by one; deleting at Google always asks.** Nothing is open by itself, and a new link starts closed. Details: docs/GOOGLE-SYNC.md, section 10.
+- **The database notes what a tool touched, not the tool.** Rejected: each tool names its items (one that forgets would write to Google unasked), and looking only at `google_outbox` (it does not show an item that leaves before it was sent, nor who it belonged to before).
+- **Every writing tool derives from `ToolWrite`.** A new tool that does not is a failing test.

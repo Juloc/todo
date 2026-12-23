@@ -73,7 +73,7 @@ public sealed record LabelInput(Guid? Id, string Name, int Colour, bool Househol
 /// another person's private label is "not found". A name is one word or several, never starting with a mark of the capture line (<c>@ + # !</c>), so a capture line can say it.
 /// </summary>
 [Tool]
-public sealed class SaveLabel : Service<LabelInput, Guid>
+public sealed class SaveLabel : ToolWrite<LabelInput, Guid>
 {
     public const int NameMax = 40, Colours = 10;
 
@@ -88,7 +88,7 @@ public sealed class SaveLabel : Service<LabelInput, Guid>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<Guid>> Run(Call<LabelInput> c)
+    protected override async ValueTask<Result<Guid>> Write(Call<LabelInput> c)
     {
         var name = c.In.Name.Trim();
         if (c.In.Id is not { } id)
@@ -116,11 +116,11 @@ public sealed class SaveLabel : Service<LabelInput, Guid>
 
 /// <summary>Deletes a label (the household's, or one's own); the items stay, without it.</summary>
 [Tool]
-public sealed class DeleteLabel : Service<Guid, None>
+public sealed class DeleteLabel : ToolWrite<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous };
 
-    protected override async ValueTask<Result<None>> Run(Call<Guid> c) =>
+    protected override async ValueTask<Result<None>> Write(Call<Guid> c) =>
         await c.Tx.ExecAsync($"delete from label l where {Visible.Label} and l.id = $2", c.Ct, c.UserId, c.In) == 1 ? new None() : Error.NotFound();
 }
 
@@ -129,11 +129,11 @@ public sealed record ItemLabelsInput(Guid Item, Guid[] Labels);
 
 /// <summary>Sets the labels of an item the person sees (a shared private item too). Another person's private label on it stays as it is and is never shown; a label the caller may not use is invalid.</summary>
 [Tool]
-public sealed class SetItemLabels : Service<ItemLabelsInput, None>
+public sealed class SetItemLabels : ToolWrite<ItemLabelsInput, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write");
 
-    protected override async ValueTask<Result<None>> Run(Call<ItemLabelsInput> c) =>
+    protected override async ValueTask<Result<None>> Write(Call<ItemLabelsInput> c) =>
         await Labels.SetAsync(c.Tx, c.UserId, c.In.Item, c.In.Labels, c.Ct) is { } problem ? problem : new None();
 }
 

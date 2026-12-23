@@ -18,7 +18,7 @@ namespace Todo.Pages;
 /// </summary>
 [Page(GoogleProvider.ReturnPath, "items.read")]
 public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow,
-    LinkGoogleList link, UnlinkGoogleList unlink, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient) : Page
+    LinkGoogleList link, UnlinkGoogleList unlink, SaveGoogleAiWrite aiWrite, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient) : Page
 {
     private const string Path = GoogleProvider.ReturnPath;
 
@@ -117,6 +117,12 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
                 var r = await c.Run(unlink, list);
                 return r.Ok ? Back("hint.google_unlinked") : Failed(r.Error!);
             }
+            case "ai_write":
+            {
+                if (!Guid.TryParse(form.Get("list"), out var list)) return Failed(Error.NotFound());
+                var r = await c.Run(aiWrite, new AiWriteInput(list, form.Get("on") == "1"));
+                return r.Ok ? Back("hint.saved") : Failed(r.Error!);
+            }
             case "restore":
             {
                 if (!Guid.TryParse(form.Get("item"), out var item)) return Failed(Error.NotFound());
@@ -146,7 +152,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         page.Add(new Connection(_card));
         if (_card.Status != "none")
         {
-            page.Add(new Lists(_card));
+            page.Add(new Lists(_card, Form));
             if (_linking is { } id && Array.Find(_card.Lists, l => l.Id == id) is { } open) page.Add(LinkCard(open));
             if (_card.Removed.Length > 0) page.Add(new Removed(_card.Removed));
             if (_card.Log.Length > 0) page.Add(new Events(_card.Log));
