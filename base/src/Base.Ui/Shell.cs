@@ -28,6 +28,9 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// <summary>The key of the settings group that is the administration's (its title reads "Administration"): an area in it is an administration area without more.</summary>
     public const string AdminGroup = "settings.group.system";
 
+    /// <summary>The area stands last in its group, after the base's own: for one that is rarely needed (ending an access). False: the app's own areas come first, as always.</summary>
+    public bool AreaLast { get; init; }
+
     /// <summary>Marks an area as one of the administration (decision 859) when it stands in a group of the app's own: a person who may open none of them sees no "Administration" entry.</summary>
     public bool Admin { get; init; }
 
@@ -52,6 +55,15 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     /// shows the head and no sub-place; the sub-places are in the menu of the "⋮". Null for every place of an app that has no groups: nothing changes.
     /// </summary>
     public string? Under { get; init; }
+
+    /// <summary>The name in the phone's bar when the one of the side list is too long for it (<c>"All inboxes"</c> there, <c>"Inbox"</c> here); null: the same name.</summary>
+    public string? BarKey { get; init; }
+
+    /// <summary>
+    /// The person's own entries stand here (decision 946, <see cref="IPersonMenu"/>): on a wide screen the side menu shows the person's groups in place of this entry; a phone's bar shows this place, and its page lists the groups
+    /// (<see cref="PersonMenuList"/>). A person without a group sees the place as an ordinary entry. One place of an app at most; it is no head and stands under none.
+    /// </summary>
+    public bool PersonMenu { get; init; }
 
     /// <summary>
     /// The address of the settings area this one stands under (decision 488): the area is listed on that page, not in the list of the settings, and its way back leads there. "Connections" holds the pages of linking to the hub, of the apps that may use this one and of outside accounts.
@@ -89,6 +101,9 @@ public sealed class ShellInfo
     /// </summary>
     public IMenuBadges? Badges { get; init; }
 
+    /// <summary>The person's own entries of the menu (<see cref="IPersonMenu"/>, decision 946), asked of the app's own memory on every page. Null: the app has none.</summary>
+    public IPersonMenu? PersonMenu { get; init; }
+
     /// <summary>A role's name in a language, for the profile popover (decision 877); null (tests): no line under the name there.</summary>
     public Func<string, string, string>? RoleName { get; init; }
 
@@ -100,6 +115,9 @@ public sealed class ShellInfo
 
     /// <summary>The app's bar at the bottom of the frame (<c>BaseAppOptions.FrameBar</c>), made for each page; null: nothing is written and no file of it is linked.</summary>
     public Func<IComponent>? FrameBar { get; init; }
+
+    /// <summary>The page gets smaller when the keyboard of a phone opens (<c>BaseAppOptions.KeyboardResizes</c>).</summary>
+    public bool KeyboardResizes { get; init; }
 
     /// <summary>The app serves designed icons (<c>BaseAppOptions.AppIcon</c>): its pages also link <c>/favicon.svg</c>, <c>/favicon-32.png</c> and <c>/favicon.ico</c>.</summary>
     public bool DesignedIcons { get; init; }
@@ -116,6 +134,8 @@ public sealed class ShellInfo
     public ShellInfo(string appName, Glyph mark, IReadOnlyList<Place> places, bool filledIcons, bool installable = false)
     {
         NavGroups.Check(places);
+        if (places.Count(p => p.PersonMenu) > 1 || places.Any(p => p.PersonMenu && (p.Under is not null || p.Foot || p.MenuOnly || p.IsArea || NavGroups.IsHead(places, p))))
+            throw new ArgumentException("One place at most holds the person's own entries (Place.PersonMenu), and it is an ordinary place: no head of a group, under none, not at the foot.", nameof(places));
         foreach (var p in places)
         {
             if (!RequestChecks.IsLocalPath(p.Path)) throw new ArgumentException($"The place '{p.Path}' is not a path of this server.", nameof(places));
@@ -192,6 +212,9 @@ internal static class ShellFrame
             var wanted = WithoutFragment(named);
             for (var i = 0; i < info.Places.Count; i++)
                 if (WithoutFragment(info.Places[i].Path) == wanted && Visible(scope, info.Places[i])) return i;
+            // a page that names one of the person's own entries (decision 946) is held by the place those stand for, never by the one its address would give as well
+            for (var i = 0; i < info.Places.Count; i++)
+                if (info.Places[i] is { PersonMenu: true } own && Visible(scope, own) && (Fits(wanted, own.Path) || own.Also is { } also && also.Any(a => Fits(wanted, a)))) return i;
         }
         var best = -1;
         var bestLength = -1;
@@ -282,11 +305,26 @@ internal static class ShellFrame
         return AreaAt(info, path)?.Parent ?? list;
     }
 
+    /// <summary>The settings of the app: its first foot place (the list of the settings areas), else where the person button leads.</summary>
+    internal static string SettingsHref(ShellInfo info, RequestScope scope)
+    {
+        foreach (var p in info.Places) if (p.Foot && !p.MenuOnly && Visible(scope, p) && WithoutFragment(p.Path) != "/" && WithoutFragment(p.Path) != "/account") return WithoutFragment(p.Path);
+        return PersonHref(info, scope);
+    }
+
+    /// <summary>Where the person button leads (B5): the area Account when the app has it, else the app's own settings, else <c>/account</c>.</summary>
+    internal static string PersonHref(ShellInfo info, RequestScope scope)
+    {
+        foreach (var p in info.Places) if (p.Path == "/account" && Visible(scope, p)) return p.Path;
+        foreach (var p in info.Places) if (p.Foot && !p.MenuOnly && Visible(scope, p) && WithoutFragment(p.Path) != "/") return WithoutFragment(p.Path);
+        return "/account";
+    }
+
     /// <summary>
     /// The list of areas of one side, for the phone (it has no side menu) and for a wide screen without script: the settings areas (<paramref name="admin"/> false) or the administration areas the person may open, each with icon, name, its line and an arrow.
     /// On the list of the top level a wide screen goes to the first area (decision 859, as 830 did): the server writes it as <c>data-first</c> and <c>SettingsLayout.js</c> decides by the width. A <paramref name="parent"/> lists the sub areas of that area.
     /// </summary>
-    internal static void AreaList(ref Html h, ShellInfo info, RequestScope scope, string? parent = null, Place? here = null, bool admin = false)
+    internal static void AreaList(ref Html h, ShellInfo info, RequestScope scope, string? parent = null, Place? here = null, bool admin = false, bool inDesk = false)
     {
         h.Open(Tag.Nav); h.Class("area-list"u8); h.AttrT(Attr.AriaLabel, admin ? "shell.admin_nav" : "shell.settings_nav");
         if (parent is null && info.Frame == AppFrame.Menu && FirstArea(info, scope, admin) is { } first) { h.Set(Attr.Data("first"), first); h.Use("c/SettingsLayout.js"); }
@@ -305,17 +343,32 @@ internal static class ShellFrame
                 open = true;
                 group = title;
             }
-            h.Open(Tag.A); h.Class("area-item"u8); h.Set(Attr.Href, p.Path); if (here is not null && ReferenceEquals(p, here)) h.Set(Attr.AriaCurrent, "page");
-            h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, p.Icon); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("area-text"u8);
-            h.Open(Tag.B); h.T(p.TextKey); if (p.TagKey is not null && !admin) { h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); } h.Close(Tag.B);
-            if (p.SubKey is not null) { h.Open(Tag.Span); h.T(p.SubKey); h.Close(Tag.Span); }
-            h.Close(Tag.Span);
-            Icon.Write(ref h, Ic.Right);
-            h.Close(Tag.A);
+            AreaLine(ref h, p, here is not null && ReferenceEquals(p, here), !admin);
         }
         if (open) h.Close(Tag.Section);
+        // a narrow window of the desk and the phone's shell have no other way to the administration (decision 928): its areas stand under the person's own, as in the side list of a wide window
+        if (inDesk && parent is null && !admin && HasAdmin(info, scope))
+        {
+            h.Open(Tag.Section); h.Class("set-grp"u8); h.AttrT(Attr.AriaLabel, "shell.admin");
+            h.Open(Tag.H3); h.Class("grp-title"u8); h.T("shell.admin"); h.Close(Tag.H3);
+            foreach (var p in info.Places)
+                if (p.IsArea && p.Parent is null && p.IsAdminArea && Visible(scope, p)) AreaLine(ref h, p, false, false);
+            h.Close(Tag.Section);
+        }
         h.Close(Tag.Nav);
+    }
+
+    /// <summary>One area in the list: icon, name (with its tag), the line under it and an arrow.</summary>
+    private static void AreaLine(ref Html h, Place p, bool current, bool tag)
+    {
+        h.Open(Tag.A); h.Class("area-item"u8); h.Set(Attr.Href, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
+        h.Open(Tag.Span); h.Class("dot"u8); Icon.WriteSmall(ref h, p.Icon); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("area-text"u8);
+        h.Open(Tag.B); h.T(p.TextKey); if (p.TagKey is not null && tag) { h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); } h.Close(Tag.B);
+        if (p.SubKey is not null) { h.Open(Tag.Span); h.T(p.SubKey); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.Write(ref h, Ic.Right);
+        h.Close(Tag.A);
     }
 
     /// <summary>The first top-level area of the settings (or of the administration) that the person may open, in the order of the list, or null: where a wide screen goes from the list (decision 859).</summary>
@@ -361,11 +414,17 @@ internal static class ShellFrame
         var here = SettingsHere(info, scope, path);
         h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-top"u8); h.AttrT(Attr.AriaLabel, "shell.back_nav");
         h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-back"u8); h.Set(Attr.Href, from);
-        Icon.Write(ref h, Ic.Left);
+        Icon.WriteSmall(ref h, Ic.Left);
         h.Open(Tag.Span); h.T("common.back"); h.Close(Tag.Span);
         h.Close(Tag.A);
         h.Close(Tag.Nav);
         h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-settings"u8); h.AttrT(Attr.AriaLabel, admin ? "shell.admin_nav" : "shell.settings_nav");
+        Areas(ref h, info, scope, caller, here, admin, badges);
+        h.Close(Tag.Nav);
+    }
+
+    private static void Areas(ref Html h, ShellInfo info, RequestScope scope, Caller caller, Place? here, bool admin, List<(string Path, MenuBadge Badge)>? badges)
+    {
         string? group = null;
         foreach (var p in info.Places)
         {
@@ -373,7 +432,27 @@ internal static class ShellFrame
             if (!admin && p.SettingsGroup != group) { group = p.SettingsGroup; h.Open(Tag.Div); h.Class("nav-label"u8); h.T(group!); h.Close(Tag.Div); }
             AreaItem(ref h, p, ReferenceEquals(p, here), BadgeOf(badges, p, info, caller));
         }
+    }
+
+    /// <summary>
+    /// The settings in a window of the desk (decision 928): one settings app, a side list with a search on top, the person's areas and under them those of the administration (only what the person may open), the open area on the right. No "Back" and no
+    /// foot: the window's own buttons and the start menu are the ways out. A narrow window and a phone keep the list, an area and the way back (<c>SettingsWindow.css</c> decides by the width of the window).
+    /// </summary>
+    private static void SettingsWindowNav(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, List<(string Path, MenuBadge Badge)>? badges)
+    {
+        h.Use("c/SettingsWindow.css"); h.Use("c/SettingsWindow.js");
+        var here = SettingsHere(info, scope, path);
+        h.Open(Tag.Aside); h.Class("win-side"u8);
+        h.Open(Tag.BSetFind);
+        h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search);
+        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Type, "search"); h.AttrT(Attr.Placeholder, "shell.settings_find"); h.AttrT(Attr.AriaLabel, "shell.settings_find"); h.Set(Attr.Autocomplete, "off");
+        h.Close(Tag.Div);
+        h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-settings"u8); h.AttrT(Attr.AriaLabel, "shell.settings_nav");
+        Areas(ref h, info, scope, caller, here, false, badges);
+        if (HasAdmin(info, scope)) { h.Open(Tag.Div); h.Class("nav-label"u8); h.T("shell.admin"); h.Close(Tag.Div); Areas(ref h, info, scope, caller, here, true, badges); }
         h.Close(Tag.Nav);
+        h.Close(Tag.BSetFind);
+        h.Close(Tag.Aside);
     }
 
     /// <summary>The area that holds the page: the one with the longest fitting path (its parent area when it stands under one) the person may open, or null (the list itself).</summary>
@@ -388,13 +467,13 @@ internal static class ShellFrame
     private static void AreaItem(ref Html h, Place p, bool current, MenuBadge badge)
     {
         h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-area"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
-        Icon.Write(ref h, p.Icon);
+        Icon.WriteSmall(ref h, p.Icon);
         h.Open(Tag.Span); h.Class("nav-area-text"u8);
         h.Open(Tag.Span); h.Class("nav-area-name"u8); h.T(p.TextKey); h.Close(Tag.Span);
         if (p.SubKey is not null) { h.Open(Tag.Span); h.Class("nav-area-sub"u8); h.T(p.SubKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         badge.Write(ref h);
-        Icon.Write(ref h, Ic.Right);
+        Icon.WriteSmall(ref h, Ic.Right);
         h.Close(Tag.A);
     }
 
@@ -421,7 +500,7 @@ internal static class ShellFrame
     private static void AdminItem(ref Html h, bool current)
     {
         h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-admin"u8); h.Set(Attr.Href, AdministrationPath); h.Set(Attr.DataNav, AdministrationPath); if (current) h.Set(Attr.AriaCurrent, "page");
-        Icon.Write(ref h, Ic.ShieldUser);
+        Icon.WriteSmall(ref h, Ic.ShieldUser);
         h.Open(Tag.Span); h.T("shell.admin"); h.Close(Tag.Span);
         h.Close(Tag.A);
     }
@@ -433,7 +512,7 @@ internal static class ShellFrame
     private static void NavItem(ref Html h, Place p, bool current, MenuBadge badge)
     {
         h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");
-        Icon.Write(ref h, p.Icon);
+        Icon.WriteSmall(ref h, p.Icon);
         h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
         if (p.TagKey is not null) { h.Gap(); h.Open(Tag.Span); h.Class("badge"u8); h.Class("nav-tag"u8); h.T(p.TagKey); h.Close(Tag.Span); }
         badge.Write(ref h);
@@ -441,7 +520,7 @@ internal static class ShellFrame
     }
 
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
-    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null, IReadOnlyList<ActionBar>? bars = null, Toolbar? toolbar = null, string? from = null, bool headSlot = false, bool titleOnPhoneOnly = false)
+    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null, IReadOnlyList<ActionBar>? bars = null, Toolbar? toolbar = null, string? from = null, bool headSlot = false, bool hubFramed = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, IComponent? sideSlot = null)
     {
         var current = Current(info, scope, path, place);
         var home = FirstPath(info, scope);
@@ -451,11 +530,11 @@ internal static class ShellFrame
         var swap = settings;
         back ??= SettingsBack(info, path);
         var top = info.Frame == AppFrame.TopBar;
-        h.Open(Tag.Div); h.Class("shell"u8); if (top) h.Class("topbar"u8); if (inDesk) h.Class("in-desk"u8);
+        h.Open(Tag.Div); h.Class("shell"u8); if (top) h.Class("topbar"u8); if (inDesk) h.Class("in-desk"u8); if (hubFramed) h.Class("hub-framed"u8);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
         // the top bar (decision 438) stands above everything on every width
         var acts = inDesk ? null : PageActions.Of(bars);
-        if (top) TopBar(ref h, info, scope, caller, path, back, titleKey, titleText, home, settings, slot, headMenu, acts, toolbar, headSlot, titleOnPhoneOnly);
+        if (top) TopBar(ref h, info, scope, caller, path, back, titleKey, titleText, home, settings, slot, headMenu, acts, toolbar, headSlot, titleOnPhoneOnly, searchInPage, fitTitle);
 
         // the menu on the left (wide), the same under the settings. An app with the top bar has no menu of places
         // a page in a window of the desk (decision 507) has no places to go to: the taskbar and the start menu are the ways
@@ -468,6 +547,7 @@ internal static class ShellFrame
             if (swap) SettingsNav(ref h, info, scope, caller, path, BackTarget(info, scope, from, home), badges);
             else
             {
+                if (sideSlot is not null) SideSlot.Open(ref h);      // the page's part and the places are one scroll area (decision 910)
                 h.Open(Tag.Nav); h.Class("nav"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
                 string? navGroup = null;
                 for (var i = 0; i < info.Places.Count; i++)
@@ -478,10 +558,13 @@ internal static class ShellFrame
                     if (subs is { Count: 0 }) continue;       // a head with no place the person may open is not shown
                     if (p.NavGroup is not null && p.NavGroup != navGroup) { h.Open(Tag.Div); h.Class("nav-label"u8); h.T(p.NavGroup); h.Close(Tag.Div); }
                     navGroup = p.NavGroup;
+                    // the person's own groups stand in place of this entry (decision 946); without any the entry itself
+                    if (p.PersonMenu && PersonMenus.Of(info, caller) is { Count: > 0 } folds) { new PersonMenuNav(folds, PersonMenus.Current(folds, place) is null ? path : place).Write(ref h); continue; }
                     if (subs is not null) { new NavGroupView(p, subs, current >= 0 ? info.Places[current] : null, "ng-" + i.ToString(CultureInfo.InvariantCulture), sp => BadgeOf(badges, sp, info, caller)).Write(ref h); continue; }
                     NavItem(ref h, p, i == current, BadgeOf(badges, p, info, caller));
                 }
                 h.Close(Tag.Nav);
+                if (sideSlot is not null) SideSlot.Close(ref h, sideSlot);
             }
             // the foot (decision 859), in the swapped state too: "Administration" (only for a person who may open an area of it) and the app's settings, the open one marked, above the person row (avatar, name and the count of the notifications; look 3D, Part 12)
             h.Open(Tag.Nav); h.Class("nav"u8); h.Class("nav-foot"u8); h.AttrT(Attr.AriaLabel, "shell.nav");
@@ -492,10 +575,11 @@ internal static class ShellFrame
             h.Close(Tag.Nav);
         }
         if (!top && !inDesk) h.Close(Tag.Aside);
+        if (!top && inDesk && swap) SettingsWindowNav(ref h, info, scope, caller, path, badges);
 
         // the body: the head (phone), then the page
         h.Open(Tag.Div); h.Class("shell-body"u8);
-        if (!top) Head(ref h, info, scope, caller, path, back, titleKey, titleText, home, slot, headMenu, acts, toolbar, place, headSlot, titleOnPhoneOnly);
+        if (!top) Head(ref h, info, scope, caller, path, back, titleKey, titleText, home, slot, headMenu, acts, toolbar, place, headSlot, titleOnPhoneOnly, searchInPage, fitTitle);
         h.Open(Tag.Main); h.Class("shell-main"u8); h.Set(Attr.Id, "main"); h.Set(Attr.Tabindex, "-1");
     }
 
@@ -503,24 +587,24 @@ internal static class ShellFrame
     /// The top bar of the menu frame (look 3D, Part 12): the way back or the brand, the title, the page's search (an icon on a phone, a set-in field "In app" on a wide screen, drawn where the page has a search), the filters and
     /// the page's icon actions, the spark when the app has AI on (wide), the "⋮" with the page's other actions (phone) and the person: the avatar opens the person menu, which holds the notifications, and carries their count.
     /// </summary>
-    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, string? place = null, bool headSlot = false, bool titleOnPhoneOnly = false)
+    private static void Head(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, string? place = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false)
     {
         h.Use("c/TopBar.css");
         h.Open(Tag.Header); h.Class("shell-head"u8); if (back is not null) h.Class("has-back"u8);
         if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
-        if (titleKey is not null || titleText is not null) { h.Open(Tag.Div); h.Class("shell-title"u8); if (titleOnPhoneOnly) h.Class("bar-only"u8); h.Set(Attr.AriaHidden, "true"); if (titleKey is not null) h.T(titleKey); else h.Text(titleText!); h.Close(Tag.Div); }     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
+        if (titleKey is not null || titleText is not null) BarTitle(ref h, titleKey, titleText, titleOnPhoneOnly, fitTitle);     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
         h.Open(Tag.Span); h.Class("grow"u8); h.Close(Tag.Span);
         if (slot is not null) { h.Open(Tag.Div); h.Class("top-slot"u8); slot.Write(ref h); h.Close(Tag.Div); }
         List<(Place Head, List<Place> Places)>? groups = null;
         if (NavGroups.Any(info.Places))
             foreach (var p in info.Places)
                 if (p.Under is null && !p.MenuOnly && !p.IsArea && !p.Foot && Visible(scope, p) && NavGroups.IsHead(info.Places, p) && GroupPlaces(info, scope, p) is { Count: > 0 } g) (groups ??= []).Add((p, g));
-        var fit = Plan(h.Texts, info, acts, toolbar, headMenu, groups, titleKey, titleText, back, fixedKeys: 2);
-        SearchLink(ref h, fit.Search);
+        var fit = Plan(h.Texts, info, acts, toolbar, headMenu, groups, titleKey, titleText, back, fixedKeys: 2, headSlot, searchInPage, fitTitle);
+        if (!searchInPage) SearchLink(ref h, fit.Search);
         FilterLinks(ref h, toolbar, fit.Filters);
         acts?.WriteButtons(ref h, PageMoreHead, "top-acts", round: true, fit: fit.Fit);
-        HeadMore(ref h, info, headMenu, acts, groups, groups is null ? -1 : Current(info, scope, path, place), fit, toolbar, headSlot);
+        HeadMore(ref h, info, headMenu, acts, groups, groups is null ? -1 : Current(info, scope, path, place), fit, toolbar, headSlot, searchInPage);
         Profile.PhoneKeys(ref h, caller.Name, ProfileState.Of(info, caller), Fits(path, Bell.Address));
         acts?.WriteSelection(ref h, SelMoreHead);
         h.Close(Tag.Header);
@@ -542,30 +626,51 @@ internal static class ShellFrame
         foreach (var f in toolbar.Filters)
         {
             h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-filter"u8); h.Class("top-key"u8); h.Class(fit[i++]); h.Set(Attr.Href, f.Href); h.AttrT(Attr.AriaLabel, f.TextKey); h.AttrT(Attr.Title, f.TextKey);
-            Icon.Write(ref h, f.IconName ?? Ic.List);
+            Icon.WriteSmall(ref h, f.IconName ?? Ic.List);
             if (f.Count > 0) { h.Open(Tag.Span); h.Class("head-dot"u8); h.Class("on-filter"u8); h.Open(Tag.Span); h.Class("sr-only"u8); h.Number(f.Count); h.Close(Tag.Span); h.Close(Tag.Span); }
             h.Close(Tag.A);
         }
     }
 
     /// <summary>What may leave a phone's bar and from which width on each stands in it: <paramref name="Fit"/> for the page's actions, a class per filter and one for the search. <paramref name="Menu"/>: the "⋮" stands whatever the width;
-    /// <paramref name="Leaves"/>: whether anything but the search can leave the bar (else the search stays and there is no "⋮" for it).</summary>
-    private readonly record struct BarPlan(BarFit Fit, string[] Filters, string Search, bool Menu, bool Leaves);
+    /// <paramref name="Leaves"/>: whether anything but the search can leave the bar (else the search stays and there is no "⋮" for it); <paramref name="Rest"/>: the class of a "⋮" that stands only for what left.</summary>
+    private readonly record struct BarPlan(BarFit Fit, string[] Filters, string Search, string Rest, bool Menu, bool Leaves);
 
-    private static BarPlan Plan(TextSet texts, ShellInfo info, PageActions? acts, Toolbar? toolbar, MenuItem[]? headMenu, List<(Place Head, List<Place> Places)>? groups, string? titleKey, string? titleText, string? back, int fixedKeys)
+    private static BarPlan Plan(TextSet texts, ShellInfo info, PageActions? acts, Toolbar? toolbar, MenuItem[]? headMenu, List<(Place Head, List<Place> Places)>? groups, string? titleKey, string? titleText, string? back, int fixedKeys, bool headSlot, bool searchInPage, bool fitTitle)
     {
         var name = titleKey is not null ? WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.Get(titleKey))) : titleText ?? (back is null ? "    " + info.AppName : "");      // no page name: the app stands there, its tile as wide as four letters
-        var fit = new BarFit(fixedKeys, name, back is not null);
+        var fit = new BarFit(fixedKeys, name, back is not null) { NoSearch = searchInPage, Small = fitTitle };
         var filterCount = toolbar?.Filters.Length ?? 0;
         var movable = acts?.Movable(filterCount) ?? filterCount;
         var menu = headMenu is not null || info.AiPath is not null || groups is not null || acts is { HasMenuOnly: true };
+        var alone = !menu && !headSlot && movable > 0;      // no "⋮" of its own: its room is kept only when something leaves
+        if (alone) fit.Alone = movable;
         acts?.Plan(fit, filterCount);
         // the filters keep their places after the main action and the head's key, before the further actions
         var before = movable - filterCount - (acts?.Extras ?? 0);
         var filters = new string[filterCount];
         for (var i = 0; i < filterCount; i++) filters[i] = fit.Key(before + i + 1);
         // with nothing else that could leave (and no "⋮" anyway) the search stays: there is no menu to take it
-        return new(fit, filters, movable > 0 || menu ? fit.Search(movable, menu) : "kw-256", menu, movable > 0);
+        var search = movable > 0 || menu ? fit.Search(movable, menu) : "kw-256";
+        return new(fit, filters, search, alone ? fit.Rest() : search, menu, movable > 0);
+    }
+
+    private static readonly string[] TitleSteps = [.. Enumerable.Range(10, 15).Select(n => "tl-" + n.ToString(CultureInfo.InvariantCulture))];
+
+    /// <summary>The page's name in the bar. With <paramref name="fit"/> it carries its length (10 to 24 letters, TopBar PageOptions.css), so a long name is written smaller before it is cut.</summary>
+    private static void BarTitle(ref Html h, string? titleKey, string? titleText, bool phoneOnly, bool fit)
+    {
+        h.Open(Tag.Div); h.Class("shell-title"u8); if (phoneOnly) h.Class("bar-only"u8);
+        if (fit)
+        {
+            var length = titleKey is not null ? WebUtility.HtmlDecode(Encoding.UTF8.GetString(h.Texts.Get(titleKey))).Length : titleText!.Length;
+            h.Class("fit-name"u8); h.Class(TitleSteps[Math.Clamp(length, 10, 24) - 10]);
+        }
+        h.Set(Attr.AriaHidden, "true");
+        if (fit) h.Open(Tag.Span);
+        if (titleKey is not null) h.T(titleKey); else h.Text(titleText!);
+        if (fit) h.Close(Tag.Span);
+        h.Close(Tag.Div);
     }
 
     private const string HeadMoreId = "head-more";
@@ -576,12 +681,12 @@ internal static class ShellFrame
     /// The "⋮" of the bar: the page's other actions (and the app's AI), drawn only when there are some. The person is not here: the profile is ONE link (the avatar, <see cref="Profile"/>), the settings and the administration are places
     /// of the bottom bar and the side list, and the sign-out and the look are in the settings (owner, 21 Dec).
     /// </summary>
-    private static void HeadMore(ref Html h, ShellInfo info, MenuItem[]? pageItems, PageActions? acts, List<(Place Head, List<Place> Places)>? groups, int current, BarPlan plan, Toolbar? toolbar, bool headSlot = false)
+    private static void HeadMore(ref Html h, ShellInfo info, MenuItem[]? pageItems, PageActions? acts, List<(Place Head, List<Place> Places)>? groups, int current, BarPlan plan, Toolbar? toolbar, bool headSlot = false, bool searchInPage = false)
     {
         if (headSlot) plan = plan with { Menu = true };       // a script fills lines of its own: the dots stand whatever the width
         if (!plan.Menu && !plan.Leaves) return;
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("head-more"u8);
-        if (!plan.Menu) { h.Class("rest-fit"u8); h.Class(plan.Search); }       // only for what left the bar: hidden from the width on where all of it stands there
+        if (!plan.Menu) { h.Class("rest-fit"u8); h.Class(plan.Rest); }       // only for what left the bar: hidden from the width on where all of it stands there
         h.Set(Attr.Type, "button");
         h.Set(Attr.PopoverTarget, HeadMoreId); h.Set(Attr.AriaHasPopup, "menu");
         h.AttrT(Attr.AriaLabel, "shell.head_more"); h.AttrT(Attr.Title, "shell.head_more");
@@ -596,7 +701,7 @@ internal static class ShellFrame
             var i = 0;
             foreach (var f in toolbar.Filters) Moved(ref h, f.Href, f.IconName ?? Ic.List, f.TextKey, plan.Filters[i++], false);
         }
-        Moved(ref h, "#list-bar-search", Ic.Search, "common.search", plan.Search, true);
+        if (!searchInPage) Moved(ref h, "#list-bar-search", Ic.Search, "common.search", plan.Search, true);
         if (pageItems is not null) Menu.Lines(ref h, pageItems);
         if (headSlot) Menu.ScriptGroup(ref h);      // the page's script fills its own lines here (HeadLines.js)
         // the places of the groups (decision 876): the bottom bar has the head only, so here stand the places as a plain list under the head's name
@@ -615,7 +720,7 @@ internal static class ShellFrame
         if (info.AiPath is { } ai)
         {
             h.Open(Tag.A); h.Class("menu-item"u8); h.Class("top-ai"u8); h.Set(Attr.Href, ai); h.Set(Attr.Role, "menuitem");
-            Icon.Write(ref h, Ic.Spark);
+            Icon.WriteSmall(ref h, Ic.Spark);
             h.Open(Tag.Span); h.Class("grow"u8); h.T("shell.ask_ai"); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
@@ -626,7 +731,7 @@ internal static class ShellFrame
     private static void Moved(ref Html h, string href, string icon, string textKey, string fit, bool search)
     {
         h.Open(Tag.A); h.Class("menu-item"u8); h.Class("fit-twin"u8); h.Class(fit); if (search) h.Class("search-twin"u8); h.Set(Attr.Href, href); h.Set(Attr.Role, "menuitem");
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("grow"u8); h.T(textKey); h.Close(Tag.Span);
         h.Close(Tag.A);
     }
@@ -640,21 +745,21 @@ internal static class ShellFrame
         h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-gear"u8); if (!only.IsEmpty) h.Class(only);
         h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, foot.TextKey); h.AttrT(Attr.Title, foot.TextKey);
         if (settings) h.Set(Attr.AriaCurrent, "page");
-        Icon.Write(ref h, foot.Icon);
+        Icon.WriteSmall(ref h, foot.Icon);
         h.Close(Tag.A);
     }
 
-    private static void TopBar(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, bool settings, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, bool headSlot = false, bool titleOnPhoneOnly = false)
+    private static void TopBar(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, bool settings, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false)
     {
         h.Use("c/TopBar.css");
         h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (back is not null) h.Class("has-back"u8);
         if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
-        if (titleKey is not null || titleText is not null) { h.Open(Tag.Div); h.Class("shell-title"u8); if (titleOnPhoneOnly) h.Class("bar-only"u8); h.Set(Attr.AriaHidden, "true"); if (titleKey is not null) h.T(titleKey); else h.Text(titleText!); h.Close(Tag.Div); }     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
+        if (titleKey is not null || titleText is not null) BarTitle(ref h, titleKey, titleText, titleOnPhoneOnly, fitTitle);     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
         h.Open(Tag.Div); h.Class("top-slot"u8); if (!settings) slot?.Write(ref h); h.Close(Tag.Div);
         var gears = (info.Places.Any(p => p.Foot && !p.MenuOnly && !p.IsArea && Visible(scope, p)) ? 1 : 0) + (HasAdmin(info, scope) ? 1 : 0);
-        var fit = Plan(h.Texts, info, acts, toolbar, headMenu, null, titleKey, titleText, back, fixedKeys: 2 + gears);
-        SearchLink(ref h, fit.Search);
+        var fit = Plan(h.Texts, info, acts, toolbar, headMenu, null, titleKey, titleText, back, fixedKeys: 2 + gears, headSlot, searchInPage, fitTitle);
+        if (!searchInPage) SearchLink(ref h, fit.Search);
         FilterLinks(ref h, toolbar, fit.Filters);
         acts?.WriteButtons(ref h, PageMoreHead, "top-acts", fit: fit.Fit);
         for (var i = 0; i < info.Places.Count; i++)
@@ -670,7 +775,7 @@ internal static class ShellFrame
         }
         // the administration is a place of its own for whoever may open an area of it (the side list and the bottom bar have it; this frame has neither)
         if (HasAdmin(info, scope)) AdminGear(ref h, Fits(path, AdministrationPath));
-        HeadMore(ref h, info, headMenu, acts, null, -1, fit, toolbar, headSlot);
+        HeadMore(ref h, info, headMenu, acts, null, -1, fit, toolbar, headSlot, searchInPage);
         Profile.PhoneKeys(ref h, caller.Name, ProfileState.Of(info, caller), Fits(path, Bell.Address));
         acts?.WriteSelection(ref h, SelMoreHead);
         h.Close(Tag.Header);
@@ -722,7 +827,7 @@ internal static class ShellFrame
             }
             h.Open(Tag.A); h.Class("tab"u8); h.Set(Attr.Href, href); h.Set(Attr.DataNav, href); if (held) h.Set(Attr.AriaCurrent, "page");
             h.Open(Tag.Span); h.Class("tab-pill"u8); Icon.Write(ref h, p.Icon); BadgeOf(badges, p, info, caller).Write(ref h); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.T(p.BarKey ?? p.TextKey); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
         if (more)
@@ -791,7 +896,7 @@ internal static class ShellFrame
                 }
             if (HasAdmin(info, scope)) AdminItem(ref h, false);
             h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, Profile.AccountAt);
-            Icon.Write(ref h, Ic.Shield);
+            Icon.WriteSmall(ref h, Ic.Shield);
             h.Open(Tag.Span); h.Text(caller.Name); h.Close(Tag.Span);
             h.Close(Tag.A);
             h.Close(Tag.Nav);
@@ -837,7 +942,7 @@ internal static class ShellFrame
             var p = info.Places[i];
             if (!(p.Foot || p.MenuOnly) || !Visible(scope, p)) continue;
             h.Open(Tag.A); h.Class("menu-item"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.Role, "menuitem"); if (i == current) h.Set(Attr.AriaCurrent, "page");
-            Icon.Write(ref h, p.Icon);
+            Icon.WriteSmall(ref h, p.Icon);
             h.Open(Tag.Span); h.Class("grow"u8); h.T(p.TextKey); h.Close(Tag.Span);
             h.Close(Tag.A);
         }
@@ -851,7 +956,7 @@ internal static class ShellFrame
         Separator(ref h);
         Form.Begin(ref h, "/sign-out", "");
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.Role, "menuitem");
-        Icon.Write(ref h, Ic.Logout);
+        Icon.WriteSmall(ref h, Ic.Logout);
         h.Open(Tag.Span); h.Class("grow"u8); h.T("shell.sign_out"); h.Close(Tag.Span);
         h.Close(Tag.Button);
         h.Close(Tag.Form);
@@ -864,7 +969,7 @@ internal static class ShellFrame
         h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("top-gear"u8);
         h.Set(Attr.Href, AdministrationPath); h.AttrT(Attr.AriaLabel, "shell.admin"); h.AttrT(Attr.Title, "shell.admin");
         if (current) h.Set(Attr.AriaCurrent, "page");
-        Icon.Write(ref h, Ic.ShieldUser);
+        Icon.WriteSmall(ref h, Ic.ShieldUser);
         h.Close(Tag.A);
     }
 
@@ -880,9 +985,9 @@ internal static class ShellFrame
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "next"); h.Set(Attr.Value, next);
         h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value);
         h.Set(Attr.Role, "menuitemradio"); h.Set(Attr.AriaChecked, on ? "true" : "false");
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.Class("grow"u8); h.T(textKey); h.Close(Tag.Span);
-        if (on) Icon.Write(ref h, Ic.Check);
+        if (on) Icon.WriteSmall(ref h, Ic.Check);
         h.Close(Tag.Button);
         h.Close(Tag.Form);
     }
