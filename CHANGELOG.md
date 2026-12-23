@@ -4,6 +4,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- The new look of the family: the lists are raised rows, labels are the family's badges, and To-Do no longer draws its own rows, chips, buttons or form controls over it. On a computer a row carries the icons to move and delete it, and every row has its menu (the "⋮" on a phone).
+- All: the kind, area and label are filters in one bar beside the search.
+- One item: the facts and, beside them, the note, the steps as a table, the history as a table and the people; Done, Move, Edit and Delete are the page's actions.
+- Today no longer shows the three numbers and the "Upcoming" line under the list; Upcoming's next 14 days are a page action.
+- A wide screen shows more columns (labels, how an item repeats).
 - On a phone, the actions of a page are in the top bar: "Add a task" (a plus) on Today, Inbox, Upcoming and All, "Done" on a task, with Move, Edit and Delete behind the "⋮". No loose buttons in the page any more. The send button of the quick-add sheet is a plus.
 - Calendar and To-Do know each other's time: when Calendar plans an item into a slot, the row says "im Kalender" with the day and time (in Heute, Eingang, Demnächst and Alle), the item shows it as a fact, and your AI reads it with the item. A new due day, a done item, the bin and a dropped item clear it. Calendar can also take back the tick it set itself, and only that one, while nobody ticked the item after it.
 - Safer AI tools: taking a tick back and linking a Google list now always ask first; an AI cannot take back a tick you made yourself, and "Undo" on what it did works once and only on an item you have not changed since.
