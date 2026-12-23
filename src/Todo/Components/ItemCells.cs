@@ -36,8 +36,22 @@ internal static class ItemCells
     public static void Slot(ref Html h, SlotSpan? slot, DateOnly today, DateOnly? beside = null)
     {
         if (slot is null) return;
+        Mark(ref h, Ic.Calendar, new Text(RowMeta.PlannedAt(h.Texts.Format, h.Context.Zone, slot, today, beside)));
+    }
+
+    /// <summary>The tag "Zuerst" of a row with a high importance on a computer (its ring is red, and a colour alone says nothing to many); a phone says it in the meta line. False: it has none.</summary>
+    public static bool First(ref Html h, ItemRow i)
+    {
+        if (i.Priority != 1) return false;
+        Mark(ref h, Ic.Flag, new T("form.priority.first"));
+        return true;
+    }
+
+    /// <summary>A small tag of a row: an icon and a word.</summary>
+    private static void Mark(ref Html h, string icon, IComponent words)
+    {
         h.Gap();
-        Badge.Of(new El(Tag.Span, new Icon(Ic.Calendar), new Text(RowMeta.PlannedAt(h.Texts.Format, h.Context.Zone, slot, today, beside))).Class("line").Class("s")).Write(ref h);
+        Badge.Of(Todo.Pages.GBits.Words((ref Html w) => { Icon.WriteSmall(ref w, icon); words.Write(ref w); })).Write(ref h);
     }
 
     /// <summary>"Privat", "für sam" or nothing, in words: the value of a fact "Für" (never "Haushalt" in a row; a fact line says it).</summary>

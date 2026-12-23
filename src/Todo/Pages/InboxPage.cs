@@ -44,7 +44,7 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
             // an item here has no day and no area, so the table has no column for them; its name is the page's title, so there is no group head
             var today = DateOnly.MinValue;
             var rows = _view.Rows.Select(i => new TodayRow(i, DateOnly.MaxValue, 0, null)).ToArray();
-            main.Add(new El(Tag.Div, TodayTable.List(rows, TodayTable.Columns(today, today, "/inbox", _labels, TableKind.Inbox), "inbox.title", "inbox", _canWrite, "/inbox", "inbox.empty.title")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
+            main.Add(new El(Tag.Div, TodayTable.List(rows, TodayTable.Columns(today, today, "/inbox", _labels, TableKind.Inbox, first: TodayTable.AnyFirst(rows)), "inbox.title", "inbox", _canWrite, "/inbox", "inbox.empty.title")).Class("today-groups").Set(Swap.PartAttr, "today-groups"));
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));

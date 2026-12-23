@@ -4,13 +4,13 @@ using Todo.Data;
 namespace Todo.Components;
 
 /// <summary>What one part of a row's meta line says (docs/mockups/2026-12-11-daily-use-v3.html, ".m"): small icon and words, never a kind word and never "Haushalt".</summary>
-internal enum MetaKind { Late, Day, Time, Planned, Rotates, Rule, Checklist, Step, Area, Private, For, Label }
+internal enum MetaKind { Late, Day, First, Time, Planned, Rotates, Rule, Checklist, Step, Area, Private, For, Label }
 
 /// <summary>One part of the meta line: the kind, a number or two (days late, "1 of 3"), a word (the area, the person, the project) and a day.</summary>
 internal readonly record struct MetaPart(MetaKind Kind, int N = 0, int Of = 0, string? Text = null, DateOnly? Day = null, Rule? Rule = null, string? Icon = null, SlotSpan? Slot = null);
 
 /// <summary>
-/// The meta line under a row's title on a phone, as a list of parts so the rule is pure and testable (the tick cell takes them as <see cref="Ticks"/>): the late date in red, the day (on lists that mix days), the time in the accent, how it comes back
+/// The meta line under a row's title on a phone, as a list of parts so the rule is pure and testable (the tick cell takes them as <see cref="Ticks"/>): the late date in red, the day (on lists that mix days), "Zuerst" for a high importance (the red ring alone says it only in a colour), the time in the accent, how it comes back
 /// (or "reihum"), a checklist's "1 of 3" or a project's step, the area, and "Privat" or "für sam". A household item that is nobody's in particular says nothing about it.
 /// </summary>
 internal static class RowMeta
@@ -26,6 +26,7 @@ internal static class RowMeta
         var parts = new List<MetaPart>(6);
         if (lateDays > 0) parts.Add(new MetaPart(MetaKind.Late, lateDays));
         else if (day is { } d) parts.Add(new MetaPart(MetaKind.Day, Day: d));
+        if (i.Priority == 1) parts.Add(new MetaPart(MetaKind.First));
         if (i.Time is not null) parts.Add(new MetaPart(MetaKind.Time));
         if (slot is not null) parts.Add(new MetaPart(MetaKind.Planned, Slot: slot));
         if (i.StepOf > 0 && i.StepNo > 0) parts.Add(new MetaPart(MetaKind.Step, i.StepNo, i.StepOf, i.Under));
@@ -58,6 +59,7 @@ internal static class RowMeta
             {
                 case MetaKind.Late: ticks.Add(new(PlainText.Plural(texts, "row.late", p.N), Kind: TickPartKind.Late)); break;
                 case MetaKind.Day: ticks.Add(new(p.Day == today ? PlainText.Of(texts, "item.today") : new string(b[..Format.ShortDate(b, p.Day!.Value, today, texts.Format)]))); break;
+                case MetaKind.First: ticks.Add(new(PlainText.Of(texts, "form.priority.first"), Ic.Flag)); break;
                 case MetaKind.Time: ticks.Add(new(i.Time!.Value.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), Ic.Clock, TickPartKind.Accent)); break;
                 case MetaKind.Planned: ticks.Add(new(PlainText.Of(texts, "row.planned") + " " + PlannedAt(texts.Format, zone, p.Slot!, today), Ic.Calendar)); break;
                 case MetaKind.Rotates: ticks.Add(new(PlainText.Of(texts, "today.rotates"), Ic.Refresh)); break;

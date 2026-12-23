@@ -9,7 +9,7 @@ internal enum TableKind { Today, Inbox, Upcoming }
 /// <summary>The columns of Today as an explorer table (UI rule A11, C2): the tick and title, the kind in words, the area, who, the time, where it came from and the state. Written straight into the buffer, like the base's tables.</summary>
 internal static class TodayTable
 {
-    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null, TableKind kind = TableKind.Today, bool times = false)
+    public static Column<TodayRow>[] Columns(DateOnly today, DateOnly day, string next, RowLabels? labels = null, TableKind kind = TableKind.Today, bool times = false, bool first = false)
     {
         var from = "?from=" + Uri.EscapeDataString(next);      // a row opens the item's own page; the way back leads to this list (Back.Path checks it)
         var tags = labels ?? RowLabels.None;
@@ -17,8 +17,10 @@ internal static class TodayTable
         var fixedWidth = kind == TableKind.Today ? ColumnWidth.Auto : ColumnWidth.Narrow;
         var columns = new List<Column<TodayRow>>(6) { new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true } };
         // a day still to come has nothing to say about when; Upcoming's rows stand under their day, so there is no Due column; only the time of day (and, for what is late, how late)
-        if (kind == TableKind.Today && day <= today) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => { When(ref h, r, today, day); if (r.Done is null) ItemCells.Slot(ref h, tags.Slot(r.Item.Id), today); }) { PhoneHide = true, Width = ColumnWidth.Narrow, Wrap = true });
-        else if (kind == TableKind.Upcoming && times) columns.Add(new("items.col.time", (ref Html h, TodayRow r) => { var slot = tags.Slot(r.Item.Id); if (!LateOrTime(ref h, r) && slot is null) h.Text("–"); ItemCells.Slot(ref h, slot, today, r.Due < today ? today : r.Due); }) { PhoneHide = true, Width = ColumnWidth.Medium, Wrap = true });
+        if (kind == TableKind.Today && day <= today) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => { When(ref h, r, today, day); if (r.Done is null) ItemCells.First(ref h, r.Item); if (r.Done is null) ItemCells.Slot(ref h, tags.Slot(r.Item.Id), today); }) { PhoneHide = true, Width = ColumnWidth.Narrow, Wrap = true });
+        else if (kind == TableKind.Upcoming && times) columns.Add(new("items.col.time", (ref Html h, TodayRow r) => { var slot = tags.Slot(r.Item.Id); var said = LateOrTime(ref h, r); if (!ItemCells.First(ref h, r.Item) && !said && slot is null) h.Text("–"); ItemCells.Slot(ref h, slot, today, r.Due < today ? today : r.Due); }) { PhoneHide = true, Width = ColumnWidth.Medium, Wrap = true });
+        // the tag "Zuerst" stands beside the day; a list without a day column has a column for it, only while a row needs it
+        else if (first) columns.Add(new("form.priority", static (ref Html h, TodayRow r) => { if (!ItemCells.First(ref h, r.Item)) h.Text("–"); }) { PhoneHide = true, Width = ColumnWidth.Narrow });
         if (kind != TableKind.Inbox) columns.Add(new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = fixedWidth });
         columns.Add(new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true, Width = fixedWidth });
         columns.Add(new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium });
@@ -26,6 +28,9 @@ internal static class TodayTable
         columns.Add(new("items.col.repeats", static (ref Html h, TodayRow r) => ItemColumns.Repeats(ref h, r.Item, sayTurn: r.Done is not null)) { PhoneHide = true, From = ColumnFrom.Xl, Wrap = true });
         return [.. columns];
     }
+
+    /// <summary>Whether a row of the list has a high importance (<see cref="Columns"/> asks).</summary>
+    public static bool AnyFirst(IEnumerable<TodayRow> rows) => rows.Any(static r => r.Item.Priority == 1);
 
     /// <summary>The base's tick cell: the ring (a post that leads back to <c>#item-&lt;id&gt;</c>; its tone is the priority) and the title as a link to the item, then the meta line of a phone (<see cref="RowMeta"/>); on a computer's wide table the cell is one line and the columns say it.</summary>
     private static void Title(ref Html h, TodayRow r, string next, string from, DateOnly today, RowLabels labels)
@@ -89,7 +94,7 @@ internal static class TodayTable
 
     /// <summary>The groups of Today as ONE table (late, due, done, for others), each a folding block with its head; the column heads show once.</summary>
     public static IComponent Groups(IReadOnlyList<TableGroup<TodayRow>> groups, DateOnly today, DateOnly day, string next, bool canWrite, RowLabels? labels = null) =>
-        List(groups, Columns(today, day, next, labels), "today.title", "today", canWrite, next, "today.empty.title");
+        List(groups, Columns(today, day, next, labels, first: AnyFirst(groups.SelectMany(g => g.Rows))), "today.title", "today", canWrite, next, "today.empty.title");
 
     /// <summary>One table of the lists of days (Today, Demnächst): raised rows in groups, the row's icons on a computer and its menu.</summary>
     public static Table<TodayRow> List(IReadOnlyList<TableGroup<TodayRow>> groups, Column<TodayRow>[] columns, string labelKey, string key, bool canWrite, string next, string emptyKey) =>

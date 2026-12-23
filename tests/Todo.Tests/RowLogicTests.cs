@@ -38,6 +38,14 @@ public class RowLogicTests
     }
 
     [Fact]
+    public void A_high_importance_is_said_in_words_after_the_day_and_the_others_say_nothing()
+    {
+        Assert.Equal([MetaKind.Late, MetaKind.First], Kinds(RowMeta.Parts(Item() with { Priority = 1 }, 2, null)));
+        Assert.Equal([MetaKind.Day, MetaKind.First], Kinds(RowMeta.Parts(Item() with { Priority = 1 }, 0, null, D("2026-12-14"))));
+        Assert.Empty(RowMeta.Parts(Item() with { Priority = 3 }, 0, null));
+    }
+
+    [Fact]
     public void A_checklist_shows_its_progress_and_a_day_only_where_the_list_mixes_days()
     {
         var parts = RowMeta.Parts(Item(holds: "checklist", total: 3, done: 1), 0, null, D("2026-12-14"));
