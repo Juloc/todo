@@ -4,11 +4,12 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 ## Now (2026-12-23, branch `claude/focused-tesla-6ne80o`, started from `feat/new-look`)
 
-- **Second round of the look: done.** The ui guard is green (13 lines of its list are gone), one way to add per page, settings that save at once, less text. Looked at in 375, 820, 1440 and 2560 px, light and dark.
-- **Base dev.79** from `dev` is merged in. **Next:** the comparison with the brief, then the last checks.
+- **Second round of the look: done.** The ui guard is green (20 lines of its list are gone), one way to add per page, settings that save at once, less text. Looked at in 375, 820, 1440 and 2560 px, light and dark.
+- **Base dev.79** from `dev` is merged in. **Next:** the last checks and the report.
 - **"AI may write here" per Google list: done** (migration 019, docs/GOOGLE-SYNC.md section 10), with the two tools that ask.
 - **Every tool says whether it goes out and whether it answers foreign text: done.**
-- **Cloud session:** .NET, Docker and Chromium work there; the GitHub workflow is not started yet.
+- **A second look by someone who built nothing: its points are fixed** (cursor in the title, "Discard changes?", icons in every row on a computer, the calendar's time as a tag, several pasted lines with a preview). **Left for base:** dots in the week strip, endless scrolling, the word "Filter" on a phone.
+- **Cloud session:** .NET, Docker and Chromium work there; the GitHub workflow is started by hand with `gh api`.
 
 ## Where To-Do stands
 

@@ -64,7 +64,7 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
             });
         }
         IComponent body = groups.Count > 0
-            ? TodayTable.List(groups, TodayTable.Columns(_view.Today, _view.Today, _next, _labels, TableKind.Upcoming, _view.Days.SelectMany(d => d.Rows).Any(r => r.Item.Time is not null || r.LateDays > 0)), "up.table", "upcoming", _canWrite, _next, "up.empty.title")
+            ? TodayTable.List(groups, TodayTable.Columns(_view.Today, _view.Today, _next, _labels, TableKind.Upcoming, _view.Days.SelectMany(d => d.Rows).Any(r => r.Item.Time is not null || r.LateDays > 0 || _labels.Slot(r.Item.Id) is not null)), "up.table", "upcoming", _canWrite, _next, "up.empty.title")
             : new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null);
         main.Add(new El(Tag.Div, body).Class("today-groups").Class("up-days").Set(Swap.PartAttr, "up-days"));
         page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap").Class("stack"));

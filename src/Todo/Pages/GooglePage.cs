@@ -198,6 +198,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
                 Tip.Beside(new FormControl("client_secret", "google.client_secret", Form, ControlKind.Password, maxLength: 200).Required().Hints("off").NoEcho(), "secret-tip", "google.client_secret_hint"),
                 new El(Tag.Div, new Button("google.save", ButtonKind.Tonal) { IconName = Ic.Check }).Class("cluster")) { Id = "client-form" }).Class("stack"));
         parts.Add(new RowList(new Base.Ui.ListRow(null, new T("google.callback"), new Text(_callback))));
-        return new Card("google.admin.title", [.. parts]) { Id = "g-admin" };
+        // once it is set up there is nothing to do here: the card is folded
+        return _client.Present ? new FoldCard("google.admin.title", [.. parts]) { Id = "g-admin", Open = _error is not null && _card.Status == "none" } : new Card("google.admin.title", [.. parts]) { Id = "g-admin" };
     }
 }

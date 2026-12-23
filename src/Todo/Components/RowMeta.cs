@@ -39,12 +39,12 @@ internal static class RowMeta
     }
 
     /// <summary>When the slot starts as a row says it: the time alone today, else the short day and the time (in the reader's zone).</summary>
-    private static string PlannedAt(FormatSpec format, TimeZoneInfo zone, SlotSpan slot, DateOnly today)
+    internal static string PlannedAt(FormatSpec format, TimeZoneInfo zone, SlotSpan slot, DateOnly today, DateOnly? beside = null)
     {
         var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, zone).DateTime);
         Span<char> b = stackalloc char[Format.BufferSize];
         var at = new string(b[..Format.Clock(b, slot.Start, zone)]);
-        return day == today ? at : new string(b[..Format.ShortDate(b, day, today, format)]) + " " + at;
+        return day == (beside ?? today) ? at : new string(b[..Format.ShortDate(b, day, today, format)]) + " " + at;
     }
 
     /// <summary>The parts as the meta line of the base's tick cell: one part each, a small icon first where the mockup has one; a label is the base's label badge.</summary>

@@ -42,7 +42,7 @@ public sealed class CalendarPage(ReadPlanSwitch read, SavePlanSwitch save) : Pag
         else if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub")));
         page.Add(new Card("calendar.switch_title", new Form("/settings/calendar", Tip.Beside(new FormSwitch("on", "calendar.switch", Form, _switch.On), "switch-tip", "calendar.switch_hint")) { Id = "calendar-form", Autosave = true }));
         if (_admin)
-            page.Add(new Card("calendar.import_title", new El(Tag.P, new T("calendar.import_text")).Class("muted"), GBits.Cluster(new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Tonal))));
+            page.Add(new ActionBar(null, null, new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Tonal) { IconName = Ic.Download }));
     }
 }
 

@@ -241,7 +241,6 @@ internal static class ItemForm
         var startsText = (i is null ? dayAsked : i.StartsOn) is { } sd ? Days.Text(sd) : "";
         var col = new List<IComponent>
         {
-            new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off"),
             new ShownWhen(state, "kind", ["chore"],
                 new FormSegmented("comes", "form.comes", state, Comes, i?.Rule?.Kind is { } rk and not "once" ? rk : "after"),
                 new El(Tag.Div,
@@ -286,11 +285,13 @@ internal static class ItemForm
         col.Add(new MoreFold(!string.IsNullOrEmpty(v?.Note) || i?.Minutes is not null || planned, [.. more]));
         var fields = new List<IComponent>
         {
+            // the title comes first: the dialog puts the cursor into its first field
+            new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off"),
             new FormSegmented("kind", "form.kind", state, Kinds, kind),
             new El(Tag.Div, [.. col]).Class("stack"),
         };
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        return (new Form(action, [.. fields]) { Id = id, Layout = "stack" },
+        return (new Form(action, [.. fields]) { Id = id, Layout = "stack", Guard = true },
             [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
     }
 }

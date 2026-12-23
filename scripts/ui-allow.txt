@@ -20,7 +20,6 @@ class	src/Todo/Pages/BulkPages.cs	muted
 class	src/Todo/Pages/CalendarPages.cs	danger
 class	src/Todo/Pages/CalendarPages.cs	muted
 class	src/Todo/Pages/CalendarPages.cs	muted
-class	src/Todo/Pages/CalendarPages.cs	muted
 class	src/Todo/Pages/CalendarPages.cs	notice
 class	src/Todo/Pages/CalendarPages.cs	notice-text
 class	src/Todo/Pages/CalendarPages.cs	small

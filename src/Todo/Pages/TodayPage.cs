@@ -17,11 +17,12 @@ namespace Todo.Pages;
 // the rows' labels and the sheet's words are one more trip (ReadRowExtras), so the page may make four trips
 [Budget(Kb = 260, Trips = 4)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras) : Page
+public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow readRow, TodoBadges badges, ReadRowExtras readExtras, TextCatalog texts) : Page
 {
     private TodayView _view = new(default, default, [], [], 0, false, [], 0);
     private bool _canWrite;
     private CaptureWords _words = CaptureWords.None;
+    private string _dayTitle = "";
     private string _next = "/";
     private AiToday _ai = new(false, null);
     private IComponent? _added;            // ?added=<id>: the item the capture line just made, for the line under the field
@@ -38,9 +39,17 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
         _words = extras.Words;
         if (_view.Day == _view.Today) badges.Set(c.Caller?.UserId ?? Guid.Empty, _view.Inbox, _view.Open);
         _next = _view.Day == _view.Today ? "/" : "/?day=" + Days.Text(_view.Day);
+        _dayTitle = DayTitle(texts.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage).Format);
         // the AI's part (milestone 5): its entry point and this week's card; a failure here never takes Today with it
         if (_view.Day == _view.Today && (await c.Run(readAi, new Base.Service.None())) is { Ok: true } ai) _ai = ai.Value;
         if (_canWrite) _added = await CapturedLine.Read(c, readRow);
+    }
+
+    /// <summary>Another day is named by its date.</summary>
+    private string DayTitle(FormatSpec format)
+    {
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.ShortDate(b, _view.Day, _view.Today, format)]);
     }
 
     /// <summary>
@@ -50,15 +59,15 @@ public sealed class TodayPage(ReadToday read, ReadWeekCard readAi, ReadItemRow r
     public override void Define(PageBody page)
     {
         var isToday = _view.Day == _view.Today;
-        page.Title(isToday ? "today.title" : "today.day_title").Layout("stack");
+        (isToday ? page.Title("today.title") : page.TitleOf(_dayTitle)).Layout("stack");
         var late = _view.Rows.Where(r => r.Done is null && r.LateDays > 0).ToArray();
         var due = _view.Rows.Where(r => r.Done is null && r.LateDays == 0).ToArray();
         var done = _view.Rows.Where(r => r.Done is not null).ToArray();
         var lateCount = late.Length;
 
         var main = new List<IComponent>();
-        main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Open, lateCount)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"));
-        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(QuickAdd.Bar([QuickAdd.FullForm(), .. _ai.Available ? (IComponent[])[new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Star }] : []])); }
+        main.Add(new El(Tag.P, new DayLine(_view.Day, _view.Today, _view.Open, lateCount)).Class("muted").Class("day-line").Set(Swap.PartAttr, "day-line"));
+        if (_canWrite && isToday) { main.Add(new CaptureBar(Form, "/")); main.Add(new QuickAdd("/", _words)); page.Add(QuickAdd.Bar([QuickAdd.FullForm(), .. _ai.Available ? (IComponent[])[new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark }] : []])); }
         if (_added is not null) main.Add(_added);
         if (_view.Capped) main.Add(new Notice("warn", new T("today.capped")));
         var groups = new List<TableGroup<TodayRow>>();

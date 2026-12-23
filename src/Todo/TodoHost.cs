@@ -38,7 +38,7 @@ public static class TodoHost
         // the menu (UI-10, UI-12 to UI-16): Eingang, Today, Upcoming and all items (base cannot leave one place out of the phone's pill: the pill swipes); the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
         // in the group "Personal" (the people of the household in "Administration", UI-12): the one settings page lists them; the base adds its own after them
         // ONE entry "KI": todo's switches are the first tab of the base's AI area (decision 439)
-        AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.Star),
+        AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.CheckCircle),
         Places =
         [
             new("/inbox", "nav.inbox", "inbox", "items.read"),

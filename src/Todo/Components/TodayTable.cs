@@ -17,8 +17,8 @@ internal static class TodayTable
         var fixedWidth = kind == TableKind.Today ? ColumnWidth.Auto : ColumnWidth.Narrow;
         var columns = new List<Column<TodayRow>>(6) { new("today.col.title", (ref Html h, TodayRow r) => Title(ref h, r, next, from, today, tags)) { Wrap = true } };
         // a day still to come has nothing to say about when; Upcoming's rows stand under their day, so there is no Due column; only the time of day (and, for what is late, how late)
-        if (kind == TableKind.Today && day <= today) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => When(ref h, r, today, day)) { PhoneHide = true, Width = ColumnWidth.Narrow });
-        else if (kind == TableKind.Upcoming && times) columns.Add(new("items.col.time", static (ref Html h, TodayRow r) => AtTime(ref h, r)) { PhoneHide = true, Width = ColumnWidth.Narrow });
+        if (kind == TableKind.Today && day <= today) columns.Add(new("items.col.due", (ref Html h, TodayRow r) => { When(ref h, r, today, day); if (r.Done is null) ItemCells.Slot(ref h, tags.Slot(r.Item.Id), today); }) { PhoneHide = true, Width = ColumnWidth.Narrow, Wrap = true });
+        else if (kind == TableKind.Upcoming && times) columns.Add(new("items.col.time", (ref Html h, TodayRow r) => { var slot = tags.Slot(r.Item.Id); if (!LateOrTime(ref h, r) && slot is null) h.Text("–"); ItemCells.Slot(ref h, slot, today, r.Due < today ? today : r.Due); }) { PhoneHide = true, Width = ColumnWidth.Medium, Wrap = true });
         if (kind != TableKind.Inbox) columns.Add(new("items.col.area", static (ref Html h, TodayRow r) => { if (r.Item.AreaName is { } a) h.Text(a); else h.Text("–"); }) { PhoneHide = true, Width = fixedWidth });
         columns.Add(new("items.col.whose", static (ref Html h, TodayRow r) => Who(ref h, r)) { PhoneHide = true, Width = fixedWidth });
         columns.Add(new("item.f.labels", (ref Html h, TodayRow r) => ItemColumns.Labels(ref h, r.Item, tags)) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Medium });
@@ -71,11 +71,6 @@ internal static class TodayTable
         else h.T("item.today");
     }
 
-    private static void AtTime(ref Html h, TodayRow r)
-    {
-        if (!LateOrTime(ref h, r)) h.Text("–");
-    }
-
     /// <summary>How late it is in red, else its time of day; false when it has neither.</summary>
     private static bool LateOrTime(ref Html h, TodayRow r)
     {
@@ -123,12 +118,11 @@ internal static class TodayTable
 }
 
 /// <summary>The line under the title: the day in words, then how many are open and late ("Tue 8 Dec · 5 open, 2 late").</summary>
-internal sealed class DayLine(DateOnly day, int open, int late) : IComponent
+internal sealed class DayLine(DateOnly day, DateOnly today, int open, int late) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.ShortDate(day);
-        h.Text(" · ");
+        if (day == today) { h.ShortDate(day); h.Text(" · "); }          // another day's date is the page's title
         h.T("today.summary", [("open", open), ("late", late)]);
     }
 }

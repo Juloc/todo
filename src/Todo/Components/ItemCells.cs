@@ -23,13 +23,21 @@ internal static class ItemCells
         }
     }
 
-    /// <summary>Who it is for: the name, else "Household" or "Private" in words.</summary>
+    /// <summary>Who it is for: the name, else "in turn", "Household" or "Private" in words.</summary>
     public static void Who(ref Html h, ItemRow i)
     {
         h.Open(Tag.Span); h.Class("who"u8);
         if (i.AssigneeName is { } name) h.Text(name);
-        else h.T(Bits.Whose(i.Household));
+        else h.T(i.Rotates ? "today.rotates" : Bits.Whose(i.Household));
         h.Close(Tag.Span);
+    }
+
+    /// <summary>The small tag of a row whose time stands in the calendar (a computer's day column; a phone says it in the meta line). <paramref name="beside"/> is the day that stands next to it: the same day is not said twice.</summary>
+    public static void Slot(ref Html h, SlotSpan? slot, DateOnly today, DateOnly? beside = null)
+    {
+        if (slot is null) return;
+        h.Gap();
+        Badge.Of(new El(Tag.Span, new Icon(Ic.Calendar), new Text(RowMeta.PlannedAt(h.Texts.Format, h.Context.Zone, slot, today, beside))).Class("line").Class("s")).Write(ref h);
     }
 
     /// <summary>"Privat", "für sam" or nothing, in words: the value of a fact "Für" (never "Haushalt" in a row; a fact line says it).</summary>

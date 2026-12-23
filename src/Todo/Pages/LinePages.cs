@@ -40,7 +40,7 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
             if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, false), swapFocus: line.Id.ToString("D"));
             else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, last), swapFocus: line.Id.ToString("D"));
             h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
-            PostButton.Write(ref h, action, "lines.remove", ButtonKind.Quiet, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here));
+            RowAction.Post(ref h, action + "?line=", line.Id, "", "lines.remove", Ic.Trash, RowKind.Danger, "do", "delete", here);
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);
@@ -64,7 +64,7 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
         var parent = c.RouteGuid("id") ?? Guid.Empty;
         var next = "/items/" + parent.ToString("D");
         if (form.Get("next") is { Length: > 0 } n) next = n;
-        Guid.TryParse(form.Get("line"), out var line);
+        if (!Guid.TryParse(form.Get("line"), out var line)) line = c.QueryGuid("line") ?? Guid.Empty;          // an icon of a row names the line in the address
         var act = form.Get("do") is { Length: > 0 } posted ? posted : c.Query("do");      // the icon of a step's row says it in the address
         switch (act)
         {
@@ -151,16 +151,20 @@ internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
     }
 }
 
-/// <summary>One "…" per step of a project (F31): up, down and remove in a small menu, so the title has the whole line (three icons squeezed it onto two lines at 375 px).</summary>
-internal static class StepMenu
+/// <summary>The actions of a project's step: icons in the row on a computer (up, down, delete last), one "…" on a phone (F31: three icons squeezed the title onto two lines at 375 px). The steps stand in the narrow column of the page, so the window decides and not the table's own width.</summary>
+internal static class StepActions
 {
     public static void Write(ref Html h, string action, Guid line, int k, int count, string here)
     {
+        // one part per icon: the table gives its last column the room of as many icons as there are parts
+        new OnlyWide(GBits.Words((ref Html w) => { if (k > 0) RowAction.Post(ref w, action + "?line=", line, "", "lines.up", "up", RowKind.Quiet, "do", "up", here); else RowAction.Gap(ref w); })).Write(ref h);
+        new OnlyWide(GBits.Words((ref Html w) => { if (k < count - 1) RowAction.Post(ref w, action + "?line=", line, "", "lines.down", "down", RowKind.Quiet, "do", "down", here); else RowAction.Gap(ref w); })).Write(ref h);
+        new OnlyWide(GBits.Words((ref Html w) => RowAction.Post(ref w, action + "?line=", line, "", "lines.remove", Ic.Trash, RowKind.Danger, "do", "delete", here))).Write(ref h);
         var id = line.ToString("D");
         var items = new List<MenuItem>(3);
         if (k > 0) items.Add(MenuItem.Post("lines.up", action, "up", false, ("do", "up"), ("line", id), ("next", here)));
         if (k < count - 1) items.Add(MenuItem.Post("lines.down", action, "down", false, ("do", "down"), ("line", id), ("next", here)));
         items.Add(MenuItem.Post("lines.remove", action, Ic.Trash, true, ("do", "delete"), ("line", id), ("next", here)));
-        new Menu("lines.step_menu", [.. items]).Write(ref h);
+        new OnlyPhone(new Menu("lines.step_menu", [.. items])).Write(ref h);
     }
 }

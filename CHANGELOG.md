@@ -15,6 +15,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Settings, Google Tasks no longer says "connected" and "in step" on top of it all; a list shows a badge only when something is up.
 - Each of your AI's tools now says whether it gives something out of Todo and whether its answer holds text other people may have written.
 - Today: "Add with AI" stands with the page's other actions, and the weekly card "Lying around" looks like every other list, its steps as icons.
+- The form of an item starts with its title, the cursor is in it, and leaving with changes asks "Discard changes?".
+- On a computer several pasted lines show the preview, one item per line; Shift+Enter goes on in the sheet with more lines.
+- On a computer a row shows the time that stands in the calendar as a small tag; moving a row to another day opens as a small window over the list; the steps of a project have their icons in the row.
+- The AI has its own icon; what deletes says "Delete" and is red; another day is named by its date; the Google setup is folded once it is done.
 - A wide screen shows more columns (labels, how an item repeats).
 - On a phone, the actions of a page are in the top bar: "Add a task" (a plus) on Today, Inbox, Upcoming and All, "Done" on a task, with Move, Edit and Delete behind the "⋮". No loose buttons in the page any more. The send button of the quick-add sheet is a plus.
 - Calendar and To-Do know each other's time: when Calendar plans an item into a slot, the row says "im Kalender" with the day and time (in Heute, Eingang, Demnächst and Alle), the item shows it as a fact, and your AI reads it with the item. A new due day, a done item, the bin and a dropped item clear it. Calendar can also take back the tick it set itself, and only that one, while nobody ticked the item after it.

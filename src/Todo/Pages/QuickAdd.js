@@ -254,3 +254,23 @@ function attach(input, chipsEl, wide) {
 }
 if (sheet && input && form && chipsEl) attach(input, chipsEl, false);
 if (sheet && rowInput) attach(rowInput, null, true);
+
+// several lines at once on a computer: one line is one item, so a paste goes to the sheet's form (its answer is the preview, line by line) and Shift+Enter goes on in the sheet
+if (sheet && input && form && rowInput) {
+  rowInput.addEventListener('paste', (e) => {
+    const lines = (e.clipboardData?.getData('text/plain') ?? '').split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length < 2) return;
+    e.preventDefault();
+    input.value = (rowInput.value.slice(0, rowInput.selectionStart) + lines.join('\n') + rowInput.value.slice(rowInput.selectionEnd)).slice(0, input.maxLength);
+    form.requestSubmit();
+  });
+  rowInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    input.value = rowInput.value ? rowInput.value + '\n' : '';
+    rowInput.value = '';
+    rowInput.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('input'));
+    document.querySelector('a[href="#quick-add"]')?.click();
+  });
+}

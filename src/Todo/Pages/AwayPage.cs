@@ -57,8 +57,8 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         return
         [
             new("family.col.name", static (ref Html h, FamilyRow r) => { h.Open(Tag.Span); h.Class("line"u8); new Avatar(r.Name).Write(ref h); h.Open(Tag.Span); h.Text(r.Name); h.Close(Tag.Span); h.Close(Tag.Span); }) { Width = ColumnWidth.Medium },
-            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true, From = ColumnFrom.L },
-            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))) { PhoneHide = true },      // a bare number says nothing without its head
+            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true, From = ColumnFrom.L, Width = ColumnWidth.Narrow },
+            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))) { PhoneHide = true, Width = ColumnWidth.Narrow },      // a bare number says nothing without its head
             new("family.col.share", (ref Html h, FamilyRow r) =>
             {
                 h.Open(Tag.Span); h.Class("share-cell"u8);
@@ -71,11 +71,11 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
                 var span = spans.Where(x => x.UserId == r.Id).OrderBy(x => x.From).FirstOrDefault();
                 if (span is null) { h.Text("–"); return; }
                 h.ShortDate(span.From); h.Text(" – "); h.ShortDate(span.To);
-            }) { PhoneHide = true, Width = ColumnWidth.Medium, Wrap = true },
+            }) { PhoneHide = true, Wrap = true },          // takes the room that is left: a span over the turn of the year is long
             new("family.col.state", (ref Html h, FamilyRow r) =>
             {
                 if (spans.Any(x => x.UserId == r.Id && x.From <= today)) StateTag.Write(ref h, "waiting", "family.state.away"); else StateTag.Write(ref h, "ok", "family.state.active");
-            }),
+            }) { Width = ColumnWidth.Narrow },
         ];
     }
 

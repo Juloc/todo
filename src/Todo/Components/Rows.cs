@@ -59,7 +59,14 @@ internal static class RowDo
     public static void Icons(ref Html h, Guid id, bool done, string back)
     {
         if (done) RowAction.Gap(ref h);
-        else RowAction.Link(ref h, "/items/bulk/move?id=", id, Todo.Pages.BulkIds.NextPart(back), "bulk.move", Ic.Calendar);
+        else
+        {
+            // RowAction.Link opens no dialog, so a computer has the link button; a tablet's table goes to the page. One part, so the table keeps room for two icons.
+            var next = Todo.Pages.BulkIds.NextPart(back);
+            new El(Tag.Span,
+                new OnlyWide(new LinkButton("/items/bulk/move?id=" + id.ToString("D") + next, "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar, IconOnly = true, Mini = true, Dialog = true }),
+                new OnlyPhone(Todo.Pages.GBits.Words((ref Html w) => RowAction.Link(ref w, "/items/bulk/move?id=", id, next, "bulk.move", Ic.Calendar)))).Write(ref h);
+        }
         RowAction.Post(ref h, "/items/bulk?id=", id, "", "common.delete", Ic.Trash, RowKind.Danger, "do", "delete", back);
     }
 

@@ -52,15 +52,20 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             if (item.Holds == "project") { if (Array.Find(_v.Lines, l => l.State != "done") is { } next) { done = "/items/" + next.Id.ToString("D") + "/done"; label = "item.step_done"; } }
             else if (item.Holds is null) { done = _here + "/done"; label = "bulk.done"; }
             if (done is not null) { forms.Add(DoneForm(done, closes)); actions.Add(new Button(label!, ButtonKind.Primary) { FormId = DoneFormId, IconName = Ic.Check }); }
-            actions.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
+            actions.Add(new LinkButton("/items/bulk/move?id=" + item.Id.ToString("D") + BulkIds.NextPart(_fromGiven ? _here + "?from=" + Uri.EscapeDataString(_back) : _here), "bulk.move", ButtonKind.Tonal) { IconName = Ic.Calendar, Dialog = true });
         }
         if (_canWrite)
         {
             actions.Add(new LinkButton(_here + "/edit", "common.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
             if (item.State == "open" && item.Kind == "chore") actions.Add(new LinkButton(_here + "/later", "item.done_earlier", ButtonKind.Quiet) { IconName = Ic.Clock, Dialog = true, InMenu = true });
-            // milestone 5: the AI's helps on this item
-            if (_ai && item.Rule is null && item.Holds != "checklist") actions.Add(new LinkButton(_here + "/steps-ai", "tai.steps.link", ButtonKind.Quiet) { IconName = Ic.Star, InMenu = true });
-            if (_ai && (item.AreaName is null || item.Minutes is null)) actions.Add(new LinkButton(_here + "/fill-ai", "tai.fill.link", ButtonKind.Quiet) { IconName = Ic.Star, InMenu = true });
+            // milestone 5: the AI's helps on this item; the press asks at once, the page that opens shows the proposal
+            void Ask(string path, string label, string id)
+            {
+                forms.Add(new Form(_here + path, new HiddenField("step", "ask")) { Id = id, Layout = "" });
+                actions.Add(new Button(label, ButtonKind.Quiet) { FormId = id, IconName = Ic.Spark, InMenu = true });
+            }
+            if (_ai && item.Rule is null && item.Holds != "checklist") Ask("/steps-ai", "tai.steps.link", "item-steps-ai");
+            if (_ai && (item.AreaName is null || item.Minutes is null)) Ask("/fill-ai", "tai.fill.link", "item-fill-ai");
             // delete at once, into the bin; the toast has Undo (decision 484). A step of a project is changed only through the line services: its Delete is the project's line delete (to the bin too, choice (1) of 13 Dec)
             Form? remove = null;
             if (_v.Parent is { } parent)
@@ -70,7 +75,6 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             if (remove is not null) { forms.Add(remove); actions.Add(new Button("common.delete", ButtonKind.QuietDanger) { FormId = DeleteFormId, IconName = Ic.Trash }); }
         }
         if (actions.Count > 0) page.Add(new ActionBar(null, null, [.. actions]) { Pill = true });
-        page.Add(new SwapPart("item-bar", [.. forms]));      // always written, so a form that goes (the last step done) goes in the swap too
 
         var sections = new List<ItemSection>();
         if (_v.Note.Length > 0) sections.Add(new ItemSection("form.note", new El(Tag.P, new Text(_v.Note))));
@@ -90,6 +94,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         if (_v.Rota.Length > 0 || _v.Shared.Length > 0) sections.Add(new ItemSection(item.Kind == "chore" && _v.Rota.Length > 0 ? "item.who_did" : "item.people", new SwapPart("item-people", new PeopleRows(_v))));
         sections.Add(ItemSection.Plain(new T("item.history"), new SwapPart("item-history", new History(_v, _canWrite, _here))));
         page.Add(new ItemBody(new ItemSpec { BackHref = _back, Facts = ItemDetails.Of(_v), FactsTitleKey = "item.details", Sections = sections }));
+        page.Add(new SwapPart("item-bar", new El(Tag.Div, [.. forms])));      // last, so the empty forms push nothing down; always written, so a form that goes (the last step done) goes in the swap too
     }
 
     private const string DoneFormId = "item-done";
@@ -171,7 +176,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
                 Explorer = true,
                 Key = "steps",
                 ShowActionsOnPhone = true,
-                Actions = write ? (ref Html h, Step r) => StepMenu.Write(ref h, action, r.Line.Id, r.No - 1, count, back) : null,
+                Actions = write ? (ref Html h, Step r) => StepActions.Write(ref h, action, r.Line.Id, r.No - 1, count, back) : null,
             }.Write(ref h);
         }
 
