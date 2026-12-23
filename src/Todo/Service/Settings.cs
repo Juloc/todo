@@ -15,7 +15,7 @@ public sealed record SettingsView(ReminderChoice Reminders, AiChoice Ai, PlanSwi
 [Tool]
 public sealed class ReadSettings(ReadAiChoice ai) : Service<None, SettingsView>
 {
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<SettingsView>> Run(Call<None> c)
     {

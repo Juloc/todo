@@ -14,7 +14,7 @@ public sealed record UpcomingQuery(DateOnly? Start);
 [Tool]
 public sealed class ReadUpcoming(Zones zones, TimeProvider time) : Service<UpcomingQuery, UpcomingView>
 {
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<UpcomingView>> Run(Call<UpcomingQuery> c)
     {

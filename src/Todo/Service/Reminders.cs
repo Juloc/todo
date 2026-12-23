@@ -39,7 +39,7 @@ public sealed class ReadReminderChoice : Service<None, ReminderChoice>
 [Tool]
 public sealed class SaveReminderChoice : ToolWrite<ReminderInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.read");
+    public override ServiceInfo Info => new(Op.Write, "items.read") { GoesOut = false };
 
     protected override Error? Validate(ReminderInput input)
     {

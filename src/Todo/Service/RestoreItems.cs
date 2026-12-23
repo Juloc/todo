@@ -8,7 +8,7 @@ namespace Todo.Services;
 [Tool]
 public sealed class RestoreItems(TimeProvider time) : ToolWrite<RestoreInput, int>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(RestoreInput input)
     {

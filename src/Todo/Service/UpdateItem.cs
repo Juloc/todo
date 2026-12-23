@@ -59,7 +59,7 @@ public sealed record UpdateItemInput(
 [Tool(Main = true)]
 public sealed class UpdateItem(Zones zones, TimeProvider time) : ToolWrite<UpdateItemInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoUpdateItem) };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoUpdateItem), GoesOut = false };
 
     protected override ValueTask<Result<Guid>> Write(Call<UpdateItemInput> c) => ChangeAsync(c, c.In, zones, time);
 
@@ -94,7 +94,7 @@ public sealed class UpdateItem(Zones zones, TimeProvider time) : ToolWrite<Updat
 [Tool]
 public sealed class UndoUpdateItem(Zones zones, TimeProvider time) : ToolWrite<Guid, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {

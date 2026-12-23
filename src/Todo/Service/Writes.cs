@@ -97,7 +97,7 @@ public sealed record AddItemInput(
 public sealed class AddItem(Zones zones, TimeProvider time) : ToolWrite<AddItemInput, Guid>
 {
     // the undo is its own tool (not DeleteItem): base's undo takes the one id the call is recorded with, and DeleteItem asks for the version too
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem), GoesOut = false };
 
     protected override Error? Validate(AddItemInput input) => input.ToItem().Check();
 
@@ -117,7 +117,7 @@ public sealed class AddItem(Zones zones, TimeProvider time) : ToolWrite<AddItemI
 [Tool]
 public sealed class UndoAddItem(TimeProvider time) : ToolWrite<Guid, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {
@@ -135,7 +135,7 @@ public sealed record ItemVersion(Guid Id, int Version);
 [Tool(Main = true)]
 public sealed class DeleteItem(TimeProvider time) : ToolWrite<ItemVersion, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<ItemVersion> c)
     {
@@ -160,7 +160,7 @@ public sealed record CompleteInput(Guid ItemId, Guid CompletionId, DateOnly? On)
 [Tool(Main = true)]
 public sealed class Complete(Zones zones, TimeProvider time) : ToolWrite<CompleteInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(RemoveCompletion) };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(RemoveCompletion), GoesOut = false };
 
     protected override async ValueTask<Result<Guid>> Write(Call<CompleteInput> c)
     {
@@ -183,7 +183,7 @@ public sealed record CompletionTaken(Guid Id, Guid ItemId);
 public sealed class RemoveCompletion : ToolWrite<Guid, CompletionTaken>
 {
     // dangerous (it deletes history): so it asks every time, and base lets only a routine tool name an Undo
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<CompletionTaken>> Write(Call<Guid> c)
     {
@@ -196,7 +196,7 @@ public sealed class RemoveCompletion : ToolWrite<Guid, CompletionTaken>
 [Tool]
 public sealed class RestoreCompletion : ToolWrite<Guid, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {
@@ -221,7 +221,7 @@ public sealed class SaveArea : ToolWrite<AreaInput, Guid>
 {
     public static readonly string[] Icons = ["home", "drop", "flame", "coffee", "paw", "child", "car", "heart", "pill", "cart", "bag", "gift", "plug", "sun", "folder", "file", "receipt", "list"];
 
-    public override ServiceInfo Info => new(Op.Write, "areas.write");
+    public override ServiceInfo Info => new(Op.Write, "areas.write") { GoesOut = false };
 
     protected override Error? Validate(AreaInput input)
     {
@@ -261,7 +261,7 @@ public sealed class SaveArea : ToolWrite<AreaInput, Guid>
 [Tool]
 public sealed class DeleteArea : ToolWrite<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<Guid> c)
     {

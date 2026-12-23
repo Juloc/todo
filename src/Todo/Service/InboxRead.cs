@@ -11,7 +11,7 @@ public sealed record InboxView(ItemRow[] Rows, int Total);
 [Tool]
 public sealed class ReadInbox : Service<None, InboxView>
 {
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<InboxView>> Run(Call<None> c)
     {

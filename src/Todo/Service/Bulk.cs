@@ -41,7 +41,7 @@ public static class ItemDay
 [Tool]
 public sealed class CompleteItems(Zones zones, TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
@@ -65,7 +65,7 @@ public sealed class CompleteItems(Zones zones, TimeProvider time) : ToolWrite<Bu
 [Tool(Main = true)]
 public sealed class MoveItems(Zones zones, TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(BulkInput input)
     {
@@ -89,7 +89,7 @@ public sealed class MoveItems(Zones zones, TimeProvider time) : ToolWrite<BulkIn
 [Tool]
 public sealed class SetAreaOfItems : ToolWrite<BulkInput, BulkResult>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
@@ -117,7 +117,7 @@ public sealed class SetAreaOfItems : ToolWrite<BulkInput, BulkResult>
 [Tool]
 public sealed class AssignItems : ToolWrite<BulkInput, BulkResult>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
@@ -139,7 +139,7 @@ public sealed class AssignItems : ToolWrite<BulkInput, BulkResult>
 [Tool]
 public sealed class DeleteItems(TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 

@@ -84,7 +84,7 @@ public sealed class ApplyFill : Service<ApplyFillInput, None>
 [Tool]
 public sealed class ActOnWeekCard(Zones zones, TimeProvider time) : ToolWrite<WeekActInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(WeekActInput input)
     {

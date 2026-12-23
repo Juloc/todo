@@ -7,6 +7,7 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 - **Second round of the look: done.** The ui guard is green (13 lines of its list are gone), one way to add per page, settings that save at once, less text. Looked at in 375, 820, 1440 and 2560 px, light and dark.
 - **Base dev.79** from `dev` is merged in. **Next:** the comparison with the brief, then the last checks.
 - **"AI may write here" per Google list: done** (migration 019, docs/GOOGLE-SYNC.md section 10), with the two tools that ask.
+- **Every tool says whether it goes out and whether it answers foreign text: done.**
 - **Cloud session:** .NET, Docker and Chromium work there; the GitHub workflow is not started yet.
 
 ## Where To-Do stands

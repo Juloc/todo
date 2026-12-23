@@ -189,7 +189,7 @@ public sealed class DisconnectGoogle(OutsideConnect connect, OutsideRegistry reg
 public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, GoogleClient client, GoogleThrottle throttle) : Service<None, int>
 {
     // Execute: a call to Google must not sit inside an open transaction
-    public override ServiceInfo Info => new(Op.Execute, "items.write");
+    public override ServiceInfo Info => new(Op.Execute, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
@@ -223,7 +223,7 @@ public sealed record LinkInput(Guid ListId, Guid? AreaId, string? NewName = null
 public sealed class LinkGoogleList : ToolWrite<LinkInput, Guid>
 {
     // dangerous: it sends a whole area of items to Google, so it always asks
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = true };
 
     protected override async ValueTask<Result<Guid>> Write(Call<LinkInput> c)
     {
@@ -296,7 +296,7 @@ internal static class GoogleUnlinking
 [Tool]
 public sealed class UnlinkGoogleList : ToolWrite<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<Guid> c)
     {
@@ -312,7 +312,7 @@ public sealed class UnlinkGoogleList : ToolWrite<Guid, None>
 public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : Service<None, int>
 {
     // Execute: a single update through the store, outside the request's budget (a button, not a page)
-    public override ServiceInfo Info => new(Op.Execute, "items.write");
+    public override ServiceInfo Info => new(Op.Execute, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<int>> Run(Call<None> c)
     {
@@ -327,7 +327,7 @@ public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : 
 [Tool]
 public sealed class RestoreSyncRemoval : ToolWrite<Guid, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<Guid>> Write(Call<Guid> c)
     {

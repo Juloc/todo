@@ -70,7 +70,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
     public const int Cap = 2000;
     private const int RotationCap = 10000;
 
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<TodayView>> Run(Call<TodayQuery> c)
     {
@@ -188,7 +188,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
     /// <summary>How many rows a sort other than the title reads (the household's open items; more are said to be cut).</summary>
     public const int SortCap = 300;
 
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     /// <summary>The condition of a kind (<c>$n</c> is its word): what an item holds wins over its rule.</summary>
     private const string KindIs = "case $3 when 'tasks' then i.holds is null and i.rule_kind is null when 'chores' then i.holds is null and i.rule_kind is not null when 'lists' then i.holds = 'checklist' when 'projects' then i.holds = 'project' end";
@@ -311,7 +311,7 @@ public sealed class ReadItem(Zones zones, TimeProvider time) : Service<Guid, Ite
     /// <summary>At most this many lines or steps of one item are read (and added: <see cref="AddLine"/>); a household has a few dozen.</summary>
     public const int LineCap = 200;
 
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     private sealed record Head(ItemRow Item, string Note, Guid? AreaId, bool Mine, int Total, ItemPlanning Planning, Guid? Parent);
 

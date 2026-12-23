@@ -17,7 +17,7 @@ public sealed class ListBin(Zones zones, TimeProvider time) : Service<None, BinR
 {
     public const int Cap = 100;
 
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<BinRow[]>> Run(Call<None> c)
     {

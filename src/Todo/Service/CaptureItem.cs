@@ -49,7 +49,7 @@ internal static class CaptureMake
 [Tool(Main = true)]
 public sealed class CaptureItem(Zones zones, TimeProvider time) : ToolWrite<CaptureInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem) };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(UndoAddItem), GoesOut = false };
 
     protected override Error? Validate(CaptureInput input)
     {

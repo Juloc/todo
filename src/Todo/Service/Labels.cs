@@ -77,7 +77,7 @@ public sealed class SaveLabel : ToolWrite<LabelInput, Guid>
 {
     public const int NameMax = 40, Colours = 10;
 
-    public override ServiceInfo Info => new(Op.Write, "areas.write");
+    public override ServiceInfo Info => new(Op.Write, "areas.write") { GoesOut = false };
 
     protected override Error? Validate(LabelInput input)
     {
@@ -118,7 +118,7 @@ public sealed class SaveLabel : ToolWrite<LabelInput, Guid>
 [Tool]
 public sealed class DeleteLabel : ToolWrite<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "areas.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<Guid> c) =>
         await c.Tx.ExecAsync($"delete from label l where {Visible.Label} and l.id = $2", c.Ct, c.UserId, c.In) == 1 ? new None() : Error.NotFound();
@@ -131,7 +131,7 @@ public sealed record ItemLabelsInput(Guid Item, Guid[] Labels);
 [Tool]
 public sealed class SetItemLabels : ToolWrite<ItemLabelsInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<ItemLabelsInput> c) =>
         await Labels.SetAsync(c.Tx, c.UserId, c.In.Item, c.In.Labels, c.Ct) is { } problem ? problem : new None();

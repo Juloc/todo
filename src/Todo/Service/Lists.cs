@@ -25,7 +25,7 @@ public sealed record LineInput(Guid Parent, string Title)
 [Tool]
 public sealed class AddLine : ToolWrite<LineInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteLine) };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteLine), GoesOut = false };
 
     protected override Error? Validate(LineInput input) => input.Check();
 
@@ -69,7 +69,7 @@ public sealed record TickLineInput(Guid Line, bool Done);
 [Tool]
 public sealed class TickLine : ToolWrite<TickLineInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<TickLineInput> c)
     {
@@ -88,7 +88,7 @@ public sealed class TickLine : ToolWrite<TickLineInput, None>
 [Tool]
 public sealed class DeleteLine(TimeProvider time) : ToolWrite<Guid, bool>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<bool>> Write(Call<Guid> c)
     {
@@ -117,7 +117,7 @@ public sealed record MoveStepInput(Guid Line, int Dir);
 [Tool]
 public sealed class MoveStep : ToolWrite<MoveStepInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(MoveStepInput input)
     {

@@ -44,7 +44,7 @@ public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
 [Tool]
 public sealed class SaveAiChoice : ToolWrite<AiChoiceInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.read");
+    public override ServiceInfo Info => new(Op.Write, "items.read") { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<AiChoiceInput> c)
     {
@@ -63,7 +63,7 @@ public sealed class SaveAiChoice : ToolWrite<AiChoiceInput, None>
 [Tool]
 public sealed class ReadWeekCard(HubKeyStore keys, Zones zones, TimeProvider time) : Service<None, AiToday>
 {
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<AiToday>> Run(Call<None> c)
     {

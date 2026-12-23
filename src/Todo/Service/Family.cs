@@ -82,7 +82,7 @@ public sealed record UnshareInput(Guid ItemId, int Version, Guid[] UserIds);
 [Tool]
 public sealed class UnshareItem : ToolWrite<UnshareInput, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write");
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(UnshareInput input)
     {
@@ -173,7 +173,7 @@ public sealed class SaveAway(Zones zones, TimeProvider time) : ToolWrite<AwayInp
 {
     public const int MaxDays = 366;
 
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteAway) };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Undo = typeof(DeleteAway), GoesOut = false };
 
     protected override Error? Validate(AwayInput input)
     {
@@ -197,7 +197,7 @@ public sealed class SaveAway(Zones zones, TimeProvider time) : ToolWrite<AwayInp
 [Tool]
 public sealed class DeleteAway : ToolWrite<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous };
+    public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = false };
 
     protected override async ValueTask<Result<None>> Write(Call<Guid> c) =>
         await c.Tx.ExecAsync("delete from person_away where id = $1", c.Ct, c.In) == 1 ? new None() : Error.NotFound();
@@ -283,7 +283,7 @@ public sealed record RotationRow(Guid ItemId, string Title, string Next, string?
 public sealed class ReadRotations(Zones zones, TimeProvider time) : Service<None, RotationList>
 {
     public const int Cap = 20;
-    public override ServiceInfo Info => new(Op.Read, "items.read");
+    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
 
     protected override async ValueTask<Result<RotationList>> Run(Call<None> c)
     {

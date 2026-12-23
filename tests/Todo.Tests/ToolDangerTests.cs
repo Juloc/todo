@@ -11,7 +11,7 @@ namespace Todo.Tests;
 /// </summary>
 public class ToolDangerTests
 {
-    private static readonly string[] Dangerous = ["delete_item", "delete_items", "delete_line", "delete_area", "delete_label", "delete_away", "remove_completion", "link_google_list"];
+    private static readonly string[] Dangerous = ["delete_item", "delete_items", "delete_line", "delete_area", "delete_label", "delete_away", "remove_completion", "link_google_list", "take_out_of_google"];
 
     private static async Task<Result<TOut>> RunAsync<TIn, TOut>(AppKit kit, string token, Service<TIn, TOut> service, TIn input)
     {
@@ -39,6 +39,19 @@ public class ToolDangerTests
         foreach (var name in new[] { "save_area", "save_label", "set_item_labels", "save_away", "assign_items", "link_google_list", "unlink_google_list", "unshare_item", "delete_items" }) Assert.Contains(name, tools.Keys);
         Assert.DoesNotContain("save_sharing", tools.Keys);                 // giving rights stays with the person
         Assert.DoesNotContain("save_assignment", tools.Keys);
+    }
+
+    [Fact]
+    public async Task Every_tool_says_whether_it_goes_out_and_whether_it_answers_foreign_text()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var tools = typeof(AddItem).Assembly.GetTypes().Where(t => ToolMarks.IsTool(t)).Select(t => (IService)kit.App.Services.GetRequiredService(t)).ToList();
+        Assert.Empty(ToolMarks.UnsaidOut(tools));
+        Assert.Empty(tools.Where(t => !t.Info.IsRead && t.Info.GoesOut is null).Select(t => t.GetType().Name));
+        Assert.Equal(["link_google_list", "take_out_of_google", "write_google_item"], tools.Where(t => t.Info.GoesOut == true).Select(t => ToolMarks.Name(t.GetType())).Order());
+        // titles and notes: another person or Google may have written them
+        Assert.Equal(["list_bin", "list_items", "read_inbox", "read_item", "read_rotations", "read_settings", "read_today", "read_upcoming", "read_week_card"],
+            tools.Where(t => t.Info.ForeignText).Select(t => ToolMarks.Name(t.GetType())).Order());
     }
 
     [Fact]
