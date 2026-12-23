@@ -231,6 +231,20 @@ public class GooglePagesTests
         }
     }
 
+    [Theory]
+    [InlineData(false, "Todo takes its access back at Google")]
+    [InlineData(true, "Only Todo forgets your Google account")]
+    public async Task The_disconnect_question_says_what_happens_with_the_client_the_connection_is_on(bool hubClient, string words)
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben")).Ok);
+        await w.Kit.SqlAsync("update outside_accounts set hub_client = $1 where user_id = $2", hubClient, w.Ben.Id);      // the base marks a connection made with the hub's client (decision 892)
+        var html = await (await w.Http.SendAsync(w.Kit.Get("/settings/google/disconnect", w.Ben.Token))).Content.ReadAsStringAsync();
+        Assert.Contains(words, html);
+        Assert.Equal(hubClient, !html.Contains("takes its access back"));
+    }
+
     [Fact]
     public async Task Privacy_is_public_and_every_other_page_of_the_google_part_needs_a_session()
     {

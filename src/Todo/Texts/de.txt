@@ -217,6 +217,7 @@ google.conn.hint = Gesendet werden nur deine eigenen privaten Einträge in einem
 google.privacy = Datenschutz
 google.disconnect_title = {name} trennen?
 google.disconnect_text = Todo nimmt seinen Zugang bei Google zurück und vergisst die Verknüpfungen. Deine Einträge und deine Google-Aufgaben bleiben, wie sie sind. Du kannst jederzeit neu verbinden. Willst du nur den Zugang erneuern, nimm „Neu verbinden“: Dann bleibt alles verknüpft.
+google.disconnect_text_hub = Nur Todo vergisst dein Google-Konto und die Verknüpfungen. Deine anderen Apps laufen weiter, und deine Einträge und Google-Aufgaben bleiben, wie sie sind. Den ganzen Zugriff beendest du in JulOS.
 google.lists = Listen zum Abgleichen
 google.list.area = Bereich: {name} (privat)
 google.tasks.one = 1 Aufgabe

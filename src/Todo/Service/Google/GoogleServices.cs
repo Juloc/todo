@@ -345,7 +345,7 @@ public sealed record RemovedView(Guid ItemId, string Title, DateTimeOffset At);
 
 /// <summary>What the Settings card "Google Tasks" shows. No token, no account label, no text of Google: only what the person needs.</summary>
 public sealed record GoogleCard(bool Configured, string Status, string? StatusReason, bool FlowWaiting, DateTimeOffset? LastSyncAt, string? LastError, int Pending, int Failed,
-    GoogleListView[] Lists, RemovedView[] Removed, SyncLine[] Log, DateTimeOffset? NextSyncAt = null);
+    GoogleListView[] Lists, RemovedView[] Removed, SyncLine[] Log, DateTimeOffset? NextSyncAt = null, bool HubClient = false);
 
 /// <summary>The card's data in one batch. Status "none" when the person has not connected.</summary>
 [NoTool("The card shows the person's own connection state to the person; an AI has no use for it.")]
@@ -377,6 +377,6 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
         if (account.Items.Count == 0 || !account.Items[0].Connected)
             return new GoogleCard(configured.Items.Count > 0, "none", null, flow.Items.Count > 0, null, null, 0, 0, [], [], []);
         var (last, error, next) = sync.Items.Count > 0 ? sync.Items[0] : ((DateTimeOffset?)null, (string?)null, (DateTimeOffset?)null);
-        return new GoogleCard(configured.Items.Count > 0, account.Items[0].State, account.Items[0].StateReason, flow.Items.Count > 0, last, error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], next);
+        return new GoogleCard(configured.Items.Count > 0, account.Items[0].State, account.Items[0].StateReason, flow.Items.Count > 0, last, error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], next, account.Items[0].HubClient);
     }
 }

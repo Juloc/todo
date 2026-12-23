@@ -1,8 +1,10 @@
 using Base.Accounts;
 using Base.Core;
+using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Todo.Google;
+using Todo.Services;
 
 namespace Todo.Pages;
 
@@ -19,14 +21,24 @@ public sealed class GoogleSetupMovedPage : Page
     public override void Define(PageBody page) { }
 }
 
-/// <summary>The small question before disconnecting Google (decision 485): it names what is disconnected; the answer is a post to the Google page. It opens as a dialog over that page.</summary>
+/// <summary>
+/// The small question before disconnecting Google (decision 485): it names what is disconnected; the answer is a post to the Google page. It opens as a dialog over that page. With the hub's client a disconnect only forgets the account here and takes
+/// nothing back at Google (base decision 892), so the question says that instead.
+/// </summary>
 [Page(GoogleProvider.ReturnPath + "/disconnect", "items.read")]
-public sealed class GoogleDisconnectPage : Page
+public sealed class GoogleDisconnectPage(ReadGoogleCard read) : Page
 {
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+    private bool _hub;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        var card = await c.Run(read, new None());
+        if (!card.Ok) { c.Fail(card.Error!); return; }
+        _hub = card.Value.HubClient;
+    }
 
     public override void Define(PageBody page) =>
-        page.TitleOf(GoogleProvider.ProductName).AddDialog(new Confirm("google.disconnect_title", "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath)
+        page.TitleOf(GoogleProvider.ProductName).AddDialog(new Confirm("google.disconnect_title", _hub ? "google.disconnect_text_hub" : "google.disconnect_text", null, null, "google.disconnect", GoogleProvider.ReturnPath, GoogleProvider.ReturnPath)
         { IconName = "power", Fields = [("do", "disconnect")], TitleValues = [("name", GoogleProvider.ProductName)] });
 }
 

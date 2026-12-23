@@ -217,6 +217,7 @@ google.conn.hint = Only your own private items in a linked area are sent. Househ
 google.privacy = Privacy
 google.disconnect_title = Disconnect {name}?
 google.disconnect_text = Todo takes its access back at Google and forgets the links. Your items and your Google tasks stay as they are. You can connect again at any time. To renew the access only, choose “Connect again”: everything stays linked.
+google.disconnect_text_hub = Only Todo forgets your Google account and the links. Your other apps go on, and your items and Google tasks stay as they are. To end the access for all apps, do that in JulOS.
 google.lists = Lists to sync
 google.list.area = Area: {name} (private)
 google.tasks.one = 1 task
