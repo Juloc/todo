@@ -310,7 +310,7 @@ internal sealed class MoreFold(bool open, params IComponent[] body) : IComponent
 }
 
 /// <summary>
-/// The label chooser of the item form: one check box per label the person may use (the household's and their own), each with its colour dot. <c>labels_set=1</c> says the chooser was on the form, so an empty choice means "no labels"
+/// The label chooser of the item form: one check box per label the person may use (the household's and their own), each as its label badge. <c>labels_set=1</c> says the chooser was on the form, so an empty choice means "no labels"
 /// and an absent one "leave them" (<see cref="ItemForm.ReadLabels"/>).
 /// </summary>
 internal sealed class LabelChoice(string name, string labelKey, LabelRow[] labels, Guid[] on) : IComponent
@@ -326,7 +326,7 @@ internal sealed class LabelChoice(string name, string labelKey, LabelRow[] label
             var ticked = Array.IndexOf(on, l.Id) >= 0;
             h.Open(Tag.Label); h.Class("check"u8);
             h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); if (ticked) h.Flag(Attr.Checked);
-            h.Open(Tag.Span); h.Open(Tag.Span); h.Class("cat-dot"u8); h.Class(RowLabels.Cat(l.Colour)); h.Close(Tag.Span); h.Text(" "); h.Text(l.Name); h.Close(Tag.Span);
+            h.Open(Tag.Span); Badge.OfCategory(l.Name, l.Colour).Write(ref h); h.Close(Tag.Span);
             h.Close(Tag.Label);
         }
         h.Close(Tag.Div);

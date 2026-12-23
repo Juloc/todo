@@ -50,6 +50,6 @@ public sealed class InboxPage(ReadInbox read, TodoBadges badges, ReadRowExtras r
             if (_view.Total > _view.Rows.Length) main.Add(new Notice("warn", new T("today.capped")));
         }
         else main.Add(new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", _canWrite ? "/items/new?kind=task" : null, "items.new"));
-        page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));
+        page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap").Class("stack"));
     }
 }

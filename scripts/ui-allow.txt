@@ -43,8 +43,6 @@ class	src/Todo/Pages/InboxPage.cs	muted
 class	src/Todo/Pages/InboxPage.cs	today-groups
 class	src/Todo/Pages/InboxPage.cs	today-wrap
 class	src/Todo/Pages/InboxPage.cs	up-wrap
-class	src/Todo/Pages/ItemFormPages.cs	(expression)
-class	src/Todo/Pages/ItemFormPages.cs	cat-dot
 class	src/Todo/Pages/ItemFormPages.cs	check
 class	src/Todo/Pages/ItemFormPages.cs	field
 class	src/Todo/Pages/ItemFormPages.cs	field

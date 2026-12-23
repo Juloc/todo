@@ -68,7 +68,7 @@ public sealed class UpcomingPage(ReadUpcoming read, TodoBadges badges, ReadRowEx
             ? TodayTable.List(groups, TodayTable.Columns(_view.Today, _view.Today, _next, _labels), "up.table", "upcoming", _canWrite, _next, "up.empty.title")
             : new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null);
         main.Add(new El(Tag.Div, body).Class("today-groups").Class("up-days").Set(Swap.PartAttr, "up-days"));
-        page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap"));
+        page.Add(new El(Tag.Div, [.. main]).Class("today-wrap").Class("up-wrap").Class("stack"));
     }
 }
 

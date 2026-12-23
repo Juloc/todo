@@ -187,7 +187,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
     {
         public void Write(ref Html h)
         {
-            if (v.History.Length == 0) { new EmptyState(Ic.Clock, "item.history.empty", null) { Compact = true }.Write(ref h); return; }
+            if (v.History.Length == 0) { new Muted(new T("item.history.empty")).Write(ref h); return; }
             if (HistoryLine.Of(v.Last?.DoneOn, v.Total) is { } newest)
             {
                 new Muted(Todo.Pages.GBits.Words((ref Html w) => { w.ShortDate(newest); w.Text(" · "); w.Plural("item.times", v.Total); })).Write(ref h);
