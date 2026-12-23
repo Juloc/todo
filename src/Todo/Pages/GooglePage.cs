@@ -167,8 +167,8 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_own[k].Id.ToString("D"), "", Text: _own[k].Name);
             fields.Add(new ShownWhen(Form, "mode", ["mine"], new FormSelect("area", "google.link.which", Form, choices, choices[0].Value)));
         }
-        fields.Add(new El(Tag.Div, new Button("google.link.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton(Path, "common.cancel", ButtonKind.Quiet)).Class("cluster"));
-        return new Card("google.link.title", new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack" }) { Id = "g-link", Action = new InfoTip("link-tip", "google.link.hint") };
+        fields.Add(new El(Tag.Div, new Button("google.link.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton(Path, "common.cancel", ButtonKind.Quiet), new InfoTip("link-tip", "google.link.hint")).Class("cluster"));
+        return new Card("google.link.title", new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack" }) { Id = "g-link" };
     }
 
     private IComponent AdminCard()
@@ -176,7 +176,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         var parts = new List<IComponent>();
         if (!_client.Present)
         {
-            parts.Add(GBits.Cluster(new LinkButton(OutsidePaths.Guide(GoogleProvider.Name), "google.guide", ButtonKind.Tonal)));
+            parts.Add(GBits.Cluster(new LinkButton(OutsidePaths.Guide(GoogleProvider.Name), "google.guide", ButtonKind.Tonal), new InfoTip("admin-tip", "google.admin.text")));
         }
         else
         {
@@ -193,6 +193,6 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
                 Tip.Beside(new FormControl("client_secret", "google.client_secret", Form, ControlKind.Password, maxLength: 200).Required().Hints("off").NoEcho(), "secret-tip", "google.client_secret_hint"),
                 new El(Tag.Div, new Button("google.save", ButtonKind.Tonal) { IconName = Ic.Check }).Class("cluster")) { Id = "client-form" }).Class("stack"));
         parts.Add(new RowList(new Base.Ui.ListRow(null, new T("google.callback"), new Text(_callback))));
-        return new Card("google.admin.title", [.. parts]) { Id = "g-admin", Action = _client.Present ? null : new InfoTip("admin-tip", "google.admin.text") };
+        return new Card("google.admin.title", [.. parts]) { Id = "g-admin" };
     }
 }

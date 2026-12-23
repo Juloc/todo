@@ -48,6 +48,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         new("away.col.state", (ref Html h, AwayRow a) => { if (a.From <= today) StateTag.Write(ref h, "ok", "away.state.now"); else StateTag.Write(ref h, "waiting", "away.state.ahead"); }) { OwnLine = true },
     ];
 
+    // the name takes a fixed width, so the others share the rest and the state stays in sight beside the long span
     private Column<FamilyRow>[] FamilyColumns()
     {
         var total = Math.Max(1, _people.Sum(x => x.DoneThisMonth));
@@ -55,16 +56,16 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         var today = _away.Today;
         return
         [
-            new("family.col.name", static (ref Html h, FamilyRow r) => { h.Open(Tag.Span); h.Class("cell-icon"u8); new Avatar(r.Name).Write(ref h); h.Open(Tag.Span); h.Text(r.Name); h.Close(Tag.Span); h.Close(Tag.Span); }),
-            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true, Width = ColumnWidth.Narrow },
-            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))) { Width = ColumnWidth.Narrow },
+            new("family.col.name", static (ref Html h, FamilyRow r) => { h.Open(Tag.Span); h.Class("cell-icon"u8); new Avatar(r.Name).Write(ref h); h.Open(Tag.Span); h.Text(r.Name); h.Close(Tag.Span); h.Close(Tag.Span); }) { Width = ColumnWidth.Medium },
+            new("family.col.role", static (ref Html h, FamilyRow r) => h.T(r.Admin ? "family.role.admin" : "family.role.member")) { PhoneHide = true },
+            new("family.col.done", static (ref Html h, FamilyRow r) => h.Text(r.DoneThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             new("family.col.share", (ref Html h, FamilyRow r) =>
             {
                 h.Open(Tag.Span); h.Class("share-cell"u8);
                 new Meter(r.DoneThisMonth, total) { Bare = true, LabelKey = "family.col.share", Text = "" }.Write(ref h);
                 h.Open(Tag.Span); h.Class("muted small"u8); h.Text((100 * r.DoneThisMonth / total).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %"); h.Close(Tag.Span);
                 h.Close(Tag.Span);
-            }) { PhoneHide = true, Width = ColumnWidth.Medium },
+            }) { PhoneHide = true },
             new("family.col.away", (ref Html h, FamilyRow r) =>
             {
                 var span = spans.Where(x => x.UserId == r.Id).OrderBy(x => x.From).FirstOrDefault();

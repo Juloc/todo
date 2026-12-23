@@ -90,7 +90,7 @@ internal sealed class DayHeading(DateOnly day, DateOnly today) : IComponent
         h.Open(Tag.Span);
         h.ShortDate(day);
         if (day == today) { h.Text(" · "); h.T("fmt.today"); }
-        else if (day == today.AddDays(1)) { h.Text(" · "); h.T("fmt.tomorrow"); }
+        else if (day == today.AddDays(1)) new OnlyWide(new El(Tag.Span, new Text(" · "), new T("fmt.tomorrow"))).Write(ref h);      // a phone has no room for it beside the "+"
         h.Close(Tag.Span);
     }
 }

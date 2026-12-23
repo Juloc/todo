@@ -29,7 +29,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Lists: Upcoming has no "Due" column any more (every row stands under its day; a time of day shows), its day heads read "Wed 23 Dec · Today" and each has its "+". In All a row that cannot be ticked is one line like the others. Dates and labels are no longer cut (more labels say "+1"), an empty cell shows "–" everywhere, and "in turn" stands once.
 - One item: a person who has the item and shares it stands once under People; the history says "45 times, last on Tue 15 Dec".
 - Away and Areas: the form to add is a dialog of the main button. In Away, "Take back" is the red icon of a row and dates are no longer cut.
-- Google Tasks settings: each "i" stands beside the heading it explains.
+- Google Tasks settings: each "i" stands beside the line or button it explains.
 
 ## 0.7.4 (2026-12-14)
 
