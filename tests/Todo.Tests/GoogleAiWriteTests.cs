@@ -261,6 +261,26 @@ public class GoogleAiWriteTests
     }
 
     [Fact]
+    public async Task An_unlink_can_be_taken_back_from_the_toast_and_the_switch_stays_off()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        Assert.True((await w.ConnectAsync(w.Ben, "ben@example.com", "Errands")).Ok);
+        var area = await w.LinkAsync(w.Ben, "Errands");
+        var list = (Guid)(await w.Kit.SqlAsync("select id from google_list where user_id = $1 and title = 'Errands'", w.Ben.Id))!;
+        await w.Kit.SqlAsync("update google_list set ai_write = true where id = $1", list);
+        var gone = await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "unlink"), ("list", list.ToString()), ("area", area.ToString()));
+        Assert.Equal(HttpStatusCode.SeeOther, gone.StatusCode);
+        var undo = $"/settings/google?do=relink&list={list:D}&area={area:D}";
+        Assert.Contains(undo, Uri.UnescapeDataString(string.Join(";", gone.Headers.GetValues("Set-Cookie"))));
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where chosen"));
+
+        await w.Kit.PostAsync(undo, w.Anna.Token);                       // not Anna's list
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where chosen"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await w.Kit.PostAsync(undo, w.Ben.Token)).StatusCode);
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_list where chosen and not ai_write and area_id = $1", area));
+    }
+
+    [Fact]
     public async Task Only_the_person_sets_the_switch_on_the_page_and_an_unlink_sets_it_back()
     {
         await using var w = await GoogleWorld.StartAsync();

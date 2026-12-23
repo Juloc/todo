@@ -80,7 +80,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        switch (form.Get("do"))
+        switch (form.Get("do") is { Length: > 0 } act ? act : c.Query("do"))      // the toast's Undo says it in the address
         {
             case "finish":
             {
@@ -115,7 +115,18 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             {
                 if (!Guid.TryParse(form.Get("list"), out var list)) return Failed(Error.NotFound());
                 var r = await c.Run(unlink, list);
-                return r.Ok ? Back("hint.google_unlinked") : Failed(r.Error!);
+                if (!r.Ok) return Failed(r.Error!);
+                // the area comes from the row the person pressed, only for the Undo; the link checks it like any other (one of the person's own areas, not taken). A list that is gone at Google cannot be linked again
+                return Guid.TryParse(form.Get("area"), out var was)
+                    ? PageResult.Redirect(Path, "hint.google_unlinked", null, new HintAction(Path + "?do=relink&list=" + list.ToString("D") + "&area=" + was.ToString("D"), "common.undo", Post: true))
+                    : Back("hint.google_unlinked");
+            }
+            case "relink":
+            {
+                // the Undo of an unlink: the same list to the same area, so the pairs the unlink kept come back. The AI's switch stays off, as after every link: only the person opens a list
+                if (c.QueryGuid("list") is not { } list || c.QueryGuid("area") is not { } area) return Failed(Error.NotFound());
+                var r = await c.Run(link, new LinkInput(list, area, null));
+                return r.Ok ? Back("hint.google_relinked") : Failed(r.Error!);
             }
             case "ai_write":
             {

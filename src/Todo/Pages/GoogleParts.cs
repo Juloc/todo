@@ -115,7 +115,7 @@ internal sealed class Lists(GoogleCard card, FormState form) : IComponent
                 : [.. (IComponent[])(l.State == "gone" ? [new Badge("google.badge.gone", "gone") { IconName = Ic.Alert }] : l.State == "catching_up" ? [new Badge("google.badge.reading", "wait") { IconName = Ic.Clock }] : []),          // a list in step says nothing
                    // the person's switch for the AI, saved at once; the label names it, the row says which list
                    new Form(GoogleProvider.ReturnPath, new HiddenField("do", "ai_write"), new HiddenField("list", l.Id.ToString("D")), new FormSwitch("on", "google.ai_write", form, l.AiMayWrite)) { Id = "ai-" + l.Id.ToString("N"), Autosave = true, Layout = "" },
-                   GBits.Post("unlink", "google.unlink", ButtonKind.Quiet, null, ("list", l.Id.ToString("D")))];
+                   GBits.Post("unlink", "google.unlink", ButtonKind.Quiet, null, ("list", l.Id.ToString("D")), ("area", l.State == "gone" ? "" : l.AreaId?.ToString("D") ?? ""))];
             rows.Add(new Base.Ui.ListRow(new Lead(Ic.List), new Text(l.Title), sub, end));
         }
         if (rows.Count > 0) parts.Add(new RowList(rows)); else parts.Add(GBits.Empty("google.lists.empty"));

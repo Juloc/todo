@@ -82,30 +82,28 @@ public sealed class TickLine : ToolWrite<TickLineInput, None>
 }
 
 /// <summary>
-/// Deletes a line or a step. A step of a project goes to the bin with Undo like an item (decision 484, choice (1) of 13 Dec; the result is true: the page's toast offers Undo); a line of a checklist is removed (false). Any person who
+/// Deletes a line of a checklist or a step of a project: it goes to the bin like an item, so the page's toast offers Undo (choice (1) of 13 Dec for a step; a line since 2026-12-23). Any person who
 /// sees the parent may. Another person's private item is 404. A project is done or open again by what is left.
 /// </summary>
 [Tool]
-public sealed class DeleteLine(TimeProvider time) : ToolWrite<Guid, bool>
+public sealed class DeleteLine(TimeProvider time) : ToolWrite<Guid, None>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = false };
 
-    protected override async ValueTask<Result<bool>> Write(Call<Guid> c)
+    protected override async ValueTask<Result<None>> Write(Call<Guid> c)
     {
-        var rows = await c.Tx.QueryAsync($"select i.parent_id, p.holds, i.owner_key from item i join item p on p.id = i.parent_id where {Visible.Item} and i.parent_id is not null and i.id = $2", r => (Parent: r.GetGuid(0), Holds: r.IsDBNull(1) ? "" : r.GetString(1), Key: r.GetGuid(2)), c.Ct, c.UserId, c.In);
+        var rows = await c.Tx.QueryAsync($"select i.parent_id, i.owner_key from item i where {Visible.Item} and i.parent_id is not null and i.id = $2", r => (Parent: r.GetGuid(0), Key: r.GetGuid(1)), c.Ct, c.UserId, c.In);
         if (rows.Count == 0) return Error.NotFound();
-        var (parent, holds, key) = rows[0];
+        var (parent, key) = rows[0];
         // the parent first, then the step: the order of AddLine and MoveStep (two people in one project must not deadlock)
         await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, parent);
         await c.Tx.ExecAsync("select 1 from item where id = $1 for update", c.Ct, c.In);
-        var binned = holds == "project";
-        // a step carries its parent's owner key, and whoever sees the parent may delete it (so the key is the step's own, after the visibility check)
-        if (binned) { if (!await Bin.DeleteAsync(c.Tx, "item", c.In, "owner_key", [key], Items.Moment(time), c.Ct)) return Error.NotFound(); }
-        else await c.Tx.ExecAsync("delete from item where id = $1", c.Ct, c.In);
+        // a child carries its parent's owner key, and whoever sees the parent may delete it (so the key is the child's own, after the visibility check)
+        if (!await Bin.DeleteAsync(c.Tx, "item", c.In, "owner_key", [key], Items.Moment(time), c.Ct)) return Error.NotFound();
         // the project is looked at through a sibling: one that is left stands for the others
         var left = await c.Tx.QueryAsync("select id from item where parent_id = $1 and deleted_at is null limit 1", r => r.GetGuid(0), c.Ct, parent);
         if (left.Count > 0) await Items.ProjectChangedAsync(c.Tx, left[0], c.Ct);
-        return binned;
+        return new None();
     }
 }
 
