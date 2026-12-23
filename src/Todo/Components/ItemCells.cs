@@ -77,7 +77,7 @@ internal static class ItemDetails
         rows.Add(Fact("items.col.whose", (ref Html w) => ItemCells.WhoText(ref w, v)));
         if (i.Priority is 1 or 3) rows.Add(Fact("form.priority", (ref Html w) => w.T(i.Priority == 1 ? "form.priority.first" : "form.priority.last")));
         if (v.Labels is { Length: > 0 } labels)
-            rows.Add(Fact("item.f.labels", (ref Html w) => { foreach (var l in labels) Badge.OfCategory(l.Name, l.Colour).Write(ref w); }));
+            rows.Add(Fact("item.f.labels", (ref Html w) => { foreach (var l in labels) { w.Gap(); Badge.OfCategory(l.Name, l.Colour).Write(ref w); } }));
         if (i.Minutes is { } min) rows.Add(Fact("item.f.duration", (ref Html w) => w.T("lines.min", [("n", min)])));
         return [.. rows];
     }

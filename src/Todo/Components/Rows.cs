@@ -78,7 +78,7 @@ internal static class ItemColumns
 
     public static void Labels(ref Html h, ItemRow i, RowLabels labels)
     {
-        foreach (var l in labels.For(i.Id)) Badge.OfCategory(l.Name, l.Colour).Write(ref h);
-        if (i.Google) Badge.OfText("Google").Write(ref h);
+        foreach (var l in labels.For(i.Id)) { h.Gap(); Badge.OfCategory(l.Name, l.Colour).Write(ref h); }
+        if (i.Google) { h.Gap(); Badge.OfText("Google").Write(ref h); }
     }
 }
