@@ -238,7 +238,7 @@ public class GooglePagesTests
     {
         await using var w = await GoogleWorld.StartAsync();
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
-        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben")).Ok);
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben", "Mine")).Ok);
         await w.Kit.SqlAsync("update outside_accounts set hub_client = $1 where user_id = $2", hubClient, w.Ben.Id);      // the base marks a connection made with the hub's client (decision 892)
         var html = await (await w.Http.SendAsync(w.Kit.Get("/settings/google/disconnect", w.Ben.Token))).Content.ReadAsStringAsync();
         Assert.Contains(words, html);
