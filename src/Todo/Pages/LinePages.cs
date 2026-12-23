@@ -23,7 +23,7 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
         }
         var open = v.Item.State == "open";
         var last = v.Lines.Count(l => l.State != "done") <= 1;
-        h.Open(Tag.Ul); h.Class("list lines line-list"u8);
+        h.Open(Tag.Ul); h.Class("list line-list"u8);          // not "lines": the base draws its line chart with that class and blows every icon up
         for (var k = 0; k < v.Lines.Length; k++)
         {
             var line = v.Lines[k];

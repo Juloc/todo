@@ -53,7 +53,6 @@ class	src/Todo/Pages/LinePages.cs	done
 class	src/Todo/Pages/LinePages.cs	g
 class	src/Todo/Pages/LinePages.cs	g
 class	src/Todo/Pages/LinePages.cs	line-list
-class	src/Todo/Pages/LinePages.cs	lines
 class	src/Todo/Pages/LinePages.cs	list
 class	src/Todo/Pages/LinePages.cs	muted
 class	src/Todo/Pages/LinePages.cs	rn
