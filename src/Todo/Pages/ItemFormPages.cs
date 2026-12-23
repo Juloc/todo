@@ -121,6 +121,8 @@ internal static class ItemForm
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
     /// <summary>The five day buttons, one list for the item form and the bulk "Move" dialog.</summary>
     internal static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
+    /// <summary>The form's day buttons: an item without a day says so, else the first button looks chosen. Five fit on a phone, so the Monday stays with "Move" (and with the date here).</summary>
+    private static readonly Choice[] FormDays = [new("none", "form.day.none"), .. DayChoices.Where(c => c.Value != "nextweek")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>The kind an item is, as the form names it.</summary>
@@ -150,7 +152,7 @@ internal static class ItemForm
         if (kind == "chore") chosen = null;      // F34: a chore has "Erster Tag" only (its day buttons are not shown, so what they carry is not asked)
         var who = ForWhom.Parse(form.Get("who"), kind == "chore" || (kind is null && comes != "once"));      // C03: the one "Für wen?"
         return new ItemInput(id, version, form.Get("title"), form.Get("note"), who is { } w0 ? w0.Household : form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var a) ? a : null,
-            comes, Int(form.Get("n")), form.Get("unit"), days, comes == "once" ? Days.Parse(form.Get("starts")) : chosen ?? Days.Parse(form.Get("starts")), comes == "once" ? chosen ?? Days.Parse(form.Get("due")) : Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes, who),
+            comes, Int(form.Get("n")), form.Get("unit"), days, comes == "once" ? Days.Parse(form.Get("starts")) : chosen ?? Days.Parse(form.Get("starts")), comes == "once" ? form.Get("dayq") == "none" ? null : chosen ?? Days.Parse(form.Get("due")) : Days.Parse(form.Get("due")), Int(form.Get("minutes")), ReadWho(form, comes, who),
             KeepWhose: id is not null && string.IsNullOrEmpty(form.Get("whose")) && who is null,
             Holds: holds,
             Priority: Int(form.Get("priority")) ?? 2, MinPart: Int(form.Get("min_part")), Splittable: form.Get("splittable") == "1", NotBefore: Days.Parse(form.Get("not_before")), NoReminder: form.Get("no_reminder") == "1",
@@ -239,6 +241,7 @@ internal static class ItemForm
         var dayChoice = DayChoice.Of(dayFirst, today);
         var dueText = (i is null ? dayAsked : i.DueOn) is { } dd ? Days.Text(dd) : "";
         var startsText = (i is null ? dayAsked : i.StartsOn) is { } sd ? Days.Text(sd) : "";
+        FormControl Title() => new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off");
         var col = new List<IComponent>
         {
             new ShownWhen(state, "kind", ["chore"],
@@ -247,7 +250,7 @@ internal static class ItemForm
                     new FormControl("n", "form.n", state, ControlKind.Number, start: (i?.Rule?.N ?? 7).ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", "365"),
                     new ShownWhen(state, "comes", ["weekdays"], new FormSelect("unit", "form.unit", state, Units, i?.Rule?.Unit ?? "day")) { Not = true }).Class("form-row"),
                 new ShownWhen(state, "comes", ["weekdays"], new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field"))),
-            new ShownWhen(state, "kind", ["chore"], new FormSegmented("dayq", "form.day", state, DayChoices, dayChoice)) { Not = true },
+            new ShownWhen(state, "kind", ["chore"], new FormSegmented("dayq", "form.day", state, FormDays, dayChoice.Length > 0 ? dayChoice : "none")) { Not = true },
             new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "dayq", ["date"], new FormControl("due", "form.day.date", state, ControlKind.Date, start: dueText))) { Not = true },
             new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText)),
             new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
@@ -286,7 +289,7 @@ internal static class ItemForm
         var fields = new List<IComponent>
         {
             // the title comes first: the dialog puts the cursor into its first field
-            new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off"),
+            i is null ? Title().Autofocus() : Title(),
             new FormSegmented("kind", "form.kind", state, Kinds, kind),
             new El(Tag.Div, [.. col]).Class("stack"),
         };

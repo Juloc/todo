@@ -88,6 +88,22 @@ public class FormLogicTests
     }
 
     [Fact]
+    public void No_day_takes_the_day_away_and_a_form_without_the_buttons_keeps_its_date()
+    {
+        var none = ItemForm.Read(Post(F("title", "x"), F("kind", "task"), F("dayq", "none"), F("due", "2026-12-20")), null, 0, Today);
+        Assert.Null(none.DueOn);
+        var plain = ItemForm.Read(Post(F("title", "x"), F("kind", "task"), F("due", "2026-12-20")), null, 0, Today);
+        Assert.Equal(new DateOnly(2026, 12, 20), plain.DueOn);
+    }
+
+    [Fact]
+    public void More_than_twenty_lines_at_once_are_refused_in_words()
+    {
+        Assert.Null(new Todo.Services.CaptureLinesInput(string.Join('\n', Enumerable.Range(1, 20))).Check());
+        Assert.Equal("too_many_lines", new Todo.Services.CaptureLinesInput(string.Join('\n', Enumerable.Range(1, 21))).Check()!.Fields!["text"]);
+    }
+
+    [Fact]
     public void The_history_line_never_pairs_a_day_with_zero_times()
     {
         Assert.Null(HistoryLine.Of(null, 0));

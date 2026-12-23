@@ -56,8 +56,7 @@ internal sealed class Connection(GoogleCard card) : IComponent
         else if (card.Status == "none" && !card.FlowWaiting) parts.Add(new Notice("accent", new El(Tag.B, new T("google.none.title")), new Text(" "), new T("google.none.text"), ConnectCluster("google.connect")));
         else if (card.Status == "needs_reconnect") parts.Add(new Notice("warn", new El(Tag.B, new T("google.again.title")), new Text(" "), new T("google.again.text"), ConnectCluster("google.again.go")));
         else if (card.Status == "connected") Connected(parts);
-        parts.Add(GBits.Cluster(new LinkButton("/privacy", "google.privacy", ButtonKind.Quiet), new InfoTip("conn-tip", "google.conn.hint")));
-        new Card("google.conn", [.. parts]) { Id = "g-conn" }.Write(ref h);
+        new Card("google.conn", [.. parts]) { Id = "g-conn", Action = new InfoTip("conn-tip", "google.conn.hint") }.Write(ref h);
     }
 
     // the connect is a form of its own door (the session's token and the own origin are checked there)
@@ -82,10 +81,6 @@ internal sealed class Connection(GoogleCard card) : IComponent
             if (card.LastError is { Length: > 0 } && card.NextSyncAt is { } retry && retry > h.Context.Now)
                 new Notice("", new T("google.busy"), new Text(" "), new T("google.busy_next"), new Text(" "), new AgoOf(retry)).Write(ref h);
         }));
-        // "connect again" while connected: a fresh grant for the SAME account keeps every list, link and pair (FinishGoogle: only another account drops them)
-        parts.Add(GBits.Cluster(GBits.Post("sync", "google.sync", ButtonKind.Tonal, Ic.Refresh),
-            new Form(OutsidePaths.Connect(GoogleProvider.Name), new Button("google.again.go", ButtonKind.Quiet) { IconName = "cloud" }) { Layout = "" },
-            new LinkButton(GoogleProvider.ReturnPath + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true }));
     }
 }
 
@@ -116,7 +111,7 @@ internal sealed class Lists(GoogleCard card, FormState form) : IComponent
                 else w.T("google.not_synced");
             });
             IComponent[] end = !l.Chosen
-                ? [new LinkButton(GoogleProvider.ReturnPath + "?link=" + l.Id.ToString("D") + "#g-link", "google.link", ButtonKind.Tonal)]
+                ? [new LinkButton(GoogleProvider.ReturnPath + "?link=" + l.Id.ToString("D"), "google.link", ButtonKind.Tonal) { Dialog = true }]
                 : [.. (IComponent[])(l.State == "gone" ? [new Badge("google.badge.gone", "gone") { IconName = Ic.Alert }] : l.State == "catching_up" ? [new Badge("google.badge.reading", "wait") { IconName = Ic.Clock }] : []),          // a list in step says nothing
                    // the person's switch for the AI, saved at once; the label names it, the row says which list
                    new Form(GoogleProvider.ReturnPath, new HiddenField("do", "ai_write"), new HiddenField("list", l.Id.ToString("D")), new FormSwitch("on", "google.ai_write", form, l.AiMayWrite)) { Id = "ai-" + l.Id.ToString("N"), Autosave = true, Layout = "" },
@@ -129,8 +124,7 @@ internal sealed class Lists(GoogleCard card, FormState form) : IComponent
             if (l.State == "catching_up" && l.Chosen) parts.Add(new Notice("warn", new El(Tag.B, new Say("google.big.title", ("title", l.Title))), new Text(" "), new T("google.big.text")));
             else if (l.State == "gone" && l.Chosen) parts.Add(new Notice("warn", new El(Tag.B, new Say("google.gone.title", ("title", l.Title))), new Text(" "), new T("google.gone.text")));
         }
-        parts.Add(GBits.Cluster(GBits.Post("refresh", "google.refresh", ButtonKind.Tonal, Ic.Refresh), new InfoTip("lists-tip", "google.lists.hint")));
-        new Card("google.lists", [.. parts]) { Id = "g-lists" }.Write(ref h);
+        new Card("google.lists", [.. parts]) { Id = "g-lists", Action = new InfoTip("lists-tip", "google.lists.hint") }.Write(ref h);
     }
 }
 

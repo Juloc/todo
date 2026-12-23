@@ -40,7 +40,8 @@ internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
             if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, false), swapFocus: line.Id.ToString("D"));
             else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, last), swapFocus: line.Id.ToString("D"));
             h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
-            RowAction.Post(ref h, action + "?line=", line.Id, "", "lines.remove", Ic.Trash, RowKind.Danger, "do", "delete", here);
+            new OnlyWide(GBits.Words((ref Html w) => RowAction.Post(ref w, action + "?line=", line.Id, "", "lines.remove", Ic.Trash, RowKind.Danger, "do", "delete", here))).Write(ref h);
+            new OnlyPhone(new Menu("lines.line_menu", MenuItem.Post("lines.remove", action, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here)))).Write(ref h);
             h.Close(Tag.Li);
         }
         h.Close(Tag.Ul);

@@ -72,7 +72,9 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
             [new Form("/capture", [.. fields]) { Id = id, Layout = "stack" }],
             [],
             [new LinkButton(_next, "common.cancel", ButtonKind.Neutral) { IconName = Ic.X },
-             new Button("capture.add_n", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus, Name = "do", Value = "add", Words = [("n", count)] }], 'm'));
+             rows.Length > 0
+                 ? new Button("capture.add_n", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus, Name = "do", Value = "add", Words = [("n", count)] }
+                 : new Button("common.next", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], 'm'));
     }
 
     /// <summary>"Das wird angelegt": base rows (<see cref="RowList"/>, <see cref="ListRow"/>), one per line, with its title, what was understood as a quiet second line, a danger badge for a line that cannot be made, and the cross that drops the line.</summary>

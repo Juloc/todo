@@ -676,6 +676,7 @@ item.f.repeat = Repeats
 item.f.duration = Duration
 capture.enter = Enter
 form.day = Day
+form.day.none = No day
 form.day.today = Today
 form.day.tomorrow = Tomorrow
 form.day.weekend = Weekend
@@ -697,6 +698,7 @@ areas.remove_text = The area goes, its items stay ({n}), without an area. This c
 areas.edit = Change the area
 areas.save = Save
 labels.remove_title = Delete the label “{name}”?
+lines.line_menu = More for this line
 lines.step_menu = More for this step
 lines.none_yet = No lines yet
 form.who = Who is it for?
@@ -776,6 +778,7 @@ aitool.take_out_of_google.text = The items stay in Todo, at Google they are dele
 
 # several lines in the quick-add sheet (wave 1.2): the preview
 capture.lines_title = New tasks
+form.error.too_many_lines = At most 20 items at once. Take a few lines out.
 capture.lines_field = One line per task
 capture.preview = This will be added
 capture.remove = Remove line

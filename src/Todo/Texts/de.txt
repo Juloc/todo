@@ -676,6 +676,7 @@ item.f.repeat = Wiederholung
 item.f.duration = Dauer
 capture.enter = Enter
 form.day = Tag
+form.day.none = Ohne Tag
 form.day.today = Heute
 form.day.tomorrow = Morgen
 form.day.weekend = Wochenende
@@ -697,6 +698,7 @@ areas.remove_text = Der Bereich ist weg, die Einträge bleiben ({n}), ohne Berei
 areas.edit = Bereich ändern
 areas.save = Speichern
 labels.remove_title = Label „{name}“ löschen?
+lines.line_menu = Mehr zu dieser Zeile
 lines.step_menu = Mehr zu diesem Schritt
 lines.none_yet = Noch keine Zeilen
 form.who = Für wen?
@@ -776,6 +778,7 @@ aitool.take_out_of_google.text = Die Einträge bleiben in Todo, bei Google werde
 
 # several lines in the quick-add sheet (wave 1.2): the preview
 capture.lines_title = Neue Aufgaben
+form.error.too_many_lines = Höchstens 20 Aufgaben auf einmal. Nimm ein paar Zeilen heraus.
 capture.lines_field = Eine Zeile je Aufgabe
 capture.preview = Das wird angelegt
 capture.remove = Zeile entfernen

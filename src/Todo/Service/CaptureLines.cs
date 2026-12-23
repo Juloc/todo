@@ -20,7 +20,8 @@ public sealed record CaptureLinesInput(string Text)
     {
         var v = new Validator();
         var lines = Split(Text);
-        if (lines.Length is 0 or > MaxLines || lines.Any(l => l.Length > MaxLine)) v.Fail("text", Validator.OutOfRange);
+        if (lines.Length > MaxLines) v.Fail("text", "too_many_lines");
+        else if (lines.Length == 0 || lines.Any(l => l.Length > MaxLine)) v.Fail("text", Validator.OutOfRange);
         return v.Error;
     }
 }

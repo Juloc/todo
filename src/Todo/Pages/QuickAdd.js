@@ -245,9 +245,10 @@ function attach(input, chipsEl, wide) {
   }
 
   if (!wide) {
-    // Enter sends (Shift+Enter is a new line); the field is never sent empty
+    // Enter sends (Shift+Enter is a new line); the field is never sent empty. A phone's keyboard has no Shift+Enter: there Enter is a new line, so several items can be typed, and the plus sends
+    const touch = matchMedia('(pointer: coarse)');
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch.matches) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
     });
   }
   input.dispatchEvent(new Event('input'));      // the first marks and chips (the field may have painted before this listened)

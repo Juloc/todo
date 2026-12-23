@@ -18,6 +18,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - The form of an item starts with its title, the cursor is in it, and leaving with changes asks "Discard changes?".
 - On a computer several pasted lines show the preview, one item per line; Shift+Enter goes on in the sheet with more lines.
 - On a computer a row shows the time that stands in the calendar as a small tag; moving a row to another day opens as a small window over the list; the steps of a project have their icons in the row.
+- The form says "No day" when an item has none (it looked like "Today"), and with it takes a day away.
+- Several items can be typed on a phone too: Enter starts the next line, the plus sends; more than 20 lines say so in words.
+- Settings, Google Tasks: the buttons stand in the page's bar, "Link…" opens a window.
 - The AI has its own icon; what deletes says "Delete" and is red; another day is named by its date; the Google setup is folded once it is done.
 - A wide screen shows more columns (labels, how an item repeats).
 - On a phone, the actions of a page are in the top bar: "Add a task" (a plus) on Today, Inbox, Upcoming and All, "Done" on a task, with Move, Edit and Delete behind the "⋮". No loose buttons in the page any more. The send button of the quick-add sheet is a plus.

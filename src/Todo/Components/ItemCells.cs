@@ -79,7 +79,9 @@ internal static class ItemDetails
         if (v.PlannedSlot is { } slot)
             rows.Add(Fact("item.f.planned", (ref Html w) =>
             {
-                w.ShortDate(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, w.Context.Zone).DateTime)); w.Text(" "); w.Clock(slot.Start); w.Text("–"); w.Clock(slot.End);
+                w.Open(Tag.Span);          // one part: the fact's line drops the space between parts
+                w.ShortDate(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, w.Context.Zone).DateTime)); w.Text(", "); w.Clock(slot.Start); w.Text("–"); w.Clock(slot.End);
+                w.Close(Tag.Span);
             }));
         if (i.AreaName is { } area) rows.Add(new("items.col.area", new Text(area)));
         rows.Add(Fact("items.col.whose", (ref Html w) => ItemCells.WhoText(ref w, v)));

@@ -147,24 +147,50 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
 
     public override void Define(PageBody page)
     {
+        if (_linking is { } id && Array.Find(_card.Lists, l => l.Id == id) is { } open) { LinkWindow(page, open); return; }
         page.Title("google.title").Sub("google.sub").Layout("narrow stack");
         if (_error is not null) page.Add(new ErrorNotice(_error));
         page.Add(new Connection(_card));
         if (_card.Status != "none")
         {
             page.Add(new Lists(_card, Form));
-            if (_linking is { } id && Array.Find(_card.Lists, l => l.Id == id) is { } open) page.Add(LinkCard(open));
             if (_card.Removed.Length > 0) page.Add(new Removed(_card.Removed));
             if (_card.Log.Length > 0) page.Add(new Events(_card.Log));
         }
         if (_admin) page.Add(AdminCard());
+        Actions(page);
     }
 
-    private IComponent LinkCard(GoogleListView list)
+    /// <summary>What the page can do, in its bar: sync now, look for new lists; behind the dots connect again, the privacy page and disconnect. The bar's buttons send small forms at the end of the page.</summary>
+    private void Actions(PageBody page)
+    {
+        var actions = new List<IComponent>();
+        if (_card.Status == "connected")
+        {
+            actions.Add(new Button("google.sync", ButtonKind.Tonal) { FormId = "g-sync", IconName = Ic.Refresh });
+            page.Add(new Form(Path, new HiddenField("do", "sync")) { Id = "g-sync", Layout = "" });
+        }
+        if (_card.Status != "none")
+        {
+            actions.Add(new Button("google.refresh", ButtonKind.Tonal) { FormId = "g-refresh", IconName = Ic.Search });
+            page.Add(new Form(Path, new HiddenField("do", "refresh")) { Id = "g-refresh", Layout = "" });
+        }
+        if (_card.Status == "connected")
+        {
+            // "connect again" while connected: a fresh grant for the SAME account keeps every list, link and pair (FinishGoogle: only another account drops them)
+            actions.Add(new Button("google.again.go", ButtonKind.Quiet) { FormId = "g-again", IconName = "cloud", InMenu = true });
+            page.Add(new Form(OutsidePaths.Connect(GoogleProvider.Name)) { Id = "g-again", Layout = "" });
+        }
+        actions.Add(new LinkButton("/privacy", "google.privacy", ButtonKind.Quiet) { IconName = Ic.Shield, InMenu = true });
+        if (_card.Status == "connected") actions.Add(new LinkButton(Path + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true, InMenu = true });
+        page.Add(new ActionBar(null, null, [.. actions]));
+    }
+
+    private void LinkWindow(PageBody page, GoogleListView list)
     {
         var fields = new List<IComponent> { new HiddenField("do", "link"), new HiddenField("list", list.Id.ToString("D")), new El(Tag.P, new Text(list.Title)) };
         if (_own.Length > 0) fields.Add(new FormSegmented("mode", "google.link.area", Form, [new("new", "google.link.new"), new("mine", "google.link.mine")], "new"));
-        var newName = new FormControl("new_name", "google.link.name", Form, maxLength: 60, start: list.Title);
+        var newName = new FormControl("new_name", "google.link.name", Form, maxLength: 60, start: list.Title).Autofocus();
         fields.Add(_own.Length > 0 ? new ShownWhen(Form, "mode", ["new"], newName) : newName);
         if (_own.Length > 0)
         {
@@ -172,8 +198,9 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
             for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_own[k].Id.ToString("D"), "", Text: _own[k].Name);
             fields.Add(new ShownWhen(Form, "mode", ["mine"], new FormSelect("area", "google.link.which", Form, choices, choices[0].Value)));
         }
-        fields.Add(new El(Tag.Div, new Button("google.link.go", ButtonKind.Primary) { IconName = Ic.Check }, new LinkButton(Path, "common.cancel", ButtonKind.Quiet), new InfoTip("link-tip", "google.link.hint")).Class("cluster"));
-        return new Card("google.link.title", new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack" }) { Id = "g-link" };
+        page.Title("google.link.title").AddDialog(new DialogCard("google.link.title", Path,
+            [new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack" }], [new InfoTip("link-tip", "google.link.hint")],
+            [new LinkButton(Path, "common.cancel", ButtonKind.Neutral) { IconName = Ic.X }, new Button("google.link.go", ButtonKind.Primary) { FormId = "link-form", IconName = Ic.Check }], 's'));
     }
 
     private IComponent AdminCard()
