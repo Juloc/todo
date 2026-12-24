@@ -26,7 +26,7 @@ internal static class AiBits
     /// <paramref name="name"/> = <c>on</c> to <paramref name="action"/>, which goes on at once).
     /// </summary>
     public static IComponent TurnOn(string action, string sends, string name = "step") =>
-        new Form(action, new El(Tag.P, new T(sends)), new El(Tag.P, new T("tai.on.all")).Class("muted"),
+        new Form(action, new El(Tag.P, new T(sends)), new Muted("tai.on.all"),
             new Button("tai.on", ButtonKind.Primary) { Name = name, Value = "on", IconName = Ic.Spark, Wide = true },
             new QuietLink("/settings/ai-todo", "tai.off_link") { IconName = Ic.Settings }) { Layout = "stack" };
 
