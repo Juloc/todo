@@ -65,10 +65,12 @@ public class ChangeFactTests
         await using var kit = await AppKit.StartAsync(background: false);
         var (anna, token) = await kit.AddPersonAsync("anna", "admin");
         var id = await ItemAsync(kit, anna, new string('t', 200));
-        await kit.SqlAsync("update item set note = $2 where id = $1", id, new string('n', 5000));
+        // the database counts characters, the form UTF-16 units: an imported note of 1500 such signs is 3000 to the form
+        var long_ = string.Concat(Enumerable.Repeat("\U0001F600", 1500));
+        await kit.SqlAsync("update item set note = $2 where id = $1", id, long_);
         Assert.True((await ChangeAsync(kit, token, id, "day", Day(1))).Ok);
         Assert.True((await ChangeAsync(kit, token, id, "title", "Short")).Ok);
-        Assert.Equal(5000, await kit.SqlAsync("select length(note) from item where id = $1", id));
+        Assert.Equal(1500, await kit.SqlAsync("select length(note) from item where id = $1", id));
         Assert.Equal(ErrorKind.Invalid, (await ChangeAsync(kit, token, id, "note", new string('n', 2001))).Error!.Kind);
         Assert.True((await ChangeAsync(kit, token, id, "note", "short")).Ok);
     }

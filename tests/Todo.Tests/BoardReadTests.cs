@@ -373,6 +373,6 @@ public class BoardPageTests
         foreach (var act in new[] { "/items/bulk/move", "/items/bulk/area", "/items/bulk/person", $"/items/{step}/edit" }) Assert.DoesNotContain(act, html);
         Assert.Contains("form=\"win-done\"", html);
         Assert.Contains("form=\"win-delete\"", html);
-        Assert.Contains($"href=\"/items/{step}?from=", html);
+        Assert.DoesNotContain($"href=\"/items/{step}?from=", html);        // no "Öffnen"
     }
 }
