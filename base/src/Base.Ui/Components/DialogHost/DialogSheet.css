@@ -12,6 +12,10 @@
 }
 /* one key alone over the full width, and the quiet sentence over the keys (decision 1044) */
 .sheet-foot.one-key > .sheet-foot-end { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sheet-foot.one-key > .sheet-foot-end > * { width: 100%; }
+/* the ways of a window share its width */
+.like-sheet > .sheet-body .capsule:has(> [data-dialog]) { width: 100%; }
+.like-sheet > .sheet-body .capsule > [data-dialog] { flex: 1 1 0; }
 .sheet-foot.with-line { flex-wrap: wrap; }
 .sheet-foot-line { flex: 1 0 100%; min-height: 1.4em; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; text-align: center; }
 .sheet.like-sheet > .sheet-foot { padding-inline: var(--s4); }

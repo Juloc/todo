@@ -69,6 +69,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "One at a time", "OneAtATime: one thing of many, large, with the few things one can do with it. The room of the words has a fixed height, so the next one moves nothing and the keys stay under the finger; an odd last key has the whole line. Put it into the page's own form.", typeof(OneAtATime))]
+    private static IComponent OneAtATimeExample()
+    {
+        // show
+        static Button Key(string what, string icon) => new("catalog.nav.open", ButtonKind.Tonal) { Name = "do", Value = what, IconName = icon };
+        return new Form("/base/catalog", new OneAtATime("Dry the tent", new Text("for 9 months · Garden"), [Key("today", Ic.CheckCircle), Key("monday", Ic.Calendar), Key("done", Ic.Check)])
+        {
+            At = new Text("12 of 85"), Meter = new Meter(12, 85) { Bare = true, LabelKey = "catalog.nav.open" },
+            Under = [new Button("catalog.nav.open", ButtonKind.Quiet), new Button("common.back", ButtonKind.Quiet)],
+        });
+        // end
+    }
+
     [Example("Parts with script", "Optional day and time", "WhenPick: Today, Tomorrow and Weekend (the next Saturday), then the day (the base's calendar) and the time (the browser's own clock field), each with a small x. Both are optional, a time alone means today. Without script the two native fields. For a script of the app: el.suggest({day, time}) shows what was read from a sentence without posting it, a choice by hand posts it and fires the event whenpick, el.reset() goes back.", typeof(WhenPick))]
     private static IComponent WhenPickExample()
     {

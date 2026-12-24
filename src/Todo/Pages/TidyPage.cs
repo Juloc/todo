@@ -257,28 +257,28 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
         if (t.PersonName is { } person) facts.Add(person);
         if (t.Rule is { } rule) facts.Add(Bits.RuleWords(_texts, rule));
         if (t.Google) facts.Add("Google");
-        // each key in a box that grows: two share a line
-        static El Key(string what, string label, string icon) => new El(Tag.Div, new Button(label, ButtonKind.Tonal) { Name = "do", Value = what, IconName = icon, Wide = true }).Class("grow");
-        var lower = new El(Tag.Div).Class("line");
-        if (!t.Repeats) lower.Add(Key("noday", "tidy.c.noday", Ic.X));
-        lower.Add(Key("done", "tidy.c.done", Ic.Check));
+        static Button Key(string what, string label, string icon) => new(label, ButtonKind.Tonal) { Name = "do", Value = what, IconName = icon };
+        List<IComponent> keys = [Key("today", "tidy.c.today", Ic.CheckCircle), Key("monday", "tidy.c.monday", Ic.Calendar)];
+        if (!t.Repeats) keys.Add(Key("noday", "tidy.c.noday", Ic.X));
+        keys.Add(Key("done", "tidy.c.done", Ic.Check));
         return new Form(here,
             new HiddenField("id", t.Id.ToString("D")),
             new HiddenField("skip", string.Join(',', _skip.Select(g => g.ToString("D")))),
             new HiddenField("n", N(_of)),
             new HiddenField("start", N(_start)),
             new HiddenField("trail", string.Join(';', _trail.Select(x => N(x.Act) + "." + N(x.Skipped) + "." + N(x.Of) + "." + N(x.Start)))),
-            new El(Tag.Div,
-                new El(Tag.H2, new Text(t.Title)),
-                new El(Tag.P, new Text(string.Join(" · ", facts))),
-                new El(Tag.P, new Text(t.Note ?? ""))).Class("stack").Class("s"),
-            new El(Tag.Div, new El(Tag.Span, new Say("tidy.at", ("at", N(at)), ("of", N(_of)))), new Meter(at, _of) { Bare = true, LabelKey = "tidy.progress" }).Class("stack").Class("s"),
-            new El(Tag.Div, Key("today", "tidy.c.today", Ic.CheckCircle), Key("monday", "tidy.c.monday", Ic.Calendar)).Class("line"),
-            lower,
-            new El(Tag.Div,
-                new Button("tidy.skip", ButtonKind.Quiet) { Name = "do", Value = "skip" },
-                new Button("tidy.back", ButtonKind.Quiet) { Name = "do", Value = "back", Disabled = _trail.Count == 0 }).Class("line").Class("between"))
-        { Layout = "stack" };
+            new OneAtATime(t.Title, new Text(string.Join(" · ", facts)), keys)
+            {
+                Note = t.Note,
+                At = new Say("tidy.at", ("at", N(at)), ("of", N(_of))),
+                Meter = new Meter(at, _of) { Bare = true, LabelKey = "tidy.progress" },
+                Under =
+                [
+                    new Button("tidy.skip", ButtonKind.Quiet) { Name = "do", Value = "skip" },
+                    new Button("tidy.back", ButtonKind.Quiet) { Name = "do", Value = "back", Disabled = _trail.Count == 0 },
+                ],
+            })
+        { Layout = "" };
     }
 
     private string Since(int days) => days switch
