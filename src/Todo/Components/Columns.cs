@@ -104,7 +104,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
         return new Avatar(name) { Size = AvatarSize.Small, Cat = Tone(at), Label = name };
     }
 
-    private static readonly int[] Tones = [1, 6, 3, 5, 0, 4, 2, 8, 7, 9];
+    private static readonly int[] Tones = [1, 3, 6, 5, 0, 4, 2, 8, 7, 9];
 
     /// <summary>The avatar colour of the person at this place among the household's people: no two of the first ten share one.</summary>
     internal static int Tone(int at) => at < 0 ? 0 : Tones[at % Tones.Length];

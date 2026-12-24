@@ -44,7 +44,7 @@ public class TaskWindowTests
         Assert.DoesNotContain("sheet-foot", html);
         Assert.DoesNotContain("days late", html);
         Assert.DoesNotContain($"href=\"/items/{id}?from=", html);
-        Assert.Contains($"/items/{id}/edit?from=", html);
+        Assert.Contains($"<a class=\"ts-fact\" href=\"/items/{id}?from=", html);      // "All details": the item's own page
     }
 
     [Fact]

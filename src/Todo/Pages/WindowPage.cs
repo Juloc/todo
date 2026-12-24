@@ -11,7 +11,7 @@ namespace Todo.Pages;
 
 /// <summary>
 /// One task as a window over its list (<c>/items/{id}/window?from=</c>, opened by the row; without script the page itself): the acts Erledigt (or "Wieder offen"), Verschieben and Löschen above, the title and the note as fields that
-/// save themselves (<see cref="ChangeFact"/>), the steps with a field for one more, the facts, each a key to its choice (<c>&amp;pick=</c>: one card at the window's own address, one press chooses), and "Alle Angaben" for the full form. An act leads back to the list it came from; everything else is answered with a card again.
+/// save themselves (<see cref="ChangeFact"/>), the steps with a field for one more, the facts, each a key to its choice (<c>&amp;pick=</c>: one card at the window's own address, one press chooses), and "Alle Angaben" for the item's own page. An act leads back to the list it came from; everything else is answered with a card again.
 /// </summary>
 // PERF-04: the item, the people and, for a choice of area or label, that list
 [Budget(Calls = 4, Trips = 5)]
@@ -274,12 +274,11 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
         page.TitleOf(item.Title);
     }
 
-    /// <summary>The facts, each a key to its change (without write right, on a closed item or on a step nothing to press), and last the way into the full form.</summary>
+    /// <summary>The facts, each a key to its change (without write right, on a closed item or on a step nothing to press), and last the way to the item's own page.</summary>
     private TaskFact[] Facts()
     {
         var i = _v.Item;
         var id = i.Id.ToString("D");
-        var edit = "/items/" + id + "/edit?from=" + Uri.EscapeDataString(_here);
         string? To(string pick) => May(pick) ? _here + "&pick=" + pick : null;
         var due = _v.Due ?? i.DueOn;
         List<TaskFact> facts =
@@ -291,7 +290,8 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
             new(Ic.User, "items.col.whose", GBits.Words(Whom), To("person")),
             new(Ic.Bookmark, "win.f.label", GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")), To("label")),
         ];
-        if (_canWrite && _v.Parent is null) facts.Add(new(Ic.Sliders, "win.all", new Text(""), edit));
+        // the item's own page: its history, who it is shared with, importance and size, and the full form
+        facts.Add(new(Ic.Sliders, "win.all", new Text(""), "/items/" + id + "?from=" + Uri.EscapeDataString(_from)) { Dialog = false });
         return [.. facts];
     }
 

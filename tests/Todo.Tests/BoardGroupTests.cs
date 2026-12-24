@@ -98,7 +98,7 @@ public class BoardGroupTests
     public void The_first_ten_people_have_ten_colours()
     {
         var tones = Enumerable.Range(0, 10).Select(Columns.Tone).ToArray();
-        Assert.Equal([1, 6, 3, 5, 0, 4, 2, 8, 7, 9], tones);
+        Assert.Equal([1, 3, 6, 5, 0, 4, 2, 8, 7, 9], tones);
         Assert.Equal(10, tones.Distinct().Count());
     }
 
