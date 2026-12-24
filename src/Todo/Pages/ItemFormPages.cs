@@ -20,6 +20,8 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
     private Guid _me;
     private string? _kind;
     private DateOnly? _day;
+    private string? _who;
+    private Guid? _area;
     private DateOnly _today;
 
     public override async ValueTask Load(PageContext c)
@@ -28,6 +30,9 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
         _today = Days.Today(zones, c.Caller!, time);
         _kind = c.Query("kind");
         _day = Days.Parse(c.Query("day"));      // ?day=2026-12-14: the due day the form starts with (the link under a day of Upcoming)
+        // ?who= and ?area=: the column whose "+" led here; the form preselects only what it offers this person
+        _who = c.Query("who");
+        _area = Guid.TryParse(c.Query("area"), out var column) ? column : null;
         var a = await c.Run(areas, new Base.Service.None());
         if (!a.Ok) { c.Fail(a.Error!); return; }
         _areas = a.Value;
@@ -54,7 +59,7 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
         return PageResult.Redirect(at, "hint.saved");
     }
 
-    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _labels, _me, _today, _kind, _day));
+    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _labels, _me, _today, _kind, _day, _who, _area));
 }
 
 /// <summary>Changing an item: the same form with what it holds, and the version it was read at (a change on another device meanwhile is 409).</summary>
@@ -200,13 +205,13 @@ internal static class ItemForm
     /// </summary>
     public static bool Foreign(ItemView? v) => v is not null && !v.Item.Household && !v.Mine;
 
-    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
+    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null)
     {
-        var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked);
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked, whoAsked, areaAsked);
         return new DialogCard(titleKey, closeHref, [form], [], end, 'm');
     }
 
-    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null)
+    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null)
     {
         const string id = "item-form";
         var i = v?.Item;
@@ -257,9 +262,9 @@ internal static class ItemForm
         };
         if (!foreign)
         {
-            col.Add(new FormSelect("who", "form.who", state, [.. whoChoices], ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)));
+            col.Add(new FormSelect("who", "form.who", state, [.. whoChoices], i is null && whoChoices.Exists(x => x.Value == whoAsked) ? whoAsked! : ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)));
             if (every.Count > 1) col.Add(new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "who", [ForWhom.RotaValue], new CheckList("rota", "form.rota", state, [.. every]), new InfoTip("rota-tip", "form.rota_hint"))));
-            col.Add(new FormSelect("area", "form.area", state, areaChoices, v?.AreaId?.ToString("D") ?? ""));
+            col.Add(new FormSelect("area", "form.area", state, areaChoices, (i is null && Array.Exists(areas, a => a.Id == areaAsked) ? areaAsked : v?.AreaId)?.ToString("D") ?? ""));
         }
         else col.Add(new FormSelect("assignee", "form.who", state, [.. given], i?.AssigneeId?.ToString("D") ?? ""));
         if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, ItemForm.ChosenLabels(state, v?.Labels?.Select(l => l.LabelId).ToArray() ?? [])));
