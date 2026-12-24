@@ -1,9 +1,11 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Base.Core;
 using Base.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Todo.Ai;
 using Todo.Services;
+using static Todo.Tests.TidyPages;
 
 namespace Todo.Tests;
 
@@ -134,6 +136,82 @@ public class TidyAiTests
         Assert.Equal("unsure", items[1].What);
         Assert.Equal(2, items.Length);
         Assert.Equal(before, await t.PrintAsync());
+    }
+
+    [Fact]
+    public async Task The_way_is_there_only_with_the_ai_and_asks_only_when_pressed()
+    {
+        var ai = new FakeAi { Available = false };
+        await using var t = await StartAsync(ai);
+        var pool = await t.TaskAsync(t.Anna.Id, 40, "Pool");
+        var run = Guid.CreateVersion7();
+
+        var off = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
+        Assert.DoesNotContain("KI-Vorschlag", off);
+        Assert.Contains("data-tidy-block=\"quarter\"", off);
+        await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
+        Assert.Empty(ai.Asked);
+
+        ai.Available = true;
+        var before = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
+        Assert.Contains("KI-Vorschlag", before);
+        Assert.Contains("Nichts ändert sich, bevor du es sagst.", before);
+        Assert.Contains("Vorschlag holen", before);
+        Assert.DoesNotContain("data-tidy-block", before);
+        Assert.Empty(ai.Asked);
+        Assert.True(await t.DayIsAsync(pool, "due_on", t.Today.AddDays(-40)));
+    }
+
+    [Fact]
+    public async Task The_blocks_are_grouped_as_proposed_with_that_choice_set_and_the_persons_key_changes()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        var pool = await t.TaskAsync(t.Anna.Id, 40, "Pool");
+        var pass = await t.TaskAsync(t.Anna.Id, 30, "Pass");
+        var chore = await t.ChoreAsync(t.Anna.Id, 3, title: "Blumen");
+        var run = Guid.CreateVersion7();
+        ai.Answers.Enqueue(Answer((1, "done", "war im Sommer"), (2, "unsure", "Termin unklar"), (3, "today", "braucht es jetzt")));
+        var before = await t.PrintAsync();
+
+        var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
+
+        Assert.Equal(["ai-done", "ai-today", "ai-unsure"], Regex.Matches(html, "data-tidy-block=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
+        Assert.Matches("name=\"c-ai-done\" value=\"done\" checked", html);
+        Assert.Matches("name=\"c-ai-today\" value=\"today\" checked", html);
+        Assert.DoesNotMatch("name=\"c-ai-unsure\" value=\"(today|monday|noday|done)\" checked", html);
+        Assert.DoesNotContain("name=\"c-ai-today\" value=\"noday\"", html);
+        Assert.Contains("war im Sommer", html);
+        Assert.Contains("Neu vorschlagen", html);
+        Assert.Equal(before, await t.PrintAsync());
+
+        // another way and back: nothing is asked again
+        await PageAsync(t, Window("age", run, 1), t.Anna.Token);
+        Assert.Contains("war im Sommer", await PageAsync(t, Window("ai", run, 1), t.Anna.Token));
+        Assert.Single(ai.Asked);
+
+        var changed = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("c-ai-done", "done"), ("t-ai-done", pool.ToString()), ("c-ai-unsure", ""), ("t-ai-unsure", pass.ToString()));
+        Assert.Contains("1 geändert", changed);
+        Assert.Equal("done", await t.ColumnAsync(pool, "state"));
+        Assert.Equal(1, await t.ColumnAsync(pass, "version"));
+        Assert.Equal(1, await t.ColumnAsync(chore, "version"));
+        Assert.DoesNotContain("data-tidy-block=\"ai-done\"", changed);
+        Assert.Single(ai.Asked);
+    }
+
+    [Fact]
+    public async Task A_failure_is_one_sentence_and_the_key_again()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        await t.TaskAsync(t.Anna.Id, 2);
+        ai.Answers.Enqueue("no json");
+
+        var html = await PostAsync(t, Window("ai", Guid.CreateVersion7(), 1), t.Anna.Token, ("do", "ask"));
+
+        Assert.Contains("Die Antwort der KI war nicht zu gebrauchen.", html);
+        Assert.Contains("Vorschlag holen", html);
+        Assert.DoesNotContain("data-tidy-block", html);
     }
 
     private sealed class Clock : TimeProvider
