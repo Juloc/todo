@@ -75,6 +75,54 @@ public class BoardReadTests
             Assert.DoesNotContain(view.Areas, a => a.Id == area);
         }
     }
+
+    [Fact]
+    public async Task With_more_open_items_than_the_cap_the_inbox_the_search_and_the_filters_still_find_theirs()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var (ben, _) = await kit.AddPersonAsync("ben", "member");
+        var area = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) select gen_random_uuid(), null, 'dated ' || g, current_date + 30 from generate_series(1, $1) g", ReadToday.Cap + 5);
+        await ItemAsync(kit, "undated needle");
+        await ItemAsync(kit, "area needle", area: area);
+        await ItemAsync(kit, "secret needle", owner: ben);
+        var chore = await ItemAsync(kit, "chore needle");
+        await kit.SqlAsync("update item set rule_kind = 'every', rule_n = 1, rule_unit = 'day', starts_on = current_date where id = $1", chore);
+
+        var inbox = await ReadAsync(kit, token, new BoardQuery("inbox"));
+        Assert.Equal("undated needle", Titles(inbox));
+        Assert.False(inbox.Capped);
+        Assert.Equal("area needle,chore needle,undated needle", Titles(await ReadAsync(kit, token, new BoardQuery("all", Words: "needle"))));
+        Assert.Equal("area needle", Titles(await ReadAsync(kit, token, new BoardQuery("all", Areas: [area]))));
+        var today = await ReadAsync(kit, token, new BoardQuery("today"));
+        Assert.Equal("chore needle", Titles(today));
+        var filtered = await ReadAsync(kit, token, new BoardQuery("all", Words: "nothing has this", Areas: [area]));
+        Assert.Empty(filtered.Rows);
+        foreach (var view in new[] { inbox, today, filtered }) Assert.Equal((1, 1), (view.Inbox, view.TodayOpen));
+    }
+
+    [Fact]
+    public async Task The_label_filter_of_a_days_list_asks_the_projects_labels_for_its_next_step()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var label = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into label (id, owner_id, name, colour) values ($1, null, 'house', 1), ($2, null, 'step only', 2)", label, other);
+        foreach (var (title, due) in new[] { ("now", 0), ("later", 3) })
+        {
+            var project = await ItemAsync(kit, title + " project", due: due);
+            var step = Guid.CreateVersion7();
+            await kit.SqlAsync("update item set holds = 'project' where id = $1", project);
+            await kit.SqlAsync("insert into item (id, owner_id, title, parent_id, position) values ($1, null, $2, $3, 1)", step, title + " step", project);
+            await kit.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2), ($3, $4)", project, label, step, other);
+        }
+        Assert.Equal("now step", Titles(await ReadAsync(kit, token, new BoardQuery("today", Labels: [label]))));
+        Assert.Equal("later step", Titles(await ReadAsync(kit, token, new BoardQuery("next", Labels: [label]))));
+        Assert.Empty((await ReadAsync(kit, token, new BoardQuery("today", Labels: [other]))).Rows);
+    }
 }
 
 /// <summary>The lists, the task window and a capture with a day or time chosen beside the words, over the wire.</summary>
@@ -213,5 +261,52 @@ public class BoardPageTests
         Assert.DoesNotContain("Water the plants", await PageAsync(kit, "/", anna.Token));
         await kit.PostAsync($"/items/restore?id={item}&next=%2F", anna.Token);
         Assert.Contains("Water the plants", await PageAsync(kit, "/", anna.Token));
+    }
+
+    [Fact]
+    public async Task The_plus_without_script_carries_its_column_and_the_form_preselects_only_what_the_person_may_see()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var area = Guid.CreateVersion7();
+        var secret = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Geheimraum')", secret, ben.Id);
+        await ItemAsync(kit, anna.Id, "mine");
+        await ItemAsync(kit, null, "ours");
+        var his = await ItemAsync(kit, null, "his");
+        await kit.SqlAsync("update item set assignee_id = $1, area_id = $2 where id = $3", ben.Id, area, his);
+
+        var people = await PageAsync(kit, "/?by=person", anna.Token);
+        Assert.Contains("&amp;who=mine\"", people);
+        Assert.Contains("&amp;who=household\"", people);
+        Assert.Contains($"&amp;who={ben.Id}\"", people);
+        Assert.Contains($"&amp;who=mine&amp;area={area}\"", await PageAsync(kit, "/?by=area", anna.Token));
+
+        static string Selected(string value) => $"<option value=\"{value}\"[^>]* selected";
+        Assert.Matches(Selected("mine"), await PageAsync(kit, "/items/new?kind=task&who=mine", anna.Token));
+        Assert.Matches(Selected(ben.Id.ToString()), await PageAsync(kit, $"/items/new?who={ben.Id}", anna.Token));
+        Assert.Matches(Selected(area.ToString()), await PageAsync(kit, $"/items/new?who=mine&area={area}", anna.Token));
+        var foreign = await PageAsync(kit, $"/items/new?who={Guid.CreateVersion7()}&area={secret}", anna.Token);
+        Assert.Matches(Selected("household"), foreign);
+        Assert.DoesNotContain(secret.ToString(), foreign);
+        Assert.Matches(Selected("household"), await PageAsync(kit, "/items/new?area=nonsense", anna.Token));
+    }
+
+    [Fact]
+    public async Task The_window_of_a_projects_step_offers_no_move_edit_area_or_person()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var project = await ItemAsync(kit, null, "Shed");
+        var step = Guid.CreateVersion7();
+        await kit.SqlAsync("update item set holds = 'project' where id = $1", project);
+        await kit.SqlAsync("insert into item (id, owner_id, title, parent_id, position) values ($1, null, 'Paint', $2, 1)", step, project);
+        var html = await PageAsync(kit, $"/items/{step}/window", anna.Token);
+        foreach (var act in new[] { "/items/bulk/move", "/items/bulk/area", "/items/bulk/person", $"/items/{step}/edit" }) Assert.DoesNotContain(act, html);
+        Assert.Contains("form=\"win-done\"", html);
+        Assert.Contains("form=\"win-delete\"", html);
+        Assert.Contains($"href=\"/items/{step}?from=", html);
     }
 }
