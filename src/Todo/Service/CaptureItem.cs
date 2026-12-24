@@ -31,9 +31,10 @@ internal static class CaptureMake
     /// <summary>The line parsed and completed with what was chosen beside it: a chosen day or time (or a cleared one) wins over the words, the column's day, area and person only fill what the words leave out.</summary>
     public static Captured Read(CaptureInput chosen, Guid me, DateOnly today, CaptureWords words)
     {
-        // in the column of the household only a household area counts, as with a person named: a private one stays in the title
-        var got = Capture.Parse(chosen.Text, today, chosen.Household ? [.. words.Areas.Where(a => a.Household)] : words.Areas, words.People, words.Labels);
-        var person = got.PersonId ?? (chosen.Person != me && words.People.Any(p => p.Id == chosen.Person) ? chosen.Person : null);
+        // in the column of the household or of another person only a household area counts, as with a person named: a private one stays in the title
+        var other = chosen.Person != me && words.People.Any(p => p.Id == chosen.Person) ? chosen.Person : null;
+        var got = Capture.Parse(chosen.Text, today, chosen.Household || other is not null ? [.. words.Areas.Where(a => a.Household)] : words.Areas, words.People, words.Labels);
+        var person = got.PersonId ?? other;
         var area = got.AreaId ?? (words.Areas.Any(a => a.Id == chosen.Area && ((person is null && !chosen.Household) || a.Household)) ? chosen.Area : null);
         var repeats = got.Repeat is not null;
         var noDay = chosen.NoDay && !repeats;

@@ -81,8 +81,12 @@ public sealed class WindowPage(ReadItem read, AddLine add, TickLine tick, Delete
                 body.Add(new Form("/items/" + step.Id.ToString("D") + "/done", new HiddenField("cid", Guid.CreateVersion7().ToString("D")), new HiddenField("next", _from)) { Id = DoneId, Layout = "" });
                 end.Add(new Button("item.step_done", ButtonKind.Primary) { FormId = DoneId, IconName = Ic.Check });
             }
-            if (open) end.Insert(0, new LinkButton("/items/bulk/move?id=" + id + next, "bulk.move", ButtonKind.Tonal) { IconName = Ic.Calendar, Dialog = true });
-            end.Insert(0, new LinkButton("/items/" + id + "/edit", "common.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
+            // a step of a project has no move, edit, area or person of its own (those services handle items of the top level): the full page stays
+            if (_v.Parent is null)
+            {
+                if (open) end.Insert(0, new LinkButton("/items/bulk/move?id=" + id + next, "bulk.move", ButtonKind.Tonal) { IconName = Ic.Calendar, Dialog = true });
+                end.Insert(0, new LinkButton("/items/" + id + "/edit", "common.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
+            }
             Form? gone = null;
             if (_v.Parent is { } under) gone = new Form("/items/" + under.ToString("D") + "/lines", new HiddenField("do", "delete"), new HiddenField("line", id), new HiddenField("next", _from)) { Id = DeleteId, Layout = "" };
             else if (item.Household || _v.Mine) gone = new Form("/items/" + id + "/delete", new HiddenField("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("next", _from)) { Id = DeleteId, Layout = "" };
@@ -106,13 +110,13 @@ public sealed class WindowPage(ReadItem read, AddLine add, TickLine tick, Delete
         page.TitleOf(item.Title);
     }
 
-    /// <summary>The facts, each a key to the change it already has (a dialog; without write right or on a closed item nothing to press).</summary>
+    /// <summary>The facts, each a key to the change it already has (a dialog; without write right, on a closed item or on a step nothing to press).</summary>
     private TaskFact[] Facts(string next)
     {
         var i = _v.Item;
         var id = i.Id.ToString("D");
         var edit = "/items/" + id + "/edit";
-        string? To(string href) => _canWrite && i.State == "open" ? href : null;
+        string? To(string href) => _canWrite && i.State == "open" && _v.Parent is null ? href : null;
         return
         [
             new(Ic.Calendar, "items.col.due", GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }), To("/items/bulk/move?id=" + id + next)),

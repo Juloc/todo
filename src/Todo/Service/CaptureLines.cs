@@ -5,8 +5,11 @@ using Todo.Logic;
 
 namespace Todo.Services;
 
-/// <summary>What the quick-add sheet posts when it holds several lines: the text, one line per item (empty lines are skipped, at most <see cref="MaxLines"/> lines of 400 characters).</summary>
-public sealed record CaptureLinesInput(string Text)
+/// <summary>
+/// What the quick-add sheet posts when it holds several lines: the text, one line per item (empty lines are skipped, at most <see cref="MaxLines"/> lines of 400 characters), and the column whose "+" was pressed, which every line gets
+/// with the rules of one line (<see cref="CaptureInput"/>). A day or time chosen beside the field is for one line only.
+/// </summary>
+public sealed record CaptureLinesInput(string Text, Guid? Area = null, Guid? Person = null, DateOnly? ColumnDay = null, bool Household = false)
 {
     public const int MaxLines = 20;
     public const int MaxLine = 400;
@@ -14,6 +17,10 @@ public sealed record CaptureLinesInput(string Text)
     /// <summary>The lines of a text: each with its spaces tidied, empty ones left out.</summary>
     public static string[] Split(string? text) =>
         [.. (text ?? "").Split('\n').Select(l => string.Join(' ', l.Split([' ', '\t', '\r'], StringSplitOptions.RemoveEmptyEntries))).Where(l => l.Length > 0)];
+
+    /// <summary>What one line makes, with the column: the preview and the save both read it here.</summary>
+    internal Captured Read(string line, Guid me, DateOnly today, CaptureWords words) =>
+        CaptureMake.Read(new CaptureInput(line, Area: Area, Person: Person, ColumnDay: ColumnDay, Household: Household), me, today, words);
 
     /// <summary>The same check for the preview and the save, so one says what the other will do.</summary>
     public Error? Check()
@@ -46,8 +53,8 @@ public sealed class CapturePreviewLines(Zones zones, TimeProvider time) : Servic
         var today = Days.Today(zones, c.Caller, time);
         var rows = CaptureLinesInput.Split(c.In.Text).Select(line =>
         {
-            var got = Capture.Parse(line, today, words.Areas, words.People, words.Labels);
-            var problem = CaptureMake.ItemOf(got).Check() is { Fields: { Count: > 0 } f } ? f.Keys.First() : null;
+            var got = c.In.Read(line, c.UserId, today, words);
+            var problem = CaptureMake.ItemOf(got, c.In.Household).Check() is { Fields: { Count: > 0 } f } ? f.Keys.First() : null;
             return new CapturePreviewRow(line, got,
                 got.AreaId is { } a ? words.Areas.FirstOrDefault(x => x.Id == a)?.Name : null,
                 got.PersonId is { } p ? words.People.FirstOrDefault(x => x.Id == p)?.Name : null,
@@ -76,7 +83,7 @@ public sealed class CaptureLines(Zones zones, TimeProvider time) : Service<Captu
         var ids = new List<Guid>(lines.Length);
         for (var i = 0; i < lines.Length; i++)
         {
-            var made = await CaptureMake.InsertAsync(c, Capture.Parse(lines[i], today, words.Areas, words.People, words.Labels), zones, time);
+            var made = await CaptureMake.InsertAsync(c, c.In.Read(lines[i], c.UserId, today, words), zones, time, c.In.Household);
             if (!made.Ok)
             {
                 var e = made.Error!;

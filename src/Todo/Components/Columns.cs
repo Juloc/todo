@@ -62,17 +62,20 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
             Count = g.Rows.Length,
             Danger = g.Kind == GroupKind.Late,
             EmptyKey = g.Kind is GroupKind.Today or GroupKind.Tomorrow ? "board.none" : null,
-            Add = canWrite && g.Kind is not (GroupKind.Late or GroupKind.Done) ? Plus(g) : null,
+            Add = canWrite && g.Kind is not (GroupKind.Late or GroupKind.Done) ? Plus(g, me) : null,
         };
     }
 
     /// <summary>
-    /// The "+" of a column. Without script a link to the form of a new item (with the day); with script it opens the quick-add sheet with the day, the area or the person of the column set (QuickAdd.js reads the data of the box around it).
+    /// The "+" of a column. Without script a link to the form of a new item with the column in its address: the day, the area, and for whom ("mine", "household" for Haushalt, else the person), so the form makes what the sheet would
+    /// make and never shares what stays private there; with script it opens the quick-add sheet with the day, the area or the person of the column set (QuickAdd.js reads the data of the box around it).
     /// </summary>
-    private static IComponent Plus(BoardGroup g)
+    private static IComponent Plus(BoardGroup g, Guid me)
     {
         var day = g.AddDay is { } d ? Days.Text(d) : "";
-        var link = new LinkButton("/items/new?kind=task" + (day.Length > 0 ? "&day=" + day : ""), "up.add", ButtonKind.Quiet) { IconName = Ic.Plus, IconOnly = true, Mini = true };
+        var who = g.Kind == GroupKind.Household ? ForWhom.HouseholdValue : g.Kind == GroupKind.Person && g.Id != me ? g.Id!.Value.ToString("D") : ForWhom.MineValue;
+        var area = g.Kind == GroupKind.Area ? "&area=" + g.Id!.Value.ToString("D") : "";
+        var link = new LinkButton("/items/new?kind=task" + (day.Length > 0 ? "&day=" + day : "") + "&who=" + who + area, "up.add", ButtonKind.Quiet) { IconName = Ic.Plus, IconOnly = true, Mini = true };
         var box = new El(Tag.Span, link).Set(Attr.Data("qa-add"), day);
         if (g.Kind == GroupKind.Area) box.Set(Attr.Data("qa-area"), g.Id!.Value.ToString("D"));
         if (g.Kind == GroupKind.Person) box.Set(Attr.Data("qa-person"), g.Id!.Value.ToString("D"));

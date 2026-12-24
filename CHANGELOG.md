@@ -6,7 +6,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - Inbox, Today, Upcoming and All show the tasks as columns, by day, by area or by person, with "Done" underneath. The table, the week strip, the check boxes for several rows and the sentence field at the top are gone.
 - A task opens in a window over the list (a sheet on a phone): done, move, edit, delete, note, steps and what it is set to, each a way to change it.
-- A new task has its day and time beside the text; what the sentence says fills them, your own choice wins. The "+" of a column starts a task with that day, area or person.
+- A new task has its day and time beside the text; what the sentence says fills them, your own choice wins. The "+" of a column starts a task with that day, area or person, also for several lines and without script.
+- With very many open items Inbox, Today and the search still find what they are about, and a label filter shows a project's next step by the project's labels.
 - Upcoming shows each repeating task once, on its next day.
 - To-Do has its own picture as its icon in the menu, the browser tab, on the home screen and in the hub.
 - Your AI asks you each time before it turns its own proposals or the weekly card on or off.
