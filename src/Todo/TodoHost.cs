@@ -98,6 +98,7 @@ public static class TodoHost
         app.Use(async (context, next) => { await next(); if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) badges.Touch(); });      // a write makes the menu's counts older than it (TodoBadges.Ensure)
         app.UseBase();
         app.MapBase();
+        app.MapLiveStream(Services.Tidy.Stream, "items.read", caller => Services.Tidy.Topic(caller.UserId));      // the list row of "Aufräumen": how far Google is
         return app;
     }
 

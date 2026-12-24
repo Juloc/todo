@@ -14,7 +14,7 @@ namespace Todo.Google;
 /// One run of the sync for one person (docs/GOOGLE-SYNC.md, section 3): pull every chosen list since its cursor, then work the outbox. Every change it makes in Todo runs in a transaction with
 /// <c>todo.sync = on</c> (no echo), and whether a pair changed is decided by the fingerprint of its fields against what both sides last agreed on, never by a clock alone.
 /// </summary>
-internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, OutsideTokens tokens, GoogleClient client, GoogleWriter writer, Zones zones, SettingsStore settings, TimeProvider clock)
+internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, OutsideTokens tokens, GoogleClient client, GoogleWriter writer, Zones zones, SettingsStore settings, TimeProvider clock, Base.Web.LiveHub hub)
 {
     public const int MaxLinks = 2000, MaxWritesPerRun = 40;
 
@@ -292,6 +292,8 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         var wrote = false;
         foreach (var row in rows)
             wrote |= await writer.SendAsync(row, token, ct) == WriteResult.Done;
+        // the list row of "Aufräumen" counts how far Google is
+        if (rows.Count > 0) hub.PublishRegion(Todo.Services.Tidy.Topic(userId), Todo.Services.Tidy.Region);
         return wrote;
     }
 }

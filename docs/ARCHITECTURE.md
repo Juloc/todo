@@ -228,6 +228,8 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 
 `ReadToday` gains a fifth statement (the next open step of each visible open project, with the project's title and day, or today when the project has none); `ReadItem` gains a seventh (its lines or steps, at most 200). `SaveItem` takes `holds` (a project needs no rhythm; an item that still has lines cannot stop holding). Pages: the lines or steps card on an item (`Pages/LinePages.cs`, one post address `/items/{id}/lines` with `do`), the capture field on Today and All (`/capture`): one line saves at once; several lines (the sheet's field is a textarea) answer with the preview as a page step (`Pages/CapturePage.cs`, the base's `DialogCard`: the field, "Das wird angelegt" with a row and a cross per line, "N hinzufügen"), also without script; the cross posts `drop=<n>`, the button `do=add`.
 
+**The window (`Pages/TidyPage.cs`, `Components/TidyRow.cs`, `Pages/Tidy.js`):** `TidyRow` is the first row of the column of what is late on the lists (with `items.write`): the key to the window from five overdue tasks on, or, after a run of today, what it tidied, the Google count (a `LiveRegion` on `/tidy/state` and the stream `/api/live/tidy`, which the sync tells after it sent something), "Rückgängig" (`/tidy/undo`, swaps the board) and the small key. `/tidy?from=&way=age|one&run=&act=` is a sheet over the list, without script a page; the way last used is the person's setting `tidy_way`; "one by one" keeps what was passed over in hidden fields, the server keeps nothing for it. The script only writes the line over the key and presses the keys 1 to 4.
+
 **Aufräumen (`Service/Tidy*.cs`):**
 
 | Service | Op | What |

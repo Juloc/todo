@@ -89,3 +89,6 @@
 /settings/labels
 /settings/labels/new
 /settings/labels/00000000-0000-7000-8000-000000000171
+# "Aufräumen": the window, both ways
+/tidy?from=%2F&way=age
+/tidy?from=%2F&way=one
