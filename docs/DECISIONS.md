@@ -248,3 +248,4 @@ Small decisions, one sentence each with its reason (C-11).
 - **What the base parts do not do yet** (not worked round in the app's CSS): the tray behind the filter bar, the tabs beside the title on a computer, columns that scroll on their own.
 - **The words of a line win over the column's "+"** (day, area, person); a day or time chosen beside the field wins over the words.
 
+- **The "+" of a column does not publish by accident:** one's own column makes a private item like any capture, the column "Haushalt" a household item given to nobody (household areas only). A day or time cleared by hand beside the field wins over the words (a cleared day takes the words' time with it; a repeating line keeps its first day).
