@@ -1,0 +1,6 @@
+/* FoldCard.Under (decision 1044): a choice over the full width under the name, in the head. Served only to a page that asks */
+.fold-card > summary.has-under { flex-wrap: wrap; row-gap: var(--s2); padding-bottom: var(--s3); }
+.fold-card > summary.has-under > .fold-values { margin-left: auto; }
+.fold-under { flex: 1 0 100%; min-width: 0; cursor: default; }
+.fold-under > .field { margin: 0; }
+.fold-under .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
