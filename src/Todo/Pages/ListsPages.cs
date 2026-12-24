@@ -17,7 +17,7 @@ namespace Todo.Pages;
 // PERF-04: up to 300 rows, each with its tick's form and token, at about 1.3 kB
 public abstract class ListsPage(string view, string path, ReadBoard read, ReadItemRow readRow, TodoBadges badges, TextCatalog texts) : Page
 {
-    private BoardView _board = new(default, default, [], false, [], [], [], [], [], 0, 0);
+    private BoardView _board = new(default, default, [], false, [], [], [], [], [], new(0, 0, 0, 0));
     private BoardGroup[] _groups = [];
     private GroupBy _by;
     private string _query = "";
