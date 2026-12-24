@@ -280,7 +280,20 @@ function attach(input, chipsEl) {
       day: several ? '' : (day ? dayIs(read(day)) : '') || form.elements.colday.value,
       time: !several && time ? timeIs(read(time)) : '',
     });
+    seen = shownNow();
   }
+
+  // a day or time cleared by hand wins over the words too: the empty field alone says "nothing chosen" to the server, so it is told (noday, notime). A field that was never filled is not cleared.
+  const shownNow = () => ({ day: when?.querySelector('.wp-day input')?.value || '', time: when?.querySelector('.wp-time input')?.value || '' });
+  let seen = shownNow();
+  when?.addEventListener('whenpick', (e) => {
+    for (const field of ['day', 'time']) {
+      const flag = form.elements['no' + field];
+      if (e.detail[field]) flag.value = '';
+      else if (seen[field]) flag.value = '1';
+    }
+    seen = shownNow();
+  });
 
   // the "+" of a column opens this sheet with its day, area or person set; the pill's "New task" opens it with none. Without this script the "+" is a link to the form of a new item.
   document.addEventListener('click', (e) => {
@@ -292,17 +305,29 @@ function attach(input, chipsEl) {
       if (!link) return;
       e.preventDefault();
       e.stopPropagation();
-      preset(box.dataset.qaAdd, box.dataset.qaArea, box.dataset.qaPerson);
+      preset(box.dataset);
       link.click();
-    } else if (e.isTrusted) preset('', '', '');
+    } else if (e.isTrusted) preset({});
   }, true);
-  function preset(day, area, person) {
-    form.elements.colday.value = day || '';
-    form.elements.area.value = area || '';
-    form.elements.person.value = person || '';
+  function preset(column) {
+    columnOf(column);
+    form.elements.noday.value = form.elements.notime.value = '';
     when?.reset?.();
     input.dispatchEvent(new Event('input'));
   }
+  function columnOf(column) {
+    form.elements.colday.value = column.qaAdd || '';
+    form.elements.area.value = column.qaArea || '';
+    form.elements.person.value = column.qaPerson || '';
+    form.elements.household.value = column.qaHousehold || '';
+  }
+  // the sheet that closes forgets its column, so opening it again in any way (the pill, the keyboard, Back) starts without one; what was typed and chosen by hand stays
+  addEventListener('hashchange', () => {
+    const e = form.elements;
+    if (location.hash === '#quick-add' || !(e.colday.value || e.area.value || e.person.value || e.household.value)) return;
+    columnOf({});
+    input.dispatchEvent(new Event('input'));
+  });
 
   customElements.whenDefined('b-whenpick').then(() => input.dispatchEvent(new Event('input')));
   input.dispatchEvent(new Event('input'));      // the first marks and chips (the field may have painted before this listened)

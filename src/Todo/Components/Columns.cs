@@ -74,6 +74,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
         var box = new El(Tag.Span, link).Set(Attr.Data("qa-add"), day);
         if (g.Kind == GroupKind.Area) box.Set(Attr.Data("qa-area"), g.Id!.Value.ToString("D"));
         if (g.Kind == GroupKind.Person) box.Set(Attr.Data("qa-person"), g.Id!.Value.ToString("D"));
+        if (g.Kind == GroupKind.Household) box.Set(Attr.Data("qa-household"), "1");
         return box;
     }
 

@@ -167,6 +167,36 @@ public class BoardPageTests
     }
 
     [Fact]
+    public async Task The_own_column_stays_private_another_persons_gives_it_to_them_and_the_households_to_nobody()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        var ben = await kit.AddPersonAsync("ben", "member");
+        var own = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Own')", own, anna.Id);
+        await kit.PostAsync("/capture", anna.Token, ("text", "Mine"), ("person", anna.Id.ToString()), ("next", "/"));
+        await kit.PostAsync("/capture", anna.Token, ("text", "His"), ("person", ben.Id.ToString()), ("next", "/"));
+        await kit.PostAsync("/capture", anna.Token, ("text", "Ours"), ("household", "1"), ("area", own.ToString()), ("next", "/"));
+        await kit.PostAsync("/capture", anna.Token, ("text", "Also ours #Own"), ("household", "1"), ("next", "/"));
+        Assert.Equal(anna.Id, await kit.SqlAsync("select owner_id from item where title = 'Mine' and assignee_id is null"));
+        Assert.Equal(ben.Id, await kit.SqlAsync("select assignee_id from item where title = 'His' and owner_id is null"));
+        Assert.Equal(2L, (long)(await kit.SqlAsync("select count(*) from item where title in ('Ours', 'Also ours #Own') and owner_id is null and assignee_id is null and area_id is null"))!);
+    }
+
+    [Theory]
+    [InlineData("Dentist tomorrow 10:00", "noday", null, null)]
+    [InlineData("Dentist tomorrow 10:00", "notime", "tomorrow", null)]
+    public async Task A_field_cleared_by_hand_wins_over_the_words(string text, string flag, string? day, string? time)
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        await kit.PostAsync("/capture", anna.Token, ("text", text), ("day", ""), ("time", ""), (flag, "1"), ("colday", "2026-12-30"), ("next", "/"));
+        Assert.Equal("Dentist", await kit.SqlAsync("select title from item"));
+        Assert.Equal(day is null ? 1L : 0L, (long)(await kit.SqlAsync("select count(*) from item where due_on is null"))!);
+        Assert.Equal(time is null ? 1L : 0L, (long)(await kit.SqlAsync("select count(*) from item where due_time is null"))!);
+    }
+
+    [Fact]
     public async Task A_tick_is_taken_back_and_a_delete_is_undone()
     {
         await using var kit = await AppKit.StartAsync(background: false);

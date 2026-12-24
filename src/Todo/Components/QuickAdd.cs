@@ -42,7 +42,7 @@ internal sealed class QuickAdd(string next, CaptureWords words) : IComponent
             h.AttrT(TPrio, "qa.priority"); h.AttrT(TArea, "qa.area");
             // the base's marked field (two lines and more; one line makes one item, several lines, one per item, open the preview of /capture) with the chip row QuickAdd.js fills
             new Form("/capture", new MarkedField("text", "capture.label") { Id = "qa-text", Rows = 3, PlaceholderKey = "qa.placeholder", MaxLength = 4000, Required = true, Chips = true }, new WhenPick { Id = "qa-when" },
-                new HiddenField("area", ""), new HiddenField("person", ""), new HiddenField("colday", ""), new HiddenField("next", next), new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus }) { Id = "quick-form" }.Write(ref h);
+                new HiddenField("area", ""), new HiddenField("person", ""), new HiddenField("colday", ""), new HiddenField("household", ""), new HiddenField("noday", ""), new HiddenField("notime", ""), new HiddenField("next", next), new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus }) { Id = "quick-form" }.Write(ref h);
             // the icons of the chips, for the script to copy (the sprite is the base's, an icon is written by Icon.Write only)
             h.Open(Tag.Div); h.Class("qa-icons"u8); h.Set(Attr.Hidden, "");
             foreach (var name in new[] { Ic.Star, "home" }) { h.Open(Tag.Span); h.Set(IconName, name); Icon.Write(ref h, name); h.Close(Tag.Span); }
