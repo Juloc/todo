@@ -6,22 +6,8 @@
 :root[data-scheme="dark"] { --accent-color: #e8e8e8; }
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
 
-/* Today (UI rule A11): the whole content area, left the main column, right the week and the weekly card; narrow, they stand under each other (by the width of the content, not of the window) */
-.today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
-.today-main, .today-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.today-wrap { container: today / inline-size; }
-@container today (min-width: 1000px) { .today-grid { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s4); } }
-.day-line { margin: 0; }
-.who { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
 /* a tick in place swaps the rows: the browser must not move the page to keep "an anchor" in view (the base's swap restores the place) */
-body, .shell-main, .today-wrap { overflow-anchor: none; }
-
-/* the add row at the top of a list: the base's marked field and its button on one line, on a computer only (a phone has the sheet from the top bar) */
-.add-row { display: none; }
-@media (min-width: 900px) {
-  .add-row { display: flex; align-items: center; gap: var(--s2); }
-  .add-row form { flex: 1 1 auto; min-width: 0; margin: 0; }
-}
+body, .shell-main { overflow-anchor: none; }
 
 /* a new line or a ticked step lands in the middle of the screen, not under the top bar (F30) */
 .line-list .row, .steps-table tr { scroll-margin-top: 40vh; }

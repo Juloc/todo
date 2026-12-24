@@ -27,10 +27,14 @@
 /settings/calendar/import
 /settings/calendar/import?stage=00000000-0000-7000-8000-000000000151
 /?day={{select to_char(current_date + 3, 'YYYY-MM-DD')}}
-/items?kind=chores
-# the list as an explorer table (UI-17 to UI-22): ordered by a header, with a search
-/items?sort=due&dir=desc
+# the lists as columns: by area, by person, with a search; the task window (a task, a checklist, a project)
+/items?by=area
+/items?by=person
 /items?q=clean
+/?by=area
+/items/00000000-0000-7000-8000-000000000111/window
+/items/00000000-0000-7000-8000-000000000131/window
+/items/00000000-0000-7000-8000-000000000132/window
 /settings
 /settings/areas
 /settings/areas/new
@@ -71,8 +75,7 @@
 /items/bulk/area?id=00000000-0000-7000-8000-000000000111
 /items/bulk/person?id=00000000-0000-7000-8000-000000000111
 /people
-# Eingang and Demnächst (slice C): the window moved, and the new-item form started with a day
-/upcoming?day=2026-12-25
+# the new-item form started with a day
 /items/new?kind=task&day=2026-12-14
 # slice D: the labels page, and the page that changes a label
 /settings/labels

@@ -88,7 +88,7 @@ public class GoogleSetupTests
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var html = await res.Content.ReadAsStringAsync();
         foreach (var id in new[] { "og-1", "og-2", "og-3", "og-4", "og-5" }) Assert.Contains("id=\"" + id + "\"", html);
-        Assert.Contains("http://localhost/outside/google/callback", html);
+        Assert.Contains("http://localhost/outside/google/callback", html.Replace("<wbr>", ""));      // the base lets a long address break
         Assert.Contains("https://console.cloud.google.com/auth/clients/create", html);
         Assert.Contains("action=\"" + OutsidePaths.ClientUpload("google") + "?from=guide\"", html);
         // opened from the setup, the drop keeps the key and the guide brings the skip

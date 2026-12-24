@@ -98,4 +98,35 @@ public class CaptureLinesTests
         Assert.Equal("Plan the week #geheimraum", await k.SqlAsync("select title from item where title like 'Plan the week%'"));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item where area_id = $1", secret));
     }
+
+    [Fact]
+    public async Task Every_line_gets_the_column_of_the_plus_and_the_preview_keeps_it()
+    {
+        var (k, anna, ben) = await StartAsync();
+        await using var _k = k;
+        var home = Guid.CreateVersion7();
+        var own = Guid.CreateVersion7();
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", home);
+        await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Own')", own, anna.Id);
+
+        // Haushalt: the preview carries the column in hidden fields, and the save makes household items given to nobody, a private area staying in the title
+        var preview = await k.PostAsync("/capture", anna.Token, ("text", "Ours one\nOurs two #Own"), ("household", "1"), ("colday", "2026-12-30"), ("next", "/"));
+        var html = await preview.Content.ReadAsStringAsync();
+        Assert.Matches("name=\"household\"[^>]*value=\"1\"", html);
+        Assert.Matches("name=\"colday\"[^>]*value=\"2026-12-30\"", html);
+        await k.PostAsync("/capture", anna.Token, ("text", "Ours one\nOurs two #Own"), ("household", "1"), ("colday", "2026-12-30"), ("next", "/"), ("do", "add"));
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from item where title in ('Ours one', 'Ours two #Own') and owner_id is null and assignee_id is null and area_id is null and due_on = '2026-12-30'"));
+
+        // another person's column gives every line to them; the writer's own stays private; the words of a line win
+        await k.PostAsync("/capture", anna.Token, ("text", "His one\nHis two #Own"), ("person", ben.Id.ToString()), ("next", "/"), ("do", "add"));
+        Assert.Equal(2L, await CountAsync(k, "select count(*) from item where title in ('His one', 'His two #Own') and owner_id is null and assignee_id = $1 and area_id is null", ben.Id));
+        await k.PostAsync("/capture", anna.Token, ("text", "Mine one\nMine two +ben"), ("person", anna.Id.ToString()), ("next", "/"), ("do", "add"));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = 'Mine one' and owner_id = $1 and assignee_id is null", anna.Id));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = 'Mine two' and assignee_id = $1", ben.Id));
+
+        // an area's column and its day
+        await k.PostAsync("/capture", anna.Token, ("text", "Rake\nMow 2026-12-31"), ("area", home.ToString()), ("colday", "2026-12-30"), ("next", "/"), ("do", "add"));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = 'Rake' and area_id = $1 and due_on = '2026-12-30'", home));
+        Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = 'Mow' and area_id = $1 and due_on = '2026-12-31'", home));
+    }
 }

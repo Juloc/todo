@@ -1,4 +1,4 @@
-// Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, and the chips under it (day, priority, area) show them and set them. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
+// Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, the chips under it (priority, area) show them and set them, and the day and time read fill the base's picker. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
 // The field is the base's marked field; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
 // it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
 // a capture leaves ?added=<id> in the address for the line under the field; a reload must not show it again
@@ -10,16 +10,14 @@ if (new URL(location.href).searchParams.has('added')) {
 
 const sheet = document.getElementById('quick-add');
 const data = sheet?.querySelector('.qa-data');
-// F24: the same rules mark the words in the wide add row (the field of `.add-row`); its words come from the sheet's data (both are on the page), so there is one copy of the token rules
-const rowInput = document.querySelector('.add-row .mf-input');
+const when = sheet?.querySelector('b-whenpick');
 const input = sheet?.querySelector('.mf-input');
 const form = input?.form;
 const chipsEl = sheet?.querySelector('.mf-chips');
-function attach(input, chipsEl, wide) {
+function attach(input, chipsEl) {
   let vocab = { a: [], l: [], p: [] };
   try { vocab = { a: [], l: [], p: [], ...JSON.parse(data?.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
   const T = (k, d) => data?.dataset[k] || d;
-  const tToday = T('tToday', 'today'), tTomorrow = T('tTomorrow', 'tomorrow');
 
   const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
   // the short names that stand for a day on their own ("do", "so", "sun" only with a dot), and the names of a repeat's weekdays after "jeden" and after "every"
@@ -198,7 +196,8 @@ function attach(input, chipsEl, wide) {
   input.addEventListener('marks', (e) => {
     const { w, marks } = read(e.detail.text);
     for (const m of marks) for (let k = 0; k < m.n; k++) e.detail.marks.push({ from: w[m.from + k].from, length: w[m.from + k].to - w[m.from + k].from });
-    if (chipsEl) chips(w, marks);
+    chips(w, marks);
+    suggest(w, marks, e.detail.text);
   });
 
   // the line without the words of one kind, then the new words at its end
@@ -227,15 +226,8 @@ function attach(input, chipsEl, wide) {
 
   function chips(w, marks) {
     const said = (k) => marks.filter((m) => m.kind === k);
-    const words = (list) => list.map((m) => w.slice(m.from + (m.lead || 0), m.from + m.n).map((x) => x.t).join(' ')).join(' ');
-    const day = said('day')[0], time = said('time')[0], prio = said('prio')[0], area = said('area')[0];
-    const when = words([day, time].filter(Boolean));
+    const prio = said('prio')[0], area = said('area')[0];
     const list = [];
-    list.push(chip('clock', when || T('tDay', 'Date'), !!when, () => {
-      if (!day) put('day', tToday);
-      else if (day.value === 'today') put('day', tTomorrow);
-      else put('day', '');
-    }));
     list.push(chip('star', prio ? prio.value : T('tPrio', 'Priority'), !!prio, () => put('prio', !prio ? '!1' : prio.value === '!1' ? '!2' : prio.value === '!2' ? '!3' : '')));
     if (vocab.a.length) list.push(chip('home', area ? area.value : T('tArea', 'Area'), !!area, () => {
       const at = area ? vocab.a.findIndex((a) => a.n === area.value) : -1;
@@ -244,34 +236,103 @@ function attach(input, chipsEl, wide) {
     chipsEl.replaceChildren(...list);
   }
 
-  if (!wide) {
-    // Enter sends (Shift+Enter is a new line); the field is never sent empty. A phone's keyboard has no Shift+Enter: there Enter is a new line, so several items can be typed, and the plus sends
-    const touch = matchMedia('(pointer: coarse)');
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch.matches) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
-    });
+  // Enter sends (Shift+Enter is a new line); the field is never sent empty. A phone's keyboard has no Shift+Enter: there Enter is a new line, so several items can be typed, and the plus sends
+  const touch = matchMedia('(pointer: coarse)');
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch.matches) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
+  });
+
+  // the day and the time the line says go into the picker under the field, as a suggestion: what was chosen by hand stays. With several lines the picker is away, each line is read for itself
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function dayIs(word) {
+    const x = low(word), today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const on = (n) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
+    if (x === 'today' || x === 'heute') return iso(today);
+    if (x === 'tomorrow' || x === 'morgen') return iso(on(1));
+    const wd = [...Array(7).keys()].find((k) => WD[k].includes(x) || SHORT[k].includes(x));
+    if (wd !== undefined) return iso(on((wd - (today.getDay() + 6) % 7 + 7) % 7 || 7));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return x;
+    const dm = /^(\d{1,2})\.(\d{1,2})\.$/.exec(x);
+    if (!dm) return '';
+    const d = new Date(today.getFullYear(), +dm[2] - 1, +dm[1]);
+    return iso(d >= today ? d : new Date(today.getFullYear() + 1, +dm[2] - 1, +dm[1]));
   }
+  function timeIs(words) {
+    const x = low(words);
+    if (/morgens|morning/.test(x)) return '08:00';
+    if (/mittags|noon/.test(x)) return '12:00';
+    if (/abends|evening/.test(x)) return '18:00';
+    const m = /(\d{1,2})(?::(\d{2}))?\s*(uhr|am|pm)?/.exec(x);
+    if (!m) return '';
+    let hour = +m[1];
+    if (m[3] === 'pm' && hour < 12) hour += 12;
+    if (m[3] === 'am' && hour === 12) hour = 0;
+    return `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
+  }
+  function suggest(w, marks, text) {
+    if (!when) return;
+    const several = text.split('\n').filter((l) => l.trim()).length > 1;
+    when.hidden = several;
+    const day = marks.find((m) => m.kind === 'day'), time = marks.find((m) => m.kind === 'time');
+    const read = (m) => w.slice(m.from + (m.lead || 0), m.from + m.n).map((x) => x.t).join(' ');
+    when.suggest?.({
+      day: several ? '' : (day ? dayIs(read(day)) : '') || form.elements.colday.value,
+      time: !several && time ? timeIs(read(time)) : '',
+    });
+    seen = shownNow();
+  }
+
+  // a day or time cleared by hand wins over the words too: the empty field alone says "nothing chosen" to the server, so it is told (noday, notime). A field that was never filled is not cleared.
+  const shownNow = () => ({ day: when?.querySelector('.wp-day input')?.value || '', time: when?.querySelector('.wp-time input')?.value || '' });
+  let seen = shownNow();
+  when?.addEventListener('whenpick', (e) => {
+    for (const field of ['day', 'time']) {
+      const flag = form.elements['no' + field];
+      if (e.detail[field]) flag.value = '';
+      else if (seen[field]) flag.value = '1';
+    }
+    seen = shownNow();
+  });
+
+  // the "+" of a column opens this sheet with its day, area or person set; the pill's "New task" opens it with none. Without this script the "+" is a link to the form of a new item.
+  document.addEventListener('click', (e) => {
+    const box = e.target instanceof Element ? e.target.closest('[data-qa-add]') : null;
+    const open = e.target instanceof Element ? e.target.closest('a[href="#quick-add"]') : null;
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (!box && !open)) return;
+    if (box) {
+      const link = document.querySelector('a[href="#quick-add"]');
+      if (!link) return;
+      e.preventDefault();
+      e.stopPropagation();
+      preset(box.dataset, true);
+      link.click();
+    } else if (e.isTrusted) preset({});
+  }, true);
+  // a column's "+" starts afresh; the pill only forgets the column: the day and time chosen by hand belong to the text that is still there
+  function preset(column, fromColumn) {
+    columnOf(column);
+    if (fromColumn || !input.value.trim()) {
+      form.elements.noday.value = form.elements.notime.value = '';
+      when?.reset?.();
+    }
+    input.dispatchEvent(new Event('input'));
+  }
+  function columnOf(column) {
+    form.elements.colday.value = column.qaAdd || '';
+    form.elements.area.value = column.qaArea || '';
+    form.elements.person.value = column.qaPerson || '';
+    form.elements.household.value = column.qaHousehold || '';
+  }
+  // the sheet that closes forgets its column, so opening it again in any way (the pill, the keyboard, Back) starts without one; what was typed and chosen by hand stays
+  addEventListener('hashchange', () => {
+    const e = form.elements;
+    if (location.hash === '#quick-add' || !(e.colday.value || e.area.value || e.person.value || e.household.value)) return;
+    columnOf({});
+    input.dispatchEvent(new Event('input'));
+  });
+
+  customElements.whenDefined('b-whenpick').then(() => input.dispatchEvent(new Event('input')));
   input.dispatchEvent(new Event('input'));      // the first marks and chips (the field may have painted before this listened)
 }
-if (sheet && input && form && chipsEl) attach(input, chipsEl, false);
-if (sheet && rowInput) attach(rowInput, null, true);
-
-// several lines at once on a computer: one line is one item, so a paste goes to the sheet's form (its answer is the preview, line by line) and Shift+Enter goes on in the sheet
-if (sheet && input && form && rowInput) {
-  rowInput.addEventListener('paste', (e) => {
-    const lines = (e.clipboardData?.getData('text/plain') ?? '').split(/\r?\n/).filter((l) => l.trim());
-    if (lines.length < 2) return;
-    e.preventDefault();
-    input.value = (rowInput.value.slice(0, rowInput.selectionStart) + lines.join('\n') + rowInput.value.slice(rowInput.selectionEnd)).slice(0, input.maxLength);
-    form.requestSubmit();
-  });
-  rowInput.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || !e.shiftKey || e.isComposing) return;
-    e.preventDefault();
-    input.value = rowInput.value ? rowInput.value + '\n' : '';
-    rowInput.value = '';
-    rowInput.dispatchEvent(new Event('input'));
-    input.dispatchEvent(new Event('input'));
-    document.querySelector('a[href="#quick-add"]')?.click();
-  });
-}
+if (sheet && input && form && chipsEl) attach(input, chipsEl);

@@ -2,7 +2,11 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
-## Now (2026-12-23, branch `claude/focused-tesla-6ne80o`, started from `feat/new-look`)
+## Now (2026-12-24, branch `feat/columns`, not merged)
+
+- **The lists as columns** (approved draft, layout B): `ReadBoard`, `BoardGroups`, `Components/Columns.cs`, `Pages/ListsPages.cs`, the task window (`Pages/WindowPage.cs`), day and time beside the capture line. Uses the base's `GroupColumns`, `TaskRow`, `TickCell.Mark/Calm`, `WhenPick` from `feat/group-columns` (not tagged; base copy taken with `--head`): tag base and sync again before a release.
+
+## Before (2026-12-23, branch `claude/focused-tesla-6ne80o`, started from `feat/new-look`)
 
 - **Second round of the look: done.** The ui guard is green (21 lines of its list are gone), one way to add per page, settings that save at once, less text. Looked at in 375, 820, 1440 and 2560 px, light and dark.
 - **Base dev.79** from `dev` is merged in. **Next:** the last checks and the report.

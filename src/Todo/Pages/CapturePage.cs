@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Todo.Components;
+using Todo.Logic;
 using Todo.Data;
 using Todo.Services;
 
@@ -18,6 +19,9 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
 {
     private string _text = "";
     private string _next = "/";
+    private Guid? _area, _person;
+    private DateOnly? _columnDay;
+    private bool _household;
     private CapturePreview? _rows;
     private bool _failed;
 
@@ -26,6 +30,11 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         _next = Back.Path(form.Get("next"));
+        // the column whose "+" was pressed: every line gets it, and the preview keeps it
+        _area = Guid.TryParse(form.Get("area"), out var area) ? area : null;
+        _person = Guid.TryParse(form.Get("person"), out var person) ? person : null;
+        _columnDay = Days.Parse(form.Get("colday"));
+        _household = form.Get("household") == "1";
         var lines = CaptureLinesInput.Split(form.Get("text"));
         var drop = int.TryParse(form.Get("drop"), NumberStyles.None, CultureInfo.InvariantCulture, out var k) && k >= 1 && k <= lines.Length ? k : 0;
         if (drop > 0) lines = [.. lines.Where((_, i) => i != drop - 1)];
@@ -33,7 +42,9 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
         if (lines.Length == 0) return PageResult.Redirect(_next, "hint.capture_empty");
         if (lines.Length == 1 && drop == 0 && !adding)
         {
-            var one = await c.Run(capture, new CaptureInput(lines[0]));
+            // one line only takes what was chosen beside the field; several lines are read each for itself
+            if (!WhenPick.TryRead(form, out var day, out var at, out _)) return PageResult.Fail(Error.Invalid("invalid", "That is no day or time."));
+            var one = await c.Run(capture, new CaptureInput(lines[0], day, at, _area, _person, _columnDay, _household, form.Get("noday") == "1", form.Get("notime") == "1"));
             if (one.Ok)
             {
                 var to = _next;
@@ -42,7 +53,7 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
             return one.Error!.Fields is { Count: > 0 } ? PageResult.Redirect(_next, "hint.capture_empty") : PageResult.From(one.Error!);
         }
         _text = string.Join('\n', lines);
-        var input = new CaptureLinesInput(_text);
+        var input = new CaptureLinesInput(_text, _area, _person, _columnDay, _household);
         if (input.Check() is { } wrong) return PageResult.Again(wrong);
         if (adding)
         {
@@ -66,6 +77,8 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
         {
             new FormControl("text", "capture.lines_field", Form, ControlKind.Multiline, 4000, _text),
             new HiddenField("next", _next),
+            new HiddenField("area", _area?.ToString("D") ?? ""), new HiddenField("person", _person?.ToString("D") ?? ""),
+            new HiddenField("colday", _columnDay is { } d ? Days.Text(d) : ""), new HiddenField("household", _household ? "1" : ""),
         };
         if (_rows is not null) fields.Add(new PreviewList(_rows, _failed));
         page.Title("capture.lines_title").AddDialog(new DialogCard("capture.lines_title", _next,

@@ -51,23 +51,23 @@ public class PostAndSwapTests
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("Take out the bins · ", html);
-        // the tick forms say which parts they swap, and the parts are on the page (the names are the same on every load)
-        Assert.Contains("<b-swap data-parts=\"today-groups today-side day-line up-days\">", html);
-        foreach (var part in new[] { "today-groups", "today-side", "day-line" }) Assert.Contains($"data-swap=\"{part}\"", html);
+        // the tick forms say which parts they swap (the names are the same on every load); a page carries the week card's part only where an AI can bring a card, a name it does not carry is left alone
+        Assert.Contains("<b-swap data-parts=\"week-card board\">", html);
+        Assert.Contains("data-swap=\"board\"", html);
+        Assert.DoesNotContain("data-swap=\"week-card\"", html);
         // the sheet is the base's and stands outside every swapped part
         Assert.Contains("<b-sheet", html);
         Assert.Contains("href=\"#quick-add\"", html);
         Assert.Contains("QuickAdd.js", html);
         Assert.False(InsidePart(html, "<b-sheet"), "the sheet must not sit inside a swapped part");
         var all = await (await kit.Client.SendAsync(kit.Get("/items", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("data-parts=\"items-sum items-list\"", all);
-        Assert.Contains("data-swap=\"items-list\"", all);
-        Assert.Contains("<b-table", all);
+        Assert.Contains("data-parts=\"week-card board\"", all);
+        Assert.Contains("data-swap=\"board\"", all);
         Assert.False(InsidePart(all, "<b-sheet"), "the sheet must not sit inside a swapped part");
     }
 
     [Fact]
-    public async Task A_done_row_keeps_its_area_in_the_meta_line_of_a_phone_in_the_page_that_a_tick_swaps_in()
+    public async Task A_done_row_keeps_its_area_in_the_meta_line_in_the_page_that_a_tick_swaps_in()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var anna = await kit.AddPersonAsync("anna", "admin");

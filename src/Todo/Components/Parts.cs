@@ -5,23 +5,9 @@ using Todo.Logic;
 
 namespace Todo.Components;
 
-// The week strip is the base's WeekStrip now (TodayPage); TickRows and the short date were stopgaps too, and todo switched to TickButton and h.ShortDate with base 1.0.2.
-
 /// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
 internal static class Bits
 {
-    /// <summary>The week as the base's <c>WeekStrip</c> wants it, for Today and Upcoming: each day a link to that day (<paramref name="address"/> and <c>?day=…</c>), today marked, the shown day chosen, up to three dots for the things due.</summary>
-    public static StripDay[] Week(PlanDay[] strip, string address)
-    {
-        var days = new StripDay[strip.Length];
-        for (var k = 0; k < days.Length; k++)
-        {
-            var d = strip[k];
-            days[k] = new StripDay(new DayHead(Recurrence.DayBit(d.Day) + 1, d.Day.Day, d.IsToday), d.Due, d.IsShown, address + "?day=" + Days.Text(d.Day));
-        }
-        return days;
-    }
-
     /// <summary>The id <c>item-&lt;id&gt;</c> of a row, so a redirect to <c>#item-&lt;id&gt;</c> keeps the place without script.</summary>
     public static void RowId(ref Html h, Guid id)
     {
