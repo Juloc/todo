@@ -12,7 +12,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Your AI asks you each time before it turns its own proposals or the weekly card on or off.
 - A deleted line of a checklist and an unlinked Google list can be taken back at once with "Undo".
 - The new look of the family: the lists are raised rows, labels are the family's badges, and To-Do no longer draws its own rows, chips, buttons or form controls over it. On a computer a row carries the icons to move and delete it, and every row has its menu (the "⋮" on a phone).
-- All: the kind, area and label are filters in one bar beside the search.
+- Person, area and label are filters in one bar beside the search; on a phone the search and the filters are in the top bar.
 - One item: the facts and, beside them, the note, the steps as a table, the history as a table and the people; Done, Move, Edit and Delete are the page's actions.
 - Today no longer shows the three numbers and the "Upcoming" line under the list; Upcoming's next 14 days are a page action.
 - Less on every page: a count stands once, Inbox is one plain list (no head that repeats its name, no empty columns for day and area), notices say in one sentence what is missing, and the hints under the fields of the item form are gone.
