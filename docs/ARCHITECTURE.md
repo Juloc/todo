@@ -205,7 +205,7 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 
 | Service | Op | What |
 |---|---|---|
-| `AddLine(parent, title)` | write | a line at the end of a checklist or a step at the end of a project; the parent must be visible and hold something; at most 200; a new step opens a done project |
+| `AddLine(parent, title)` | write | a line at the end of a checklist or a step at the end of a project; the parent must be visible; one that holds nothing becomes a checklist with its first line (a chore too) and stays one when the last line goes; at most 200; a new step opens a done project |
 | `TickLine(line, done)` | write | a line of a checklist ticked or opened (state only); a step is ticked with `Complete` |
 | `DeleteLine(line)` | write | a line or a step goes to the bin, with Undo |
 | `MoveStep(line, dir)` | write | one place up (-1) or down (1) among the project's steps; the positions are written again |

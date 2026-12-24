@@ -213,11 +213,35 @@ public class ListsTests
         var version = (int)(await k.SqlAsync("select version from item where id = $1", id))!;
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{id}/edit", w.Ben.Token, Form("none", "after", version))).StatusCode);
         Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", id));
-        // an item that holds nothing takes no line
+    }
+
+    [Fact]
+    public async Task The_first_line_makes_an_item_a_checklist_and_it_stays_one_when_the_last_line_goes()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
         var plain = Guid.CreateVersion7();
         await k.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Plain', current_date)", plain, w.Ben.Id);
-        Assert.Equal(HttpStatusCode.SeeOther, (await LineAsync(w, w.Ben.Token, plain, "add", title: "x")).StatusCode);          // back to the page with a hint
-        Assert.Equal(0L, await CountAsync(k, "select count(*) from item where parent_id = $1", plain));
+        var chore = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, null, 'Bins', 'every', 1, 'week', current_date)", chore);
+
+        // another person's private item: nothing changes
+        Assert.Equal(HttpStatusCode.NotFound, (await LineAsync(w, w.Anna.Token, plain, "add", title: "x")).StatusCode);
+        Assert.IsType<DBNull>(await k.SqlAsync("select holds from item where id = $1", plain));
+        foreach (var id in new[] { plain, chore })
+        {
+            Assert.Equal(HttpStatusCode.SeeOther, (await LineAsync(w, w.Ben.Token, id, "add", title: "First")).StatusCode);
+            Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", id));
+            Assert.Equal(2, await k.SqlAsync("select version from item where id = $1", id));
+            Assert.Equal(1L, await CountAsync(k, "select count(*) from item where parent_id = $1", id));
+        }
+        var line = (Guid)(await k.SqlAsync("select id from item where parent_id = $1", plain))!;
+        Assert.Equal(HttpStatusCode.SeeOther, (await LineAsync(w, w.Ben.Token, plain, "delete", line)).StatusCode);
+        Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", plain));
+        // a step of a project takes no line, as before
+        var (_, steps) = await HolderAsync(k, w.Ben.Id, "project", "Shed", "Sand");
+        Assert.Equal(HttpStatusCode.NotFound, (await LineAsync(w, w.Ben.Token, steps[0], "add", title: "x")).StatusCode);
+        Assert.IsType<DBNull>(await k.SqlAsync("select holds from item where id = $1", steps[0]));
     }
 
     [Fact]
