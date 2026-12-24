@@ -69,8 +69,10 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
     public void Write(ref Html h)
     {
         h.Use("c/TaskSheet.css");
-        h.Open(Tag.Div); h.Class("task-sheet"u8);
-        if (Title is not null) { h.Use("c/TaskSheet.js"); h.Class("words"u8); h.Set(Attr.Data("rest"), ""); }      // opened to be read: no field takes the focus (DialogHost.js)
+        var words = Title is not null || Note is not null;
+        var root = words ? Tag.BTaskSheet : Tag.Div;
+        h.Open(root); h.Class("task-sheet"u8);
+        if (words) { h.Use("c/TaskSheet.js"); h.Class("words"u8); h.Set(Attr.Data("rest"), ""); }      // opened to be read: no field takes the focus (DialogHost.js)
         if (Acts.Count > 0 || LastAct is not null)
         {
             h.Open(Tag.Div); h.Class("ts-acts"u8);
@@ -91,7 +93,7 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
         foreach (var f in facts) Fact(ref h, f);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
-        h.Close(Tag.Div);
+        h.Close(root);
     }
 
     private static void Words(ref Html h, TaskWords w, ReadOnlySpan<byte> look)
@@ -99,7 +101,7 @@ public sealed class TaskSheet(IReadOnlyList<IComponent> main, IReadOnlyList<Task
         Form.Begin(ref h, w.Action, "ts-edit", autosave: "");
         foreach (var (name, value) in w.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
         h.Open(Tag.Textarea); h.Class(look); h.Set(Attr.NameOf, w.Name); h.Set(Attr.Rows, "1"); h.Set(Attr.Maxlength, w.MaxLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        h.AttrT(Attr.AriaLabel, w.LabelKey); h.AttrT(Attr.Placeholder, w.LabelKey); h.Text(w.Value); h.Close(Tag.Textarea);
+        h.AttrT(Attr.AriaLabel, w.LabelKey); h.AttrT(Attr.Placeholder, w.LabelKey); h.Text("\n"); h.Text(w.Value); h.Close(Tag.Textarea);
         AutoSave.Tail(ref h, small: true);
         h.Close(Tag.Form);
     }

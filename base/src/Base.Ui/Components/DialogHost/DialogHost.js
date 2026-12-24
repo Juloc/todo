@@ -89,7 +89,6 @@ const show = (card) => {
   fill(host, card);
   if (!host.open) host.showModal();
   focusIn(host);
-  document.dispatchEvent(new CustomEvent('base:card'));
 };
 
 const close = () => { if (host && host.open) host.close(); };
