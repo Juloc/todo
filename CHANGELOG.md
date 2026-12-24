@@ -4,6 +4,19 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- On a computer each column scrolls by itself, and dates read "Thu, 24 Dec".
+- A task's window is calmer: its keys stand above, title and note are changed where they stand, any task takes a step, and "All details" opens the item's own page. Day, time, repeat, area, person and label are chosen with one press.
+- "New task" is one line with a plus beside it; opened from a column it says which one.
+- A search is titled "Search", and an empty list says so in one line.
+- Every task can have steps: the first one makes it a checklist.
+- A checklist is ticked off in the list like any task, and can be taken back.
+- Behind the scenes: title, note, day, time and repeat of a task can each be changed on their own (the window follows).
+- In a column, tasks without a time stand in the order you made them, and Upcoming shows six days one by one.
+- Areas stand in their own order, then by name.
+- The menu shows a quiet number at all four lists: what the list holds, for everything you see.
+- The first ten people each have a colour of their own.
+- Repeats read "every week", "every year" (German "jede Woche", "jedes Jahr").
+- The app is called "To-Do" everywhere.
 - Inbox, Today, Upcoming and All show the tasks as columns, by day, by area or by person, with "Done" underneath. The table, the week strip, the check boxes for several rows and the sentence field at the top are gone.
 - A task opens in a window over the list (a sheet on a phone): done, move, edit, delete, note, steps and what it is set to, each a way to change it.
 - A new task has its day and time beside the text; what the sentence says fills them, your own choice wins. The "+" of a column starts a task with that day, area or person, also for several lines and without script.

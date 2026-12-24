@@ -2,7 +2,11 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
-## Now (2026-12-24, branch `feat/columns`, not merged)
+## Now (2026-12-24, branch `feat/like-draft`, not merged)
+
+- **To-Do as the approved draft**: services and lists, then the task window, the choices, the sheet "Neue Aufgabe" and the lists. On the base of `feat/board-fill` (not tagged): tag it and sync again before a release.
+
+## Earlier: Now (2026-12-24, branch `feat/columns`, not merged)
 
 - **The lists as columns** (approved draft, layout B): `ReadBoard`, `BoardGroups`, `Components/Columns.cs`, `Pages/ListsPages.cs`, the task window (`Pages/WindowPage.cs`), day and time beside the capture line. Uses the base's `GroupColumns`, `TaskRow`, `TickCell.Mark/Calm`, `WhenPick` from `feat/group-columns` (not tagged; base copy taken with `--head`): tag base and sync again before a release.
 

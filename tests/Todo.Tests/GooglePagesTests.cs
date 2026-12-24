@@ -162,7 +162,7 @@ public class GooglePagesTests
         await using var w = await GoogleWorld.StartAsync(standIn: false);
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         await UploadAsync(w, w.Anna, "client.json", Good());
-        Assert.Contains("matches this Todo", await PageAsync(w, w.Anna));
+        Assert.Contains("matches this To-Do", await PageAsync(w, w.Anna));
         await UploadAsync(w, w.Anna, "client.json", Good("https://other.example.com/google/callback"));
         var page = await PageAsync(w, w.Anna);
         Assert.Contains("does not match", page);
@@ -232,8 +232,8 @@ public class GooglePagesTests
     }
 
     [Theory]
-    [InlineData(false, "Todo takes its access back at Google")]
-    [InlineData(true, "Only Todo forgets your Google account")]
+    [InlineData(false, "To-Do takes its access back at Google")]
+    [InlineData(true, "Only To-Do forgets your Google account")]
     public async Task The_disconnect_question_says_what_happens_with_the_client_the_connection_is_on(bool hubClient, string words)
     {
         await using var w = await GoogleWorld.StartAsync();

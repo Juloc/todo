@@ -159,7 +159,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
             }
             if (winner == Winner.Todo)
             {
-                if (conflict) await LogAsync(q, userId, "conflict", "Both sides changed item " + link.ItemId + "; Todo's change was newer; the fields Todo changed are sent, the title and note it did not change stay as Google has them.", ct);
+                if (conflict) await LogAsync(q, userId, "conflict", "Both sides changed item " + link.ItemId + "; To-Do's change was newer; the fields To-Do changed are sent, the title and note it did not change stay as Google has them.", ct);
                 else await q.ExecAsync("update google_link set title_hash = coalesce(title_hash, $2), note_hash = coalesce(note_hash, $3) where item_id = $1", ct, link.ItemId, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
                 await q.ExecAsync(EnqueueSql, ct, userId, link.ItemId);
                 return false;
@@ -264,7 +264,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         var after = await ItemSnapshot.LoadAsync(q, id, ct);
         if (after is not null && after.Fields.Fingerprint() != t.Fields.Fingerprint())
         {
-            if (item.IsChore && t.Due != after.Due) await LogAsync(q, userId, "skipped", "A chore's day was changed in Google; Todo keeps its own schedule and sends it back.", ct);
+            if (item.IsChore && t.Due != after.Due) await LogAsync(q, userId, "skipped", "A chore's day was changed in Google; To-Do keeps its own schedule and sends it back.", ct);
             await q.ExecAsync(EnqueueSql, ct, userId, id);
         }
     }

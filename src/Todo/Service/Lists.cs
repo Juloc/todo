@@ -19,7 +19,7 @@ public sealed record LineInput(Guid Parent, string Title)
 
 /// <summary>
 /// Adds a line to a checklist or a step to the end of a project (docs/ARCHITECTURE.md, sections 3 and 6). The parent is found through the visibility condition (another person's private item is 404;
-/// a person it is shared with may add) and locked; it must hold a checklist or a project (else <c>holds</c> is invalid). The child gets the parent's owner and no area, so Google never sends it.
+/// a person it is shared with may add) and locked; an item that holds nothing yet becomes a checklist with its first line (a chore too; it stays one when its last line is deleted). The child gets the parent's owner and no area, so Google never sends it.
 /// At most <see cref="ReadItem.LineCap"/> children. A new step reopens a project that was done.
 /// </summary>
 [Tool]
@@ -41,8 +41,8 @@ internal static class Lines
         var held = await tx.QueryAsync($"select i.holds, (select count(*)::int from item k where k.parent_id = i.id and k.deleted_at is null) from item i where {Visible.Item} and i.parent_id is null and i.id = $2 for update",
             r => (Holds: r.IsDBNull(0) ? null : r.GetString(0), Count: r.GetInt32(1)), ct, user, parent);
         if (held.Count == 0) return Error.NotFound();
-        if (held[0].Holds is null) return new Error(ErrorKind.Invalid, "invalid", "The item holds no lines.", new Dictionary<string, string> { ["holds"] = Validator.NotValid });
         if (held[0].Count >= ReadItem.LineCap) return new Error(ErrorKind.Invalid, "invalid", "The item holds as many lines as it may.", new Dictionary<string, string> { ["title"] = Validator.OutOfRange });
+        if (held[0].Holds is null) await tx.ExecAsync("update item set holds = 'checklist', version = version + 1, updated_at = now() where id = $1", ct, parent);
         var made = Ids.New();
         // F30: lines made without a position (the form's, a seed) stand in their read order (position, title); give them one first, so the new line is numbered after them and lands at the END
         await tx.ExecAsync("""

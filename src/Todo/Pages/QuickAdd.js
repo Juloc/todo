@@ -1,4 +1,4 @@
-// Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, the chips under it (priority, area) show them and set them, and the day and time read fill the base's picker. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
+// Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, the day and time read fill the base's picker, and the sheet opened by a column's "+" says that column in its title. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
 // The field is the base's marked field; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
 // it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
 // a capture leaves ?added=<id> in the address for the line under the field; a reload must not show it again
@@ -13,11 +13,10 @@ const data = sheet?.querySelector('.qa-data');
 const when = sheet?.querySelector('b-whenpick');
 const input = sheet?.querySelector('.mf-input');
 const form = input?.form;
-const chipsEl = sheet?.querySelector('.mf-chips');
-function attach(input, chipsEl) {
+const title = sheet?.querySelector('.sheet-title');
+function attach(input) {
   let vocab = { a: [], l: [], p: [] };
   try { vocab = { a: [], l: [], p: [], ...JSON.parse(data?.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
-  const T = (k, d) => data?.dataset[k] || d;
 
   const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
   // the short names that stand for a day on their own ("do", "so", "sun" only with a dot), and the names of a repeat's weekdays after "jeden" and after "every"
@@ -192,49 +191,12 @@ function attach(input, chipsEl) {
     return marks;
   }
 
-  // the base's marked field asks which words to mark (its mirror paints them); the chips follow the same reading
+  // the base's marked field asks which words to mark (its mirror paints them); the picker follows the same reading
   input.addEventListener('marks', (e) => {
     const { w, marks } = read(e.detail.text);
     for (const m of marks) for (let k = 0; k < m.n; k++) e.detail.marks.push({ from: w[m.from + k].from, length: w[m.from + k].to - w[m.from + k].from });
-    chips(w, marks);
     suggest(w, marks, e.detail.text);
   });
-
-  // the line without the words of one kind, then the new words at its end
-  function put(kind, add) {
-    const text = input.value, { w, marks } = read(text);
-    const cut = marks.filter((m) => m.kind === kind).slice(0, 1);
-    let t = text;
-    for (const m of cut) t = t.slice(0, w[m.from].from) + t.slice(w[m.from + m.n - 1].to);
-    t = t.replace(/[ \t]{2,}/g, ' ').trim();
-    input.value = add ? (t ? t + ' ' : '') + add : t;
-    input.dispatchEvent(new Event('input'));
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }
-
-  function chip(icon, text, on, press) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip' + (on ? ' on' : '');
-    const svg = sheet.querySelector('.qa-icons [data-i="' + icon + '"] svg');
-    if (svg) b.append(svg.cloneNode(true));
-    b.append(text);
-    b.addEventListener('click', press);
-    return b;
-  }
-
-  function chips(w, marks) {
-    const said = (k) => marks.filter((m) => m.kind === k);
-    const prio = said('prio')[0], area = said('area')[0];
-    const list = [];
-    list.push(chip('star', prio ? prio.value : T('tPrio', 'Priority'), !!prio, () => put('prio', !prio ? '!1' : prio.value === '!1' ? '!2' : prio.value === '!2' ? '!3' : '')));
-    if (vocab.a.length) list.push(chip('home', area ? area.value : T('tArea', 'Area'), !!area, () => {
-      const at = area ? vocab.a.findIndex((a) => a.n === area.value) : -1;
-      put('area', at + 1 < vocab.a.length ? '#' + vocab.a[at + 1].n : '');
-    }));
-    chipsEl.replaceChildren(...list);
-  }
 
   // Enter sends (Shift+Enter is a new line); the field is never sent empty. A phone's keyboard has no Shift+Enter: there Enter is a new line, so several items can be typed, and the plus sends
   const touch = matchMedia('(pointer: coarse)');
@@ -318,7 +280,9 @@ function attach(input, chipsEl) {
     }
     input.dispatchEvent(new Event('input'));
   }
+  const plainTitle = title?.textContent || '';
   function columnOf(column) {
+    if (title) title.textContent = column.qaName ? plainTitle + ' · ' + column.qaName : plainTitle;
     form.elements.colday.value = column.qaAdd || '';
     form.elements.area.value = column.qaArea || '';
     form.elements.person.value = column.qaPerson || '';
@@ -327,12 +291,12 @@ function attach(input, chipsEl) {
   // the sheet that closes forgets its column, so opening it again in any way (the pill, the keyboard, Back) starts without one; what was typed and chosen by hand stays
   addEventListener('hashchange', () => {
     const e = form.elements;
-    if (location.hash === '#quick-add' || !(e.colday.value || e.area.value || e.person.value || e.household.value)) return;
+    if (location.hash === '#quick-add' || !(e.colday.value || e.area.value || e.person.value || e.household.value || title?.textContent !== plainTitle)) return;
     columnOf({});
     input.dispatchEvent(new Event('input'));
   });
 
   customElements.whenDefined('b-whenpick').then(() => input.dispatchEvent(new Event('input')));
-  input.dispatchEvent(new Event('input'));      // the first marks and chips (the field may have painted before this listened)
+  input.dispatchEvent(new Event('input'));      // the first marks (the field may have painted before this listened)
 }
-if (sheet && input && form && chipsEl) attach(input, chipsEl);
+if (sheet && input && form) attach(input);

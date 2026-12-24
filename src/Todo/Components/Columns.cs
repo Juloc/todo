@@ -8,7 +8,7 @@ namespace Todo.Components;
 
 /// <summary>
 /// The columns of the four lists, one component for all of them: the base's <see cref="GroupColumns"/> with a <see cref="TaskRow"/> per row (the ring, the title as a link to the task's window, the calm line, an avatar for another person) and
-/// "Erledigt" as the foot. A row does not say what its column says.
+/// "Erledigt" as the foot. A checklist is ticked like any item; a project is not. A row does not say what its column says.
 /// </summary>
 /// <param name="view">What the page read.</param>
 /// <param name="groups">The columns (<see cref="BoardGroups"/>).</param>
@@ -33,7 +33,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
             var column = Column(ref h, g, rows);
             if (g.Kind == GroupKind.Done) foot = column; else open.Add(column);
         }
-        new GroupColumns("board.label", open) { Foot = foot }.Write(ref h);
+        new GroupColumns("board.label", open) { Foot = foot, Fill = true }.Write(ref h);
     }
 
     private ColumnGroup Column(ref Html h, BoardGroup g, IComponent[] rows)
@@ -62,7 +62,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
             Count = g.Rows.Length,
             Danger = g.Kind == GroupKind.Late,
             EmptyKey = g.Kind is GroupKind.Today or GroupKind.Tomorrow ? "board.none" : null,
-            Add = canWrite && g.Kind is not (GroupKind.Late or GroupKind.Done) ? Plus(g, me) : null,
+            Add = canWrite && g.Kind is not (GroupKind.Late or GroupKind.Done) ? Plus(g, me, Name(h.Texts, g)) : null,
         };
     }
 
@@ -70,28 +70,48 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
     /// The "+" of a column. Without script a link to the form of a new item with the column in its address: the day, the area, and for whom ("mine", "household" for Haushalt, else the person), so the form makes what the sheet would
     /// make and never shares what stays private there; with script it opens the quick-add sheet with the day, the area or the person of the column set (QuickAdd.js reads the data of the box around it).
     /// </summary>
-    private static IComponent Plus(BoardGroup g, Guid me)
+    private static IComponent Plus(BoardGroup g, Guid me, string name)
     {
         var day = g.AddDay is { } d ? Days.Text(d) : "";
         var who = g.Kind == GroupKind.Household ? ForWhom.HouseholdValue : g.Kind == GroupKind.Person && g.Id != me ? g.Id!.Value.ToString("D") : ForWhom.MineValue;
         var area = g.Kind == GroupKind.Area ? "&area=" + g.Id!.Value.ToString("D") : "";
-        var link = new LinkButton("/items/new?kind=task" + (day.Length > 0 ? "&day=" + day : "") + "&who=" + who + area, "up.add", ButtonKind.Quiet) { IconName = Ic.Plus, IconOnly = true, Mini = true };
-        var box = new El(Tag.Span, link).Set(Attr.Data("qa-add"), day);
+        var link = new LinkButton("/items/new?kind=task" + (day.Length > 0 ? "&day=" + day : "") + "&who=" + who + area, "board.new", ButtonKind.Quiet) { IconName = Ic.Plus, IconOnly = true, Mini = true };
+        var box = new El(Tag.Span, link).Set(Attr.Data("qa-add"), day).Set(Attr.Data("qa-name"), name);
         if (g.Kind == GroupKind.Area) box.Set(Attr.Data("qa-area"), g.Id!.Value.ToString("D"));
         if (g.Kind == GroupKind.Person) box.Set(Attr.Data("qa-person"), g.Id!.Value.ToString("D"));
         if (g.Kind == GroupKind.Household) box.Set(Attr.Data("qa-household"), "1");
         return box;
     }
 
+    /// <summary>The column's name as its head says it, for the title of the sheet its "+" opens.</summary>
+    private string Name(TextSet texts, BoardGroup g) => g.Kind switch
+    {
+        GroupKind.Today => PlainText.Of(texts, "fmt.today"),
+        GroupKind.Tomorrow => PlainText.Of(texts, "fmt.tomorrow"),
+        GroupKind.Day => DayName(texts, g.Day!.Value),
+        GroupKind.Week => PlainText.Of(texts, "today.week"),
+        GroupKind.NextWeek => PlainText.Of(texts, "board.nextweek"),
+        GroupKind.Later => PlainText.Of(texts, "board.later"),
+        GroupKind.NoDay => PlainText.Of(texts, "board.noday"),
+        GroupKind.NoArea => PlainText.Of(texts, "board.noarea"),
+        GroupKind.Household => PlainText.Of(texts, "row.household"),
+        _ => g.Name ?? "",
+    };
+
     private IComponent Face(Guid person, string name)
     {
         var at = Array.FindIndex(view.People, p => p.Id == person);
-        return new Avatar(name) { Size = AvatarSize.Small, Cat = at < 0 ? 0 : (at * 5 + 1) % 10, Label = name };
+        return new Avatar(name) { Size = AvatarSize.Small, Cat = Tone(at), Label = name };
     }
+
+    private static readonly int[] Tones = [1, 3, 6, 5, 0, 4, 2, 8, 7, 9];
+
+    /// <summary>The avatar colour of the person at this place among the household's people: no two of the first ten share one.</summary>
+    internal static int Tone(int at) => at < 0 ? 0 : Tones[at % Tones.Length];
 
     private sealed class ShortDay(DateOnly day) : IComponent
     {
-        public void Write(ref Html h) => h.ShortDate(day);
+        public void Write(ref Html h) => h.ColumnDate(day);
     }
 
     private sealed class Row(Columns all, BoardGroup group, BoardRow row) : IComponent
@@ -124,13 +144,12 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
 
     private bool IsOpen(Guid item) => _openIds.Contains(item);
 
-    /// <summary>The icon in the place of the ring of a row that cannot be ticked (no write right, paused, a checklist or a project), or null for the ring.</summary>
+    /// <summary>The icon in the place of the ring of a row that cannot be ticked (no write right, paused or a project), or null for the ring.</summary>
     private string? Mark(BoardRow r)
     {
         if (r.Done is not null) return canWrite ? null : Ic.CheckCircle;
         if (r.Item.Paused) return Ic.Clock;
         if (r.Item.Holds == "project") return Ic.Folder;
-        if (r.Item.Holds is not null) return Ic.List;
         return canWrite ? null : Ic.CheckCircle;
     }
 
@@ -168,7 +187,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
         if (day == view.Today.AddDays(-1)) return PlainText.Of(texts, "fmt.yesterday");
         if (day.DayNumber - view.Today.DayNumber is > 1 and < 7) return PlainText.Of(texts, Weekday(day));
         Span<char> b = stackalloc char[Format.BufferSize];
-        return new string(b[..Format.ShortDate(b, day, view.Today, texts.Format)]);
+        return new string(b[..Format.Column(b, day, texts.Format)]);
     }
 
     private static string Weekday(DateOnly day) => "fmt.weekday_long." + (((int)day.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture);

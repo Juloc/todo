@@ -129,7 +129,7 @@ public class UpcomingTests
     }
 
     [Fact]
-    public async Task The_inbox_page_lists_the_newest_first_and_never_another_persons_private_item()
+    public async Task The_inbox_page_lists_in_the_order_made_and_never_another_persons_private_item()
     {
         await using var kit = await AppKit.StartAsync();
         var anna = await kit.AddPersonAsync("anna", "admin");
@@ -150,7 +150,7 @@ public class UpcomingTests
         Assert.DoesNotContain("Annas private note", ben_);
         Assert.DoesNotContain("Has an area", ben_);
         Assert.DoesNotContain("Has a day", ben_);
-        Assert.True(ben_.IndexOf("New household note", StringComparison.Ordinal) < ben_.IndexOf("Old household note", StringComparison.Ordinal));
+        Assert.True(ben_.IndexOf("Old household note", StringComparison.Ordinal) < ben_.IndexOf("New household note", StringComparison.Ordinal));
 
         var annas = await (await kit.Client.SendAsync(kit.Get("/inbox", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("Annas private note", annas);

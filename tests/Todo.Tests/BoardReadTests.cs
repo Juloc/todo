@@ -48,9 +48,75 @@ public class BoardReadTests
         Assert.Equal("tomorrow,week later", Titles(await ReadAsync(kit, token, new BoardQuery("next"))));
         var all = await ReadAsync(kit, token, new BoardQuery("all"));
         Assert.Equal("done*,inbox,late,today,tomorrow,week later", Titles(all));
-        Assert.Equal((1, 2), (all.Inbox, all.TodayOpen));
+        Assert.Equal(new BoardCounts(1, 2, 2, 5), all.Counts);
         Assert.Equal("week later", Titles(await ReadAsync(kit, token, new BoardQuery("inbox", Words: "week"))));      // a search looks through everything
         Assert.Equal("late,week later", Titles(await ReadAsync(kit, token, new BoardQuery("today", Day: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-30), Words: "late"))));
+    }
+
+    [Fact]
+    public async Task The_menus_numbers_are_the_open_rows_of_each_list_of_everything_the_reader_sees()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        var (ben, _) = await kit.AddPersonAsync("ben", "member");
+        await ItemAsync(kit, "inbox");
+        await ItemAsync(kit, "late", due: -3);
+        await ItemAsync(kit, "bens today", due: 0, assignee: ben);
+        await ItemAsync(kit, "tomorrow", due: 1);
+        await ItemAsync(kit, "far", due: 40);
+        await ItemAsync(kit, "bens secret", ben, due: 0);
+        await ItemAsync(kit, "bens secret idea", ben);
+        var paused = await ItemAsync(kit, "paused", due: 0);
+        await kit.SqlAsync("update item set paused = true where id = $1", paused);
+        await kit.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'chore now', 'every', 1, 'week', current_date), ($2, 'chore later', 'every', 1, 'week', current_date + 4)", Guid.CreateVersion7(), Guid.CreateVersion7());
+        foreach (var (title, due) in new[] { ("project now", 0), ("project later", 3) })
+        {
+            var project = await ItemAsync(kit, title, due: due);
+            await kit.SqlAsync("update item set holds = 'project' where id = $1", project);
+            await kit.SqlAsync("insert into item (id, parent_id, title, position) values ($1, $2, 'one', 1), ($3, $2, 'two', 2)", Guid.CreateVersion7(), project, Guid.CreateVersion7());
+        }
+
+        var views = new Dictionary<string, BoardView>();
+        foreach (var name in ReadBoard.Views) views[name] = await ReadAsync(kit, token, new BoardQuery(name));
+        int Open(string view) => views[view].Rows.Count(r => r.Done is null);
+        var today = views["today"].Today;
+        var expected = new BoardCounts(Open("inbox"), views["today"].Rows.Count(r => r.Done is null && r.Due <= today), Open("next"), Open("all"));
+        Assert.Equal(new BoardCounts(1, 4, 4, 10), expected);
+        Assert.All(views.Values, v => Assert.Equal(expected, v.Counts));
+        Assert.Equal(expected, (await ReadAsync(kit, token, new BoardQuery("all", Words: "far", Persons: [anna]))).Counts);
+    }
+
+    [Fact]
+    public async Task The_columns_fill_the_window_and_dates_have_no_year_and_no_full_stops()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        await ItemAsync(kit, "far", due: 40);
+        kit.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var response = await kit.Client.SendAsync(kit.Get("/items", token));
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("gcols-box fill", html);
+        var far = DateTime.UtcNow.Date.AddDays(40);
+        Assert.Contains(far.ToString("ddd, d MMM", System.Globalization.CultureInfo.InvariantCulture), html);
+        Assert.DoesNotContain(far.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture), html);
+    }
+
+    [Fact]
+    public async Task Areas_come_in_their_own_order_then_by_name()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        foreach (var (name, owner, sort) in new (string, Guid?, int)[] { ("b own", anna, 0), ("c", null, 0), ("a late", null, 2), ("z early", anna, 1) })
+            await kit.SqlAsync("insert into area (id, owner_id, name, sort) values ($1, $2, $3, $4)", Guid.CreateVersion7(), owner, name, sort);
+        string[] wanted = ["b own", "c", "z early", "a late"];
+        Assert.Equal(wanted, (await ReadAsync(kit, token, new BoardQuery("all"))).Areas.Select(a => a.Name));
+
+        await using var scope = kit.App.Services.CreateAsyncScope();
+        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        rs.Enter();
+        await rs.ResolveCallerAsync(token, default);
+        var listed = await rs.Run(scope.ServiceProvider.GetRequiredService<ListAreas>(), new None(), default);
+        Assert.Equal(wanted, listed.Value.Select(a => a.Name));
     }
 
     [Fact]
@@ -100,7 +166,7 @@ public class BoardReadTests
         Assert.Equal("chore needle", Titles(today));
         var filtered = await ReadAsync(kit, token, new BoardQuery("all", Words: "nothing has this", Areas: [area]));
         Assert.Empty(filtered.Rows);
-        foreach (var view in new[] { inbox, today, filtered }) Assert.Equal((1, 1), (view.Inbox, view.TodayOpen));
+        foreach (var view in new[] { inbox, today, filtered }) Assert.Equal((1, 1), (view.Counts.Inbox, view.Counts.Today));
     }
 
     [Fact]
@@ -307,6 +373,7 @@ public class BoardPageTests
         foreach (var act in new[] { "/items/bulk/move", "/items/bulk/area", "/items/bulk/person", $"/items/{step}/edit" }) Assert.DoesNotContain(act, html);
         Assert.Contains("form=\"win-done\"", html);
         Assert.Contains("form=\"win-delete\"", html);
-        Assert.Contains($"href=\"/items/{step}?from=", html);
+        Assert.DoesNotContain("&amp;pick=", html);                          // no choice of its own: only the way to its page
+        Assert.Contains($"<a class=\"ts-fact\" href=\"/items/{step}?from=", html);
     }
 }
