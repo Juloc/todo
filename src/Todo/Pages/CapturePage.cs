@@ -119,7 +119,7 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
             if (row.Got.Day is { } day) { Dot(ref h); h.ShortDate(day); }
             if (row.Got.Time is { } time) { Dot(ref h); Bits.Time(ref h, time); }
             if (row.Got.Minutes is { } min) { Dot(ref h); h.T("capture.minutes", [("n", min)]); }
-            if (row.Got.Repeat is { } rep) { Dot(ref h); Bits.Rule(ref h, new Rule(rep.Comes, rep.N, rep.Unit, rep.Days)); }
+            if (row.Got.Repeat is { } rep) { var start = first; Dot(ref h); Bits.Rule(ref h, new Rule(rep.Comes, rep.N, rep.Unit, rep.Days), capital: start); }
             if (row.Got.Priority is 1 or 3) { Dot(ref h); h.T(row.Got.Priority == 1 ? "form.priority.first" : "form.priority.last"); }
             if (row.Area is { } area) { Dot(ref h); h.Text(area); }
             if (row.Person is { } who) { Dot(ref h); h.Text(who); }

@@ -17,7 +17,7 @@ internal static class ItemCells
             case "project" when i.LinesTotal > 0: h.T("kind.step_of", [("n", Math.Min(i.LinesDone + 1, i.LinesTotal)), ("of", i.LinesTotal)]); break;
             case "chore":
                 if (i.Rotates && sayTurn) { h.T("today.rotates"); h.Text(", "); }
-                Bits.Rule(ref h, i.Rule);
+                Bits.Rule(ref h, i.Rule, capital: !(i.Rotates && sayTurn));
                 break;
             default: h.Text("–"); break;
         }

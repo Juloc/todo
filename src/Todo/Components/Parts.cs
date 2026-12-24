@@ -18,7 +18,11 @@ internal static class Bits
     }
 
     /// <summary>How an item comes back, in words: "every 3 days", "7 days after the last time", "Every Mon, Thu", or "once".</summary>
-    public static void Rule(ref Html h, Rule? rule) => h.Text(RuleWords(h.Texts, rule));
+    public static void Rule(ref Html h, Rule? rule, bool capital = false)
+    {
+        var words = RuleWords(h.Texts, rule);
+        h.Text(capital ? char.ToUpperInvariant(words[0]) + words[1..] : words);
+    }
 
     public static string RuleWords(TextSet texts, Rule? rule)
     {
@@ -30,6 +34,7 @@ internal static class Bits
             var said = (rule.N <= 1 ? PlainText.Of(texts, "rule.each") + " " : "") + string.Join(", ", days);
             return rule.N > 1 ? said + " · " + PlainText.Plural(texts, "rule.weeks", rule.N) : said;
         }
+        if (rule is { Kind: "every", Unit: "month", N: 12 }) return PlainText.Of(texts, "rule.every.year");
         return PlainText.Plural(texts, Key(rule.Kind, rule.Unit), rule.N);
     }
 
