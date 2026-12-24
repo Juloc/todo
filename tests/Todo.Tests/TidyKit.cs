@@ -35,6 +35,8 @@ internal sealed class TidyKit : IAsyncDisposable
 
     public Task<Result<TidyUndone>> UndoAsync((Guid Id, string Token) who, Guid run, int? act = null) => Kit.RunAsync(who.Token, Svc<UndoTidy>(), new TidyUndoInput(run, act));
 
+    public async Task<TidyState> StateAsync((Guid Id, string Token) who) => (await Kit.RunAsync(who.Token, Svc<ReadTidyState>(), new None())).Value;
+
     /// <summary>A one-off item, <paramref name="late"/> days overdue (negative: ahead).</summary>
     public async Task<Guid> TaskAsync(Guid? owner, int late, string title = "Task")
     {

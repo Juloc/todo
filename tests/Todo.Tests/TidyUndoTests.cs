@@ -59,6 +59,7 @@ public class TidyUndoTests
         var undone = await t.UndoAsync(t.Anna, run);
         Assert.Equal((85 - half.Length, half.Length), (undone.Value.Undone, undone.Value.Left));
         Assert.Equal((long)(85 - half.Length), await t.Kit.SqlAsync("select count(*) from item where state = 'open' and due_on < $1", t.Today));
+        Assert.Equal(half.Length, (await t.StateAsync(t.Anna)).Changed);
     }
 
     [Fact]
