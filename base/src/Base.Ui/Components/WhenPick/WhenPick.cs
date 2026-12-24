@@ -29,6 +29,7 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
     public void Write(ref Html h)
     {
         h.Use("c/WhenPick.css");
+        h.Use("c/WhenField.css");     // the look of its two controls
         h.Open(Tag.BWhenPick); h.Class("wp"u8);
         h.Open(Tag.Div); h.Class("chips"u8); h.Class("wraps"u8); h.Class("wp-quick"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "whenpick.quick"); h.Flag(Attr.Hidden);
         Quick(ref h, "today", "whenpick.today"); Quick(ref h, "tomorrow", "whenpick.tomorrow"); Quick(ref h, "weekend", "whenpick.weekend");

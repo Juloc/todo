@@ -9,8 +9,8 @@ b-groupcols { display: none; }
 .gc-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .gc-title { margin: 0; min-width: 0; font: 650 var(--text-l)/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gc-danger .gc-title { color: var(--danger); }
-.gc-sub, .gc-count { color: var(--text-2); font-size: var(--text-m); white-space: nowrap; }
-.gc-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.gc-sub { color: var(--text-2); font-size: var(--text-m); white-space: nowrap; }
+.gc-count { margin-left: auto; color: var(--text-2); font-size: var(--text-m); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .icon.gc-chev { flex: none; width: 16px; height: 16px; color: var(--text-2); }
 .gc-head > :is(.gc-title, .gc-sub) + .gc-chev { margin-left: auto; }
 .gc-fold:not([open]) > .gc-head > .gc-chev { rotate: -90deg; }

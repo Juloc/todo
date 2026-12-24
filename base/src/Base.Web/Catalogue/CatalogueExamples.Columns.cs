@@ -5,7 +5,7 @@ namespace Base.Web.Catalogue;
 /// <summary>The examples of the grouped task list (<c>GroupColumns</c>) and of the optional day and time (<c>WhenPick</c>). Same rules as <c>CatalogueExamples.cs</c>: the C# shown is the text between <c>// show</c> and <c>// end</c>.</summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Lists", "Grouped columns of task rows", "GroupColumns: groups of raised rows. From 900 px the groups stand side by side in set-in wells of 270 to 560 px, more than fit scroll sideways; on a phone they stand one under another. A head has a title, quiet words, an avatar, a count, a key to add (which never folds) and a red title for what is late; a group folds and with script stays folded in this browser. The Foot is one quiet full-width well, folded at first. A TaskRow is a TickCell (Calm: one quiet line; Mark: an icon where the ring stands; Dialog: the row opens over the page) with something small at its end.", typeof(GroupColumns), typeof(ColumnGroup), typeof(TaskRow), typeof(TickCell))]
+    [Example("Records and totals", "Grouped columns of task rows", "GroupColumns: groups of raised rows. From 900 px the groups stand side by side in set-in wells of 270 to 560 px, more than fit scroll sideways; on a phone they stand one under another. A head has a title, quiet words, an avatar, a count, a key to add (which never folds) and a red title for what is late; a group folds and with script stays folded in this browser. The Foot is one quiet full-width well, folded at first. A TaskRow is a TickCell (Calm: one quiet line; Mark: an icon where the ring stands; Dialog: the row opens over the page) with something small at its end.", typeof(GroupColumns), typeof(ColumnGroup), typeof(TaskRow), typeof(TickCell))]
     private static IComponent GroupColumnsExample()
     {
         // show
@@ -31,7 +31,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Forms", "Optional day and time", "WhenPick: Today, Tomorrow and Weekend (the next Saturday), then the day (the base's calendar) and the time (the browser's own clock field), each with a small x. Both are optional, a time alone means today. Without script the two native fields. For a script of the app: el.suggest({day, time}) shows what was read from a sentence without posting it, a choice by hand posts it and fires the event whenpick, el.reset() goes back.", typeof(WhenPick))]
+    [Example("Parts with script", "Optional day and time", "WhenPick: Today, Tomorrow and Weekend (the next Saturday), then the day (the base's calendar) and the time (the browser's own clock field), each with a small x. Both are optional, a time alone means today. Without script the two native fields. For a script of the app: el.suggest({day, time}) shows what was read from a sentence without posting it, a choice by hand posts it and fires the event whenpick, el.reset() goes back.", typeof(WhenPick))]
     private static IComponent WhenPickExample()
     {
         // show
