@@ -513,7 +513,7 @@ public sealed class PageBody
 
     /// <summary>
     /// The page's tabs (a <see cref="Capsule"/>: what the list is grouped by) stand right beside the title on a computer; on a phone, where the bar shows the title, they are the first line of the page over its full width, each as wide as
-    /// the others. Needs a page head (not with <see cref="HeadUnseen"/> or <see cref="WithoutHead"/>).
+    /// the others. For a page of a place (with a way back they stand at the right of the head). Needs a page head (not with <see cref="HeadUnseen"/> or <see cref="WithoutHead"/>).
     /// </summary>
     public PageBody HeadTabs(Capsule tabs)
     {

@@ -712,6 +712,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
     private static PageMarks MarksOf(PageBody body)
     {
         var marks = body is { NoHead: false, KeepsTitle: true } ? PageMarks.KeepsTitle : PageMarks.None;
+        if (body is { NoHead: false, TabsInHead: not null, BackHref: null }) marks |= PageMarks.HeadTabs;
         foreach (var c in body.Children)
             if (c is IMarksFrame part) marks |= part.Marks;
         return marks;

@@ -608,6 +608,7 @@ internal static class ShellFrame
         if ((marks & PageMarks.SplitTitle) != 0) h.Class("with-split-title"u8);
         if ((marks & PageMarks.KeepsTitle) != 0) h.Class("keeps-title"u8);
         if ((marks & PageMarks.Tray) != 0) h.Class("with-tray"u8);
+        if ((marks & PageMarks.HeadTabs) != 0) h.Class("head-tabs"u8);
     }
 
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
@@ -1113,7 +1114,7 @@ internal static class ShellFrame
 
 /// <summary>What the frame knows of a page's content before it writes it (the parts standing directly in the page; one nested deeper is still found by the stylesheet's <c>:has()</c>).</summary>
 [Flags]
-internal enum PageMarks { None = 0, Panel = 1, Search = 2, SplitTitle = 4, KeepsTitle = 8, Tray = 16 }
+internal enum PageMarks { None = 0, Panel = 1, Search = 2, SplitTitle = 4, KeepsTitle = 8, Tray = 16, HeadTabs = 32 }
 
 /// <summary>A part that says which <see cref="PageMarks"/> it brings.</summary>
 internal interface IMarksFrame { PageMarks Marks { get; } }

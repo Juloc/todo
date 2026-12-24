@@ -83,8 +83,8 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
             new NavLink(Address(GroupBy.Person), "board.by.person", _by == GroupBy.Person)));
         page.Add(Filters());
         // parts a tick swaps: the card (it goes when its last line is done with) and the columns
-        List<IComponent> card = _canWrite && _ai.Card is { } entries ? [new WeekCardPart(entries, here)] : [];
-        page.Add(new SwapPart("week-card", new El(Tag.Div, [.. card])));
+        // (the page carries the card's part only where a card can come: an empty part is a gap)
+        if (_canWrite && (_ai.Available || _ai.Card is not null)) page.Add(new SwapPart("week-card", new El(Tag.Div, _ai.Card is { } entries ? [new WeekCardPart(entries, here)] : [])));
         if (_board.Capped) page.Add(new Notice("warn", new T("today.capped")));
         page.Add(new SwapPart("board", _groups.Length > 0 ? new Columns(_board, _groups, _by, here, _me, _canWrite) : Empty()));
         if (_added is not null) page.Add(_added);
