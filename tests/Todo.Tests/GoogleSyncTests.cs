@@ -328,7 +328,7 @@ public class GoogleSyncTests
         await w.RunSyncAsync(w.Anna.Id);
         Assert.Equal("Todo again", task.Title);
         Assert.Equal("Todo again", await ItemOf(w, item, "title"));
-        Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'conflict' and detail like '%Todo''s change was newer%'"));
+        Assert.Equal(1, await w.CountAsync("select count(*) from google_log where kind = 'conflict' and detail like '%To-Do''s change was newer%'"));
         // the log holds ids and words, never a title
         Assert.Equal(0, await w.CountAsync("select count(*) from google_log where detail like '%says%' or detail like '%again%'"));
     }
