@@ -1,4 +1,7 @@
 using System.Net;
+using Base.Service;
+using Microsoft.Extensions.DependencyInjection;
+using Todo.Services;
 
 namespace Todo.Tests;
 
@@ -156,6 +159,32 @@ public class ListsTests
         Assert.Equal("open", await StateAsync(k, b));
         Assert.Equal("open", await StateAsync(k, chore));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from completion where item_id <> $1", chore));
+    }
+
+    [Fact]
+    public async Task A_checklist_has_the_ring_in_a_list_and_its_tick_is_taken_back_and_bulk_ticked_like_any_task()
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var (list, _) = await HolderAsync(k, w.Ben.Id, "checklist", "Pack the bag", "Socks");
+        var (project, _) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand");
+        var page = await PageAsync(w, "/items", w.Ben.Token);
+        Assert.Contains($"action=\"/items/{list}/done\"", page);
+        Assert.DoesNotContain($"action=\"/items/{project}/done\"", page);
+
+        var cid = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{list}/done", w.Ben.Token, ("cid", cid.ToString()), ("next", "/items"))).StatusCode);
+        Assert.Equal("done", await StateAsync(k, list));
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{cid}/remove", w.Ben.Token, ("next", "/items"))).StatusCode);
+        Assert.Equal("open", await StateAsync(k, list));
+
+        await using var scope = k.App.Services.CreateAsyncScope();
+        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        rs.Enter();
+        await rs.ResolveCallerAsync(w.Ben.Token, default);
+        var done = await rs.Run(scope.ServiceProvider.GetRequiredService<CompleteItems>(), new BulkInput([list]), default);
+        Assert.Equal((1, 0), (done.Value.Changed, done.Value.Skipped));
+        Assert.Equal("done", await StateAsync(k, list));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ namespace Todo.Components;
 
 /// <summary>
 /// The columns of the four lists, one component for all of them: the base's <see cref="GroupColumns"/> with a <see cref="TaskRow"/> per row (the ring, the title as a link to the task's window, the calm line, an avatar for another person) and
-/// "Erledigt" as the foot. A row does not say what its column says.
+/// "Erledigt" as the foot. A checklist is ticked like any item; a project is not. A row does not say what its column says.
 /// </summary>
 /// <param name="view">What the page read.</param>
 /// <param name="groups">The columns (<see cref="BoardGroups"/>).</param>
@@ -124,13 +124,12 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
 
     private bool IsOpen(Guid item) => _openIds.Contains(item);
 
-    /// <summary>The icon in the place of the ring of a row that cannot be ticked (no write right, paused, a checklist or a project), or null for the ring.</summary>
+    /// <summary>The icon in the place of the ring of a row that cannot be ticked (no write right, paused or a project), or null for the ring.</summary>
     private string? Mark(BoardRow r)
     {
         if (r.Done is not null) return canWrite ? null : Ic.CheckCircle;
         if (r.Item.Paused) return Ic.Clock;
         if (r.Item.Holds == "project") return Ic.Folder;
-        if (r.Item.Holds is not null) return Ic.List;
         return canWrite ? null : Ic.CheckCircle;
     }
 
