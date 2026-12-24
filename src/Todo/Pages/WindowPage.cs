@@ -98,31 +98,26 @@ public sealed class WindowPage(ReadItem read, AddLine add, TickLine tick, Delete
                     new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).LabelHidden(holds == "project" ? "lines.new_step" : "lines.new_line").Hints("off"),
                     new HiddenField("do", "add"), new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "win-line", Layout = "line" });
         }
-        body.Add(new RowList(Facts(next)));
+        body.Add(FactsOf(next));
         body.Add(new El(Tag.P, new LinkButton(full, "items.open_page", ButtonKind.Quiet) { IconName = Ic.Eye }));
         page.Title("win.title").Place(_from.Split('?', '#')[0]).AddDialog(new DialogCard("win.title", _from, [.. body], [.. start], [.. end], 'm') { TitleValues = [("title", item.Title)] });
         page.TitleOf(item.Title);
     }
 
-    /// <summary>The facts, one row each: what it is in quiet words, and the value as a link to the change it already has (a dialog; without write right plain words).</summary>
-    private ListRow[] Facts(string next)
+    /// <summary>The facts in the base's list of facts (name left, value right), each value a link to the change it already has (a dialog; without write right or on a closed item plain words).</summary>
+    private Facts FactsOf(string next)
     {
         var i = _v.Item;
         var id = i.Id.ToString("D");
         var edit = "/items/" + id + "/edit";
-        var rows = new List<ListRow>(6);
-        void Fact(string icon, string key, string href, IComponent value)
-        {
-            var shown = _canWrite && i.State == "open" ? new DialogLink(href, value) : value;
-            rows.Add(new ListRow(new Lead(icon), new Muted(new T(key)), null, shown));
-        }
-        Fact(Ic.Calendar, "items.col.due", "/items/bulk/move?id=" + id + next, GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }));
-        Fact(Ic.Clock, "items.col.time", edit, GBits.Words((ref Html h) => { if (i.Time is { } t) Bits.Time(ref h, t); else h.Text("–"); }));
-        Fact(Ic.Refresh, "item.f.repeat", edit, GBits.Words((ref Html h) => Bits.Rule(ref h, i.Rule)));
-        Fact(Ic.Folder, "items.col.area", "/items/bulk/area?id=" + id + next, new Text(i.AreaName ?? "–"));
-        Fact(Ic.User, "items.col.whose", "/items/bulk/person?id=" + id + next, GBits.Words((ref Html h) => ItemCells.WhoText(ref h, _v)));
-        Fact(Ic.Bookmark, "item.f.labels", edit, GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")));
-        return [.. rows];
+        IComponent Change(string href, IComponent value) => _canWrite && i.State == "open" ? new DialogLink(href, value) : value;
+        return new Facts(
+            ("items.col.due", Change("/items/bulk/move?id=" + id + next, GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }))),
+            ("items.col.time", Change(edit, GBits.Words((ref Html h) => { if (i.Time is { } t) Bits.Time(ref h, t); else h.Text("–"); }))),
+            ("item.f.repeat", Change(edit, GBits.Words((ref Html h) => Bits.Rule(ref h, i.Rule)))),
+            ("items.col.area", Change("/items/bulk/area?id=" + id + next, new Text(i.AreaName ?? "–"))),
+            ("items.col.whose", Change("/items/bulk/person?id=" + id + next, GBits.Words((ref Html h) => ItemCells.WhoText(ref h, _v)))),
+            ("item.f.labels", Change(edit, GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")))));
     }
 
     /// <summary>A link that opens its page as a dialog (the script) and is a link without it.</summary>
