@@ -1,3 +1,4 @@
+using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
 
@@ -91,6 +92,14 @@ public class BoardGroupTests
         BoardArea[] areas = [new(garden, "Garden", "home", true), new(car, "Car", "home", true)];
         var groups = BoardGroups.Of([Row("c", null, area: car), Row("n", null), Row("g", null, area: garden), Row("x", "2026-12-09", area: car, done: true)], GroupBy.Area, "all", D("2026-12-09"), D("2026-12-09"), false, areas, [], Me);
         Assert.Equal("Area:g | Area:c | NoArea:n | Done:x", Shape(groups));
+    }
+
+    [Fact]
+    public void The_first_ten_people_have_ten_colours()
+    {
+        var tones = Enumerable.Range(0, 10).Select(Columns.Tone).ToArray();
+        Assert.Equal([1, 6, 3, 5, 0, 4, 2, 8, 7, 9], tones);
+        Assert.Equal(10, tones.Distinct().Count());
     }
 
     [Fact]

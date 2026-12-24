@@ -10,6 +10,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - In a column, tasks without a time stand in the order you made them, and Upcoming shows six days one by one.
 - Areas stand in their own order, then by name.
 - The menu shows a quiet number at all four lists: what the list holds, for everything you see.
+- The first ten people each have a colour of their own.
 - Inbox, Today, Upcoming and All show the tasks as columns, by day, by area or by person, with "Done" underneath. The table, the week strip, the check boxes for several rows and the sentence field at the top are gone.
 - A task opens in a window over the list (a sheet on a phone): done, move, edit, delete, note, steps and what it is set to, each a way to change it.
 - A new task has its day and time beside the text; what the sentence says fills them, your own choice wins. The "+" of a column starts a task with that day, area or person, also for several lines and without script.
