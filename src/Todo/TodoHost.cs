@@ -32,7 +32,8 @@ public static class TodoHost
         Embeddable = true,                // JulOS shows Todo as a window of its desktop and its widget in a tile (SHELL-04): frame-ancestors only the linked hub
         Description = new Localized("Chores and tasks of the household: what is due today, ticked off in one tap, and when and how often each was done.",
             "Aufgaben und Hausarbeit des Haushalts: was heute dran ist, in einem Tipp abgehakt, und wann und wie oft es erledigt wurde."),
-        Icon = "check",
+        Icon = "check",                   // the symbol where no picture fits
+        AppIcon = "to-do",                // the designed icon of the family (base decisions 778, 843): menu, browser tab, installed app and the hub
         AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
         AccentHue = 218,                  // its hue, for /api/about and the hub's tile
         // the menu (UI-10, UI-12 to UI-16): Eingang, Today, Upcoming and all items (base cannot leave one place out of the phone's pill: the pill swipes); the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
