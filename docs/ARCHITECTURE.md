@@ -143,6 +143,16 @@ create table item_label (item_id references item on delete cascade, label_id ref
 create table delivered (app_id uuid, ref text (1..100), item_id -> item on delete cascade, created_at, primary key (app_id, ref));   -- what an app sent through POST /api/v1/items: a second send of the same ref is the same item
 ```
 
+### Aufräumen (`020_tidy.sql`, adds only)
+
+```sql
+create table tidy_run  (id pk (made by the page), user_id -> users on delete cascade, started_at, last_at);
+create table tidy_step (run_id -> tidy_run on delete cascade, act int, item_id -> item on delete cascade, what ('today'|'monday'|'noday'|'done'),
+                        due_on, starts_on, not_before, due_time, completion_id, after_version, undone_at, primary key (run_id, act, item_id));
+```
+
+A step keeps what the item was before the act and the version the act left it at; no title or note is copied.
+
 ### Milestone 4, calendar (`007_calendar.sql`, adds only)
 
 ```sql
