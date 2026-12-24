@@ -51,9 +51,10 @@ public class PostAndSwapTests
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("Take out the bins · ", html);
-        // the tick forms say which parts they swap, and the parts are on the page (the names are the same on every load)
+        // the tick forms say which parts they swap (the names are the same on every load); a page carries the week card's part only where an AI can bring a card, a name it does not carry is left alone
         Assert.Contains("<b-swap data-parts=\"week-card board\">", html);
-        foreach (var part in new[] { "week-card", "board" }) Assert.Contains($"data-swap=\"{part}\"", html);
+        Assert.Contains("data-swap=\"board\"", html);
+        Assert.DoesNotContain("data-swap=\"week-card\"", html);
         // the sheet is the base's and stands outside every swapped part
         Assert.Contains("<b-sheet", html);
         Assert.Contains("href=\"#quick-add\"", html);
