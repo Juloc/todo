@@ -1590,6 +1590,14 @@ The look the owner approved for a page that lists and runs updates (Rechner's Up
 - **`DocCards(cards)`** with **`DocCard(href, title) { Picture, Tag, Facts, Note, Actions }`**: documents as cards, the whole page at the top left (82, 148 or 250 px wide), at most six `(nameKey, value)` facts, one muted note and at most three `PostButton`/`LinkButton` in one row at the bottom; picture and title are the links.
 - **`DocView { Current = n }`** opens at page n: with script its box of pages stands there once the part is ready; without script put `#<id>-p<n>` on the link to the page.
 
+## Grouped task list: `GroupColumns`, `TaskRow`, `TickCell.Calm` (decision 997)
+
+`new GroupColumns("app.list", [new ColumnGroup("today", new T("app.today"), rows) { Sub, Lead, Count, Danger, Add, EmptyKey, Open }]) { Foot = new ColumnGroup(...) }`. A row is `new TaskRow(new TickCell(title, href, tickAction, labelKey) { Calm = true, Meta, Tone, Done, Mark, Dialog }, avatar)`: the whole row opens the link, the ring is its own key; `Mark` puts an icon where the ring stands (no form); `Calm` is one quiet line (parts joined by a middle dot, late red, a time strong, no icons or badges). From 900 px the groups are wells of 270 to 560 px side by side that scroll sideways when they do not fit; on a phone one under another. `Add` (an icon-only button or link) never folds its group; `Foot` is full width and folded at first. Folding works without script; with script the choice is kept in this browser per page address, `labelKey` and group key, also after a `b-swap`, so wrap the whole part in the swapped part.
+
+## Optional day and time: `WhenPick` (decision 997)
+
+`new WhenPick(day, time) { DayName, TimeName, Id }` in a form; read it with `WhenPick.TryRead(form, out var day, out var time, out var wrong, dayName, timeName)`: an empty or missing field is null, `wrong` is the name of a field that holds nonsense, and a time without a day (day null) means today in the person's zone. Quick choices Today, Tomorrow, Weekend (the next Saturday). Without script it is the two native fields. For a script of the app: `el.suggest({day: "2026-12-25", time: "09:00"})` shows what was read from a sentence without posting it (the posting input is `disabled`); a choice by hand posts the field, wins over later suggestions and fires the bubbling event `whenpick` with `{day, time}` (null for none; clearing is a choice); `el.reset()` goes back to what the server wrote (a form reset does too). Give each one on a page its own `Id`.
+
 ## Calendar files (.ics): `Base.Core.Ics` (decision 926)
 
 The one reader and writer for calendar files (RFC 5545); an app has no reader of its own. Pure code in `Base.Core`: nothing is fetched (a URL is only text) and no rule is expanded into dates.

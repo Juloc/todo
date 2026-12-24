@@ -125,6 +125,7 @@ forms-of-the-speak-button
 forms-of-the-weekday-chips
 gallery
 glance-parts
+grouped-columns-of-task-rows
 grouped-list
 head-field
 head-of-an-item
@@ -190,6 +191,7 @@ number-boxes-in-a-category-colour
 number-trio-with-a-tone
 only-wide-and-only-phone
 open-pages-as-tabs
+optional-day-and-time
 page-head
 page-head-with-two-actions
 page-inside-another-app-s-dialog
