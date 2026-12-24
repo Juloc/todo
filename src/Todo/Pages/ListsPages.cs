@@ -48,7 +48,7 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _board = result.Value;
         _groups = BoardGroups.Of(_board.Rows, _by, view, _board.Today, _board.Day, _query.Length > 0, _board.Areas, _board.People, _me);
-        badges.Set(_me, _board.Inbox, _board.TodayOpen);
+        badges.Set(_me, _board.Counts);
         if (!Shown) _ai = await Ai(c);
         else
         {

@@ -26,6 +26,9 @@ public sealed record BoardArea(Guid Id, string Name, string Icon, bool Household
 
 /// <summary>
 /// What the lists show: the person's today, the day shown, the rows (open ones in order, then what was done), whether rows were cut, the areas, people and labels the person may name, the labels and
-/// calendar slots of the rows, and the two numbers of the menu (Eingang, Heute).
+/// calendar slots of the rows, and the numbers of the menu.
 /// </summary>
-public sealed record BoardView(DateOnly Today, DateOnly Day, BoardRow[] Rows, bool Capped, BoardArea[] Areas, PersonRow[] People, CaptureLabel[] Labels, ItemLabel[] RowLabels, Todo.Services.ItemSlot[] Slots, int Inbox, int TodayOpen);
+public sealed record BoardView(DateOnly Today, DateOnly Day, BoardRow[] Rows, bool Capped, BoardArea[] Areas, PersonRow[] People, CaptureLabel[] Labels, ItemLabel[] RowLabels, Todo.Services.ItemSlot[] Slots, BoardCounts Counts);
+
+/// <summary>The open rows each of the four lists shows without search and filters, of everything the reader sees: Eingang, Heute (late and today, not tomorrow), Demnächst and Alle.</summary>
+public sealed record BoardCounts(int Inbox, int Today, int Next, int All);

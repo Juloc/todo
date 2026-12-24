@@ -85,7 +85,7 @@ public static class TodoHost
         builder.AddBase(options is null ? Options : options(Options));
         builder.Services.AddHttpContextAccessor();      // the door of calendar asks which connected app's key passed (CreateFromCalendar: the item is delivered per app and ref)
         builder.Services.AddSingleton<Components.TodoBadges>();
-        builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (Eingang, Heute), from memory
+        builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (the four lists), from memory
         builder.Services.AddScoped<Base.Ui.IHintNames, Services.ItemHintNames>();      // the toast names its item when this person may read it (decision 571)
         builder.Services.AddBinPurge("item");      // the bin for items (decision 484): what was deleted more than 30 days ago goes for good, once an hour
         builder.AddReminders();         // docs/ARCHITECTURE.md, section 10: the round that queues reminders for the hub, and its worker

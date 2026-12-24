@@ -83,12 +83,18 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             """, r => new Open(ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width + 3), DueOn = (r.IsDBNull(ItemSql.Width + 4) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 4)) ?? today,
                     StepNo = r.GetInt32(ItemSql.Width + 5), StepOf = r.GetInt32(ItemSql.Width + 6), Google = r.GetBoolean(ItemSql.Width + 7) },
                 Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false, r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1);
-        // the menu's two numbers, on their own: every item that can be due today (and the steps above) and the Eingang, whatever the list shows
-        var dueNow = batch.Add($"""
+        // the menu's numbers, on their own, whatever the list shows: the database counts what a row decides (Alle, and a task by its day); a repeating item's next day is worked out here, and a project stands in a day's list by its next step (steps)
+        var tasks = batch.Add($"""
+            select count(*)::int,
+              (count(*) filter (where not i.paused and i.rule_kind is null and i.holds is distinct from 'project' and i.due_on <= $2))::int,
+              (count(*) filter (where not i.paused and i.rule_kind is null and i.holds is distinct from 'project' and i.due_on > $2))::int
+            from item i where {Visible.Item} and i.parent_id is null and i.state = 'open'
+            """, r => (All: r.GetInt32(0), Today: r.GetInt32(1), Next: r.GetInt32(2)), c.UserId, today);
+        var chores = batch.Add($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project' and (i.rule_kind is not null or i.due_on <= $2)
-            order by (i.rule_kind is null), i.due_on, i.id limit $3
-            """, ItemSql.Read, c.UserId, today, Read);
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project' and i.rule_kind is not null
+            order by i.id limit $2
+            """, ItemSql.Read, c.UserId, Read);
         var inboxCount = batch.Add($"select count(*)::int from item i where {Visible.Item} and {ItemSql.InboxWhere}", r => r.GetInt32(0), c.UserId);
         var done = batch.Add($"""
             select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null, a.name, a.icon, a.id, i.owner_id is null, i.owner_id, ($3::text is null or i.title ilike $3 or i.note ilike $3)
@@ -136,11 +142,13 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             (persons is null || persons.Contains(person ?? Guid.Empty)) && (wantAreas is null || (area is { } id && wantAreas.Contains(id))) && (wantLabels is null || has.Any(wantLabels.Contains));
 
         // the numbers of the menu count everything, whatever the view, the search and the filters are
-        var inbox = inboxCount.Items[0];
-        var todayOpen = 0;
-        foreach (var item in dueNow.Items.Concat(steps.Items.Take(Read).Select(o => o.Item)))
-            if (TodayPlan.Due(item) is { } due && (due <= today || TodayPlan.DueDays(item, today, today, today).Any())
-                && (TodayPlan.Turn(item, book, today).Id is not { } who || who == c.UserId)) todayOpen++;
+        var (all, todayOpen, nextOpen) = tasks.Items[0];
+        foreach (var item in chores.Items.Concat(steps.Items.Take(Read).Select(o => o.Item)))
+        {
+            if (TodayPlan.Due(item) is not { } at) continue;
+            if (at > today) nextOpen++; else todayOpen++;
+        }
+        var counts = new BoardCounts(inboxCount.Items[0], todayOpen, nextOpen, all);
 
         var source = byDay ? top.Items.Take(Read).Where(o => o.Item.Holds != "project").Concat(steps.Items.Take(Read)) : top.Items.Take(Read);
         var rows = new List<BoardRow>();
@@ -181,7 +189,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             rows = [.. rows.Where(r => r.Done is null).Take(MaxRows - kept.Count), .. kept];
             capped = true;
         }
-        return new BoardView(today, day, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], inbox, todayOpen);
+        return new BoardView(today, day, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], counts);
     }
 
     private static Guid? Id(Npgsql.NpgsqlDataReader r, int at) => r.IsDBNull(at) ? null : r.GetGuid(at);

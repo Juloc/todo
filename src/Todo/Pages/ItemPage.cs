@@ -13,7 +13,7 @@ namespace Todo.Pages;
 /// the people and the history as a table (when, who, what). On a phone one column. The actions (done, move, edit, delete) are the page's one pill (the top bar on a phone). One service call (one batch of seven statements).
 /// </summary>
 [Page("/items/{id:guid}", "items.read")]
-public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges badges, ReadToday readToday) : Page
+public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges badges, ReadBoard readBoard) : Page
 {
     private ItemView _v = default!;
     private bool _canWrite;
@@ -28,7 +28,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         var result = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _v = result.Value;
-        await badges.Ensure(c, readToday);      // the first page after a start (a link from a reminder) shows the menu's counts too
+        await badges.Ensure(c, readBoard);      // the first page after a start (a link from a reminder) shows the menu's counts too
         _here = "/items/" + _v.Item.Id.ToString("D");
         _back = Back.Path(c.Query("from"), "/items");
         _fromGiven = Base.Service.RequestChecks.LocalOrNull(c.Query("from")) is not null;
