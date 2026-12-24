@@ -206,6 +206,7 @@ notifications-tray
 number-boxes
 number-boxes-in-a-category-colour
 number-trio-with-a-tone
+one-at-a-time
 one-press-chooses
 only-wide-and-only-phone
 open-pages-as-tabs
