@@ -111,17 +111,17 @@ public sealed class WindowPage(ReadItem read, AddLine add, TickLine tick, Delete
         var id = i.Id.ToString("D");
         var edit = "/items/" + id + "/edit";
         var rows = new List<ListRow>(6);
-        void Fact(string key, string href, IComponent value)
+        void Fact(string icon, string key, string href, IComponent value)
         {
             var shown = _canWrite && i.State == "open" ? new DialogLink(href, value) : value;
-            rows.Add(new ListRow(null, new Muted(new T(key)), shown));
+            rows.Add(new ListRow(new Lead(icon), new Muted(new T(key)), null, shown));
         }
-        Fact("items.col.due", "/items/bulk/move?id=" + id + next, GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }));
-        Fact("items.col.time", edit, GBits.Words((ref Html h) => { if (i.Time is { } t) Bits.Time(ref h, t); else h.Text("–"); }));
-        Fact("item.f.repeat", edit, GBits.Words((ref Html h) => Bits.Rule(ref h, i.Rule)));
-        Fact("items.col.area", "/items/bulk/area?id=" + id + next, new Text(i.AreaName ?? "–"));
-        Fact("items.col.whose", "/items/bulk/person?id=" + id + next, GBits.Words((ref Html h) => ItemCells.WhoText(ref h, _v)));
-        Fact("item.f.labels", edit, GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")));
+        Fact(Ic.Calendar, "items.col.due", "/items/bulk/move?id=" + id + next, GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }));
+        Fact(Ic.Clock, "items.col.time", edit, GBits.Words((ref Html h) => { if (i.Time is { } t) Bits.Time(ref h, t); else h.Text("–"); }));
+        Fact(Ic.Refresh, "item.f.repeat", edit, GBits.Words((ref Html h) => Bits.Rule(ref h, i.Rule)));
+        Fact(Ic.Folder, "items.col.area", "/items/bulk/area?id=" + id + next, new Text(i.AreaName ?? "–"));
+        Fact(Ic.User, "items.col.whose", "/items/bulk/person?id=" + id + next, GBits.Words((ref Html h) => ItemCells.WhoText(ref h, _v)));
+        Fact(Ic.Bookmark, "item.f.labels", edit, GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")));
         return [.. rows];
     }
 

@@ -38,12 +38,14 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
 
     private ColumnGroup Column(ref Html h, BoardGroup g, IComponent[] rows)
     {
+        // a day within the week is named by its weekday with the date beside it, as the draft does; a later one by its date alone
+        var weekday = g.Kind == GroupKind.Day && g.Day!.Value.DayNumber - view.Today.DayNumber is > 1 and < 7;
         var (title, sub) = g.Kind switch
         {
             GroupKind.Late => (new T("today.g.late"), null),
             GroupKind.Today => (new T("fmt.today"), (IComponent?)new ShortDay(g.Day!.Value)),
             GroupKind.Tomorrow => (new T("fmt.tomorrow"), new ShortDay(g.Day!.Value)),
-            GroupKind.Day => ((IComponent)new ShortDay(g.Day!.Value), null),
+            GroupKind.Day => weekday ? ((IComponent)new T(Weekday(g.Day!.Value)), new ShortDay(g.Day!.Value)) : (new ShortDay(g.Day!.Value), null),
             GroupKind.Week => (new T("today.week"), null),
             GroupKind.NextWeek => (new T("board.nextweek"), null),
             GroupKind.Later => (new T("board.later"), null),
@@ -161,9 +163,12 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
         if (day == view.Today) return PlainText.Of(texts, "fmt.today");
         if (day == view.Today.AddDays(1)) return PlainText.Of(texts, "fmt.tomorrow");
         if (day == view.Today.AddDays(-1)) return PlainText.Of(texts, "fmt.yesterday");
+        if (day.DayNumber - view.Today.DayNumber is > 1 and < 7) return PlainText.Of(texts, Weekday(day));
         Span<char> b = stackalloc char[Format.BufferSize];
         return new string(b[..Format.ShortDate(b, day, view.Today, texts.Format)]);
     }
+
+    private static string Weekday(DateOnly day) => "fmt.weekday_long." + (((int)day.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture);
 
     private static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 }
