@@ -1,7 +1,9 @@
 // Made from the base (templates/app/tests/AppKit.cs): the app as a real server in memory on a test database, and a signed-in person.
 using System.Net;
 using Base.Accounts;
+using Base.Core;
 using Base.Service;
+using Base.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -101,6 +103,16 @@ internal sealed class AppKit : IAsyncDisposable
         await using var cmd = _data.CreateCommand(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, file)));
         cmd.Parameters.Add(new NpgsqlParameter { Value = person });
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>A service run as a person, the way a page would call it.</summary>
+    public async Task<Result<TOut>> RunAsync<TIn, TOut>(string token, Service<TIn, TOut> service, TIn input)
+    {
+        await using var scope = App.Services.CreateAsyncScope();
+        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        rs.Enter();
+        await rs.ResolveCallerAsync(token, default);
+        return await rs.Run(service, input, default);
     }
 
     /// <summary>One statement on the test schema (todo's own tests: rows to start from, and what a test reads back).</summary>

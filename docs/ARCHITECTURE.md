@@ -143,6 +143,16 @@ create table item_label (item_id references item on delete cascade, label_id ref
 create table delivered (app_id uuid, ref text (1..100), item_id -> item on delete cascade, created_at, primary key (app_id, ref));   -- what an app sent through POST /api/v1/items: a second send of the same ref is the same item
 ```
 
+### Aufräumen (`020_tidy.sql`, adds only)
+
+```sql
+create table tidy_run  (id pk (made by the page), user_id -> users on delete cascade, started_at, last_at);
+create table tidy_step (run_id -> tidy_run on delete cascade, act int, item_id -> item on delete cascade, what ('today'|'monday'|'noday'|'done'),
+                        due_on, starts_on, not_before, due_time, completion_id, after_version, undone_at, primary key (run_id, act, item_id));
+```
+
+A step keeps what the item was before the act and the version the act left it at; no title or note is copied.
+
 ### Milestone 4, calendar (`007_calendar.sql`, adds only)
 
 ```sql
@@ -217,6 +227,17 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | `CaptureLines(text)` | write | one item per line (one per line, empty lines skipped, at most 20 of 400 characters) in ONE transaction through `CaptureMake.InsertAsync`, the insert `CaptureItem` uses; a line that cannot be made saves none (the error names it as `line_N`) |
 
 `ReadToday` gains a fifth statement (the next open step of each visible open project, with the project's title and day, or today when the project has none); `ReadItem` gains a seventh (its lines or steps, at most 200). `SaveItem` takes `holds` (a project needs no rhythm; an item that still has lines cannot stop holding). Pages: the lines or steps card on an item (`Pages/LinePages.cs`, one post address `/items/{id}/lines` with `do`), the capture field on Today and All (`/capture`): one line saves at once; several lines (the sheet's field is a textarea) answer with the preview as a page step (`Pages/CapturePage.cs`, the base's `DialogCard`: the field, "Das wird angelegt" with a row and a cross per line, "N hinzufügen"), also without script; the cross posts `drop=<n>`, the button `do=add`.
+
+**The window (`Pages/TidyPage.cs`, `Components/TidyRow.cs`, `Pages/Tidy.js`):** `TidyRow` is the first row of the column of what is late on the lists (with `items.write`): the key to the window from five overdue tasks on, or, after a run of today, what it tidied, the Google count (a `LiveRegion` on `/tidy/state` and the stream `/api/live/tidy`, which the sync tells after it sent something), "Rückgängig" (`/tidy/undo`, swaps the board) and the small key. `/tidy?from=&way=age|one&run=&act=` is a sheet over the list, without script a page; the way last used is the person's setting `tidy_way`; "one by one" keeps what was passed over in hidden fields, the server keeps nothing for it. The script only writes the line over the key and presses the keys 1 to 4.
+
+**Aufräumen (`Service/Tidy*.cs`):**
+
+| Service | Op | What |
+|---|---|---|
+| `ReadTidy(one?)` | read, `items.read`, `[NoTool]` | one batch: the reader's overdue open top-level items, as in the column "Überfällig" of `ReadBoard` (not paused, no project and no step), oldest first, at most 500 (`Capped`), each with its block (`Logic/TidyBlocks`: week 1 to 7 days late, month to 31, quarter to 92, older; every repeating one in repeat); the note only for the item asked with `one` |
+| `ApplyTidy(run, act, items)` | write, `items.write`, `[Tool]` | one transaction, up to 500 of (item, today / monday / noday / done). `done` is a completion (`Items.TickAsync`), today and monday `ItemDay.MoveAsync`, noday clears day and time. What is gone, not seen, not open, not overdue, or repeating with noday is left alone and counted. The same run and act again changes nothing and answers from the steps. A new run removes the person's runs whose last act was before yesterday. Items for Google make the person's next sync run due at once |
+| `UndoTidy(run, act?)` | write, `items.write`, `[Tool]` | the run's own person only; one act or the whole run, newest first, as long as the run exists. An item gets its day, start, "not before" and time back and a completion is taken back, only while its version is the one the act left (after an undone later act: the one that undo made); the rest is left and counted |
+| `ReadTidyState` | read, `items.read`, `[NoTool]` | the person's newest run whose last act was today (their zone) with something not taken back: how many items it holds changed, how many of those go to Google, how many still wait in the outbox, how many are refused |
 
 **Milestone 2 (`Service/Family.cs`, all `items.read` or `items.write`):**
 

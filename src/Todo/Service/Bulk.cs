@@ -26,12 +26,15 @@ public sealed record BulkInput(Guid[] Ids, Guid? Target = null, DateOnly? Day = 
 /// <param name="At">A bulk delete: the moment the items went into the bin, so its Undo can name them all.</param>
 public sealed record BulkResult(int Changed, int Skipped, DateTimeOffset? At = null);
 
-/// <summary>The one meaning of "move to a day" (review AI-7): of the given items the person sees, the open top-level ones move to the day. A task gets its due day (and its "not before" is pulled back to it), a chore its start day; the version goes up. The bulk move and the weekly card's "today" and "later" both call it, so a rule about the day is made once.</summary>
+/// <summary>The one meaning of "move to a day" (review AI-7): of the given items the person sees, the open top-level ones move to the day. A task gets its due day (and its "not before" is pulled back to it), a chore its start day; the version goes up. A chore on weekdays is only ever due on one of its days, so it starts on the first of them from the chosen day on (which also anchors the week of "every n weeks" there: moved on a Friday, a fortnightly Thursday is due the next Thursday, not the one after). The bulk move and the weekly card's "today" and "later" both call it, so a rule about the day is made once.</summary>
 public static class ItemDay
 {
     /// <returns>How many items moved; one the person does not see, or that is not open, is left alone.</returns>
     public static async ValueTask<int> MoveAsync(SqlTx tx, Guid userId, Guid[] ids, DateOnly day, CancellationToken ct) => await tx.ExecAsync($"""
-        update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end, starts_on = case when i.rule_kind is not null then $3 else i.starts_on end,
+        update item i set due_on = case when i.rule_kind is null then $3 else i.due_on end,
+               starts_on = case when i.rule_kind is null then i.starts_on
+                                when i.rule_kind = 'weekdays' and i.rule_days & 127 <> 0 then $3 + (select min(k) from generate_series(0, 6) k where i.rule_days::int & (1 << (extract(isodow from $3 + k)::int - 1)) <> 0)
+                                else $3 end,
                not_before = case when i.rule_kind is null and i.not_before > $3 then $3 else i.not_before end, version = i.version + 1, updated_at = now()
         where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.id = any($2)
         """, ct, userId, ids, day);

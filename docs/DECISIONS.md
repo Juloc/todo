@@ -255,3 +255,11 @@ Small decisions, one sentence each with its reason (C-11).
 
 - **The app is called To-Do** where a person reads it; identifiers keep their names.
 - **The task window is the draft's** (keys above, title and note as fields, each fact one press on the window's own address); the dialogs `/items/bulk/*` stay for the item page.
+
+## Aufräumen (2026-12-24)
+
+- **A tidy act keeps the day fields, the completion and the version, nothing else.** An item is taken back only while its version is the one the act left, so a change by somebody else is never overwritten.
+- **A chore on weekdays moved to a day starts on the first of its days from that day** (`ItemDay.MoveAsync`, so for every move). It cannot be due on a day it does not come on, and the week of "every n weeks" is anchored where it is moved to. Rejected: adding the day to the chore's weekdays (it would change the rhythm for good), and a one-off due day (needs a new column and every reader of the due day).
+- **"Überfällig" has no projects** (their next step stands for them in the column), so a project is not tidied.
+- **The window uses base's parts only, no app CSS (2026-12-24).** What the draft has and base does not stays as base draws it until base has it: one by one the task's block has no fixed height (on a phone the keys stay in place anyway, the sheet grows upward), the four keys are one key high, the number of a block wraps under its choice on a phone, an opened block repeats its name over its rows, and on a computer the one key in the foot is not wide.
+- **The act number travels in the address**, so a post sent twice is the same act; a new window is a new run.

@@ -14,7 +14,8 @@ namespace Todo.Components;
 /// <param name="groups">The columns (<see cref="BoardGroups"/>).</param>
 /// <param name="by">What the columns are made by.</param>
 /// <param name="here">The list's own address: a tick and every act of the window lead back to it.</param>
-internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, string here, Guid me, bool canWrite) : IComponent
+/// <param name="tidy">The row of "Aufräumen" (<see cref="TidyRow"/>), or null: the first row of the column of what is late, else of the first column that holds something late.</param>
+internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, string here, Guid me, bool canWrite, IComponent? tidy = null) : IComponent
 {
     private const int MaxLabels = 3;
 
@@ -26,10 +27,14 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
     {
         var open = new List<ColumnGroup>();
         ColumnGroup? foot = null;
+        var first = tidy is null ? null : Array.Find(groups, g => g.Kind == GroupKind.Late)
+            ?? Array.Find(groups, g => g.Kind != GroupKind.Done && Array.Exists(g.Rows, r => r.LateDays > 0)) ?? Array.Find(groups, g => g.Kind != GroupKind.Done);
         foreach (var g in groups)
         {
-            var rows = new IComponent[g.Rows.Length];
-            for (var k = 0; k < rows.Length; k++) rows[k] = new Row(this, g, g.Rows[k]);
+            var lead = ReferenceEquals(g, first) ? 1 : 0;
+            var rows = new IComponent[g.Rows.Length + lead];
+            if (lead == 1) rows[0] = tidy!;
+            for (var k = 0; k < g.Rows.Length; k++) rows[k + lead] = new Row(this, g, g.Rows[k]);
             var column = Column(ref h, g, rows);
             if (g.Kind == GroupKind.Done) foot = column; else open.Add(column);
         }

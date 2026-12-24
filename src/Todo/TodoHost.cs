@@ -67,6 +67,8 @@ public static class TodoHost
         Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         // the guided setup (base decisions 796, 797): the administrator sets Google up with the guide page, each person connects (Integrations/Google/GoogleSetup.cs)
         Setup = GoogleSetup.Steps,
+        // the way "Aufräumen" was last used (Pages/TidyPage.cs)
+        Settings = [SettingRule.OneOf(Pages.TidyPage.WayKey, SettingScope.Person, Pages.TidyPage.Ways)],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
@@ -96,6 +98,7 @@ public static class TodoHost
         app.Use(async (context, next) => { await next(); if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)) badges.Touch(); });      // a write makes the menu's counts older than it (TodoBadges.Ensure)
         app.UseBase();
         app.MapBase();
+        app.MapLiveStream(Services.Tidy.Stream, "items.read", caller => Services.Tidy.Topic(caller.UserId));      // the list row of "Aufräumen": how far Google is
         return app;
     }
 
