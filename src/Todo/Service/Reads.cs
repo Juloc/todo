@@ -381,6 +381,6 @@ public sealed class ListAreas : Service<None, AreaRow[]>
     protected override async ValueTask<Result<AreaRow[]>> Run(Call<None> c) =>
         (await c.Sql.QueryAsync($"""
             select a.id, a.name, a.icon, a.owner_id is null, (select count(*)::int from item i where i.area_id = a.id and {Visible.Item})
-            from area a where {Visible.Area} order by a.owner_id is not null, lower(a.name), a.id
+            from area a where {Visible.Area} order by a.sort, lower(a.name), a.id
             """, r => new AreaRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4)), c.Ct, c.UserId)).ToArray();
 }

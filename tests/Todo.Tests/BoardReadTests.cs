@@ -54,6 +54,24 @@ public class BoardReadTests
     }
 
     [Fact]
+    public async Task Areas_come_in_their_own_order_then_by_name()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        foreach (var (name, owner, sort) in new (string, Guid?, int)[] { ("b own", anna, 0), ("c", null, 0), ("a late", null, 2), ("z early", anna, 1) })
+            await kit.SqlAsync("insert into area (id, owner_id, name, sort) values ($1, $2, $3, $4)", Guid.CreateVersion7(), owner, name, sort);
+        string[] wanted = ["b own", "c", "z early", "a late"];
+        Assert.Equal(wanted, (await ReadAsync(kit, token, new BoardQuery("all"))).Areas.Select(a => a.Name));
+
+        await using var scope = kit.App.Services.CreateAsyncScope();
+        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        rs.Enter();
+        await rs.ResolveCallerAsync(token, default);
+        var listed = await rs.Run(scope.ServiceProvider.GetRequiredService<ListAreas>(), new None(), default);
+        Assert.Equal(wanted, listed.Value.Select(a => a.Name));
+    }
+
+    [Fact]
     public async Task Another_persons_private_item_never_comes()
     {
         await using var kit = await AppKit.StartAsync(background: false);

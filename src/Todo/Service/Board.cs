@@ -104,7 +104,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), c.UserId);
         var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
             r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today, today.AddDays(366));
-        var areas = batch.Add($"select a.id, a.name, a.icon, a.owner_id is null from area a where {Visible.Area} order by a.owner_id is not null, lower(a.name), a.id",
+        var areas = batch.Add($"select a.id, a.name, a.icon, a.owner_id is null from area a where {Visible.Area} order by a.sort, lower(a.name), a.id",
             r => new BoardArea(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3)), c.UserId);
         var people = batch.Add($"select u.id, u.name from users u where {Family.Person} order by lower(u.name), u.id", r => new PersonRow(r.GetGuid(0), r.GetString(1)));
         var labels = batch.Add($"select l.id, l.name from label l where {Visible.Label} order by l.owner_id is not null, lower(l.name), l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), c.UserId);
