@@ -89,7 +89,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
                 new HiddenField("do", "add"), new HiddenField("next", _here)) { Id = LineFormId, Layout = "" };      // Enter adds, or the button of the page's bar; pressed with nothing typed it puts the cursor in the field
             // the ticks of both swap the parts of Swaps.Item (the add form stays outside, so what is typed stays); a table stands without a card of its own, a list of lines in one
             var body = new SwapPart("item-lines", holds == "project" ? new El(Tag.Div, new StepsTable(_v, _canWrite, _here)).Class("steps-table") : new Lines(_v, _canWrite, _here));
-            IComponent[] both = _canWrite ? [body, holds == "project" ? new Card(null, add) : add] : [body];
+            IComponent[] both = _canWrite ? [body, holds == "project" ? new Card(null, add) : add, GBits.Words((ref Html h) => h.Use("p/LineForm.js"))] : [body];
             sections.Add(holds == "project" ? ItemSection.Plain(new T("lines.steps"), new El(Tag.Div, both).Class("stack"))
                 : new ItemSection("lines.checklist", new El(Tag.Div, both).Class("stack")));
         }

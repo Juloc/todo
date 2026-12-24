@@ -119,6 +119,7 @@ public class PostAndSwapTests
         foreach (var part in new[] { "item-progress", "item-bar", "item-lines" }) Assert.Contains($"data-swap=\"{part}\"", lines);
         Assert.True(InsidePart(lines, "Milk"), "the lines stand inside a swapped part");
         Assert.False(InsidePart(lines, "id=\"line-form\""), "the add form stays outside the swapped parts");
+        Assert.Contains("LineForm.js", lines);          // an empty "New step" closes the menu it stands in
         var steps = await (await kit.Client.SendAsync(kit.Get($"/items/{project}", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("data-parts=\"item-state item-due item-progress item-bar item-lines item-months item-people item-history\"", steps);
         foreach (var part in new[] { "item-progress", "item-bar", "item-lines", "item-history" }) Assert.Contains($"data-swap=\"{part}\"", steps);
