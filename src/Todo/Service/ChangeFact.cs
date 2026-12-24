@@ -72,7 +72,9 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
         }
         // a task's "not before" never stays after its day (the form's rule)
         if (input.Comes == "once" && input.DueOn is { } due && input.NotBefore > due) input = input with { NotBefore = due };
-        if (input.Check() is { } wrong) return wrong;
+        // only the field that changes is checked for its length: an imported title or note longer than the form allows stays as it is and does not block the other facts
+        var check = input with { Title = c.In.Field == "title" ? input.Title : "-", Note = c.In.Field == "note" ? input.Note : "" };
+        if (check.Check() is { } wrong) return wrong;
         return await Items.SaveAsync(c, input, zones, time);
     }
 

@@ -60,6 +60,20 @@ public class ChangeFactTests
     }
 
     [Fact]
+    public async Task A_longer_imported_note_does_not_block_the_other_facts()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        var id = await ItemAsync(kit, anna, new string('t', 200));
+        await kit.SqlAsync("update item set note = $2 where id = $1", id, new string('n', 5000));
+        Assert.True((await ChangeAsync(kit, token, id, "day", Day(1))).Ok);
+        Assert.True((await ChangeAsync(kit, token, id, "title", "Short")).Ok);
+        Assert.Equal(5000, await kit.SqlAsync("select length(note) from item where id = $1", id));
+        Assert.Equal(ErrorKind.Invalid, (await ChangeAsync(kit, token, id, "note", new string('n', 2001))).Error!.Kind);
+        Assert.True((await ChangeAsync(kit, token, id, "note", "short")).Ok);
+    }
+
+    [Fact]
     public async Task A_repeat_starts_on_the_due_day_and_once_keeps_the_next_due_day()
     {
         await using var kit = await AppKit.StartAsync(background: false);
