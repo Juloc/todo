@@ -20,7 +20,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
     private string _here = "/";
     private string _back = "/items";      // the list the row was opened from (?from=, a local path, Back.Path)
     private bool _fromGiven;              // ?from= was a local path that Back.Path accepted: the page then names that place (decision 570)
-    private bool _ai;
+    private bool _ai, _aiOff;      // the AI can be used; it is set up but not switched on for this person
 
     public override async ValueTask Load(PageContext c)
     {
@@ -33,7 +33,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         _back = Back.Path(c.Query("from"), "/items");
         _fromGiven = Base.Service.RequestChecks.LocalOrNull(c.Query("from")) is not null;
         // milestone 5: the AI's helps on this page show only when the AI can be used (a failure to ask is no failure of the page)
-        if (_canWrite && _v.Item.State == "open" && await c.Run(aiChoice, new Base.Service.None()) is { Ok: true } ai) _ai = ai.Value.Available;
+        if (_canWrite && _v.Item.State == "open" && await c.Run(aiChoice, new Base.Service.None()) is { Ok: true } ai) (_ai, _aiOff) = (ai.Value.Available, ai.Value.Configured && !ai.Value.Available);
     }
 
     public override void Define(PageBody page)
@@ -61,11 +61,13 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             // milestone 5: the AI's helps on this item; the press asks at once, the page that opens shows the proposal
             void Ask(string path, string label, string id)
             {
+                // not switched on yet: the page says what is sent and has the key that switches it on
+                if (_aiOff) { actions.Add(new LinkButton(_here + path, label, ButtonKind.Quiet) { IconName = Ic.Spark, InMenu = true }); return; }
                 forms.Add(new Form(_here + path, new HiddenField("step", "ask")) { Id = id, Layout = "" });
                 actions.Add(new Button(label, ButtonKind.Quiet) { FormId = id, IconName = Ic.Spark, InMenu = true });
             }
-            if (_ai && item.Rule is null && item.Holds != "checklist") Ask("/steps-ai", "tai.steps.link", "item-steps-ai");
-            if (_ai && (item.AreaName is null || item.Minutes is null)) Ask("/fill-ai", "tai.fill.link", "item-fill-ai");
+            if ((_ai || _aiOff) && item.Rule is null && item.Holds != "checklist") Ask("/steps-ai", "tai.steps.link", "item-steps-ai");
+            if ((_ai || _aiOff) && (item.AreaName is null || item.Minutes is null)) Ask("/fill-ai", "tai.fill.link", "item-fill-ai");
             // delete at once, into the bin; the toast has Undo (decision 484). A step of a project is changed only through the line services: its Delete is the project's line delete (to the bin too, choice (1) of 13 Dec)
             Form? remove = null;
             if (_v.Parent is { } parent)

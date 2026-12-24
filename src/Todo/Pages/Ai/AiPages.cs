@@ -4,6 +4,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Pages;
+using Base.Web.Settings;
 using Todo.Components;
 using Todo.Logic;
 using Todo.Pages;
@@ -17,8 +18,24 @@ namespace Todo.Ai;
 /// </summary>
 internal static class AiBits
 {
-    /// <summary>The note a page shows when the AI cannot be used (no hub, or the person has not switched it on).</summary>
+    /// <summary>The note a page shows when no hub is set up.</summary>
     public static IComponent Off() => new Card(null, new Notice("info", new T("tai.off")), new El(Tag.P, new LinkButton("/settings/ai", "tai.off_link", ButtonKind.Tonal) { IconName = Ic.Spark }));
+
+    /// <summary>
+    /// What stands where an AI help would, while the AI is set up but not switched on for the person: what this help sends (<paramref name="sends"/>), what else the switch covers, and the key that switches it on (posts
+    /// <paramref name="name"/> = <c>on</c> to <paramref name="action"/>, which goes on at once).
+    /// </summary>
+    public static IComponent TurnOn(string action, string sends, string name = "step") =>
+        new Form(action, new El(Tag.P, new T(sends)), new El(Tag.P, new T("tai.on.all")).Class("muted"),
+            new Button("tai.on", ButtonKind.Primary) { Name = name, Value = "on", IconName = Ic.Spark, Wide = true },
+            new QuietLink("/settings/ai-todo", "tai.off_link") { IconName = Ic.Settings }) { Layout = "stack" };
+
+    /// <summary>The person's own switch of the base (<c>/settings/ai</c>), set by their press; nothing else of their settings changes.</summary>
+    public static async ValueTask<Error?> SwitchOnAsync(PageContext c, SaveSettings save)
+    {
+        var saved = await c.Run(save, new SaveSettingsInput([SettingChange.Flag(HubAi.EnabledKey, true)]));
+        return saved.Ok ? null : saved.Error!;
+    }
 
     public static Choice[] AreaChoices(AiArea[] areas)
     {
@@ -36,19 +53,19 @@ internal static class AiBits
 
 /// <summary>One sentence, a proposal, and the person's yes: "Bad putzen jeden Samstag, 30 Minuten" becomes an item they can still change before it is saved.</summary>
 [Page("/ai/new", "items.write", MaxBody = 8192)]
-public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveItem save, ListAreas listAreas) : Page
+public sealed class AiItemPage(ReadAiChoice choice, SaveSettings settings, ProposeItem propose, SaveItem save, ListAreas listAreas) : Page
 {
     private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays"), new("once", "form.comes.once")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
-    private bool _available = true, _posted;
+    private bool _available = true, _configured, _posted;
     private ItemSuggestion? _s;
 
     public override async ValueTask Load(PageContext c)
     {
         var r = await c.Run(choice, new None());
-        _available = r.Ok && r.Value.Available;
+        (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -64,6 +81,11 @@ public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveIte
             _s = new ItemSuggestion(new ItemProposal("", null, null, "once", 1, "day", 0, null), areas.Ok ? [.. areas.Value.Select(a => new AiArea(a.Id, a.Name, a.Icon, a.Household))] : []);
             return PageResult.Again(made.Error!);
         }
+        if (form.Get("step") == "on")
+        {
+            if (await AiBits.SwitchOnAsync(c, settings) is { } error) return PageResult.From(error);
+            return PageResult.Render();                       // the sentence comes next
+        }
         var result = await c.Run(propose, new SentenceInput(form.Get("text")));
         if (!result.Ok) return AiBits.Failed(result.Error!);
         _s = result.Value;
@@ -73,7 +95,7 @@ public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveIte
     public override void Define(PageBody page)
     {
         page.Title("tai.title").Sub("tai.sub").Back("/").Layout("narrow stack");
-        if (!_available && !_posted) { page.Add(AiBits.Off()); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn("/ai/new", "tai.on.item")) : AiBits.Off()); return; }
         if (_s is null)
         {
             page.Add(new Card("tai.card", new Form("/ai/new",
@@ -110,9 +132,9 @@ public sealed class AiItemPage(ReadAiChoice choice, ProposeItem propose, SaveIte
 /// as the steps of the item (a task becomes a project). Nothing else is saved.
 /// </summary>
 [Page("/items/{id:guid}/steps-ai", "items.write", MaxBody = 16384)]
-public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps propose, TakeOverSteps take) : Page
+public sealed class AiStepsPage(ReadAiChoice choice, SaveSettings settings, ReadItem read, ProposeSteps propose, TakeOverSteps take) : Page
 {
-    private bool _available = true, _posted;
+    private bool _available = true, _configured, _posted;
     private string _title = "";
     private Guid _item;
     private StepProposal[]? _steps;
@@ -122,7 +144,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
     {
         _item = c.RouteGuid("id") ?? Guid.Empty;
         var r = await c.Run(choice, new None());
-        _available = r.Ok && r.Value.Available;
+        (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
         var item = await c.Run(read, _item);
         if (!item.Ok) { c.Fail(item.Error!); return; }
         _title = item.Value.Item.Title;
@@ -149,6 +171,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
             _steps = [.. _rowNumbers.Select(_ => new StepProposal("", null))];
             return PageResult.Again(OnRows(made.Error!, keptRows));
         }
+        if (form.Get("step") == "on" && await AiBits.SwitchOnAsync(c, settings) is { } error) return PageResult.From(error);
         var result = await c.Run(propose, _item);
         if (!result.Ok) return AiBits.Failed(result.Error!);
         (_title, _steps) = (result.Value.Title, result.Value.Steps);
@@ -174,7 +197,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
         var back = "/items/" + _item.ToString("D");
         page.Title("tai.steps.title").Sub("tai.steps.sub").Back(back).Layout("narrow stack");
         page.Add(new El(Tag.P, new Say("tai.steps.for", ("title", _title))).Class("muted"));
-        if (!_available && !_posted) { page.Add(AiBits.Off()); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/steps-ai", "tai.on.steps")) : AiBits.Off()); return; }
         if (_steps is null)
         {
             page.Add(new Card(null, new Form(back + "/steps-ai", new HiddenField("step", "ask"), new Button("tai.steps.ask", ButtonKind.Primary) { IconName = Ic.Spark })));
@@ -202,9 +225,9 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadItem read, ProposeSteps
 /// here without it and asks only on the button. The automatic ask is made once per person and item (<see cref="NoteAutoFill"/>). "Take over" saves the two fields as they stand and only where the item still has none.
 /// </summary>
 [Page("/items/{id:guid}/fill-ai", "items.write", MaxBody = 4096)]
-public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
+public sealed class AiFillPage(ReadAiChoice choice, SaveSettings settings, NoteAutoFill noteAsked, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
 {
-    private bool _available = true, _posted;
+    private bool _available = true, _configured, _posted;
     private Guid _item;
     private FillSuggestion? _s;
     private Error? _error;
@@ -213,7 +236,7 @@ public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, Prop
     {
         _item = c.RouteGuid("id") ?? Guid.Empty;
         var r = await c.Run(choice, new None());
-        _available = r.Ok && r.Value.Available;
+        (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
         if (!_available || c.Query("auto") != "1") return;
         if (!r.Value.Suggest) return;                     // the person's switch "Propose area and size" is off: nothing is asked on load (the button still asks)
         var first = await c.Run(noteAsked, _item);                // remembered per person and item: a reload or a typed address never asks again
@@ -242,6 +265,7 @@ public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, Prop
                 areas.Ok ? [.. areas.Value.Where(a => a.Household || !household).Select(a => new AiArea(a.Id, a.Name, a.Icon, a.Household))] : []);
             return PageResult.Again(made.Error!);
         }
+        if (form.Get("step") == "on" && await AiBits.SwitchOnAsync(c, settings) is { } error) return PageResult.From(error);
         var result = await c.Run(propose, _item);
         if (!result.Ok) return AiBits.Failed(result.Error!);
         _s = result.Value;
@@ -252,7 +276,7 @@ public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, Prop
     {
         var back = "/items/" + _item.ToString("D");
         page.Title("tai.fill.title").Sub("tai.fill.sub").Back(back).Layout("narrow stack");
-        if (!_available && !_posted) { page.Add(AiBits.Off()); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/fill-ai", "tai.on.fill")) : AiBits.Off()); return; }
         if (_error is not null) page.Add(new Notice("warn", new T("err." + _error.Code)));
         if (_s is null)
         {
@@ -276,7 +300,7 @@ public sealed class AiFillPage(ReadAiChoice choice, NoteAutoFill noteAsked, Prop
 [Page("/settings/ai-todo", "items.read", MaxBody = 4096)]
 public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseAppOptions options) : Page
 {
-    private AiChoice _choice = new(false, true, true);
+    private AiChoice _choice = new(false, true, true, false);
 
     public override async ValueTask Load(PageContext c)
     {

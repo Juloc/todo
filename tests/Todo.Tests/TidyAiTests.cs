@@ -141,7 +141,7 @@ public class TidyAiTests
     [Fact]
     public async Task The_way_is_there_only_with_the_ai_and_asks_only_when_pressed()
     {
-        var ai = new FakeAi { Available = false };
+        var ai = new FakeAi { Available = false, Configured = false };
         await using var t = await StartAsync(ai);
         var pool = await t.TaskAsync(t.Anna.Id, 40, "Pool");
         var run = Guid.CreateVersion7();
@@ -160,6 +160,34 @@ public class TidyAiTests
         Assert.DoesNotContain("data-tidy-block", before);
         Assert.Empty(ai.Asked);
         Assert.True(await t.DayIsAsync(pool, "due_on", t.Today.AddDays(-40)));
+    }
+
+    [Fact]
+    public async Task Set_up_but_off_for_the_person_the_way_says_what_is_sent_and_one_key_switches_on_and_asks()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        ai.Switch = async user => (long)(await t.Kit.SqlAsync("select count(*) from user_settings where user_id = $1 and key = 'ai.enabled' and value = 'true'::jsonb", user))! == 1;
+        await t.TaskAsync(t.Anna.Id, 40, "Pool");
+        var run = Guid.CreateVersion7();
+        ai.Answers.Enqueue(Answer((1, "done", "war im Sommer")));
+        var before = await t.PrintAsync();
+
+        Assert.Contains("KI-Vorschlag", await PageAsync(t, Window("age", run, 1), t.Anna.Token));
+        var off = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
+        Assert.Contains("keine Notizen", off);
+        Assert.Contains("KI einschalten", off);
+        Assert.DoesNotContain("Vorschlag holen", off);
+        await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));       // without the switch nothing is sent
+        Assert.Empty(ai.Asked);
+
+        var on = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "on"));
+        Assert.Contains("data-tidy-block=\"ai-done\"", on);
+        Assert.DoesNotContain("KI einschalten", on);
+        Assert.Single(ai.Asked);
+        Assert.True(await ai.AvailableAsync(t.Anna.Id, default));
+        Assert.False(await ai.AvailableAsync(t.Ben.Id, default));
+        Assert.Equal(before, await t.PrintAsync());
     }
 
     [Fact]

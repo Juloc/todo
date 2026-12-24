@@ -25,13 +25,13 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
     private bool _canWrite;
     private Guid _me;
     private IComponent? _added;            // ?added=<id>: the item the sheet just made, said in the toast
-    private AiToday _ai = new(false, null);
+    private AiToday _ai = new(false, null, false);
     private string _dayTitle = "";
     private TidyState _tidy = new(null, 0, 0, 0, 0);      // the newest run of "Aufräumen" of today
     private int _late;                                      // overdue tasks in the list, as "Aufräumen" counts them
 
     /// <summary>The week card and the AI's entry point, which only Heute has.</summary>
-    protected virtual ValueTask<AiToday> Ai(PageContext c) => ValueTask.FromResult(new AiToday(false, null));
+    protected virtual ValueTask<AiToday> Ai(PageContext c) => ValueTask.FromResult(new AiToday(false, null, false));
 
     private bool Filtered => _query.Length > 0 || _persons.Length > 0 || _areas.Length > 0 || _labels.Length > 0;
     private bool Shown => view == "today" && _board.Day != _board.Today;
@@ -100,7 +100,7 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
         if (!_canWrite) return;
         page.Add(new QuickAdd(here, new CaptureWords([.. _board.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. _board.People.Select(p => new CapturePerson(p.Id, p.Name))], _board.Labels)));      // outside the swapped parts
         List<IComponent> actions = [QuickAdd.Opener()];
-        if (_ai.Available) actions.Add(new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark });
+        if (_ai.Configured) actions.Add(new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark });
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true });
     }
 

@@ -13,12 +13,17 @@ public interface IAiClient
     /// <summary>True when a hub is set up and the person switched the AI on.</summary>
     Task<bool> AvailableAsync(Guid user, CancellationToken ct);
 
+    /// <summary>True when a hub is set up, whether or not the person switched the AI on.</summary>
+    Task<bool> ConfiguredAsync(CancellationToken ct);
+
     Task<Result<string>> AskAsync(Guid user, string purpose, string system, string text, int maxTokens, CancellationToken ct);
 }
 
-internal sealed class HubAiClient(HubAi ai) : IAiClient
+internal sealed class HubAiClient(HubAi ai, HubKeyStore keys) : IAiClient
 {
     public Task<bool> AvailableAsync(Guid user, CancellationToken ct) => ai.AvailableAsync(user, ct);
+
+    public async Task<bool> ConfiguredAsync(CancellationToken ct) => (await keys.GetAiAsync(ct)).Complete;
 
     public Task<Result<string>> AskAsync(Guid user, string purpose, string system, string text, int maxTokens, CancellationToken ct) => ai.AskAsync(user, purpose, system, text, ct, maxTokens);
 }
