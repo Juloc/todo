@@ -31,6 +31,18 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Records and totals", "An opened task", "TaskSheet: the body of an opened task. Its steps are compact lines with a tick and a small x, its facts are keys in a set-in box (icon, name, value at the right; each leads to its change as a dialog). From 640 px of its own width the facts stand beside the steps, below one under the other.", typeof(TaskSheet), typeof(TaskFact), typeof(TaskStep))]
+    private static IComponent TaskSheetExample()
+    {
+        // show
+        static TaskStep Step(string title, bool done = false) => new(title, done, "/base/catalog", done ? "catalog.p7a.tick.undo" : "catalog.p7a.tick.named") { Drop = new PostButton("/base/catalog", "common.close") { Kind = ButtonKind.Quiet, IconName = Ic.X, IconOnly = true } };
+        return new TaskSheet([TaskSheet.Steps([Step("Collect the numbers", true), Step("Write a draft"), Step("Send it")])], [
+            new TaskFact(Ic.Calendar, "whenpick.day_label", new Text("Today, 24 Dec"), "/base/catalog"),
+            new TaskFact(Ic.Clock, "whenpick.time_label", new Text("09:00"), "/base/catalog"),
+        ]);
+        // end
+    }
+
     [Example("Parts with script", "Optional day and time", "WhenPick: Today, Tomorrow and Weekend (the next Saturday), then the day (the base's calendar) and the time (the browser's own clock field), each with a small x. Both are optional, a time alone means today. Without script the two native fields. For a script of the app: el.suggest({day, time}) shows what was read from a sentence without posting it, a choice by hand posts it and fires the event whenpick, el.reset() goes back.", typeof(WhenPick))]
     private static IComponent WhenPickExample()
     {

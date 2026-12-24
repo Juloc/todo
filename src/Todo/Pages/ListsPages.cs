@@ -77,7 +77,7 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
     {
         var here = Address(_by);
         if (Shown) page.TitleOf(_dayTitle); else page.Title(view switch { "inbox" => "inbox.title", "next" => "up.title", "all" => "items.title", _ => "today.title" });
-        page.Add(new Capsule("board.by",
+        page.HeadTabs(new Capsule("board.by",
             new NavLink(Address(GroupBy.Day), "board.by.day", _by == GroupBy.Day),
             new NavLink(Address(GroupBy.Area), "board.by.area", _by == GroupBy.Area),
             new NavLink(Address(GroupBy.Person), "board.by.person", _by == GroupBy.Person)));
@@ -92,7 +92,6 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
         page.Add(new QuickAdd(here, new CaptureWords([.. _board.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. _board.People.Select(p => new CapturePerson(p.Id, p.Name))], _board.Labels)));      // outside the swapped parts
         List<IComponent> actions = [QuickAdd.Opener()];
         if (_ai.Available) actions.Add(new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark });
-        actions.Add(QuickAdd.FullForm());
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true });
     }
 
@@ -109,7 +108,7 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
         };
         if (_board.Labels.Length > 0)
             filters.Add(FilterItem.Multi("label", "items.filter.label", [.. _board.Labels.Select(l => new Choice(l.Id.ToString("D"), "", Text: l.Name))], [.. _labels.Select(l => l.ToString("D"))]));
-        return new FilterBar("board.search", path, [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep };
+        return new FilterBar("board.search", path, [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true };
     }
 
     private IComponent Empty()

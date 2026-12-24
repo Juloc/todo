@@ -88,72 +88,54 @@ public sealed class WindowPage(ReadItem read, AddLine add, TickLine tick, Delete
             else if (item.Household || _v.Mine) gone = new Form("/items/" + id + "/delete", new HiddenField("version", item.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("next", _from)) { Id = DeleteId, Layout = "" };
             if (gone is not null) { body.Add(gone); start.Add(new Button("common.delete", ButtonKind.QuietDanger) { FormId = DeleteId, IconName = Ic.Trash }); }
         }
-        if (_v.Note.Length > 0) body.Add(new El(Tag.P, new Text(_v.Note)));
+        var main = new List<IComponent>();
+        if (_v.Note.Length > 0) main.Add(new El(Tag.P, new Text(_v.Note)));
         if (item.Holds is { } holds)
         {
-            body.Add(new El(Tag.H2, new T(holds == "project" ? "lines.steps" : "lines.checklist")).Class("section-title"));
-            body.Add(new LineList(_v, _canWrite, _here));
+            var project = holds == "project";
+            main.Add(new El(Tag.H2, new T(project ? "lines.steps" : "lines.checklist")).Class("section-title"));
+            main.Add(_v.Lines.Length == 0 ? new Muted(new T(project ? "lines.empty.project" : "lines.empty.checklist")) : TaskSheet.Steps([.. _v.Lines.Select(l => Step(l, project))]));
             if (_canWrite)
-                body.Add(new Form(_here,
-                    new FormControl("title", holds == "project" ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).LabelHidden(holds == "project" ? "lines.new_step" : "lines.new_line").Hints("off"),
+                main.Add(new Form(_here,
+                    new FormControl("title", project ? "lines.new_step" : "lines.new_line", Form, maxLength: 200).LabelHidden(project ? "lines.new_step" : "lines.new_line").Hints("off"),
                     new HiddenField("do", "add"), new Button("lines.add", ButtonKind.Tonal) { IconName = Ic.Plus }) { Id = "win-line", Layout = "line" });
         }
-        body.Add(FactsOf(next));
+        body.Add(new TaskSheet(main, Facts(next)));
         body.Add(new El(Tag.P, new LinkButton(full, "items.open_page", ButtonKind.Quiet) { IconName = Ic.Eye }));
         page.Title("win.title").Place(_from.Split('?', '#')[0]).AddDialog(new DialogCard("win.title", _from, [.. body], [.. start], [.. end], 'm') { TitleValues = [("title", item.Title)] });
         page.TitleOf(item.Title);
     }
 
-    /// <summary>The facts in the base's list of facts (name left, value right), each value a link to the change it already has (a dialog; without write right or on a closed item plain words).</summary>
-    private Facts FactsOf(string next)
+    /// <summary>The facts, each a key to the change it already has (a dialog; without write right or on a closed item nothing to press).</summary>
+    private TaskFact[] Facts(string next)
     {
         var i = _v.Item;
         var id = i.Id.ToString("D");
         var edit = "/items/" + id + "/edit";
-        IComponent Change(string href, IComponent value) => _canWrite && i.State == "open" ? new DialogLink(href, value) : value;
-        return new Facts(
-            ("items.col.due", Change("/items/bulk/move?id=" + id + next, GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }))),
-            ("items.col.time", Change(edit, GBits.Words((ref Html h) => { if (i.Time is { } t) Bits.Time(ref h, t); else h.Text("–"); }))),
-            ("item.f.repeat", Change(edit, GBits.Words((ref Html h) => Bits.Rule(ref h, i.Rule)))),
-            ("items.col.area", Change("/items/bulk/area?id=" + id + next, new Text(i.AreaName ?? "–"))),
-            ("items.col.whose", Change("/items/bulk/person?id=" + id + next, GBits.Words((ref Html h) => ItemCells.WhoText(ref h, _v)))),
-            ("item.f.labels", Change(edit, GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")))));
+        string? To(string href) => _canWrite && i.State == "open" ? href : null;
+        return
+        [
+            new(Ic.Calendar, "items.col.due", GBits.Words((ref Html h) => { if (_v.Due is { } d) h.ShortDate(d); else h.Text("–"); if (_v.LateDays > 0) { h.Text(" · "); h.Plural("row.late", _v.LateDays); } }), To("/items/bulk/move?id=" + id + next)),
+            new(Ic.Clock, "items.col.time", GBits.Words((ref Html h) => { if (i.Time is { } t) Bits.Time(ref h, t); else h.Text("–"); }), To(edit)),
+            new(Ic.Refresh, "item.f.repeat", GBits.Words((ref Html h) => Bits.Rule(ref h, i.Rule)), To(edit)),
+            new(Ic.Folder, "items.col.area", new Text(i.AreaName ?? "–"), To("/items/bulk/area?id=" + id + next)),
+            new(Ic.User, "items.col.whose", GBits.Words((ref Html h) => ItemCells.WhoText(ref h, _v)), To("/items/bulk/person?id=" + id + next)),
+            new(Ic.Bookmark, "item.f.labels", GBits.Words((ref Html h) => h.Text(_v.Labels is { Length: > 0 } ls ? string.Join(", ", ls.Select(x => x.Name)) : "–")), To(edit)),
+        ];
     }
 
-    /// <summary>A link that opens its page as a dialog (the script) and is a link without it.</summary>
-    private sealed class DialogLink(string href, IComponent words) : IComponent
+    /// <summary>A line of the checklist or a step of the project with its tick (a line's tick is its state, a step's a completion); every act posts to the window itself.</summary>
+    private TaskStep Step(LineRow line, bool project)
     {
-        public void Write(ref Html h)
+        var done = line.State == "done";
+        if (!_canWrite) return new TaskStep(line.Title, done);
+        var id = line.Id.ToString("D");
+        return new TaskStep(line.Title, done, _here, done ? "row.untick" : "row.tick")
         {
-            h.Use("c/DialogHost.js");
-            new El(Tag.A, words).Set(Attr.Href, href).Flag(Attr.DataDialog).Write(ref h);
-        }
-    }
-
-    /// <summary>The lines of a checklist or the steps of a project, each with its tick (a line's tick is its state, a step's a completion); every act posts to the window itself.</summary>
-    private sealed class LineList(ItemView v, bool canWrite, string here) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            var project = v.Item.Holds == "project";
-            if (v.Lines.Length == 0) { new Muted(new T(project ? "lines.empty.project" : "lines.empty.checklist")).Write(ref h); return; }
-            var rows = new ListRow[v.Lines.Length];
-            for (var k = 0; k < rows.Length; k++)
-            {
-                var line = v.Lines[k];
-                var done = line.State == "done";
-                var title = new Text(line.Title);
-                IComponent name = done ? new Muted(title) { Inline = true } : title;
-                if (!canWrite) { rows[k] = new ListRow(new Icon(done ? Ic.CheckCircle : Ic.Clock), name, null); continue; }
-                var id = line.Id.ToString("D");
-                (string Name, string Value)[] fields = project
-                    ? done ? [("do", "unstep"), ("line", id)] : [("do", "step"), ("line", id), ("cid", Guid.CreateVersion7().ToString("D"))]
-                    : [("do", done ? "untick" : "tick"), ("line", id)];
-                var tick = GBits.Words((ref Html w) => TickButton.Write(ref w, done ? "" : here, done, done ? "row.untick" : "row.tick", done ? here : null, [("title", line.Title)], fields));
-                var drop = new PostButton(here, "lines.remove") { IconName = Ic.Trash, IconOnly = true, Fields = [("do", "delete"), ("line", id)] };
-                rows[k] = new ListRow(tick, name, null, drop);
-            }
-            new RowList(rows).Write(ref h);
-        }
+            Fields = project
+                ? done ? [("do", "unstep"), ("line", id)] : [("do", "step"), ("line", id), ("cid", Guid.CreateVersion7().ToString("D"))]
+                : [("do", done ? "untick" : "tick"), ("line", id)],
+            Drop = new PostButton(_here, "lines.remove") { Kind = ButtonKind.Quiet, IconName = Ic.X, IconOnly = true, Fields = [("do", "delete"), ("line", id)] },
+        };
     }
 }

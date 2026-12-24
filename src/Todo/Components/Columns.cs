@@ -150,7 +150,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
             var step = PlainText.Of(texts, "kind.step_of", ("n", N(item.StepNo)), ("of", N(item.StepOf)));
             parts.Add(new(item.Under is { } project ? step + " · " + project : step));
         }
-        else if (item.Holds == "checklist" && item.LinesTotal > 0) parts.Add(new(PlainText.Of(texts, "kind.n_of", ("n", N(item.LinesDone)), ("of", N(item.LinesTotal)))));
+        else if (item.Holds == "checklist" && item.LinesTotal > 0) parts.Add(new(PlainText.Of(texts, "board.n_of", ("n", N(item.LinesDone)), ("of", N(item.LinesTotal)))));
         else if (item.Rule is not null) parts.Add(new(item.Rotates ? PlainText.Of(texts, "today.rotates") : Bits.RuleWords(texts, item.Rule)));
         foreach (var label in _labels[item.Id].Take(MaxLabels)) parts.Add(new(label.Name));
         if (_slots.TryGetValue(item.Id, out var slot)) parts.Add(new(PlainText.Of(texts, "row.planned") + " " + Slots.PlannedAt(texts.Format, zone, slot, view.Today)));

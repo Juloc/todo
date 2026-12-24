@@ -245,7 +245,8 @@ Small decisions, one sentence each with its reason (C-11).
 - **One component for the four lists**, `GroupColumns` of the base, the rows from one batch (`ReadBoard`, at most 300). The table, the week strip, the range line, the sort headers, the check boxes and the inline sentence row are gone; every service, tool, post address and dialog stays.
 - **One row per item, on its next due day.** A repeating item is not forecast over several days any more.
 - **A private item belongs to its owner** in the grouping and filter by person; "Haushalt" is only what is nobody's.
-- **What the base parts do not do yet** (not worked round in the app's CSS): the tray behind the filter bar, the tabs beside the title on a computer, columns that scroll on their own.
+- **Title, tabs and filters are the base's** (`HeadTabs`, `FilterBar.Strip`): on a phone the search and the filters are keys of the top bar. The columns do not scroll on their own, the page does. "With all fields" (a checklist, a project, a chore) stands in the quick-add sheet.
+- **The opened task is the base's `TaskSheet`**: its facts are keys, its steps compact lines; the acts stand in the foot of the window.
 - **The words of a line win over the column's "+"** (day, area, person); a day or time chosen beside the field wins over the words.
 
 - **The "+" of a column does not publish by accident:** one's own column makes a private item like any capture, the column "Haushalt" a household item given to nobody (household areas only). A day or time cleared by hand beside the field wins over the words (a cleared day takes the words' time with it; a repeating line keeps its first day).

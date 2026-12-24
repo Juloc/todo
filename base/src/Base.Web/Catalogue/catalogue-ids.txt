@@ -5,6 +5,7 @@ actions-that-fit-their-card--and-the-keys-at-a-row-s-end
 add-bar
 agenda--schedule-view
 ai-card
+an-opened-task
 app-grid-with-a-folder
 app-pictures
 app-shelf
