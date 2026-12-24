@@ -67,6 +67,8 @@ public static class TodoHost
         Outside = new OutsideOptions([GoogleProvider.Of(google)]),
         // the guided setup (base decisions 796, 797): the administrator sets Google up with the guide page, each person connects (Integrations/Google/GoogleSetup.cs)
         Setup = GoogleSetup.Steps,
+        // the way "Aufräumen" was last used (Pages/TidyPage.cs)
+        Settings = [SettingRule.OneOf(Pages.TidyPage.WayKey, SettingScope.Person, Pages.TidyPage.Ways)],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
