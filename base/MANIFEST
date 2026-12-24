@@ -1049,6 +1049,14 @@ dc6e9bf7ed072e92e9094f73aa98e7ea09f67056d5c61041dd504042ecedda0d  src/Base.Web/A
 15b03c0fd9300f5beece5d7ce3e83e7d4a9e6572b9077dc7e8e0963fd77acacc  src/Base.Web/AppIcons/school/icon.svg
 2fe35df7cb02be68d59a8ea42382504c3e533c126929e315bdbcd55e64d6b883  src/Base.Web/AppIcons/settings/icon.svg
 3d01f5066583b6628050bb9bd47800d9adde6660b45d833e55f90e734a2a9e00  src/Base.Web/AppIcons/store/icon.svg
+03d0a05d7e8eb1c6d03b29cb5af4e74c61e11b171ed480b423b8601b8b367f97  src/Base.Web/AppIcons/to-do/apple-touch-icon.png
+6dc9d4c5dd16eb47ff4e90364b1f278da64f74827fc2603f1a58fb720ce6ff56  src/Base.Web/AppIcons/to-do/favicon-32.png
+4da53f920e4b2fb732473967bf89d9a4db4335987957bacaf561165ca86b1c0c  src/Base.Web/AppIcons/to-do/favicon.ico
+095f0390b8f54a588b99a8e3ccba1929777193a2a72d9b9e11ee2fd52967d9f4  src/Base.Web/AppIcons/to-do/favicon.svg
+b675afa58f100f00ea8654c3a2f3697f8444d664fe2be4988afb5c31553ddd3f  src/Base.Web/AppIcons/to-do/icon-192.png
+36b078ebd36f0c7578c719f7502bc5d1de8b92aab1c308d5dbda20ec92de2a24  src/Base.Web/AppIcons/to-do/icon-512.png
+662e41c9a080c0c1fbf0f64680a4f1affb4d5bee459ff12145c37530123bf4a3  src/Base.Web/AppIcons/to-do/icon-maskable-512.png
+ea79d757c29c1d4826c8571a3abbae61d3c51a5268cffe17175991ad3b0c73ec  src/Base.Web/AppIcons/to-do/icon-maskable.svg
 85c5020cc10e8f08069126cfb9f0acd689aea208226435acf78431be3c8882a1  src/Base.Web/AppIcons/to-do/icon.svg
 5e36f255b9a198201453c10311e79fa17574f85d7fd6ef9e8b587bf21722e71a  src/Base.Web/AppInfo.cs
 666f178bdbd47fde3bbf120a8d0e2b2758643d1f08c0c55f17b434b9ba9d8195  src/Base.Web/AppPictures.cs
