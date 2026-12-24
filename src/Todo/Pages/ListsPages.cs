@@ -88,7 +88,7 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
         page.Add(Filters());
         // parts a tick swaps: the card (it goes when its last line is done with) and the columns
         // (the page carries the card's part only where a card can come: an empty part is a gap)
-        if (_canWrite && (_ai.Available || _ai.Card is not null)) page.Add(new SwapPart("week-card", new El(Tag.Div, _ai.Card is { } entries ? [new WeekCardPart(entries, here)] : [])));
+        if (_canWrite && (_ai.Available || _ai.Card is not null)) page.Add(new SwapPart("week-card", _ai.Card is { } entries ? new WeekCardPart(entries, here) : new Text("")));      // without a card no element: an empty one would be a gap
         if (_board.Capped) page.Add(new Notice("warn", new T("today.capped")));
         var tidy = _canWrite && !Shown && (_tidy.Run is not null || _late >= TidyRow.From) ? new TidyRow(_tidy, _late, here) : null;
         // the column of what is late stays for the row of a run, also when nothing is late any more
