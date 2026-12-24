@@ -25,7 +25,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
 {
     public static readonly string[] Views = ["inbox", "today", "next", "all"];
     public const int MaxRows = 300;
-    private const int MaxDone = 50, RotationCap = 10000, Read = ReadToday.Cap;
+    private const int MaxDone = 50, Read = ReadToday.Cap;
 
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
@@ -102,14 +102,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             where {Visible.Item} and k.done_on = $2 order by k.done_at desc limit {MaxDone}
             """, r => new Done(ItemSql.ReadCompletion(r) with { Holds = r.IsDBNull(9) ? null : r.GetString(9), Repeats = r.GetBoolean(10), IsStep = r.GetBoolean(11), AreaName = r.IsDBNull(12) ? null : r.GetString(12), AreaIcon = r.IsDBNull(13) ? null : r.GetString(13) },
                 Id(r, 14), r.GetBoolean(15), Id(r, 16), r.GetBoolean(17)), c.UserId, day, like);
-        var seats = batch.Add($"""
-            select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
-            from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
-            where {Visible.Item} and {Family.Person} and i.parent_id is null and i.state = 'open' and not i.paused
-            order by r.item_id, r.sort limit {RotationCap}
-            """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), c.UserId);
-        var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
-            r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today, today.AddDays(366));
+        var rotas = Rotas.Add(batch, c.UserId, today);
         var areas = batch.Add($"select a.id, a.name, a.icon, a.owner_id is null from area a where {Visible.Area} order by a.sort, lower(a.name), a.id",
             r => new BoardArea(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3)), c.UserId);
         var people = batch.Add($"select u.id, u.name from users u where {Family.Person} order by lower(u.name), u.id", r => new PersonRow(r.GetGuid(0), r.GetString(1)));
@@ -129,13 +122,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
         await batch.RunAsync(c.Ct);
 
         var capped = top.Items.Count > Read || steps.Items.Count > Read;
-        var bySeat = new Dictionary<Guid, List<Seat>>();
-        foreach (var (item, seat) in seats.Items)
-        {
-            if (!bySeat.TryGetValue(item, out var list)) bySeat[item] = list = [];
-            list.Add(seat);
-        }
-        var book = bySeat.Count == 0 ? RotationBook.Empty : new RotationBook(bySeat, away.Items);
+        var book = rotas();
         var itemLabels = rowLabels.Items.ToLookup(l => l.ItemId, l => l.LabelId);
         var doneLabel = doneLabels.Items.ToLookup(l => l.Item, l => l.Label);
         bool Passes(Guid? person, Guid? area, IEnumerable<Guid> has) =>
@@ -193,4 +180,33 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
     }
 
     private static Guid? Id(Npgsql.NpgsqlDataReader r, int at) => r.IsDBNull(at) ? null : r.GetGuid(at);
+}
+
+/// <summary>The rotations and the away days of the open top-level items a person sees, as two statements of a batch: who is next of a chore that takes turns (the lists and "Aufräumen").</summary>
+internal static class Rotas
+{
+    private const int Cap = 10000;
+
+    /// <summary>Adds the statements; the answer is read after the batch ran.</summary>
+    public static Func<RotationBook> Add(SqlBatch batch, Guid user, DateOnly today)
+    {
+        var seats = batch.Add($"""
+            select r.item_id, r.user_id, u.name, r.sort, (select count(*)::int from completion k where k.item_id = r.item_id and k.done_by = r.user_id)
+            from item_rotation r join item i on i.id = r.item_id join users u on u.id = r.user_id
+            where {Visible.Item} and {Family.Person} and i.parent_id is null and i.state = 'open' and not i.paused
+            order by r.item_id, r.sort limit {Cap}
+            """, r => (Item: r.GetGuid(0), Seat: new Seat(r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4))), user);
+        var away = batch.Add("select user_id, from_on, to_on from person_away where to_on >= $1 and from_on <= $2",
+            r => new AwaySpan(r.GetGuid(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<DateOnly>(2)), today, today.AddDays(366));
+        return () =>
+        {
+            var bySeat = new Dictionary<Guid, List<Seat>>();
+            foreach (var (item, seat) in seats.Items)
+            {
+                if (!bySeat.TryGetValue(item, out var list)) bySeat[item] = list = [];
+                list.Add(seat);
+            }
+            return bySeat.Count == 0 ? RotationBook.Empty : new RotationBook(bySeat, away.Items);
+        };
+    }
 }

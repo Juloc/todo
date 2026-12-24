@@ -228,6 +228,12 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 
 `ReadToday` gains a fifth statement (the next open step of each visible open project, with the project's title and day, or today when the project has none); `ReadItem` gains a seventh (its lines or steps, at most 200). `SaveItem` takes `holds` (a project needs no rhythm; an item that still has lines cannot stop holding). Pages: the lines or steps card on an item (`Pages/LinePages.cs`, one post address `/items/{id}/lines` with `do`), the capture field on Today and All (`/capture`): one line saves at once; several lines (the sheet's field is a textarea) answer with the preview as a page step (`Pages/CapturePage.cs`, the base's `DialogCard`: the field, "Das wird angelegt" with a row and a cross per line, "N hinzufügen"), also without script; the cross posts `drop=<n>`, the button `do=add`.
 
+**Aufräumen (`Service/Tidy*.cs`):**
+
+| Service | Op | What |
+|---|---|---|
+| `ReadTidy(one?)` | read, `items.read`, `[NoTool]` | one batch: the reader's overdue open top-level items, as in the column "Überfällig" of `ReadBoard` (not paused, no project and no step), oldest first, at most 500 (`Capped`), each with its block (`Logic/TidyBlocks`: week 1 to 7 days late, month to 31, quarter to 92, older; every repeating one in repeat); the note only for the item asked with `one` |
+
 **Milestone 2 (`Service/Family.cs`, all `items.read` or `items.write`):**
 
 | Service | Op | What |

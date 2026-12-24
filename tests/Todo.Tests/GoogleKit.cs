@@ -70,14 +70,7 @@ internal sealed class GoogleWorld : IAsyncDisposable
 
     // ---- services as a person, the way a page would call them ----
 
-    public async Task<Result<TOut>> RunAsync<TIn, TOut>(string token, Service<TIn, TOut> service, TIn input)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
-        rs.Enter();
-        await rs.ResolveCallerAsync(token, default);
-        return await rs.Run(service, input, default);
-    }
+    public Task<Result<TOut>> RunAsync<TIn, TOut>(string token, Service<TIn, TOut> service, TIn input) => Kit.RunAsync(token, service, input);
 
     public T Svc<T>() where T : class => Services.GetRequiredService<T>();
 
