@@ -33,7 +33,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
             var column = Column(ref h, g, rows);
             if (g.Kind == GroupKind.Done) foot = column; else open.Add(column);
         }
-        new GroupColumns("board.label", open) { Foot = foot }.Write(ref h);
+        new GroupColumns("board.label", open) { Foot = foot, Fill = true }.Write(ref h);
     }
 
     private ColumnGroup Column(ref Html h, BoardGroup g, IComponent[] rows)
@@ -96,7 +96,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
 
     private sealed class ShortDay(DateOnly day) : IComponent
     {
-        public void Write(ref Html h) => h.ShortDate(day);
+        public void Write(ref Html h) => h.ColumnDate(day);
     }
 
     private sealed class Row(Columns all, BoardGroup group, BoardRow row) : IComponent
@@ -172,7 +172,7 @@ internal sealed class Columns(BoardView view, BoardGroup[] groups, GroupBy by, s
         if (day == view.Today.AddDays(-1)) return PlainText.Of(texts, "fmt.yesterday");
         if (day.DayNumber - view.Today.DayNumber is > 1 and < 7) return PlainText.Of(texts, Weekday(day));
         Span<char> b = stackalloc char[Format.BufferSize];
-        return new string(b[..Format.ShortDate(b, day, view.Today, texts.Format)]);
+        return new string(b[..Format.Column(b, day, texts.Format)]);
     }
 
     private static string Weekday(DateOnly day) => "fmt.weekday_long." + (((int)day.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture);

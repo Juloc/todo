@@ -87,6 +87,21 @@ public class BoardReadTests
     }
 
     [Fact]
+    public async Task The_columns_fill_the_window_and_dates_have_no_year_and_no_full_stops()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        await ItemAsync(kit, "far", due: 40);
+        kit.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var response = await kit.Client.SendAsync(kit.Get("/items", token));
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("gcols-box fill", html);
+        var far = DateTime.UtcNow.Date.AddDays(40);
+        Assert.Contains(far.ToString("ddd, d MMM", System.Globalization.CultureInfo.InvariantCulture), html);
+        Assert.DoesNotContain(far.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture), html);
+    }
+
+    [Fact]
     public async Task Areas_come_in_their_own_order_then_by_name()
     {
         await using var kit = await AppKit.StartAsync(background: false);
