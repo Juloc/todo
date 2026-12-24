@@ -106,6 +106,7 @@ public class TidyApplyTests
         var viewer = await t.Kit.AddPersonAsync("vera", "viewer");
         var item = await t.TaskAsync(null, 2);
         Assert.False((await t.ApplyAsync(viewer, Guid.CreateVersion7(), 1, (item, "done"))).Ok);
+        Assert.False((await t.UndoAsync(viewer, Guid.CreateVersion7())).Ok);
         Assert.Equal(1, await t.ColumnAsync(item, "version"));
         Assert.Single((await t.ListAsync(viewer)).Items);
     }
@@ -135,11 +136,11 @@ public class TidyApplyTests
     {
         await using var t = await TidyKit.StartAsync();
         var item = await t.TaskAsync(t.Anna.Id, 2);
-        foreach (var tool in new[] { "apply_tidy" })
+        foreach (var tool in new[] { "apply_tidy", "undo_tidy" })
             await t.Kit.SqlAsync("insert into freed_tools (user_id, tool, mode, freed_at) values ($1, $2, 'free', now())", t.Anna.Id, tool);
         var token = await ToolTests.TokenAsync(t.Kit, t.Anna.Id);
         var tools = await ToolTests.AllAsync(t.Kit, token);
-        foreach (var tool in new[] { "apply_tidy" })
+        foreach (var tool in new[] { "apply_tidy", "undo_tidy" })
         {
             Assert.False(tools[tool].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
             Assert.False(tools[tool].GetProperty("annotations").GetProperty("destructiveHint").GetBoolean());
@@ -149,5 +150,8 @@ public class TidyApplyTests
         var (error, text) = await ToolReadTests.CallAsync(t.Kit, token, "apply_tidy", new { run, act = 1, items = new[] { new { item, what = "today" } } });
         Assert.False(error, text);
         Assert.Equal(2, await t.ColumnAsync(item, "version"));
+        (error, text) = await ToolReadTests.CallAsync(t.Kit, token, "undo_tidy", new { run });
+        Assert.False(error, text);
+        Assert.Equal(3, await t.ColumnAsync(item, "version"));
     }
 }
