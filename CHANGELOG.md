@@ -5,7 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## 0.7.5 (unreleased)
 
 - On a computer each column scrolls by itself, and dates read "Thu, 24 Dec".
-- A task's window is calmer: its keys stand above, title and note are changed where they stand, any task takes a step, and "All details" opens the full form.
+- A task's window is calmer: its keys stand above, title and note are changed where they stand, any task takes a step, and "All details" opens the full form. Day, time, repeat, area, person and label are chosen with one press.
 - Every task can have steps: the first one makes it a checklist.
 - A checklist is ticked off in the list like any task, and can be taken back.
 - Behind the scenes: title, note, day, time and repeat of a task can each be changed on their own (the window follows).
