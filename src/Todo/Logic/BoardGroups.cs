@@ -12,13 +12,13 @@ public enum GroupKind { Late, Today, Tomorrow, Day, Week, NextWeek, Later, NoDay
 public sealed record BoardGroup(string Key, GroupKind Kind, BoardRow[] Rows, DateOnly? Day = null, Guid? Id = null, string? Name = null, string? Icon = null, DateOnly? AddDay = null);
 
 /// <summary>
-/// The columns of a list (docs/ARCHITECTURE.md, section 7), pure: by day (late, today, tomorrow, then "this week" up to Sunday, "next week", "later", "no day"; Demnächst has each of its first seven days as a column),
+/// The columns of a list (docs/ARCHITECTURE.md, section 7), pure: by day (late, today, tomorrow, then "this week" up to Sunday, "next week", "later", "no day"; Demnächst has each of its first six days as a column),
 /// by area (the areas' own order, without one last) or by person (the reader first, the others by name, the household last). What was done comes last, always, as <see cref="GroupKind.Done"/>.
 /// </summary>
 public static class BoardGroups
 {
     /// <summary>In Demnächst the days after today that each have a column.</summary>
-    public const int NextDays = 7;
+    public const int NextDays = 6;
 
     public static BoardGroup[] Of(IReadOnlyList<BoardRow> rows, GroupBy by, string view, DateOnly today, DateOnly day, bool search, IReadOnlyList<BoardArea> areas, IReadOnlyList<PersonRow> people, Guid me)
     {

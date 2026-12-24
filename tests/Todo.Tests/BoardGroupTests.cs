@@ -8,13 +8,14 @@ public class BoardGroupTests
 {
     private static DateOnly D(string s) => DateOnly.Parse(s);
     private static readonly Guid Me = Guid.NewGuid();
+    private static int _made;
 
     private static BoardRow Row(string title, string? due, string? today = null, Guid? area = null, Guid? person = null, string? time = null, int priority = 2, bool done = false)
     {
         var item = new ItemRow(Guid.NewGuid(), title, person is null, null, null, null, null, due is null ? null : D(due), null, done ? "done" : "open", false, 1, null, null, Time: time is null ? null : TimeOnly.Parse(time), Priority: priority);
         var late = due is { } d && today is { } t && D(d) < D(t) ? D(t).DayNumber - D(d).DayNumber : 0;
         var completion = done ? new CompletionRow(Guid.NewGuid(), item.Id, title, D(due!), DateTimeOffset.UnixEpoch, null, null, null, "tap") : null;
-        return new BoardRow(item, due is null ? null : D(due), late, completion, area, person, null);
+        return new BoardRow(item, due is null ? null : D(due), late, completion, area, person, null, DateTimeOffset.UnixEpoch.AddSeconds(Interlocked.Increment(ref _made)));
     }
 
     private static BoardGroup[] Day(string today, string view, params BoardRow[] rows) => BoardGroups.Of(rows, GroupBy.Day, view, D(today), D(today), false, [], [], Me);
@@ -61,18 +62,18 @@ public class BoardGroupTests
     }
 
     [Fact]
-    public void Demnaechst_gives_each_of_the_first_seven_days_a_column()
+    public void Demnaechst_gives_each_of_the_first_six_days_a_column()
     {
-        var groups = Day("2026-12-09", "next", Row("t", "2026-12-10"), Row("fri", "2026-12-11"), Row("seventh", "2026-12-16"), Row("eighth", "2026-12-17"), Row("far", "2027-02-01"));
-        Assert.Equal("Tomorrow:t | Day:fri | Day:seventh | NextWeek:eighth | Later:far", Shape(groups));
+        var groups = Day("2026-12-09", "next", Row("t", "2026-12-10"), Row("fri", "2026-12-11"), Row("sixth", "2026-12-15"), Row("seventh", "2026-12-16"), Row("far", "2027-02-01"));
+        Assert.Equal("Tomorrow:t | Day:fri | Day:sixth | NextWeek:seventh | Later:far", Shape(groups));
     }
 
     [Fact]
-    public void In_a_column_day_then_time_first_then_priority_then_title()
+    public void In_a_column_day_then_time_first_then_priority_then_the_order_made()
     {
         var groups = Day("2026-12-09", "all",
-            Row("b", "2026-12-09"), Row("a", "2026-12-09"), Row("first", "2026-12-09", priority: 1), Row("nine", "2026-12-09", time: "09:00"), Row("eight", "2026-12-09", time: "08:00"));
-        Assert.Equal("Today:eight,nine,first,a,b", Shape(groups));
+            Row("b", "2026-12-09") with { Made = DateTimeOffset.UnixEpoch }, Row("a", "2026-12-09") with { Made = DateTimeOffset.UnixEpoch.AddDays(1) }, Row("first", "2026-12-09", priority: 1), Row("nine", "2026-12-09", time: "09:00"), Row("eight", "2026-12-09", time: "08:00"));
+        Assert.Equal("Today:eight,nine,first,b,a", Shape(groups));
     }
 
     [Fact]

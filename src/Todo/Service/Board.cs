@@ -30,7 +30,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
     /// <param name="LabelsOf">The item whose labels the label filter asks: itself, or the project of a step.</param>
-    private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, bool Inbox, Guid LabelsOf);
+    private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, bool Inbox, Guid LabelsOf, DateTimeOffset Made);
     private sealed record Done(CompletionRow Completion, Guid? AreaId, bool Household, Guid? Owner, bool Matches);
 
     protected override async ValueTask<Result<BoardView>> Run(Call<BoardQuery> c)
@@ -56,7 +56,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
         if (view == "today" && until == today) until = today.AddDays(1);
         var batch = c.Sql.Batch();
         var top = batch.Add($"""
-            select {ItemSql.Columns}{more}, ({ItemSql.InboxWhere})
+            select {ItemSql.Columns}{more}, ({ItemSql.InboxWhere}), i.created_at
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open'
               and ($2::text is null or i.title ilike $2 or i.note ilike $2)
@@ -67,12 +67,12 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
               and ($8::uuid[] is null or exists (select 1 from item_label il join label l on l.id = il.label_id where il.item_id = i.id and il.label_id = any($8) and {Visible.Label}))
             order by (i.rule_kind is null), i.due_on nulls last, i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width + 3), LinesDone = r.GetInt32(ItemSql.Width + 4), Google = r.GetBoolean(ItemSql.Width + 5) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetBoolean(ItemSql.Width + 6), r.GetGuid(0)), c.UserId, like, Read + 1, asked, until, byDay, wantAreas, wantLabels);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetBoolean(ItemSql.Width + 6), r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 7)), c.UserId, like, Read + 1, asked, until, byDay, wantAreas, wantLabels);
         // a project is not ticked in a day's list: its first open step stands there under the project's title, on the project's day (today when it has none), as on Today (ReadToday)
         var steps = batch.Add($"""
             select {ItemSql.Columns}, a.id, p.owner_id, ($2::text is null or i.title ilike $2 or i.note ilike $2), p.title, p.due_on,
               (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null and (e.position, e.id) <= (i.position, i.id)),
-              (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1), i.parent_id
+              (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1), i.parent_id, i.created_at
             from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
@@ -82,7 +82,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             order by i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width + 3), DueOn = (r.IsDBNull(ItemSql.Width + 4) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 4)) ?? today,
                     StepNo = r.GetInt32(ItemSql.Width + 5), StepOf = r.GetInt32(ItemSql.Width + 6), Google = r.GetBoolean(ItemSql.Width + 7) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false, r.GetGuid(ItemSql.Width + 8)), c.UserId, like, Read + 1);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false, r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1);
         // the menu's two numbers, on their own: every item that can be due today (and the steps above) and the Eingang, whatever the list shows
         var dueNow = batch.Add($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
@@ -163,7 +163,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             var person = turn.Id ?? (o.Item.Household ? null : o.Owner);
             if (!Passes(person, o.AreaId, itemLabels[o.LabelsOf])) continue;
             var late = due is { } l && l < today ? today.DayNumber - l.DayNumber : 0;
-            rows.Add(new BoardRow(o.Item, due, late, null, o.AreaId, person, turn.Name));
+            rows.Add(new BoardRow(o.Item, due, late, null, o.AreaId, person, turn.Name, o.Made));
         }
         rows.Sort(BoardRow.Compare);
         if (words is not null || view is "today" or "all")
