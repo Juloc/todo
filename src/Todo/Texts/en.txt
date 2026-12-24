@@ -6,19 +6,12 @@ nav.areas = Areas
 today.title = Today
 today.week = This week
 today.capped = There are more open items than this page reads at once. The list shows the first ones; all of them are under All.
-today.empty.title = Nothing due
-today.empty.text = Chores and tasks show up here on the day they are due. Make the first one.
-today.past.title = Nothing done on this day
-today.past.text = What was done on a day shows here.
 
 items.title = All
 items.new = New
 items.edit = Edit
 items.filter.area = Area
-items.empty.title = Nothing yet
-items.empty.text = A chore comes back by itself, a task happens once. Make the first one.
 items.none.title = Nothing found
-items.none.text = No item fits this choice.
 
 hint.done = Done.
 hint.removed = Taken back.
@@ -538,7 +531,6 @@ kind.chore = Chore
 kind.list = Checklist
 kind.project = Project
 kind.step_of = Step {n} of {of}
-items.none.clear = Clear search
 kind.n_of = {n} of {of} done
 bulk.done = Done
 bulk.move = Move
@@ -594,11 +586,7 @@ google.callback = Return address of To-Do (for the Google console)
 nav.inbox = Inbox
 nav.upcoming = Upcoming
 inbox.title = Inbox
-inbox.empty.title = The inbox is empty
-inbox.empty.text = Open items without a day and without an area stand here, the newest first.
 up.title = Upcoming
-up.empty.title = Nothing is due in the next days
-up.empty.text = What gets a day stands here.
 
 # labels (slice D): the settings page, the colours, the capture hint
 nav.labels = Labels
@@ -745,6 +733,7 @@ item.details = Details
 # the lists as columns and the task window
 board.label = Tasks
 board.new = New task
+board.found = Search
 board.by = Group by
 board.by.day = Day
 board.by.area = Area

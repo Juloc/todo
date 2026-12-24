@@ -245,7 +245,7 @@ Small decisions, one sentence each with its reason (C-11).
 - **One component for the four lists**, `GroupColumns` of the base, the rows from one batch (`ReadBoard`, at most 300). The table, the week strip, the range line, the sort headers, the check boxes and the inline sentence row are gone; every service, tool, post address and dialog stays.
 - **One row per item, on its next due day.** A repeating item is not forecast over several days any more.
 - **A private item belongs to its owner** in the grouping and filter by person; "Haushalt" is only what is nobody's.
-- **Title, tabs and filters are the base's** (`HeadTabs`, `FilterBar.Strip`): on a phone the search and the filters are keys of the top bar. The columns do not scroll on their own, the page does. "With all fields" (a checklist, a project, a chore) stands in the quick-add sheet.
+- **Title, tabs and filters are the base's** (`HeadTabs`, `FilterBar.Strip`): on a phone the search and the filters are keys of the top bar. On a computer each column scrolls by itself (`GroupColumns.Fill`); the sheet "Neue Aufgabe" is one line, the full form is reached from the task's window ("Alle Angaben") and at `/items/new`.
 - **The opened task is the base's `TaskSheet`**: its facts are keys, its steps compact lines; the acts stand in the foot of the window.
 - **The words of a line win over the column's "+"** (day, area, person); a day or time chosen beside the field wins over the words.
 
@@ -254,3 +254,4 @@ Small decisions, one sentence each with its reason (C-11).
 ## Following the approved draft: services and lists (2026-12-24)
 
 - **The app is called To-Do** where a person reads it; identifiers keep their names.
+- **The task window is the draft's** (keys above, title and note as fields, each fact one press on the window's own address); the dialogs `/items/bulk/*` stay for the item page.

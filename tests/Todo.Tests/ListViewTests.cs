@@ -79,9 +79,9 @@ public class ListViewTests
         var secret = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Private errand', current_date), ($3, null, 'Mop the floor', current_date)", secret, anna.Id, Guid.CreateVersion7());
 
-        // the list's "Neu" opens the dialog page over the list with script (base DialogHost, decision 483) and is a page of its own without it
+        // a column's "+" opens the quick-add sheet with script and the form as a page of its own without it
         var list = await PageAsync(kit, "/items", anna.Token);
-        Assert.Matches("href=\"/items/new[^\"]*\"[^>]*data-dialog", list);
+        Assert.Matches("href=\"/items/new\\?kind=task[^\"]*\"", list);
         Assert.DoesNotContain("<dialog class=\"sheet\"", list);
         var fresh = await PageAsync(kit, "/items/new", anna.Token);
         Assert.Contains("<dialog class=\"sheet", fresh);

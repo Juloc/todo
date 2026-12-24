@@ -76,7 +76,7 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
     public override void Define(PageBody page)
     {
         var here = Address(_by);
-        if (Shown) page.TitleOf(_dayTitle); else page.Title(view switch { "inbox" => "inbox.title", "next" => "up.title", "all" => "items.title", _ => "today.title" });
+        if (_query.Length > 0) page.Title("board.found"); else if (Shown) page.TitleOf(_dayTitle); else page.Title(view switch { "inbox" => "inbox.title", "next" => "up.title", "all" => "items.title", _ => "today.title" });
         page.HeadTabs(new Capsule("board.by",
             new NavLink(Address(GroupBy.Day), "board.by.day", _by == GroupBy.Day),
             new NavLink(Address(GroupBy.Area), "board.by.area", _by == GroupBy.Area),
@@ -111,18 +111,8 @@ public abstract class ListsPage(string view, string path, ReadBoard read, ReadIt
         return new FilterBar("board.search", path, [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true };
     }
 
-    private IComponent Empty()
-    {
-        if (Filtered) return new EmptyState(Ic.Search, "items.none.title", "items.none.text", path, "items.none.clear");
-        var make = _canWrite ? "/items/new" : null;
-        return view switch
-        {
-            "inbox" => new EmptyState(Ic.Inbox, "inbox.empty.title", "inbox.empty.text", make is null ? null : make + "?kind=task", "items.new"),
-            "next" => new EmptyState(Ic.Clock, "up.empty.title", "up.empty.text", null, null),
-            "all" => new EmptyState(Ic.List, "items.empty.title", "items.empty.text", make, "items.new"),
-            _ => _board.Day < _board.Today ? new EmptyState(Ic.CheckCircle, "today.past.title", "today.past.text", make, "items.new") : new EmptyState(Ic.CheckCircle, "today.empty.title", "today.empty.text", make, "items.new"),
-        };
-    }
+    /// <summary>One quiet line in the place of the columns, whatever the list: nothing open, or nothing found by the search or the filters.</summary>
+    private IComponent Empty() => new EmptyState(Ic.CheckCircle, Filtered ? "items.none.title" : "board.none") { Compact = true };
 }
 
 /// <summary>Heute: what is late, today and tomorrow and what was done today; <c>?day=</c> shows another day (due and done). Its card is the AI's week card.</summary>

@@ -208,6 +208,20 @@ public class TaskWindowTests
     }
 
     [Fact]
+    public async Task A_search_is_titled_search_and_an_empty_list_says_one_line()
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var empty = await PageAsync(kit, "/items", token);
+        Assert.Contains("empty compact", empty);
+        Assert.Contains("Nothing open", empty);
+        var found = await PageAsync(kit, "/items?q=needle", token);
+        Assert.Contains("<title>Search", found);
+        Assert.Contains("Nothing found", found);
+        Assert.DoesNotContain("btn go", found[found.IndexOf("empty compact", StringComparison.Ordinal)..].Split("</div></div>")[0]);
+    }
+
+    [Fact]
     public async Task The_full_form_opened_from_the_window_leads_back_to_it()
     {
         await using var kit = await StartAsync();

@@ -6,19 +6,12 @@ nav.areas = Bereiche
 today.title = Heute
 today.week = Diese Woche
 today.capped = Es gibt mehr offene Einträge, als diese Seite auf einmal liest. Die Liste zeigt die ersten; alle stehen unter Alle.
-today.empty.title = Nichts fällig
-today.empty.text = Aufgaben und Hausarbeit stehen hier an dem Tag, an dem sie dran sind. Leg die erste an.
-today.past.title = An diesem Tag nichts erledigt
-today.past.text = Was an einem Tag erledigt wurde, steht hier.
 
 items.title = Alle
 items.new = Neu
 items.edit = Bearbeiten
 items.filter.area = Bereich
-items.empty.title = Noch nichts da
-items.empty.text = Hausarbeit kommt von selbst wieder, eine Aufgabe gibt es einmal. Leg die erste an.
 items.none.title = Nichts gefunden
-items.none.text = Kein Eintrag passt zu dieser Auswahl.
 
 hint.done = Erledigt.
 hint.removed = Zurückgenommen.
@@ -538,7 +531,6 @@ kind.chore = Hausarbeit
 kind.list = Checkliste
 kind.project = Projekt
 kind.step_of = Schritt {n} von {of}
-items.none.clear = Suche leeren
 kind.n_of = {n} von {of} erledigt
 bulk.done = Erledigt
 bulk.move = Verschieben
@@ -594,11 +586,7 @@ google.callback = Rückkehradresse von To-Do (für die Google-Konsole)
 nav.inbox = Eingang
 nav.upcoming = Demnächst
 inbox.title = Eingang
-inbox.empty.title = Der Eingang ist leer
-inbox.empty.text = Hier stehen offene Einträge ohne Tag und ohne Bereich, die neuesten zuerst.
 up.title = Demnächst
-up.empty.title = In den nächsten Tagen ist nichts dran
-up.empty.text = Was einen Tag bekommt, steht hier.
 
 # labels (slice D): the settings page, the colours, the capture hint
 nav.labels = Labels
@@ -745,6 +733,7 @@ item.details = Details
 # the lists as columns and the task window
 board.label = Aufgaben
 board.new = Neue Aufgabe
+board.found = Suche
 board.by = Gruppieren nach
 board.by.day = Tag
 board.by.area = Bereich
