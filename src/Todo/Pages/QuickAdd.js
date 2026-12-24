@@ -305,14 +305,17 @@ function attach(input, chipsEl) {
       if (!link) return;
       e.preventDefault();
       e.stopPropagation();
-      preset(box.dataset);
+      preset(box.dataset, true);
       link.click();
     } else if (e.isTrusted) preset({});
   }, true);
-  function preset(column) {
+  // a column's "+" starts afresh; the pill only forgets the column: the day and time chosen by hand belong to the text that is still there
+  function preset(column, fromColumn) {
     columnOf(column);
-    form.elements.noday.value = form.elements.notime.value = '';
-    when?.reset?.();
+    if (fromColumn || !input.value.trim()) {
+      form.elements.noday.value = form.elements.notime.value = '';
+      when?.reset?.();
+    }
     input.dispatchEvent(new Event('input'));
   }
   function columnOf(column) {
