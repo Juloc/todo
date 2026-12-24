@@ -27,7 +27,7 @@ public class TaskWindowTests
     }
 
     [Fact]
-    public async Task The_window_has_its_keys_above_its_words_as_fields_and_the_full_form_as_a_fact()
+    public async Task The_window_has_its_keys_above_its_words_as_fields_and_the_items_own_page_as_a_fact()
     {
         await using var kit = await StartAsync();
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
@@ -43,7 +43,6 @@ public class TaskWindowTests
         Assert.Contains("All details", html);
         Assert.DoesNotContain("sheet-foot", html);
         Assert.DoesNotContain("days late", html);
-        Assert.DoesNotContain($"href=\"/items/{id}?from=", html);
         Assert.Contains($"<a class=\"ts-fact\" href=\"/items/{id}?from=", html);      // "All details": the item's own page
     }
 
