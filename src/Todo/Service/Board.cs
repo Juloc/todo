@@ -16,7 +16,9 @@ public sealed record BoardQuery(string View = "today", string? Words = null, Gui
 
 /// <summary>
 /// The rows of the four lists (docs/ARCHITECTURE.md, section 7): the open items the person may see that belong to the view, and what was done on the day shown with its completion (so it can be taken back),
-/// at most <see cref="ReadBoard.MaxRows"/>. One batch. The person of a row is worked out as <see cref="ReadToday"/> does it (given to, or whose turn of a rotation).
+/// at most <see cref="ReadBoard.MaxRows"/>. One batch. The view, the search and the area and label filters are asked of the database, so the cap on open items (<see cref="ReadToday.Cap"/>) cuts only among those the list is about;
+/// the person filter is applied here (a rotation says whose turn it is). The menu's numbers are counted on their own, whatever the view and the filters are.
+/// The person of a row is worked out as <see cref="ReadToday"/> does it (given to, or whose turn of a rotation).
 /// </summary>
 [NoTool("the lists of the pages; a tool reads with read_today and list_items")]
 public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQuery, BoardView>
@@ -27,7 +29,8 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
 
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
-    private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, bool Inbox);
+    /// <param name="LabelsOf">The item whose labels the label filter asks: itself, or the project of a step.</param>
+    private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, bool Inbox, Guid LabelsOf);
     private sealed record Done(CompletionRow Completion, Guid? AreaId, bool Household, Guid? Owner, bool Matches);
 
     protected override async ValueTask<Result<BoardView>> Run(Call<BoardQuery> c)
@@ -42,19 +45,34 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
               (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null), (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null and l.state = 'done'),
               exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
             """;
+        var persons = c.In.Persons is { Length: > 0 } p ? p.ToHashSet() : null;
+        var wantAreas = c.In.Areas is { Length: > 0 } wa ? wa : null;
+        var wantLabels = c.In.Labels is { Length: > 0 } wl ? wl : null;
+        // a day's list shows a project's next step, every other list (and a search) the project itself
+        var byDay = words is null && view is "today" or "next";
+        // what the database is asked for: the view's own rows ("search": all of them), up to this day in "today"
+        var asked = words is null ? view : "search";
+        var until = view == "next" || day < today.AddDays(1) ? today : day;
+        if (view == "today" && until == today) until = today.AddDays(1);
         var batch = c.Sql.Batch();
         var top = batch.Add($"""
             select {ItemSql.Columns}{more}, ({ItemSql.InboxWhere})
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open'
-            order by i.due_on nulls last, i.id limit $3
+              and ($2::text is null or i.title ilike $2 or i.note ilike $2)
+              and ($4 <> 'inbox' or ({ItemSql.InboxWhere}))
+              and ($4 not in ('today', 'next') or (not i.paused and (i.rule_kind is not null or case when $4 = 'next' then i.due_on > $5 else i.due_on <= $5 end)))
+              and ($6 and i.holds = 'project') is not true
+              and ($7::uuid[] is null or a.id = any($7))
+              and ($8::uuid[] is null or exists (select 1 from item_label il join label l on l.id = il.label_id where il.item_id = i.id and il.label_id = any($8) and {Visible.Label}))
+            order by (i.rule_kind is null), i.due_on nulls last, i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width + 3), LinesDone = r.GetInt32(ItemSql.Width + 4), Google = r.GetBoolean(ItemSql.Width + 5) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetBoolean(ItemSql.Width + 6)), c.UserId, like, Read + 1);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetBoolean(ItemSql.Width + 6), r.GetGuid(0)), c.UserId, like, Read + 1, asked, until, byDay, wantAreas, wantLabels);
         // a project is not ticked in a day's list: its first open step stands there under the project's title, on the project's day (today when it has none), as on Today (ReadToday)
         var steps = batch.Add($"""
             select {ItemSql.Columns}, a.id, p.owner_id, ($2::text is null or i.title ilike $2 or i.note ilike $2), p.title, p.due_on,
               (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null and (e.position, e.id) <= (i.position, i.id)),
-              (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
+              (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1), i.parent_id
             from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
@@ -64,7 +82,14 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             order by i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width + 3), DueOn = (r.IsDBNull(ItemSql.Width + 4) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 4)) ?? today,
                     StepNo = r.GetInt32(ItemSql.Width + 5), StepOf = r.GetInt32(ItemSql.Width + 6), Google = r.GetBoolean(ItemSql.Width + 7) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false), c.UserId, like, Read + 1);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false, r.GetGuid(ItemSql.Width + 8)), c.UserId, like, Read + 1);
+        // the menu's two numbers, on their own: every item that can be due today (and the steps above) and the Eingang, whatever the list shows
+        var dueNow = batch.Add($"""
+            select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project' and (i.rule_kind is not null or i.due_on <= $2)
+            order by (i.rule_kind is null), i.due_on, i.id limit $3
+            """, ItemSql.Read, c.UserId, today, Read);
+        var inboxCount = batch.Add($"select count(*)::int from item i where {Visible.Item} and {ItemSql.InboxWhere}", r => r.GetInt32(0), c.UserId);
         var done = batch.Add($"""
             select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null, a.name, a.icon, a.id, i.owner_id is null, i.owner_id, ($3::text is null or i.title ilike $3 or i.note ilike $3)
             from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
@@ -92,7 +117,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             r => new ItemSlot(r.GetGuid(0), new SlotSpan(r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2))), c.UserId);
         // what was done today also carries its labels when the label filter is on
         var doneLabels = batch.Add($"""
-            select distinct il.item_id, il.label_id from completion k join item i on i.id = k.item_id join item_label il on il.item_id = i.id join label l on l.id = il.label_id
+            select distinct i.id, il.label_id from completion k join item i on i.id = k.item_id join item_label il on il.item_id = coalesce(i.parent_id, i.id) join label l on l.id = il.label_id
             where {Visible.Item} and {Visible.Label} and k.done_on = $2
             """, r => (Item: r.GetGuid(0), Label: r.GetGuid(1)), c.UserId, day);
         await batch.RunAsync(c.Ct);
@@ -107,21 +132,16 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
         var book = bySeat.Count == 0 ? RotationBook.Empty : new RotationBook(bySeat, away.Items);
         var itemLabels = rowLabels.Items.ToLookup(l => l.ItemId, l => l.LabelId);
         var doneLabel = doneLabels.Items.ToLookup(l => l.Item, l => l.Label);
-        var persons = c.In.Persons is { Length: > 0 } p ? p.ToHashSet() : null;
-        var wantAreas = c.In.Areas is { Length: > 0 } wa ? wa.ToHashSet() : null;
-        var wantLabels = c.In.Labels is { Length: > 0 } wl ? wl.ToHashSet() : null;
         bool Passes(Guid? person, Guid? area, IEnumerable<Guid> has) =>
             (persons is null || persons.Contains(person ?? Guid.Empty)) && (wantAreas is null || (area is { } id && wantAreas.Contains(id))) && (wantLabels is null || has.Any(wantLabels.Contains));
 
         // the numbers of the menu count everything, whatever the view, the search and the filters are
-        var inbox = top.Items.Take(Read).Count(o => o.Inbox);
+        var inbox = inboxCount.Items[0];
         var todayOpen = 0;
-        foreach (var o in top.Items.Take(Read).Where(o => o.Item.Holds != "project").Concat(steps.Items.Take(Read)))
-            if (TodayPlan.Due(o.Item) is { } due && (due <= today || TodayPlan.DueDays(o.Item, today, today, today).Any())
-                && (TodayPlan.Turn(o.Item, book, today).Id is not { } who || who == c.UserId)) todayOpen++;
+        foreach (var item in dueNow.Items.Concat(steps.Items.Take(Read).Select(o => o.Item)))
+            if (TodayPlan.Due(item) is { } due && (due <= today || TodayPlan.DueDays(item, today, today, today).Any())
+                && (TodayPlan.Turn(item, book, today).Id is not { } who || who == c.UserId)) todayOpen++;
 
-        // a day's list shows a project's next step, every other list (and a search) the project itself
-        var byDay = words is null && view is "today" or "next";
         var source = byDay ? top.Items.Take(Read).Where(o => o.Item.Holds != "project").Concat(steps.Items.Take(Read)) : top.Items.Take(Read);
         var rows = new List<BoardRow>();
         foreach (var o in source)
@@ -141,7 +161,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             }
             var turn = TodayPlan.Turn(o.Item, book, due is { } at && at > today ? at : today);
             var person = turn.Id ?? (o.Item.Household ? null : o.Owner);
-            if (!Passes(person, o.AreaId, itemLabels[o.Item.Id])) continue;
+            if (!Passes(person, o.AreaId, itemLabels[o.LabelsOf])) continue;
             var late = due is { } l && l < today ? today.DayNumber - l.DayNumber : 0;
             rows.Add(new BoardRow(o.Item, due, late, null, o.AreaId, person, turn.Name));
         }
