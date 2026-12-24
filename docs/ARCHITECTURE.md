@@ -233,6 +233,7 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 | Service | Op | What |
 |---|---|---|
 | `ReadTidy(one?)` | read, `items.read`, `[NoTool]` | one batch: the reader's overdue open top-level items, as in the column "Überfällig" of `ReadBoard` (not paused, no project and no step), oldest first, at most 500 (`Capped`), each with its block (`Logic/TidyBlocks`: week 1 to 7 days late, month to 31, quarter to 92, older; every repeating one in repeat); the note only for the item asked with `one` |
+| `ApplyTidy(run, act, items)` | write, `items.write`, `[Tool]` | one transaction, up to 500 of (item, today / monday / noday / done). `done` is a completion (`Items.TickAsync`), today and monday `ItemDay.MoveAsync`, noday clears day and time. What is gone, not seen, not open, not overdue, or repeating with noday is left alone and counted. The same run and act again changes nothing and answers from the steps. A new run removes the person's runs whose last act was before yesterday. Items for Google make the person's next sync run due at once |
 
 **Milestone 2 (`Service/Family.cs`, all `items.read` or `items.write`):**
 

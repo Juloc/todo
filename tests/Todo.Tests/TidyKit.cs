@@ -30,6 +30,9 @@ internal sealed class TidyKit : IAsyncDisposable
 
     public async Task<TidyList> ListAsync((Guid Id, string Token) who, Guid? one = null) => (await Kit.RunAsync(who.Token, Svc<ReadTidy>(), new TidyQuery(one))).Value;
 
+    public Task<Result<TidyApplied>> ApplyAsync((Guid Id, string Token) who, Guid run, int act, params (Guid Item, string What)[] items) =>
+        Kit.RunAsync(who.Token, Svc<ApplyTidy>(), new TidyInput(run, act, [.. items.Select(i => new TidyChoice(i.Item, i.What))]));
+
     /// <summary>A one-off item, <paramref name="late"/> days overdue (negative: ahead).</summary>
     public async Task<Guid> TaskAsync(Guid? owner, int late, string title = "Task")
     {

@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Behind the scenes, for a coming "Tidy up" window: many overdue tasks can be set to today, next Monday, no day or done in one act, and taken back, also by your AI after your yes.
+- A task that repeats on weekdays and is moved to a day is due on the first of its days from then on (every other week could skip to the week after).
 - On a computer each column scrolls by itself, and dates read "Thu, 24 Dec".
 - A task's window is calmer: its keys stand above, title and note are changed where they stand, any task takes a step, and "All details" opens the item's own page. Day, time, repeat, area, person and label are chosen with one press.
 - "New task" is one line with a plus beside it; opened from a column it says which one.
