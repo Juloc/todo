@@ -5,5 +5,5 @@
 }
 @media (max-width: 899px) {
   .fbar.strip > .fb-form:not(:has(.list-bar-search:is(:target, :focus-within), .list-bar-search input[value]:not([value=""]))) { display: none; }
-  .fbar.strip .btn.fb-open, .fbar.strip .fb-chips { display: none; }
+  .fbar.strip > .fb-form .btn.fb-open, .fbar.strip > .fb-form .fb-chips { display: none; }
 }

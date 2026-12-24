@@ -25,7 +25,6 @@ class BWhenPick extends HTMLElement {
     this.#time.after(this.#post);
     this.#start = [this.#day.value, this.#time.value];
     this.#state = initial(...this.#start);
-    this.querySelector('.wp-quick').hidden = false;
     this.addEventListener('change', (e) => {
       if (this.#painting) return;
       if (e.target === this.#day) this.#chose('day', this.#day.value);

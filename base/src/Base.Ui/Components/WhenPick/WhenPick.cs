@@ -31,25 +31,29 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
         h.Use("c/WhenPick.css");
         h.Use("c/WhenField.css");     // the look of its two controls
         h.Open(Tag.BWhenPick); h.Class("wp"u8);
-        h.Open(Tag.Div); h.Class("chips"u8); h.Class("wraps"u8); h.Class("wp-quick"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "whenpick.quick"); h.Flag(Attr.Hidden);
+        h.Open(Tag.Div); h.Class("chips"u8); h.Class("wraps"u8); h.Class("wp-quick"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "whenpick.quick");
         Quick(ref h, "today", "whenpick.today"); Quick(ref h, "tomorrow", "whenpick.tomorrow"); Quick(ref h, "weekend", "whenpick.weekend");
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("wp-line"u8);
 
-        h.Open(Tag.Span); h.Class("wp-f"u8); h.Class("wp-day"u8);
+        // written as the script leaves it, so nothing changes once the page is there (decision 878); without script the stylesheet leaves out what only the script can do
+        var from = day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+        var at = time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+        h.Open(Tag.Span); h.Class("wp-f"u8); h.Class("wp-day"u8); if (from.Length > 0) h.Class("has"u8);
         Label(ref h, Id + "-day", "whenpick.day_label");
         DateRange.OpenPicker(ref h, "whenpick.date", false);
-        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, Id + "-day"); h.Set(Attr.NameOf, DayName); h.Set(Attr.Type, "date"); h.Set(Attr.Value, day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""); h.Close(Tag.Input);
+        DateRange.WriteButton(ref h, from, "", false, "whenpick.date", null, null, null, null);
+        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, Id + "-day"); h.Set(Attr.NameOf, DayName); h.Set(Attr.Type, "date"); h.Set(Attr.Value, from); h.Close(Tag.Input);
         h.Close(Tag.BDate);
-        Clear(ref h, "day", "whenpick.clear_day");
+        Clear(ref h, "day", "whenpick.clear_day", from.Length > 0);
         h.Close(Tag.Span);
 
-        h.Open(Tag.Span); h.Class("wp-f"u8); h.Class("wp-time"u8);
+        h.Open(Tag.Span); h.Class("wp-f"u8); h.Class("wp-time"u8); if (at.Length > 0) h.Class("has"u8);
         Label(ref h, Id + "-time", "whenpick.time_label");
         Icon.WriteSmall(ref h, Ic.Clock);
-        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, Id + "-time"); h.Set(Attr.NameOf, TimeName); h.Set(Attr.Type, "time"); h.Set(Attr.Value, time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? ""); h.Close(Tag.Input);
-        h.Open(Tag.Span); h.Class("wp-none"u8); h.Set(Attr.AriaHidden, "true"); h.Flag(Attr.Hidden); h.T("whenpick.time"); h.Close(Tag.Span);
-        Clear(ref h, "time", "whenpick.clear_time");
+        h.Open(Tag.Input); h.Class("input"u8); h.Set(Attr.Id, Id + "-time"); h.Set(Attr.NameOf, TimeName); h.Set(Attr.Type, "time"); h.Set(Attr.Value, at); h.Close(Tag.Input);
+        h.Open(Tag.Span); h.Class("wp-none"u8); h.Set(Attr.AriaHidden, "true"); if (at.Length > 0) h.Flag(Attr.Hidden); h.T("whenpick.time"); h.Close(Tag.Span);
+        Clear(ref h, "time", "whenpick.clear_time", at.Length > 0);
         h.Close(Tag.Span);
 
         h.Close(Tag.Div);
@@ -67,9 +71,9 @@ public sealed class WhenPick(DateOnly? day = null, TimeOnly? time = null) : ICom
         h.Open(Tag.Label); h.Class("sr-only"u8); h.Set(Attr.For, id); h.T(key); h.Close(Tag.Label);
     }
 
-    private static void Clear(ref Html h, string field, string key)
+    private static void Clear(ref Html h, string field, string key, bool shown)
     {
-        h.Open(Tag.Button); h.Class("wp-x"u8); h.Set(Attr.Type, "button"); h.Set(DataClear, field); h.AttrT(Attr.AriaLabel, key); h.Flag(Attr.Hidden); Icon.WriteSmall(ref h, Ic.X); h.Close(Tag.Button);
+        h.Open(Tag.Button); h.Class("wp-x"u8); h.Set(Attr.Type, "button"); h.Set(DataClear, field); h.AttrT(Attr.AriaLabel, key); if (!shown) h.Flag(Attr.Hidden); Icon.WriteSmall(ref h, Ic.X); h.Close(Tag.Button);
     }
 
     /// <summary>
