@@ -6,8 +6,11 @@ using Todo.Logic;
 
 namespace Todo.Services;
 
-/// <summary>What the capture field posts: one line (docs/DECISIONS.md, 2026-12-04; <see cref="Capture"/>).</summary>
-public sealed record CaptureInput(string Text);
+/// <summary>
+/// What the capture field posts: one line (docs/DECISIONS.md, 2026-12-04; <see cref="Capture"/>). <paramref name="Day"/> and <paramref name="Time"/> are chosen beside the text and replace what the words say (the words are still taken out of the title);
+/// a time without any day means today. <paramref name="Area"/>, <paramref name="Person"/> and <paramref name="ColumnDay"/> come from the column whose "+" was pressed: the words of the line win over them.
+/// </summary>
+public sealed record CaptureInput(string Text, DateOnly? Day = null, TimeOnly? Time = null, Guid? Area = null, Guid? Person = null, DateOnly? ColumnDay = null);
 
 /// <summary>
 /// The one way a captured line becomes an item, shared by <see cref="CaptureItem"/> (one line) and <see cref="CaptureLines"/> (several lines in one transaction): what the person may name, the item the line says, and its insert.
@@ -21,6 +24,17 @@ internal static class CaptureMake
         var people = await sql.QueryAsync($"select u.id, u.name from users u where {Family.Person} order by u.id", r => new CapturePerson(r.GetGuid(0), r.GetString(1)), ct);
         var labels = await sql.QueryAsync($"select l.id, l.name from label l where {Visible.Label} order by l.id", r => new CaptureLabel(r.GetGuid(0), r.GetString(1)), ct, userId);
         return new CaptureWords([.. areas], [.. people], [.. labels]);
+    }
+
+    /// <summary>The parsed line with what was chosen beside it: a chosen day or time wins over the words, the column's day, area and person only fill what the words leave out.</summary>
+    public static Captured WithChoices(Captured got, CaptureInput chosen, DateOnly today, CaptureWords words)
+    {
+        var person = got.PersonId ?? (words.People.Any(p => p.Id == chosen.Person) ? chosen.Person : null);
+        var area = got.AreaId ?? (words.Areas.Any(a => a.Id == chosen.Area && (person is null || a.Household)) ? chosen.Area : null);
+        var time = chosen.Time ?? got.Time;
+        var day = chosen.Day ?? got.Day ?? chosen.ColumnDay;
+        if (time is not null && day is null && got.Repeat is null) day = today;
+        return got with { AreaId = area, PersonId = person, Day = day, Time = time };
     }
 
     /// <summary>The item a parsed line says: a repeat makes it a chore (its first day is the day named, else today), else a task due on the day named; private to the writer unless a person is named.</summary>
@@ -61,7 +75,8 @@ public sealed class CaptureItem(Zones zones, TimeProvider time) : ToolWrite<Capt
     protected override async ValueTask<Result<Guid>> Write(Call<CaptureInput> c)
     {
         var words = await CaptureMake.WordsAsync(c.Tx, c.UserId, c.Ct);
-        var got = Capture.Parse(c.In.Text, Days.Today(zones, c.Caller, time), words.Areas, words.People, words.Labels);
+        var today = Days.Today(zones, c.Caller, time);
+        var got = CaptureMake.WithChoices(Capture.Parse(c.In.Text, today, words.Areas, words.People, words.Labels), c.In, today, words);
         var made = await CaptureMake.InsertAsync(c, got, zones, time);
         if (made.Ok) await Items.RecordedAsync(c, made.Value, got.Title);
         return made;

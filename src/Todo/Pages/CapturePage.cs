@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Todo.Components;
+using Todo.Logic;
 using Todo.Data;
 using Todo.Services;
 
@@ -33,7 +34,10 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
         if (lines.Length == 0) return PageResult.Redirect(_next, "hint.capture_empty");
         if (lines.Length == 1 && drop == 0 && !adding)
         {
-            var one = await c.Run(capture, new CaptureInput(lines[0]));
+            // one line only takes what was chosen beside the field; several lines are read each for itself
+            if (!WhenPick.TryRead(form, out var day, out var at, out _)) return PageResult.Fail(Error.Invalid("invalid", "That is no day or time."));
+            var one = await c.Run(capture, new CaptureInput(lines[0], day, at,
+                Guid.TryParse(form.Get("area"), out var area) ? area : null, Guid.TryParse(form.Get("person"), out var person) ? person : null, Days.Parse(form.Get("colday"))));
             if (one.Ok)
             {
                 var to = _next;
