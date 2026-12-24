@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Base.Web.Settings;
+using Todo.Ai;
 using Todo.Components;
 using Todo.Logic;
 using Todo.Services;
@@ -10,18 +11,20 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// The window "Aufräumen" (<c>/tidy?from=&amp;way=age|one&amp;run=&amp;act=</c>): the overdue tasks by age with one choice for each block, or one task at a time with four keys. Opened from the list's row as a sheet over it; without script a page.
+/// The window "Aufräumen" (<c>/tidy?from=&amp;way=age|one|ai&amp;run=&amp;act=</c>): the overdue tasks by age with one choice for each block, one task at a time with four keys, or grouped as the AI proposes, each block with that choice set (only when the person can use the AI). Opened from the list's row as a sheet over it; without script a page.
 /// A post answers with the window again, so it stays open. The run travels in the address and so does the number of the next act, so the same post twice changes nothing twice; the server decides again what is overdue (<see cref="ApplyTidy"/>).
 /// One by one the page keeps in hidden fields what was passed over and where each act stood ("Zurück").
 /// </summary>
-// PERF-04: up to 500 rows with their boxes. PERF-02: an act (one call), the person's way (one), the list and, one by one, the note of the task shown (two)
+// PERF-04: up to 500 rows with their boxes. PERF-02: an act (one call), the person's way (one), the list and, one by one, the note of the task shown or, the AI's way, what it proposed (two)
 [Budget(Kb = 900, Calls = 5, Trips = 12)]
 [Page("/tidy", "items.write", MaxBody = 131072)]
-public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, ReadPersonSettings settings, SaveSettings save, TextCatalog texts) : Page
+public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, ProposeTidy propose, IAiClient ai, ReadPersonSettings settings, SaveSettings save, TextCatalog texts) : Page
 {
     internal const string WayKey = "tidy_way";
-    internal static readonly string[] Ways = ["age", "one"];
+    internal static readonly string[] Ways = ["age", "one", "ai"];
     private static readonly string[] Blocks = [TidyBlocks.Week, TidyBlocks.Month, TidyBlocks.Quarter, TidyBlocks.Older, TidyBlocks.Repeat];
+    // the groups of the AI's way, in the order shown; "unsure" sets no choice
+    private static readonly string[] Proposals = ["done", "noday", "today", "monday", "unsure"];
 
     private string _from = "/", _way = "age";
     private Guid _run, _me;
@@ -35,6 +38,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
     private TidyApplied? _applied;
     private TidyUndone? _undone;
     private TextSet _texts = default!;
+    private bool _canAsk;                                  // the AI's way is offered
+    private Dictionary<Guid, TidyProposed>? _proposed;     // the AI's way: what was proposed in this run, or null
+    private string? _failed;                               // the AI's way: the code of the ask that failed
 
     public override async ValueTask Load(PageContext c)
     {
@@ -45,6 +51,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
             var stored = await c.Run(settings, new None());
             if (stored.Ok && stored.Value.TryGetValue(WayKey, out var json) && Ways.Contains(json.Trim('"'))) _way = json.Trim('"');
         }
+        await OfferAsync(c);
         await LoadAsync(c);
     }
 
@@ -57,11 +64,23 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
         _act = int.TryParse(c.Query("act"), NumberStyles.None, CultureInfo.InvariantCulture, out var act) && act is > 0 and < 1_000_000 ? act : 1;
     }
 
+    /// <summary>Whether the AI's way is there; without it, that way is the one by age.</summary>
+    private async ValueTask OfferAsync(PageContext c)
+    {
+        _canAsk = await ai.AvailableAsync(_me, c.Ct);
+        if (_way == "ai" && !_canAsk) _way = "age";
+    }
+
     private async ValueTask LoadAsync(PageContext c)
     {
         var result = await c.Run(read, new TidyQuery());
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
+        if (_way == "ai" && _proposed is null && _list.Items.Length > 0)
+        {
+            var kept = await c.Run(propose, new TidyProposalInput(_run, false, _texts.Language));
+            if (kept.Ok) Take(kept.Value);
+        }
         if (_way != "one" || _list.Items.Length == 0) return;
         var passed = Passed();
         var open = _list.Items.Count(i => !passed.Contains(i.Id));
@@ -73,11 +92,14 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
         _current = noted.Ok ? noted.Value.Items.FirstOrDefault(i => i.Id == current.Id) ?? current : current;
     }
 
+    private void Take(TidyProposal proposal) => _proposed = proposal.Items?.ToDictionary(p => p.Item);
+
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         Address(c);
         var way = c.Query("way");
         _way = way is not null && Ways.Contains(way) ? way : "age";
+        await OfferAsync(c);
         ReadState(form);
         var act = form.Get("do");
         if (int.TryParse(c.Query("undo"), NumberStyles.None, CultureInfo.InvariantCulture, out var back))
@@ -97,6 +119,15 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
                 if (_skip.Count > last.Skipped) _skip.RemoveRange(last.Skipped, _skip.Count - last.Skipped);
                 _of = last.Of;
                 _start = last.Start;
+            }
+        }
+        else if (act == "ask")
+        {
+            if (_way == "ai")
+            {
+                var result = await c.Run(propose, new TidyProposalInput(_run, true, _texts.Language));
+                if (result.Ok) Take(result.Value);
+                else _failed = result.Error!.Code;
             }
         }
         else if (act == "skip")
@@ -128,7 +159,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
     private static TidyChoice[] Chosen(FormData form)
     {
         var all = new List<TidyChoice>();
-        foreach (var block in Blocks)
+        foreach (var block in Blocks.Concat(Proposals.Select(p => "ai-" + p)))
         {
             var what = form.Get("c-" + block);
             if (!TidyInput.Whats.Contains(what)) continue;
@@ -174,14 +205,19 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
         else
         {
             if (Said(here) is { } said) body.Add(said);
-            body.Add(new Capsule("tidy.ways",
-                new NavLink(Here("age"), "tidy.w.age", _way == "age") { Dialog = true },
-                new NavLink(Here("one"), "tidy.w.one", _way == "one") { Dialog = true }));
+            List<NavLink> ways = [new(Here("age"), "tidy.w.age", _way == "age") { Dialog = true }, new(Here("one"), "tidy.w.one", _way == "one") { Dialog = true }];
+            if (_canAsk) ways.Add(new NavLink(Here("ai"), "tidy.w.ai", _way == "ai") { Dialog = true });
+            body.Add(new Capsule("tidy.ways", [.. ways]));
+            if (_way == "ai" && _failed is { } code) body.Add(new El(Tag.P, new Text(Words(_texts.TryGet("err." + code, out _) ? "err." + code : "err.ai_failed"))));
             if (_way == "one") body.Add(One(here));
+            else if (_way == "ai" && _proposed is null)
+                body.Add(new Form(here, new El(Tag.P, new T("tidy.ai.text")), new Button("tidy.ai.get", ButtonKind.Primary) { Name = "do", Value = "ask", IconName = Ic.Spark, Wide = true }) { Layout = "stack" });
             else
             {
                 if (_list.Capped) body.Add(new El(Tag.P, new T("tidy.capped")));
-                body.Add(new Form(here, ByAge()) { Id = "tidy", Layout = "stack s" });
+                body.Add(new Form(here, _way == "ai" ? ByProposal() : ByAge()) { Id = "tidy", Layout = "stack s" });
+                if (_way == "ai")
+                    body.Add(new Form(here, new Button("tidy.ai.again", ButtonKind.Quiet) { Name = "do", Value = "ask", IconName = Ic.Refresh }) { Layout = "stack center" });
                 line = new El(Tag.Span).Set(Attr.Data("tidy-sum"), "")
                     .Set(Attr.Data("today"), Words("tidy.sum.today")).Set(Attr.Data("monday"), Words("tidy.sum.monday")).Set(Attr.Data("noday"), Words("tidy.sum.noday"))
                     .Set(Attr.Data("done"), Words("tidy.sum.done")).Set(Attr.Data("google"), Words("tidy.sum.google"))
@@ -206,23 +242,34 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
         return new Toast(new Say("tidy.changed", ("n", N(done.Changed))), action) { Detail = left };
     }
 
-    private IComponent[] ByAge()
+    private IComponent[] ByAge() =>
+        BlocksOf(Blocks.Select(block => (block, "tidy.b." + block, _list.Items.Where(i => i.Block == block).ToArray(), "", (Func<TidyItem, string>)(i => Day(i.Day)))));
+
+    /// <summary>The same blocks, grouped by what was proposed, that choice set. What the proposal does not know (also a task that became overdue since) is "unsure".</summary>
+    private IComponent[] ByProposal()
+    {
+        TidyProposed Of(TidyItem i) => _proposed!.TryGetValue(i.Id, out var p) && !(p.What == "noday" && i.Repeats) ? p : new TidyProposed(i.Id, "unsure", "");
+        var groups = _list.Items.ToLookup(i => Of(i).What);
+        return BlocksOf(Proposals.Select(what => ("ai-" + what, "tidy.p." + what, groups[what].ToArray(), what == "unsure" ? "" : what, (Func<TidyItem, string>)(i => Of(i).Reason))));
+    }
+
+    /// <summary>One block of the two bulk ways: its name and number, the choice (<c>Chosen</c> sets one), and folded under it its tasks, each with a box and a sub line that starts with <c>First</c>. An empty block is not shown.</summary>
+    private IComponent[] BlocksOf(IEnumerable<(string Block, string Title, TidyItem[] Items, string Chosen, Func<TidyItem, string> First)> groups)
     {
         var blocks = new List<IComponent>();
-        foreach (var block in Blocks)
+        foreach (var (block, title, items, chosen, first) in groups)
         {
-            var items = _list.Items.Where(i => i.Block == block).ToArray();
             if (items.Length == 0) continue;
             List<Choice> choices = [new("today", "tidy.c.today", Ic.CheckCircle), new("monday", "tidy.c.monday", Ic.Calendar)];
-            if (block != TidyBlocks.Repeat) choices.Add(new("noday", "tidy.c.noday", Ic.X));
+            // a repeating one keeps a day
+            if (items.Any(i => !i.Repeats)) choices.Add(new("noday", "tidy.c.noday", Ic.X));
             choices.Add(new("done", "tidy.c.done", Ic.Check));
             // the value says whether a row repeats (the script: it keeps a day)
-            var rows = items.Select(i => new CheckRow((i.Repeats ? "r" : "") + i.Id.ToString("D"), null, true, i.Title, Sub(i))).ToArray();
-            var title = "tidy.b." + block;
+            var rows = items.Select(i => new CheckRow((i.Repeats ? "r" : "") + i.Id.ToString("D"), null, true, i.Title, Sub(i, first(i)))).ToArray();
             var card = new FoldCard(title, new CheckList("t-" + block, title, FormState.Empty, rows))
             {
                 Values = new Text(N(items.Length)),
-                Under = new FormSegmented("c-" + block, title, FormState.Empty, [.. choices]) { NoneKey = "tidy.none" },
+                Under = new FormSegmented("c-" + block, title, FormState.Empty, [.. choices], chosen) { NoneKey = "tidy.none" },
             };
             var box = new El(Tag.Div, card).Set(Attr.Data("tidy-block"), block);
             var google = string.Join(' ', items.Where(i => i.Google).Select(i => i.Id.ToString("D")));
@@ -238,9 +285,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Read
         return new string(b[..Format.Column(b, day, _texts.Format)]);
     }
 
-    private string Sub(TidyItem i)
+    private string Sub(TidyItem i, string first)
     {
-        List<string> parts = [Day(i.Day)];
+        List<string> parts = first.Length > 0 ? [first] : [];
         if (i.AreaName is { } area) parts.Add(area);
         if (i.Google) parts.Add("Google");
         if (i.PersonId is { } person && person != _me && i.PersonName is { } name) parts.Add(name);

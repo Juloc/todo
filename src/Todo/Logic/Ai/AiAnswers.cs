@@ -12,14 +12,14 @@ namespace Todo.Ai;
 public static class AiAnswers
 {
     public const string BadAnswer = "ai_bad_answer";
-    public const int MaxChars = 8000, MaxSteps = 12, MaxHint = 160;
+    public const int MaxChars = 8000, MaxTidyChars = 24_000, MaxSteps = 12, MaxHint = 160, MaxReason = 40;
 
     public static Error Bad() => new(ErrorKind.BadGateway, BadAnswer, "The AI's answer could not be used.");
 
     private static readonly string[] DayNames = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
     /// <summary>The answer as one JSON object, or null when it is none.</summary>
-    public static JsonElement? Object(string? answer)
+    public static JsonElement? Object(string? answer, int maxChars = MaxChars)
     {
         if (answer is null) return null;
         var text = answer.Trim();
@@ -29,7 +29,7 @@ public static class AiAnswers
             if (nl < 0 || !text.EndsWith("```", StringComparison.Ordinal)) return null;
             text = text[(nl + 1)..^3].Trim();
         }
-        if (text.Length is 0 or > MaxChars || text[0] != '{') return null;
+        if (text.Length == 0 || text.Length > maxChars || text[0] != '{') return null;
         try
         {
             using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 6, AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow });
@@ -137,6 +137,35 @@ public static class AiAnswers
         int? minutes = null;
         if (Has(o, "minutes", out var m)) { minutes = Whole(m, 1, 600); if (minutes is null) return Bad(); }
         return (area, minutes);
+    }
+
+    private static readonly string[] TidyWords = ["today", "monday", "noday", "done"];
+
+    /// <summary>
+    /// What is proposed for the items of one batch, by the number the prompt gave each (<paramref name="repeats"/> says which of them repeat). One answer per item: a number that was not asked is dropped (the first of a number wins), a missing
+    /// one, an unknown word and "noday" for a repeating one are "unsure". A reason is one line of plain text, cut to <see cref="MaxReason"/> characters.
+    /// </summary>
+    public static Result<(string What, string Reason)[]> Tidy(string? answer, IReadOnlyList<bool> repeats)
+    {
+        if (Object(answer, MaxTidyChars) is not { } o || !o.TryGetProperty("items", out var list) || list.ValueKind != JsonValueKind.Array) return Bad();
+        var got = new (string What, string Reason)?[repeats.Count];
+        foreach (var x in list.EnumerateArray())
+        {
+            if (x.ValueKind != JsonValueKind.Object || !x.TryGetProperty("n", out var number) || Whole(number, 1, repeats.Count) is not { } n || got[n - 1] is not null) continue;
+            var what = x.TryGetProperty("do", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString()! : "";
+            var unfit = what == "noday" && repeats[n - 1];
+            // the reason of a choice that was refused would speak for it, so it goes too
+            got[n - 1] = (TidyWords.Contains(what) && !unfit ? what : "unsure", !unfit && x.TryGetProperty("why", out var why) ? Reason(why) : "");
+        }
+        return got.Select(g => g ?? ("unsure", "")).ToArray();
+    }
+
+    private static string Reason(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.String) return "";
+        var clean = string.Join(' ', new string([.. e.GetString()!.Select(c => char.IsControl(c) || char.IsSeparator(c) ? ' ' : c)]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length <= MaxReason) return clean;
+        return clean[..(char.IsHighSurrogate(clean[MaxReason - 1]) ? MaxReason - 1 : MaxReason)].TrimEnd();
     }
 
     /// <summary>
