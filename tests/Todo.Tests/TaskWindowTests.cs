@@ -195,6 +195,19 @@ public class TaskWindowTests
     }
 
     [Fact]
+    public async Task The_new_task_sheet_is_one_line_with_its_key_and_a_columns_plus_names_the_column()
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var html = await PageAsync(kit, "/", token);
+        Assert.Contains("New task, e.g.", html);
+        Assert.Contains("data-qa-name=\"Today\"", html);
+        Assert.Contains("mf-line", html);
+        foreach (var gone in new[] { "qa-icons", "mf-chips", "data-t-prio", "All fields" }) Assert.DoesNotContain(gone, html);
+        Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/items/new", token))).StatusCode);
+    }
+
+    [Fact]
     public async Task The_full_form_opened_from_the_window_leads_back_to_it()
     {
         await using var kit = await StartAsync();

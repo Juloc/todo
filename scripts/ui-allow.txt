@@ -1,7 +1,6 @@
 class	src/Todo/Components/ItemCells.cs	late-text
 class	src/Todo/Components/Parts.cs	tip-row
 class	src/Todo/Components/QuickAdd.cs	qa-data
-class	src/Todo/Components/QuickAdd.cs	qa-icons
 class	src/Todo/Pages/Ai/AiPages.cs	field
 class	src/Todo/Pages/Ai/AiPages.cs	field-label
 class	src/Todo/Pages/Ai/AiPages.cs	form-row
