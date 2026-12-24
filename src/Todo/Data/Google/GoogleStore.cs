@@ -41,10 +41,13 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
             on conflict (user_id) do update set next_sync_at = $2, fail_streak = 0, last_error = null
             """, ct, userId, clock.GetUtcNow());
 
-    /// <summary>A run ended well: the next one is in a minute when it wrote something, else in five.</summary>
+    /// <summary>A run ended well: the next one is in the next round when pushes are still due (more than one run takes, or queued while it ran), else in a minute when it wrote something, else in five.</summary>
     public Task RunOkAsync(Guid userId, bool wrote, CancellationToken ct = default) =>
-        db.ExecAsync("update google_sync set last_sync_at = $2, last_ok_at = $2, fail_streak = 0, last_error = null, next_sync_at = $2 + $3 where user_id = $1", ct,
-            userId, clock.GetUtcNow(), wrote ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(5));
+        db.ExecAsync("""
+            update google_sync set last_sync_at = $2, last_ok_at = $2, fail_streak = 0, last_error = null,
+                   next_sync_at = case when exists (select 1 from google_outbox o where o.user_id = $1 and not o.failed and o.next_at <= $2) then $2 else $2 + $3 end
+            where user_id = $1
+            """, ct, userId, clock.GetUtcNow(), wrote ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(5));
 
     /// <summary>A run failed with a class (never Google's text): the wait doubles from a minute up to an hour.</summary>
     public async Task RunFailedAsync(Guid userId, string failureClass, CancellationToken ct = default)

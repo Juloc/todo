@@ -39,6 +39,7 @@ internal sealed class FakeTasks : IAsyncDisposable
     public List<StandCall> Calls { get; } = [];
     public Func<string, string?> AccountOf { get; set; } = _ => null;     // access token -> account; null: unknown or revoked
     public Action? OnInsert { get; set; }                                  // a test's hook: runs after a task was made and before the answer goes out (something changes while the call is out)
+    public string? RefuseTitle { get; set; }                                // an insert or a change of the task with this title is refused (403), every time
     public string? FailNext { get; set; }                                  // "429", "500" or "403": the next task call answers so, once
     private DateTimeOffset _last = DateTimeOffset.MinValue;
     private int _n;
@@ -165,6 +166,7 @@ internal static class FakeTasksRoutes
             JsonObject made;
             lock (s.Gate)
             {
+                if (s.RefuseTitle is { } no && body["title"]?.GetValue<string>() == no) return Json(403, new JsonObject());
                 if (Find(ctx, s, list) is not { } l) return Json(404, new JsonObject());
                 var t = s.Add(l, body["title"]?.GetValue<string>() ?? "", Due(body), body["status"]?.GetValue<string>() == "completed", ctx.Request.Query["parent"] is { Count: > 0 } p ? p.ToString() : null, body["notes"]?.GetValue<string>() ?? "");
                 made = Show(t);
@@ -180,6 +182,7 @@ internal static class FakeTasksRoutes
             lock (s.Gate)
             {
                 if (Find(ctx, s, list)?.Tasks.FirstOrDefault(t => t.Id == task && !t.Deleted) is not { } t) return Json(404, new JsonObject());
+                if (s.RefuseTitle is { } no && t.Title == no) return Json(403, new JsonObject());
                 if (body.ContainsKey("title")) t.Title = body["title"]?.GetValue<string>() ?? "";
                 if (body.ContainsKey("notes")) t.Notes = body["notes"]?.GetValue<string>() ?? "";
                 if (body.ContainsKey("due")) t.Due = Due(body);
