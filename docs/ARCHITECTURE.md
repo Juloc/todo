@@ -205,6 +205,7 @@ One class, one operation (SVC-01); each names `items.read` or `items.write`.
 
 | Service | Op | What |
 |---|---|---|
+| `ChangeFact(id, field, value)` | write | one fact (title, note, day, time, repeat) through the one save, with the version just read; an empty value empties it; no tool (`update_item` is the tool's) |
 | `AddLine(parent, title)` | write | a line at the end of a checklist or a step at the end of a project; the parent must be visible; one that holds nothing becomes a checklist with its first line (a chore too) and stays one when the last line goes; at most 200; a new step opens a done project |
 | `TickLine(line, done)` | write | a line of a checklist ticked or opened (state only); a step is ticked with `Complete` |
 | `DeleteLine(line)` | write | a line or a step goes to the bin, with Undo |

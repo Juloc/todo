@@ -1,0 +1,99 @@
+using System.Globalization;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Todo.Data;
+using Todo.Logic;
+
+namespace Todo.Services;
+
+/// <summary>
+/// One fact of an item, as a small post sends it: <see cref="Field"/> is one of <see cref="Fields"/>. An empty <see cref="Value"/> empties the fact: no note, no day, no time, "once". A day is "yyyy-MM-dd", a time "HH:mm",
+/// a repeat one of <see cref="Repeats"/>.
+/// </summary>
+public sealed record FactInput(Guid Id, string Field, string? Value)
+{
+    public static readonly string[] Fields = ["title", "note", "day", "time", "repeat"];
+    public static readonly string[] Repeats = ["once", "1-day", "1-week", "2-week", "1-month", "12-month"];
+}
+
+/// <summary>
+/// Changes one fact of an item through the form's one save (<see cref="Items.SaveAsync{T}"/>): the item is locked and read first and saved with the version just read, so two quick posts never answer 409. Whose it is and its area stay
+/// (a person a private item is shared with may change its facts). Another person's private item and a step of a project are 404. A day of a chore is its first day (as <see cref="ItemDay"/>), and a chore has always one;
+/// a day taken away takes the time with it, and a time on an item without a day sets today. A new repeat starts on the next due day (else today); "once" keeps the next due day as the day.
+/// </summary>
+[NoTool("the tools have update_item")]
+public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInput, Guid>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write");
+
+    protected override Error? Validate(FactInput input)
+    {
+        var v = new Validator();
+        v.OneOf("field", input.Field, FactInput.Fields);
+        var value = input.Value ?? "";
+        if (value.Length > 0 && input.Field switch
+            {
+                "day" => Days.Parse(value) is null,
+                "time" => Clock(value) is null,
+                "repeat" => Array.IndexOf(FactInput.Repeats, value) < 0,
+                _ => false,
+            }) v.Fail("value", Validator.NotValid);
+        return v.Error;
+    }
+
+    protected override async ValueTask<Result<Guid>> Run(Call<FactInput> c)
+    {
+        var id = c.In.Id;
+        if (await Family.LockAsync(c.Tx, c.UserId, id, c.Ct) is null || await ItemSnap.ReadAsync(c.Tx, c.UserId, id, c.Ct) is not { } was) return Error.NotFound();
+        var input = new ItemInput(id, was.Version, was.Title, was.Note, was.Household, was.AreaId, was.Comes, was.N, was.Unit, was.Days, was.StartsOn, was.DueOn, was.Minutes, KeepWhose: true,
+            Holds: was.Holds, Priority: was.Priority, MinPart: was.MinPart, Splittable: was.Splittable, NotBefore: was.NotBefore, NoReminder: was.NoReminder, DueTime: was.DueTime);
+        var chore = was.Comes != "once";
+        var value = c.In.Value ?? "";
+        switch (c.In.Field)
+        {
+            case "title": input = input with { Title = value.ReplaceLineEndings(" ") }; break;
+            case "note": input = input with { Note = value }; break;
+            case "day":
+                if (value.Length == 0)
+                {
+                    if (chore) return new Error(ErrorKind.Invalid, "invalid", "A repeating item has a day.", new Dictionary<string, string> { ["value"] = Validator.Required });
+                    input = input with { DueOn = null, DueTime = null };
+                }
+                else input = chore ? input with { StartsOn = Days.Parse(value) } : input with { DueOn = Days.Parse(value) };
+                break;
+            case "time":
+                input = input with { DueTime = value.Length == 0 ? null : Clock(value) };
+                if (value.Length > 0 && !chore && input.DueOn is null) input = input with { DueOn = Days.Today(zones, c.Caller, time) };
+                break;
+            default:
+                input = await RepeatAsync(c, was, input, value);
+                break;
+        }
+        // a task's "not before" never stays after its day (the form's rule)
+        if (input.Comes == "once" && input.DueOn is { } due && input.NotBefore > due) input = input with { NotBefore = due };
+        if (input.Check() is { } wrong) return wrong;
+        return await Items.SaveAsync(c, input, zones, time);
+    }
+
+    private async ValueTask<ItemInput> RepeatAsync(Call<FactInput> c, ItemSnap was, ItemInput input, string value)
+    {
+        var due = was.DueOn;
+        if (was.Comes != "once")
+        {
+            var last = await c.Tx.QueryAsync("select max(done_on), max(due_on) from completion where item_id = $1",
+                r => (Done: r.IsDBNull(0) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(0), Due: r.IsDBNull(1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(1)), c.Ct, input.Id);
+            var rule = new Rule(was.Comes, was.N ?? 1, was.Comes == "weekdays" ? "week" : was.Unit ?? "day", was.Days);
+            due = was.StartsOn is { } s ? Recurrence.Next(rule, s, last[0].Done, last[0].Due) : null;
+        }
+        if (value is "" or "once")
+            return was.Comes == "once" ? input : input with { Comes = "once", N = null, Unit = null, Days = 0, StartsOn = null, DueOn = due };
+        var dash = value.IndexOf('-');
+        var n = int.Parse(value.AsSpan(0, dash), CultureInfo.InvariantCulture);
+        var unit = value[(dash + 1)..];
+        if (was.Comes == "every" && was.N == n && was.Unit == unit) return input;
+        return input with { Comes = "every", N = n, Unit = unit, Days = 0, StartsOn = due ?? Days.Today(zones, c.Caller, time), DueOn = null };
+    }
+
+    private static TimeOnly? Clock(string value) => TimeOnly.TryParseExact(value, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
+}
