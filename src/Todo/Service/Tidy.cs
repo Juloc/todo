@@ -31,10 +31,13 @@ public sealed class ReadTidy(Zones zones, TimeProvider time) : Service<TidyQuery
 
     private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, string? OwnerName, string? Note);
 
-    protected override async ValueTask<Result<TidyList>> Run(Call<TidyQuery> c)
+    protected override async ValueTask<Result<TidyList>> Run(Call<TidyQuery> c) =>
+        await ReadAsync(c.Sql, c.UserId, Days.Today(zones, c.Caller, time), c.In.One, c.Ct);
+
+    /// <summary>The read itself, for the page's service and for the proposal (<see cref="Todo.Ai.ProposeTidy"/>).</summary>
+    internal static async Task<TidyList> ReadAsync(SqlScope sql, Guid user, DateOnly today, Guid? one, CancellationToken ct)
     {
-        var today = Days.Today(zones, c.Caller, time);
-        var batch = c.Sql.Batch();
+        var batch = sql.Batch();
         var open = batch.Add($"""
             select {ItemSql.Columns}, a.id, i.owner_id, (select u.name from users u where u.id = i.owner_id), case when i.id = $3 then i.note end,
               {Tidy.GoesToGoogle("i.id")}
@@ -43,14 +46,14 @@ public sealed class ReadTidy(Zones zones, TimeProvider time) : Service<TidyQuery
             order by (i.rule_kind is null), i.due_on, i.id limit $4
             """, r => new Open(ItemSql.Read(r) with { Google = r.GetBoolean(ItemSql.Width + 4) }, r.IsDBNull(ItemSql.Width) ? null : r.GetGuid(ItemSql.Width),
                 r.IsDBNull(ItemSql.Width + 1) ? null : r.GetGuid(ItemSql.Width + 1), r.TextOrNull(ItemSql.Width + 2), r.TextOrNull(ItemSql.Width + 3)),
-            c.UserId, today, c.In.One, ReadToday.Cap + 1);
+            user, today, one, ReadToday.Cap + 1);
         var labels = batch.Add($"""
             select il.item_id, l.id, l.name, l.colour::int, l.owner_id is null
             from item_label il join item i on i.id = il.item_id join label l on l.id = il.label_id
             where {Visible.Item} and {Visible.Label} and {Tidy.Candidates} order by il.item_id, lower(l.name), l.id
-            """, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.UserId);
-        var rotas = Rotas.Add(batch, c.UserId, today);
-        await batch.RunAsync(c.Ct);
+            """, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), user);
+        var rotas = Rotas.Add(batch, user, today);
+        await batch.RunAsync(ct);
 
         var book = rotas();
         var of = labels.Items.ToLookup(l => l.ItemId);

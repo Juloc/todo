@@ -46,3 +46,18 @@ public sealed record WeekActInput(Guid Entry, string Act)
 {
     public static readonly string[] Acts = ["today", "later", "drop", "restore"];
 }
+
+/// <summary>One overdue item as the AI is shown it for "Aufräumen": only these (<see cref="AiPrompts.TidyText"/>).</summary>
+public sealed record TidyLine(string Title, DateOnly Day, string? Area, string[] Labels, bool Repeats);
+
+/// <param name="Run">The run of the window (<see cref="Todo.Services.ApplyTidy"/>): a proposal is kept for the person and this run.</param>
+/// <param name="Ask">Ask the AI now; false only reads what is kept.</param>
+/// <param name="Language">The language of the reasons ("de" or "en").</param>
+public sealed record TidyProposalInput(Guid Run, bool Ask, string Language);
+
+/// <param name="What">"today", "monday", "noday", "done" or "unsure".</param>
+/// <param name="Reason">The AI's few words, or empty.</param>
+public sealed record TidyProposed(Guid Item, string What, string Reason);
+
+/// <param name="Items">Null when nothing was asked in this run, or what was asked is forgotten.</param>
+public sealed record TidyProposal(TidyProposed[]? Items);

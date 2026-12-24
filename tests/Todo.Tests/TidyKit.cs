@@ -14,9 +14,9 @@ internal sealed class TidyKit : IAsyncDisposable
     public DateOnly Today { get; private set; }
     public DateOnly Monday { get; private set; }
 
-    public static async Task<TidyKit> StartAsync(Func<Base.Web.BaseAppOptions, Base.Web.BaseAppOptions>? options = null)
+    public static async Task<TidyKit> StartAsync(Func<Base.Web.BaseAppOptions, Base.Web.BaseAppOptions>? options = null, Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder>? more = null)
     {
-        var t = new TidyKit { Kit = await AppKit.StartAsync(background: false, options: options) };
+        var t = new TidyKit { Kit = await AppKit.StartAsync(background: false, more: more, options: options) };
         t.Anna = await t.Kit.AddPersonAsync("anna", "admin");
         t.Ben = await t.Kit.AddPersonAsync("ben", "member");
         var list = await t.ListAsync(t.Anna);
