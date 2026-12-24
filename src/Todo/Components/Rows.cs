@@ -58,16 +58,16 @@ internal static class RowDo
 {
     public static void Icons(ref Html h, Guid id, bool done, string back)
     {
-        if (done) RowAction.Gap(ref h);
-        else
-        {
-            // RowAction.Link opens no dialog, so a computer has the link button; a tablet's table goes to the page. One part, so the table keeps room for two icons.
-            var next = Todo.Pages.BulkIds.NextPart(back);
-            new El(Tag.Span,
-                new OnlyWide(new LinkButton("/items/bulk/move?id=" + id.ToString("D") + next, "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar, IconOnly = true, Mini = true, Dialog = true }),
-                new OnlyPhone(Todo.Pages.GBits.Words((ref Html w) => RowAction.Link(ref w, "/items/bulk/move?id=", id, next, "bulk.move", Ic.Calendar)))).Write(ref h);
-        }
-        RowAction.Post(ref h, "/items/bulk?id=", id, "", "common.delete", Ic.Trash, RowKind.Danger, "do", "delete", back);
+        // Two parts in every row, so the table keeps room for two icons. "Move" is a link button of 40 px on a computer (RowAction.Link opens no dialog) and an icon of 28 px on a tablet, where it goes to the page;
+        // a done row has the base's gap (34 px inside a part) in its place. The gap stands in the other part each time: 40 + 4 = 34 + 10 and 28 + 10 = 34 + 4, so the bins of all rows stand under each other.
+        var next = Todo.Pages.BulkIds.NextPart(back);
+        var gap = Todo.Pages.GBits.Words((ref Html w) => RowAction.Gap(ref w));
+        IComponent first = done ? new OnlyPhone(gap)
+            : new OnlyWide(new LinkButton("/items/bulk/move?id=" + id.ToString("D") + next, "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar, IconOnly = true, Mini = true, Dialog = true });
+        IComponent beside = done ? new OnlyWide(gap)
+            : new OnlyPhone(Todo.Pages.GBits.Words((ref Html w) => RowAction.Link(ref w, "/items/bulk/move?id=", id, next, "bulk.move", Ic.Calendar)));
+        first.Write(ref h);
+        new El(Tag.Span, beside, Todo.Pages.GBits.Words((ref Html w) => RowAction.Post(ref w, "/items/bulk?id=", id, "", "common.delete", Ic.Trash, RowKind.Danger, "do", "delete", back))).Class("line").Write(ref h);
     }
 
     public static TableMenu<TRow> Menu<TRow>(Func<TRow, Guid> id, bool canWrite, string back)
