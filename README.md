@@ -1,6 +1,6 @@
-# Todo
+# To-Do
 
-Todo keeps what your household has to do: what is due today, ticked off in one tap, and when and how often each chore was done. It runs on your own server and works on your phone or in any browser.
+To-Do keeps what your household has to do: what is due today, ticked off in one tap, and when and how often each chore was done. It runs on your own server and works on your phone or in any browser.
 
 ![Today on a wide screen: the week as a strip with dots for what is due, then the chores and tasks of the day, late ones first and marked](docs/screenshots/today-wide-light.png)
 
@@ -14,7 +14,7 @@ Todo keeps what your household has to do: what is due today, ticked off in one t
 - **The household's or just yours.** An item belongs to everyone in the household or is private, and sits in an area such as kitchen, bathroom or garden.
 - **Share the work.** Give an item to a person and it stands on their day (the others see it folded under "For others"). A chore can take turns: whoever did it the fewest times, and is not away, is next. Mark someone away for a week and the chores skip them. Each chore shows who did it how often.
 - **Keep Google Tasks in step.** Connect your own Google account under Settings, Google Tasks, and link a Google list to one of your private areas: new tasks arrive as items, your items go back as tasks, ticks and deletes follow. Disconnect at any time; nothing is deleted on either side. Setting it up needs your own Google project (an administrator uploads its client file once); a public [privacy page](docs/GOOGLE-SYNC.md#8-the-pages) says what is read and written.
-- **Yours alone.** Everyone signs in with a password and an authenticator app. A private item is seen only by its person and the people they share it with, the administrator included. Todo speaks German and English and follows your light or dark setting.
+- **Yours alone.** Everyone signs in with a password and an authenticator app. A private item is seen only by its person and the people they share it with, the administrator included. To-Do speaks German and English and follows your light or dark setting.
 
 ## On the phone and on a wide screen
 
@@ -53,9 +53,9 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 - Running it on a server with a reverse proxy: [docs/DEPLOY.md](docs/DEPLOY.md)
 - What it is meant to become: [docs/SCOPE.md](docs/SCOPE.md)
 - How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Working on Todo: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- Working on To-Do: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - The pictures and how they are made: [docs/screenshots/README.md](docs/screenshots/README.md)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)
 - The rules of the app family: [base/RULES.md](base/RULES.md)
 
-Todo is free software under the MIT licence ([LICENSE](LICENSE)).
+To-Do is free software under the MIT licence ([LICENSE](LICENSE)).

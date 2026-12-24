@@ -4,6 +4,8 @@ How todo is built on **base 1.0**. Written 2026-12-01 by the todo chief; reviewe
 
 ## 1. Shape
 
+The app is called "To-Do" wherever a person reads it; identifiers, addresses, image and cookie names stay `todo`/`Todo`.
+
 A fresh app from `scripts/new-app.sh todo` of base 1.0, laid over this repository on a branch (history, issues, releases and the deploy files stay). One container plus PostgreSQL (OPS-01), two volumes. Pages are C# classes rendered on the server (PAGE-01, PAGE-02); the backend has three layers (SVC-01).
 
 ```

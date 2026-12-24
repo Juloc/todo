@@ -232,8 +232,8 @@ public class GooglePagesTests
     }
 
     [Theory]
-    [InlineData(false, "Todo takes its access back at Google")]
-    [InlineData(true, "Only Todo forgets your Google account")]
+    [InlineData(false, "To-Do takes its access back at Google")]
+    [InlineData(true, "Only To-Do forgets your Google account")]
     public async Task The_disconnect_question_says_what_happens_with_the_client_the_connection_is_on(bool hubClient, string words)
     {
         await using var w = await GoogleWorld.StartAsync();

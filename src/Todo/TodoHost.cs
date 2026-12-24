@@ -26,7 +26,7 @@ public static class TodoHost
     public static BaseAppOptions Options => OptionsFor(GoogleUrls.Real);
 
     /// <summary>The same definition with the Google Tasks addresses a test names (the account hook asks Tasks, so it needs the address of its fake).</summary>
-    public static BaseAppOptions OptionsFor(GoogleUrls google) => new(AppIdValue, "Todo", typeof(TodoHost).Assembly)
+    public static BaseAppOptions OptionsFor(GoogleUrls google) => new(AppIdValue, "To-Do", typeof(TodoHost).Assembly)
     {
         Migrations = [Migrations],
         Embeddable = true,                // JulOS shows Todo as a window of its desktop and its widget in a tile (SHELL-04): frame-ancestors only the linked hub
