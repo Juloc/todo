@@ -38,7 +38,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     private TidyApplied? _applied;
     private TidyUndone? _undone;
     private TextSet _texts = default!;
-    private bool _canAsk;                                  // the AI's way is offered
+    private bool _canAsk, _off;                            // the AI can be used; it is set up but not switched on for this person (the way then holds the key that does)
     private Dictionary<Guid, TidyProposed>? _proposed;     // the AI's way: what was proposed in this run, or null
     private string? _failed;                               // the AI's way: the code of the ask that failed
 
@@ -64,11 +64,12 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         _act = int.TryParse(c.Query("act"), NumberStyles.None, CultureInfo.InvariantCulture, out var act) && act is > 0 and < 1_000_000 ? act : 1;
     }
 
-    /// <summary>Whether the AI's way is there; without it, that way is the one by age.</summary>
+    /// <summary>Whether the AI can be used, or could be once the person switches it on; with no hub its way is not there and is the one by age.</summary>
     private async ValueTask OfferAsync(PageContext c)
     {
         _canAsk = await ai.AvailableAsync(_me, c.Ct);
-        if (_way == "ai" && !_canAsk) _way = "age";
+        _off = !_canAsk && await ai.ConfiguredAsync(c.Ct);
+        if (_way == "ai" && !_canAsk && !_off) _way = "age";
     }
 
     private async ValueTask LoadAsync(PageContext c)
@@ -76,7 +77,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var result = await c.Run(read, new TidyQuery());
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _list = result.Value;
-        if (_way == "ai" && _proposed is null && _list.Items.Length > 0)
+        if (_way == "ai" && _canAsk && _proposed is null && _list.Items.Length > 0)
         {
             var kept = await c.Run(propose, new TidyProposalInput(_run, false, _texts.Language));
             if (kept.Ok) Take(kept.Value);
@@ -121,9 +122,15 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 _start = last.Start;
             }
         }
-        else if (act == "ask")
+        else if (act is "ask" or "on")
         {
-            if (_way == "ai")
+            // "KI einschalten" sets the person's own switch and asks at once
+            if (act == "on" && _way == "ai" && _off)
+            {
+                if (await AiBits.SwitchOnAsync(c, save) is { } error) _failed = error.Code;
+                else (_canAsk, _off) = (true, false);
+            }
+            if (_way == "ai" && _canAsk)
             {
                 var result = await c.Run(propose, new TidyProposalInput(_run, true, _texts.Language));
                 if (result.Ok) Take(result.Value);
@@ -206,10 +213,11 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         {
             if (Said(here) is { } said) body.Add(said);
             List<NavLink> ways = [new(Here("age"), "tidy.w.age", _way == "age") { Dialog = true }, new(Here("one"), "tidy.w.one", _way == "one") { Dialog = true }];
-            if (_canAsk) ways.Add(new NavLink(Here("ai"), "tidy.w.ai", _way == "ai") { Dialog = true });
+            if (_canAsk || _off) ways.Add(new NavLink(Here("ai"), "tidy.w.ai", _way == "ai") { Dialog = true });
             body.Add(new Capsule("tidy.ways", [.. ways]));
             if (_way == "ai" && _failed is { } code) body.Add(new El(Tag.P, new Text(Words(_texts.TryGet("err." + code, out _) ? "err." + code : "err.ai_failed"))));
             if (_way == "one") body.Add(One(here));
+            else if (_way == "ai" && _off) body.Add(AiBits.TurnOn(here, "tidy.ai.sends", "do"));
             else if (_way == "ai" && _proposed is null)
                 body.Add(new Form(here, new El(Tag.P, new T("tidy.ai.text")), new Button("tidy.ai.get", ButtonKind.Primary) { Name = "do", Value = "ask", IconName = Ic.Spark, Wide = true }) { Layout = "stack" });
             else

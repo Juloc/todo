@@ -13,11 +13,15 @@ internal static class AiAvailability
     private static readonly string[] HubKeys = [HubKeyStore.UrlKey, HubKeyStore.InnerUrlKey, HubKeyStore.KeyKey, HubKeyStore.AiUrlKey, HubKeyStore.AiInnerUrlKey, HubKeyStore.AiKeyKey];
 
     /// <summary>Queues the two statements; the returned function answers after the batch ran.</summary>
-    public static Func<bool> Queue(SqlBatch batch, HubKeyStore keys, Guid user)
+    public static Func<(bool Configured, bool Available)> Queue(SqlBatch batch, HubKeyStore keys, Guid user)
     {
         var hub = batch.Add("select key, value::text from instance_settings where key = any($1)", static r => (Key: r.GetString(0), Json: r.GetString(1)), (object)HubKeys);
         var mine = batch.Add("select value::text from user_settings where user_id = $1 and key = $2", static r => r.GetString(0), user, HubAi.EnabledKey);
-        return () => keys.AiFrom(hub.Items.ToDictionary(r => r.Key, r => r.Json)).Complete && mine.Items.Count > 0 && mine.Items[0] == "true";
+        return () =>
+        {
+            var configured = keys.AiFrom(hub.Items.ToDictionary(r => r.Key, r => r.Json)).Complete;
+            return (configured, configured && mine.Items.Count > 0 && mine.Items[0] == "true");
+        };
     }
 }
 
@@ -36,7 +40,8 @@ public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
         var available = AiAvailability.Queue(batch, keys, c.UserId);
         var mine = batch.Add("select suggest, weekly from person_ai where user_id = $1", static r => (Suggest: r.GetBoolean(0), Weekly: r.GetBoolean(1)), c.UserId);
         await batch.RunAsync(c.Ct);
-        return new AiChoice(available(), mine.Items.Count == 0 || mine.Items[0].Suggest, mine.Items.Count == 0 || mine.Items[0].Weekly);
+        var (configured, usable) = available();
+        return new AiChoice(usable, mine.Items.Count == 0 || mine.Items[0].Suggest, mine.Items.Count == 0 || mine.Items[0].Weekly, configured);
     }
 }
 
@@ -81,6 +86,7 @@ public sealed class ReadWeekCard(HubKeyStore keys, Zones zones, TimeProvider tim
             """, static r => new WeekEntry(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), r.GetBoolean(7)), c.UserId, week);
         await batch.RunAsync(c.Ct);
         var on = weekly.Items.Count == 0 || weekly.Items[0];
-        return new AiToday(available(), on && entries.Items.Count > 0 ? [.. entries.Items] : null);
+        var (configured, usable) = available();
+        return new AiToday(usable, on && entries.Items.Count > 0 ? [.. entries.Items] : null, configured);
     }
 }

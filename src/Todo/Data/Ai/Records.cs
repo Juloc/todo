@@ -1,7 +1,7 @@
 namespace Todo.Ai;
 
 /// <summary>What the AI features need to know about a person: whether the AI can be used at all (a hub is set up and the person switched it on, in the base's card) and the person's two switches of todo.</summary>
-public sealed record AiChoice(bool Available, bool Suggest, bool Weekly);
+public sealed record AiChoice(bool Available, bool Suggest, bool Weekly, bool Configured);
 
 /// <param name="Suggest">An area and a size are proposed for a new item that has none.</param>
 /// <param name="Weekly">The weekly card is made and shown.</param>
@@ -39,7 +39,7 @@ public sealed record ApplyFillInput(Guid Item, Guid? AreaId, int? Minutes);
 public sealed record WeekEntry(Guid Id, Guid ItemId, string Title, string Reason, int Days, string? Hint, string State, bool Chore);
 
 /// <summary>What Today needs of the AI: whether to show its entry points, and this week's card (null when there is none, or the person switched it off).</summary>
-public sealed record AiToday(bool Available, WeekEntry[]? Card);
+public sealed record AiToday(bool Available, WeekEntry[]? Card, bool Configured);
 
 /// <param name="Act">"today", "later", "drop" or "restore".</param>
 public sealed record WeekActInput(Guid Entry, string Act)

@@ -8,7 +8,7 @@ name: todo
 
 services:
   app:
-    image: ghcr.io/juloc/todo:0.7.5-dev.12
+    image: ghcr.io/juloc/todo:0.7.5-dev.13
     restart: unless-stopped
     volumes:
       - data:/data

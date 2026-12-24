@@ -9,11 +9,16 @@ namespace Todo.Tests;
 /// <summary>A stand-in for the hub: answers what the test queued, records what it was asked (purpose and text) so a test can look at what the AI was shown.</summary>
 internal sealed class FakeAi : IAiClient
 {
-    public bool Available = true;
+    public bool Available = true, Configured = true;
+
+    /// <summary>When set, the person's own switch is read instead of <see cref="Available"/>.</summary>
+    public Func<Guid, Task<bool>>? Switch;
     public readonly Queue<Result<string>> Answers = new();
     public readonly List<(string Purpose, string System, string Text)> Asked = [];
 
-    public Task<bool> AvailableAsync(Guid user, CancellationToken ct) => Task.FromResult(Available);
+    public Task<bool> AvailableAsync(Guid user, CancellationToken ct) => Switch is null ? Task.FromResult(Available) : Switch(user);
+
+    public Task<bool> ConfiguredAsync(CancellationToken ct) => Task.FromResult(Configured);
 
     public Task<Result<string>> AskAsync(Guid user, string purpose, string system, string text, int maxTokens, CancellationToken ct)
     {
@@ -54,6 +59,37 @@ public class AiTests
     {
         await w.Kit.App.Services.GetRequiredService<HubKeyStore>().SaveAiAsync("https://ai.example.com", null, "test-key", Ct);
         await w.Kit.SqlAsync("insert into user_settings (user_id, key, value) values ($1, 'ai.enabled', 'true'::jsonb)", person);
+    }
+
+    [Theory]
+    [InlineData("no hub")]
+    [InlineData("off")]
+    [InlineData("on")]
+    public async Task The_keys_of_the_ai_are_there_once_a_hub_is_and_say_when_the_person_has_to_switch_it_on(string state)
+    {
+        await using var w = await StartAsync();
+        var k = w.Kit;
+        var item = Guid.CreateVersion7();
+        await k.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Paint the fence', current_date)", item, w.Anna.Id);
+        if (state == "off") await k.App.Services.GetRequiredService<HubKeyStore>().SaveAiAsync("https://ai.example.com", null, "test-key", Ct);
+        if (state == "on") await UseAiAsync(w, w.Anna.Id);
+
+        var today = await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token)));
+        var page = await BodyAsync(await k.Client.SendAsync(k.Get($"/items/{item}", w.Anna.Token)));
+        foreach (var (html, at) in new[] { (today, "/ai/new"), (page, "/steps-ai"), (page, "/fill-ai") }) Assert.Equal(state != "no hub", html.Contains(at));
+        foreach (var at in new[] { "/ai/new", $"/items/{item}/steps-ai", $"/items/{item}/fill-ai" })
+            Assert.Equal(state == "off", (await BodyAsync(await k.Client.SendAsync(k.Get(at, w.Anna.Token)))).Contains("value=\"on\""));
+        Assert.Empty(w.Ai.Asked);
+        if (state != "off") return;
+
+        // the press switches on for this person only and goes on at once
+        w.Ai.Answers.Enqueue("""{"steps":[{"title":"Buy paint","minutes":20}]}""");
+        var steps = await BodyAsync(await k.PostAsync($"/items/{item}/steps-ai", w.Anna.Token, ("step", "on")));
+        Assert.Contains("Buy paint", steps);
+        Assert.Single(w.Ai.Asked);
+        Assert.Equal(1L, await k.SqlAsync("select count(*) from user_settings where key = 'ai.enabled' and value = 'true'::jsonb"));
+        Assert.DoesNotContain("value=\"on\"", await BodyAsync(await k.Client.SendAsync(k.Get("/ai/new", w.Anna.Token))));
+        Assert.Contains("value=\"on\"", await BodyAsync(await k.Client.SendAsync(k.Get("/ai/new", w.Ben.Token))));
     }
 
     private static async Task<string> BodyAsync(HttpResponseMessage r) => await r.Content.ReadAsStringAsync(Ct);
