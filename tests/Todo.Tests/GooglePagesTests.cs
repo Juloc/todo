@@ -162,7 +162,7 @@ public class GooglePagesTests
         await using var w = await GoogleWorld.StartAsync(standIn: false);
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         await UploadAsync(w, w.Anna, "client.json", Good());
-        Assert.Contains("matches this Todo", await PageAsync(w, w.Anna));
+        Assert.Contains("matches this To-Do", await PageAsync(w, w.Anna));
         await UploadAsync(w, w.Anna, "client.json", Good("https://other.example.com/google/callback"));
         var page = await PageAsync(w, w.Anna);
         Assert.Contains("does not match", page);
