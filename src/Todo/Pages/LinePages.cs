@@ -99,30 +99,12 @@ public sealed class ItemLinesPage(AddLine add, TickLine tick, DeleteLine delete,
 }
 
 /// <summary>
-/// The one field of quick capture (docs/DECISIONS.md, 2026-12-04) on Today and All: a line with <c>#area</c>, <c>@person</c>, a day word, a time and a repeat; the rest is the title. The field and its button stand on one line; the syntax is in a tooltip, not under the field (UI rulebook D7). Posts to <c>/capture</c> and leads back.
-/// </summary>
-internal sealed class CaptureBar(FormState state, string next) : IComponent
-{
-    // a wide screen: the add row at the top of the list, the base's marked field (QuickAdd.js marks the words it reads); a phone has the sheet from the top bar instead (app.css hides this one there)
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Div); h.Class("add-row"u8);
-        new Form("/capture",
-            new MarkedField("text", "capture.label", state) { Id = "capture-text", PlaceholderKey = "capture.placeholder", MaxLength = 400, Required = true },
-            new HiddenField("next", next),
-            new Button("capture.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true }) { Id = "capture-form", Layout = "line" }.Write(ref h);
-        new InfoTip("capture-tip", "capture.hint").Write(ref h);
-        h.Close(Tag.Div);
-    }
-}
-
-/// <summary>
-/// The line after a capture (in place, on Today): what was added and when it is due, with a link to the item. A hint cookie carries whole numbers only (nothing personal travels in it), so the title cannot go in it; the
+/// The line after a capture (the toast): what was added and when it is due, with a link to the item. A hint cookie carries whole numbers only (nothing personal travels in it), so the title cannot go in it; the
 /// capture leads back with <c>?added=&lt;id&gt;</c> and the page reads the item like any other read (same permission, another person's private item shows nothing). The words come from <see cref="CaptureHint"/>.
 /// </summary>
 internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
 {
-    /// <summary>What a page shows for <c>?added=&lt;id&gt;</c> (Today and All share it): the line of the item just made, the plain toast when the item cannot be read, nothing when the address has no <c>added</c>.</summary>
+    /// <summary>What a page shows for <c>?added=&lt;id&gt;</c> (the lists share it): the line of the item just made, the plain toast when the item cannot be read, nothing when the address has no <c>added</c>.</summary>
     public static async ValueTask<IComponent?> Read(PageContext c, ReadItemRow readRow)
     {
         if (c.QueryGuid("added") is not { } id) return null;

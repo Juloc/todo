@@ -16,15 +16,11 @@ internal sealed class QuickAdd(string next, CaptureWords words) : IComponent
 
     private const string SheetId = "quick-add";
 
-    /// <summary>The page's main action that opens the sheet (ENTSCHEIDUNGEN 21.12.: a page's actions sit in the top bar on a phone, never a loose button in the content): put it into the page's <see cref="ActionBar"/>.</summary>
-    public static LinkButton Opener() => new(BottomSheet.Opener(SheetId), "up.add", ButtonKind.Primary) { IconName = Ic.Plus };
+    /// <summary>The page's main action that opens the sheet (a page's actions sit in the top bar, never a loose button in the content): put it into the page's <see cref="ActionBar"/>.</summary>
+    public static LinkButton Opener() => new(BottomSheet.Opener(SheetId), "board.new", ButtonKind.Primary) { IconName = Ic.Plus };
 
-    /// <summary>The full form of a new item, the second action of the lists.</summary>
+    /// <summary>The full form of a new item (a checklist, a project, a chore), behind the "⋮" of the lists.</summary>
     public static LinkButton FullForm() => new("/items/new", "items.new_full", ButtonKind.Tonal) { IconName = Ic.FilePlus, Dialog = true };
-
-    /// <summary>The actions of a page that has the sentence field on a computer (Today, Inbox, Upcoming): the "+" stands in a phone's top bar only, so a computer does not offer the same twice. <paramref name="more"/> is never empty: the base draws the plate of a dock without a visible key as a white dot.</summary>
-    public static ActionBar Bar(params IComponent[] more) =>
-        new(null, null, [new OnlyPhone(new LinkButton(BottomSheet.Opener(SheetId), "up.add", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true }), .. more]) { FirstIsHeadKey = true };
 
     public void Write(ref Html h)
     {

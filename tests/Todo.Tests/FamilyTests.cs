@@ -331,7 +331,7 @@ public class FamilyTests
     }
 
     [Fact]
-    public async Task An_item_given_to_a_person_stands_on_their_today_and_folded_under_for_others_on_the_others()
+    public async Task An_item_given_to_a_person_carries_their_mark_on_the_others_lists()
     {
         await using var w = await StartAsync();
         var k = w.Kit;
@@ -341,11 +341,11 @@ public class FamilyTests
         var ben = await PageAsync(w, "/", w.Ben.Token);
         var anna = await PageAsync(w, "/", w.Anna.Token);
         Assert.Contains("Take out the bins", ben);
-        Assert.DoesNotContain("Für andere", ben);
         Assert.Contains("Water the plants", ben);
-        Assert.Contains("Für andere", anna);
-        Assert.True(anna.IndexOf("Für andere", StringComparison.Ordinal) < anna.IndexOf("Take out the bins", StringComparison.Ordinal));       // folded under the heading
-        Assert.True(anna.IndexOf("Water the plants", StringComparison.Ordinal) < anna.IndexOf("Für andere", StringComparison.Ordinal));         // hers and everyone's first
+        Assert.Contains("Take out the bins", anna);
+        // another person's row carries their mark, one's own none
+        Assert.Contains("aria-label=\"ben\"", anna);
+        Assert.DoesNotContain("aria-label=\"ben\"", ben);
         _ = plants;
         // nothing is hidden: Anna may still tick it, and the completion counts for her
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
@@ -363,13 +363,13 @@ public class FamilyTests
         foreach (var (person, n) in new[] { (w.Anna.Id, 2), (w.Ben.Id, 1) })
             for (var d = 0; d < n; d++)
                 await k.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, source) values ($1, $2, $3, current_date - 20 - $4, now() - interval '20 days', 'tap')", Guid.CreateVersion7(), bins, person, d);
-        Assert.DoesNotContain("Für andere", await PageAsync(w, "/", w.Cleo.Token));
-        Assert.Contains("Für andere", await PageAsync(w, "/", w.Anna.Token));
-        Assert.Contains("Für andere", await PageAsync(w, "/", w.Ben.Token));
+        Assert.DoesNotContain("aria-label=\"cleo\"", await PageAsync(w, "/", w.Cleo.Token));
+        Assert.Contains("aria-label=\"cleo\"", await PageAsync(w, "/", w.Anna.Token));
+        Assert.Contains("aria-label=\"cleo\"", await PageAsync(w, "/", w.Ben.Token));
         // cleo is away today: ben is next
         await k.SqlAsync("insert into person_away (id, user_id, from_on, to_on) values ($1, $2, current_date - 1, current_date + 1)", Guid.CreateVersion7(), w.Cleo.Id);
-        Assert.DoesNotContain("Für andere", await PageAsync(w, "/", w.Ben.Token));
-        Assert.Contains("Für andere", await PageAsync(w, "/", w.Cleo.Token));
+        Assert.DoesNotContain("aria-label=\"ben\"", await PageAsync(w, "/", w.Ben.Token));
+        Assert.Contains("aria-label=\"ben\"", await PageAsync(w, "/", w.Cleo.Token));
         // anyone may tick it, and it counts for who did it: anna ticks, so she now has three and ben (one) is still the one
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
         Assert.Equal(w.Anna.Id, await k.SqlAsync("select done_by from completion where item_id = $1 order by done_at desc limit 1", bins));

@@ -1,12 +1,7 @@
 class	src/Todo/Components/ItemCells.cs	late-text
-class	src/Todo/Components/ItemCells.cs	who
 class	src/Todo/Components/Parts.cs	tip-row
 class	src/Todo/Components/QuickAdd.cs	qa-data
 class	src/Todo/Components/QuickAdd.cs	qa-icons
-class	src/Todo/Components/TodayTable.cs	late-text
-class	src/Todo/Components/TodayTable.cs	muted
-class	src/Todo/Components/TodayTable.cs	tm
-class	src/Todo/Components/TodayTable.cs	who
 class	src/Todo/Pages/Ai/AiPages.cs	field
 class	src/Todo/Pages/Ai/AiPages.cs	field-label
 class	src/Todo/Pages/Ai/AiPages.cs	form-row
@@ -27,9 +22,6 @@ class	src/Todo/Pages/GooglePage.cs	field-hint
 class	src/Todo/Pages/GoogleParts.cs	danger
 class	src/Todo/Pages/GoogleParts.cs	notice
 class	src/Todo/Pages/GoogleParts.cs	notice-text
-class	src/Todo/Pages/InboxPage.cs	today-groups
-class	src/Todo/Pages/InboxPage.cs	today-wrap
-class	src/Todo/Pages/InboxPage.cs	up-wrap
 class	src/Todo/Pages/ItemFormPages.cs	check
 class	src/Todo/Pages/ItemFormPages.cs	field
 class	src/Todo/Pages/ItemFormPages.cs	field
@@ -43,12 +35,6 @@ class	src/Todo/Pages/ItemFormPages.cs	plan-group
 class	src/Todo/Pages/ItemFormPages.cs	plan-switches
 class	src/Todo/Pages/ItemFormPages.cs	weekday-checks
 class	src/Todo/Pages/ItemPage.cs	steps-table
-class	src/Todo/Pages/ItemsPage.cs	day-line
-class	src/Todo/Pages/ItemsPage.cs	late-text
-class	src/Todo/Pages/ItemsPage.cs	muted
-class	src/Todo/Pages/ItemsPage.cs	muted
-class	src/Todo/Pages/ItemsPage.cs	table-foot-row
-class	src/Todo/Pages/LinePages.cs	add-row
 class	src/Todo/Pages/LinePages.cs	done
 class	src/Todo/Pages/LinePages.cs	g
 class	src/Todo/Pages/LinePages.cs	g
@@ -62,13 +48,6 @@ class	src/Todo/Pages/LinePages.cs	small
 class	src/Todo/Pages/PrivacyPage.cs	btile
 class	src/Todo/Pages/PrivacyPage.cs	head-brand
 class	src/Todo/Pages/PrivacyPage.cs	page-head
-class	src/Todo/Pages/TodayPage.cs	day-line
-class	src/Todo/Pages/TodayPage.cs	muted
-class	src/Todo/Pages/TodayPage.cs	today-grid
-class	src/Todo/Pages/TodayPage.cs	today-groups
-class	src/Todo/Pages/TodayPage.cs	today-main
-class	src/Todo/Pages/TodayPage.cs	today-side
-class	src/Todo/Pages/TodayPage.cs	today-wrap
 class	src/Todo/Pages/TodayWidget.cs	d-big
 class	src/Todo/Pages/TodayWidget.cs	d-big
 class	src/Todo/Pages/TodayWidget.cs	late
@@ -78,17 +57,7 @@ class	src/Todo/Pages/TodayWidget.cs	tick-main
 class	src/Todo/Pages/TodayWidget.cs	tick-row
 class	src/Todo/Pages/TodayWidget.cs	tick-rows
 class	src/Todo/Pages/TodayWidget.cs	tick-title
-class	src/Todo/Pages/UpcomingPage.cs	day-line
-class	src/Todo/Pages/UpcomingPage.cs	muted
-class	src/Todo/Pages/UpcomingPage.cs	today-groups
-class	src/Todo/Pages/UpcomingPage.cs	today-wrap
-class	src/Todo/Pages/UpcomingPage.cs	up-days
-class	src/Todo/Pages/UpcomingPage.cs	up-wrap
-css	src/Todo/Assets/app.css	.add-row
-css	src/Todo/Assets/app.css	.add-row
-css	src/Todo/Assets/app.css	.add-row form
 css	src/Todo/Assets/app.css	.cell-icon
-css	src/Todo/Assets/app.css	.day-line
 css	src/Todo/Assets/app.css	.form-row
 css	src/Todo/Assets/app.css	.form-trio
 css	src/Todo/Assets/app.css	.form-trio
@@ -98,13 +67,6 @@ css	src/Todo/Assets/app.css	.plan-group
 css	src/Todo/Assets/app.css	.plan-switches
 css	src/Todo/Assets/app.css	.share-cell
 css	src/Todo/Assets/app.css	.share-cell .meter-row
-css	src/Todo/Assets/app.css	.today-grid
-css	src/Todo/Assets/app.css	.today-grid
-css	src/Todo/Assets/app.css	.today-main, .today-side
-css	src/Todo/Assets/app.css	.today-wrap
 css	src/Todo/Assets/app.css	.weekday-checks
-css	src/Todo/Assets/app.css	.who
-css	src/Todo/Assets/app.css	@container today (min-width: 1000px)
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
-css	src/Todo/Assets/app.css	@media (min-width: 900px)
-css	src/Todo/Assets/app.css	body, .shell-main, .today-wrap
+css	src/Todo/Assets/app.css	body, .shell-main

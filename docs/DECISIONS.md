@@ -239,3 +239,12 @@ Small decisions, one sentence each with its reason (C-11).
 - **The AI writes without asking only in Google lists the person opened one by one; deleting at Google always asks.** Nothing is open by itself, and a new link starts closed. Details: docs/GOOGLE-SYNC.md, section 10.
 - **The database notes what a tool touched, not the tool.** Rejected: each tool names its items (one that forgets would write to Google unasked), and looking only at `google_outbox` (it does not show an item that leaves before it was sent, nor who it belonged to before).
 - **Every writing tool derives from `ToolWrite`.** A new tool that does not is a failing test.
+
+## The lists as columns (2026-12-24)
+
+- **One component for the four lists**, `GroupColumns` of the base, the rows from one batch (`ReadBoard`, at most 300). The table, the week strip, the range line, the sort headers, the check boxes and the inline sentence row are gone; every service, tool, post address and dialog stays.
+- **One row per item, on its next due day.** A repeating item is not forecast over several days any more.
+- **A private item belongs to its owner** in the grouping and filter by person; "Haushalt" is only what is nobody's.
+- **What the base parts do not do yet** (not worked round in the app's CSS): the tray behind the filter bar, the tabs beside the title on a computer, columns that scroll on their own.
+- **The words of a line win over the column's "+"** (day, area, person); a day or time chosen beside the field wins over the words.
+

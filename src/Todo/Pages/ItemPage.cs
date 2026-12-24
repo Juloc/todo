@@ -185,7 +185,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
             var line = r.Line;
             var done = line.State == "done";
             var id = line.Id.ToString("D");
-            if (!canWrite || (done && line.CompletionId is null)) { TaskCell.Static(ref h, Ic.CheckCircle, line.Title, "/items/" + id, done, []); return; }
+            if (!canWrite || (done && line.CompletionId is null)) { TaskCell.Static(ref h, Ic.CheckCircle, line.Title, "/items/" + id, done); return; }
             new TickCell(line.Title, "/items/" + id, "/items/" + id + "/done", "row.tick")
             {
                 Done = done,

@@ -1,13 +1,10 @@
 namespace Todo.Components;
 
-/// <summary>The names of the parts of the lists that a tick swaps in place (the base's post and swap, decision 731). A name a page does not carry is left alone, so one list serves the pages that share the rows.</summary>
+/// <summary>The names of the parts of the pages that a tick swaps in place (the base's post and swap, decision 731). A name a page does not carry is left alone, so one list serves the pages that share the rows.</summary>
 internal static class Swaps
 {
-    /// <summary>Today, Eingang, Demnächst: the groups, the week and the numbers, the day line, the days of Demnächst.</summary>
-    public static readonly string[] Days = ["today-groups", "today-side", "day-line", "up-days"];
-
-    /// <summary>Alle: the line under the title and the table (its head, rows and foot).</summary>
-    public static readonly string[] All = ["items-sum", "items-list"];
+    /// <summary>The four lists: the week card and the columns.</summary>
+    public static readonly string[] Board = ["week-card", "board"];
 
     /// <summary>The item page after the item's Done or a step's tick: the facts that change (state, due, progress), the forms of Done and Delete, the steps or lines, the months and people, the history.</summary>
     public static readonly string[] Item = ["item-state", "item-due", "item-progress", "item-bar", "item-lines", "item-months", "item-people", "item-history"];
