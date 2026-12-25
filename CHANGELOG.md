@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Google Tasks can be connected with the Google access of JulOS: the page says what is missing and has the key for it ("Allow in JulOS"); before, it asked for a set-up of its own although JulOS had given one.
+- Connecting Google also works in the window of a desk and in the installed app, and the last step presses itself.
+- When the Tasks API is still off at Google, the page says so and leads there.
+- Base 2.0.1-dev.112.
 - When the AI is set up but not switched on for you, its keys are there all the same: they say what the AI gets, and "Turn on the AI" switches it on and goes on at once.
 - "Tidy up" for overdue tasks: from five on, the column "Overdue" starts with a key that opens a window. By age, choose for each block Today, Monday, No day or Done (single tasks can be left out), or go one task at a time (keys 1 to 4 on a computer). The list then says what was tidied and how far Google is, and the whole run can be taken back the same day. Your AI can do the same after your yes. With the AI switched on there is a third way, "AI proposal": the AI reads the titles and proposes for each task what to do; nothing changes until you press the key.
 - A task that repeats on weekdays and is moved to a day is due on the first of its days from then on (every other week could skip to the week after).

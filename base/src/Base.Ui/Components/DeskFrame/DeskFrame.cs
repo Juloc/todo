@@ -50,6 +50,14 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
         h.Close(Tag.Button);
     }
 
+    // the sign for a tab of its own (decision 1051): a real link to the same address as the window menu's line; the script keeps both current (Desk.js #apartAt)
+    private static void Apart(ref Html h, string href)
+    {
+        h.Open(Tag.A); h.Class("d-wc"u8); h.Class("d-wopen"u8); h.Set(Attr.Href, href); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "noopener noreferrer"); h.AttrT(Attr.AriaLabel, "desk.open_tab"); h.AttrT(Attr.Title, "desk.open_tab");
+        Icon.WriteSmall(ref h, Ic.External);
+        h.Close(Tag.A);
+    }
+
     /// <param name="framed">The host lists the origin of this window's address (SEC-02): the script shows the program in the window; else the window keeps what the page wrote.</param>
     internal void Write(ref Html h, bool framed)
     {
@@ -73,6 +81,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
             // minimise, maximise and close: buttons that only the script of the desk shows (b-desk:defined), a window without script is where the desk left it
             w.Open(Tag.Span); w.Class("d-wctl"u8);
             Control(ref w, "reload", "desk.reload", Ic.Refresh);      // reload the program in this window (the owner, 21 Dec: the layouts stay on the maximise button and in the menu)
+            if (a.Href is { Length: > 0 } href && href[0] != '#') Apart(ref w, href);
             Control(ref w, "min", "desk.minimize", Ic.Minus);
             Control(ref w, "max", "desk.maximize", null);
             Control(ref w, "close", "common.close", Ic.X);
@@ -165,6 +174,10 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
 
     /// <summary>The notices the bell opens; none: the list of the base's notifications (decision 399, filled by the script from <c>/notifications/panel</c>). <see cref="NoticeCount"/> is the number on the bell; 0: the person's unread notifications.</summary>
     public IComponent? Notices { get; init; }
+
+    /// <summary>The panel over the clock has three keys under its list (decision 1048): "Mark all read", "Clear all" and "All notifications", in place of the list's head and the link under the panel. For the base's own panel
+    /// (<see cref="Notices"/> null); a host that writes its own list sets <see cref="NoticeList.Keys"/> on it. Default false.</summary>
+    public bool NoticeKeys { get; init; }
 
     public int NoticeCount { get; init; }
 
@@ -536,7 +549,7 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         {
             WritePhoneHead(ref p, caller, settings);
             if (Notices is { } n) n.Write(ref p);
-            else DeskPanel.Write(ref p, unread);
+            else DeskPanel.Write(ref p, unread, NoticeKeys);
             DeskCalendar.Write(ref p, new TrayData { Zone = caller.Zone, DeviceZone = caller.DeviceZone });
             // a phone: the grip at the foot closes the panel by a tap, or pushed up (Phone.js); the approved mock-up of 20 Dec
             p.Open(Tag.Button); p.Class("p-grip"u8); p.Set(Attr.Type, "button"); p.Set(Attr.PopoverTarget, NoticesId); p.Set(Attr.Of("popovertargetaction"), "hide"); p.AttrT(Attr.AriaLabel, "notif.close"); p.Close(Tag.Button);

@@ -345,8 +345,8 @@ public sealed class RestoreSyncRemoval : ToolWrite<Guid, Guid>
 public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt, int Tasks = 0, bool AiMayWrite = false);
 public sealed record RemovedView(Guid ItemId, string Title, DateTimeOffset At);
 
-/// <summary>What the Settings card "Google Tasks" shows. No token, no account label, no text of Google: only what the person needs.</summary>
-public sealed record GoogleCard(bool Configured, string Status, string? StatusReason, bool FlowWaiting, DateTimeOffset? LastSyncAt, string? LastError, int Pending, int Failed,
+/// <summary>What the Settings card "Google Tasks" shows. Whether an account can be connected at all is the base's to say (<c>ReadOutsideWay</c>: the client is this installation's own or the one of JulOS). No token, no account label, no text of Google: only what the person needs.</summary>
+public sealed record GoogleCard(string Status, string? StatusReason, bool FlowWaiting, DateTimeOffset? LastSyncAt, string? LastError, int Pending, int Failed,
     GoogleListView[] Lists, RemovedView[] Removed, SyncLine[] Log, DateTimeOffset? NextSyncAt = null, bool HubClient = false);
 
 /// <summary>The card's data in one batch. Status "none" when the person has not connected.</summary>
@@ -361,7 +361,6 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
     internal static async ValueTask<Result<GoogleCard>> ReadAsync(Call<None> c)
     {
         var batch = c.Sql.Batch();
-        var configured = batch.Add("select 1 from outside_clients where provider = $1", r => r.GetInt32(0), GoogleProvider.Name);
         // the base's own read of a person's connection (never a token), and what the sync keeps for the person
         var account = batch.Add(OutsideStore.ViewSql, OutsideStore.ReadView, c.UserId, GoogleProvider.Name);
         var sync = batch.Add("select last_sync_at, last_error, next_sync_at from google_sync where user_id = $1", r => (Last: r.IsDBNull(0) ? (DateTimeOffset?)null : r.Time(0), Error: r.TextOrNull(1), Next: (DateTimeOffset?)r.Time(2)), c.UserId);
@@ -377,8 +376,8 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
         await batch.RunAsync(c.Ct);
         var (pending, failed) = counts.Items.Count > 0 ? counts.Items[0] : (0, 0);
         if (account.Items.Count == 0 || !account.Items[0].Connected)
-            return new GoogleCard(configured.Items.Count > 0, "none", null, flow.Items.Count > 0, null, null, 0, 0, [], [], []);
+            return new GoogleCard("none", null, flow.Items.Count > 0, null, null, 0, 0, [], [], []);
         var (last, error, next) = sync.Items.Count > 0 ? sync.Items[0] : ((DateTimeOffset?)null, (string?)null, (DateTimeOffset?)null);
-        return new GoogleCard(configured.Items.Count > 0, account.Items[0].State, account.Items[0].StateReason, flow.Items.Count > 0, last, error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], next, account.Items[0].HubClient);
+        return new GoogleCard(account.Items[0].State, account.Items[0].StateReason, flow.Items.Count > 0, last, error, (int)pending, (int)failed, [.. lists.Items], [.. removed.Items], [.. log.Items], next, account.Items[0].HubClient);
     }
 }

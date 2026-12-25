@@ -1,3 +1,7 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
+using Base.Ui;
 using System.Net;
 using Base.Accounts;
 using Base.Service;
@@ -90,7 +94,7 @@ public class GoogleConnectTests
         Assert.DoesNotContain(w.OAuth.Refresh.Keys.Single(), shown);
         Assert.DoesNotContain("acc-list", shown);                                                                                  // no account label
         Assert.Equal("none", (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Status);
-        Assert.True((await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Configured);
+        Assert.Equal(OutsideWayKind.Ready, (await w.RunAsync(w.Ben.Token, w.Svc<ReadOutsideWay>(), new OutsideProviderInput("google"))).Value.Kind);
     }
 
     [Fact]
@@ -214,6 +218,76 @@ public class GoogleConnectTests
         var again = await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Ben.Token))).Content.ReadAsStringAsync();
         Assert.Contains("action=\"/outside/google/connect\"", again);
         Assert.Equal("needs_reconnect", (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Status);
+    }
+
+    /// <summary>JulOS as To-Do sees it here: it gives its one Google client to the key of the link.</summary>
+    private static async Task<(WebApplication App, string Url)> HubAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        b.Logging.ClearProviders();
+        var app = b.Build();
+        app.MapGet("/api/apps/v1/google-client", (HttpContext c) => c.Request.Headers.Authorization == "Bearer " + HubKey
+            ? Results.Text("{\"clientId\":\"hub-client.example\",\"clientSecret\":\"hub-secret-for-tests\",\"version\":1}", "application/json") : Results.StatusCode(401));
+        await app.StartAsync();
+        return (app, app.Urls.First().TrimEnd('/'));
+    }
+
+    private const string HubKey = "test-hub-key-0000-aaaa";
+
+    [Fact]
+    public async Task With_the_client_of_JulOS_the_page_offers_the_connect_and_without_the_right_it_says_what_is_missing()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var (hub, url) = await HubAsync();
+        await using var _ = hub;
+        async Task<string> PageAsync((Guid Id, string Token) who, string query = "") => await (await w.Http.SendAsync(w.Kit.Get("/settings/google" + query, who.Token))).Content.ReadAsStringAsync();
+        async Task LinkAsync(params string[] scopes)
+        {
+            await w.Svc<HubKeyStore>().SaveAsync(url, null, HubKey);
+            await w.Kit.SqlAsync("delete from app_connections");
+            await w.Kit.SqlAsync("insert into app_connections (id, origin, kind, name, base_url, scopes, key_hash, linked_at) values ($1, $2, 'hub', 'JulOS', $2, $3, $4, now())", Guid.CreateVersion7(), url, scopes, ConnectRules.Hash(HubKey));
+        }
+        const string connect = "action=\"/outside/google/connect\"", allow = "href=\"/settings/outside/google/allow\"";
+        var guide = "href=\"" + OutsidePaths.Guide("google") + "\"";
+
+        // no link and no client: the administrator gets the guide, a member the sentence only
+        Assert.Contains(guide, await PageAsync(w.Anna));
+        Assert.DoesNotContain(connect, await PageAsync(w.Anna));
+        Assert.DoesNotContain(guide, await PageAsync(w.Ben));
+
+        // linked, but not for Google: one key to the right, and nothing to set up by hand
+        await LinkAsync("signin");
+        Assert.Contains(allow, await PageAsync(w.Anna));
+        Assert.DoesNotContain(guide, await PageAsync(w.Anna));
+        Assert.DoesNotContain(OutsidePaths.Callback("google"), await PageAsync(w.Anna));
+        Assert.DoesNotContain(allow, await PageAsync(w.Ben));
+        Assert.DoesNotContain(connect, await PageAsync(w.Ben));
+
+        // with the right the client is JulOS's: everybody can connect, no address to copy, no secret on the page
+        await LinkAsync("signin", "google");
+        foreach (var who in new[] { w.Anna, w.Ben })
+        {
+            var html = await PageAsync(who, "?outside=google&result=allowed");
+            Assert.Contains(connect, html);
+            Assert.DoesNotContain(allow, html);
+            Assert.DoesNotContain(guide, html);
+            Assert.DoesNotContain(OutsidePaths.Callback("google"), html);
+            Assert.DoesNotContain("hub-secret-for-tests", html);
+        }
+    }
+
+    [Fact]
+    public async Task Back_from_Google_the_last_step_presses_itself()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var (state, code, cookie, _) = await w.BeginAsync(w.Ben);
+        Assert.Equal("/settings/google?outside=google&result=ready", GoogleWorld.Href(await (await w.CallbackAsync($"code={code}&state={state}", cookie)).Content.ReadAsStringAsync()));
+        var html = await (await w.Http.SendAsync(w.Kit.Get("/settings/google?outside=google&result=ready", w.Ben.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("<b-autostart", html);
+        Assert.Contains("name=\"do\" value=\"finish\"", html);
     }
 
     // ---- what is gone ----

@@ -158,3 +158,7 @@ What the move does at the edges:
 - `take_out_of_google` moves items to another area or to none; their tasks are deleted at Google, the items stay. All of them must be the person's own items in a linked list.
 
 Tests: `GoogleAiWriteTests`; one of them fails when a writing tool is not a `ToolWrite`.
+
+## Whose Google client it is (0.7.5)
+
+The client is this installation's own or the one of JulOS, and only the base knows which (`OutsideClientResolver`). To-Do never looks into `outside_clients` to decide whether an account can be connected: the page and the person's setup step run the base's `ReadOutsideWay`, and `OutsideMissing` says what is missing (the right at JulOS, a client at JulOS, no link at all, the Tasks API off at Google). The card "Set up Google" shows only with an own client or without a link to JulOS. The connect is `OutsideConnectForm`, the last step `OutsideFinish`.

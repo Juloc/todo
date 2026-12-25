@@ -1,3 +1,4 @@
+using Base.Web;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Todo.Google;
@@ -11,7 +12,7 @@ public static class GoogleHost
     public static void AddGoogleSync(this WebApplicationBuilder builder)
     {
         var s = builder.Services;
-        s.TryAddSingleton(_ => GoogleHttp.Create());                       // a test registers its own first
+        s.TryAddSingleton(sp => GoogleHttp.Create(sp.GetRequiredService<GoogleApiState>()));                       // a test registers its own first
         s.TryAddSingleton(GoogleUrls.Real);                                // a test names the address of its fake of the Tasks API
         s.AddSingleton<GoogleStore>();
         s.AddSingleton<GoogleMove>();

@@ -173,5 +173,6 @@ public sealed class GoogleHttp(HttpClient client)
 {
     public HttpClient Client { get; } = client;
 
-    public static GoogleHttp Create() => new(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(20) });
+    /// <summary>The base's handler remembers when Google says that the Tasks API is off in the project; the page then says so (<c>OutsideWayKind.ApiOff</c>).</summary>
+    public static GoogleHttp Create(Base.Web.GoogleApiState state) => new(new HttpClient(new Base.Web.GoogleApiOffHandler(state, new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })) { Timeout = TimeSpan.FromSeconds(20) });
 }
