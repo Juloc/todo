@@ -4,23 +4,23 @@ using Npgsql;
 namespace Todo.Google;
 
 /// <summary>
-/// The timed work of the Google sync (docs/GOOGLE-SYNC.md, section 3): every 30 seconds it tidies and runs the sync for the people whose time has come, ONE at a time (never a burst). The queue of tokens to revoke is the
+/// The timed work of the Google sync (docs/GOOGLE-SYNC.md, section 3): every 30 seconds, or at once when somebody asked for it (<see cref="GoogleWake"/>), it tidies and runs the sync for the people whose time has come, ONE at a time (never a burst). The queue of tokens to revoke is the
 /// base's (<c>OutsideRevoker</c>). It takes its own scope and never a request's caller. A failure of one person never stops the loop. The tick is a field so a test can run one round itself.
 /// </summary>
-internal sealed class GoogleSyncWorker(GoogleStore store, GoogleSync sync, NpgsqlDataSource db, ILogger<GoogleSyncWorker> log) : BackgroundService
+internal sealed class GoogleSyncWorker(GoogleStore store, GoogleSync sync, NpgsqlDataSource db, GoogleWake wake, ILogger<GoogleSyncWorker> log) : BackgroundService
 {
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
-        using var timer = new PeriodicTimer(Tick);
         try
         {
-            do
+            while (true)
             {
                 try { await RoundAsync(stop); }
                 catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("Google sync round failed ({Type}).", e.GetType().Name); }   // never the text: it can carry a name
-            } while (await timer.WaitForNextTickAsync(stop));
+                await wake.WaitAsync(Tick, stop);
+            }
         }
         catch (OperationCanceledException) { /* shutting down */ }
     }

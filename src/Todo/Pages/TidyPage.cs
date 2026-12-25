@@ -2,6 +2,7 @@ using System.Globalization;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web;
 using Base.Web.Settings;
 using Todo.Ai;
 using Todo.Components;
@@ -18,7 +19,7 @@ namespace Todo.Pages;
 // PERF-04: up to 500 rows with their boxes. PERF-02: an act (one call), the person's way (one), the list and, one by one, the note of the task shown or, the AI's way, what it proposed (two)
 [Budget(Kb = 900, Calls = 5, Trips = 12)]
 [Page("/tidy", "items.write", MaxBody = 131072)]
-public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, ProposeTidy propose, IAiClient ai, ReadPersonSettings settings, SaveSettings save, TextCatalog texts) : Page
+public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, ProposeTidy propose, IAiClient ai, ReadAiState aiState, ReadPersonSettings settings, SaveSettings save, TextCatalog texts) : Page
 {
     internal const string WayKey = "tidy_way";
     internal static readonly string[] Ways = ["age", "one", "ai"];
@@ -38,6 +39,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     private TidyApplied? _applied;
     private TidyUndone? _undone;
     private TextSet _texts = default!;
+    private OutsideWay? _aiMissing;                        // JulOS is linked but not its AI: the way then says so
     private bool _canAsk, _off;                            // the AI can be used; it is set up but not switched on for this person (the way then holds the key that does)
     private Dictionary<Guid, TidyProposed>? _proposed;     // the AI's way: what was proposed in this run, or null
     private string? _failed;                               // the AI's way: the code of the ask that failed
@@ -64,12 +66,13 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         _act = int.TryParse(c.Query("act"), NumberStyles.None, CultureInfo.InvariantCulture, out var act) && act is > 0 and < 1_000_000 ? act : 1;
     }
 
-    /// <summary>Whether the AI can be used, or could be once the person switches it on; with no hub its way is not there and is the one by age.</summary>
+    /// <summary>Whether the AI can be used, or could be once the person switches it on or JulOS allows it; with no hub its way is not there and is the one by age.</summary>
     private async ValueTask OfferAsync(PageContext c)
     {
         _canAsk = await ai.AvailableAsync(_me, c.Ct);
         _off = !_canAsk && await ai.ConfiguredAsync(c.Ct);
-        if (_way == "ai" && !_canAsk && !_off) _way = "age";
+        if (!_canAsk && !_off && await c.Run(aiState, new None()) is { Ok: true } state && state.Value.Way is { Kind: OutsideWayKind.NeedsHubRight } way) _aiMissing = way;
+        if (_way == "ai" && !_canAsk && !_off && _aiMissing is null) _way = "age";
     }
 
     private async ValueTask LoadAsync(PageContext c)
@@ -213,10 +216,11 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         {
             if (Said(here) is { } said) body.Add(said);
             List<NavLink> ways = [new(Here("age"), "tidy.w.age", _way == "age") { Dialog = true }, new(Here("one"), "tidy.w.one", _way == "one") { Dialog = true }];
-            if (_canAsk || _off) ways.Add(new NavLink(Here("ai"), "tidy.w.ai", _way == "ai") { Dialog = true });
+            if (_canAsk || _off || _aiMissing is not null) ways.Add(new NavLink(Here("ai"), "tidy.w.ai", _way == "ai") { Dialog = true });
             body.Add(new Capsule("tidy.ways", [.. ways]));
             if (_way == "ai" && _failed is { } code) body.Add(new El(Tag.P, new Text(Words(_texts.TryGet("err." + code, out _) ? "err." + code : "err.ai_failed"))));
             if (_way == "one") body.Add(One(here));
+            else if (_way == "ai" && _aiMissing is not null) body.Add(new OutsideMissing(_aiMissing, AiLink.Name));
             else if (_way == "ai" && _off) body.Add(AiBits.TurnOn(here, "tidy.ai.sends", "do"));
             else if (_way == "ai" && _proposed is null)
                 body.Add(new Form(here, new El(Tag.P, new T("tidy.ai.text")), new Button("tidy.ai.get", ButtonKind.Primary) { Name = "do", Value = "ask", IconName = Ic.Spark, Wide = true }) { Layout = "stack" });

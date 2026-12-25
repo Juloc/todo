@@ -55,7 +55,7 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
         if (chosen is { Length: > 0 } && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         // milestone 5: an item saved without an area or without a size gets both proposed, when the person's switch is on and the AI can be used (never an error: the page there says what it can)
         if (string.IsNullOrEmpty(form.Get("area")) || string.IsNullOrEmpty(form.Get("minutes")))
-            if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Redirect(at + "/fill-ai?auto=1", "hint.saved");
+            if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Onward(at + "/fill-ai?auto=1", "hint.saved");
         return PageResult.Redirect(at, "hint.saved");
     }
 
@@ -267,9 +267,11 @@ internal static class ItemForm
         };
         if (!foreign)
         {
-            col.Add(new FormSelect("who", "form.who", state, [.. whoChoices], i is null && whoChoices.Exists(x => x.Value == whoAsked) ? whoAsked! : ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)));
+            // side by side, so the short form stands without scrolling on a computer
+            col.Add(new FieldPair(
+                new FormSelect("who", "form.who", state, [.. whoChoices], i is null && whoChoices.Exists(x => x.Value == whoAsked) ? whoAsked! : ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)) { Dropdown = true },
+                new FormSelect("area", "form.area", state, areaChoices, (i is null && Array.Exists(areas, a => a.Id == areaAsked) ? areaAsked : v?.AreaId)?.ToString("D") ?? "") { Dropdown = true }));
             if (every.Count > 1) col.Add(new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "who", [ForWhom.RotaValue], new CheckList("rota", "form.rota", state, [.. every]), new InfoTip("rota-tip", "form.rota_hint"))));
-            col.Add(new FormSelect("area", "form.area", state, areaChoices, (i is null && Array.Exists(areas, a => a.Id == areaAsked) ? areaAsked : v?.AreaId)?.ToString("D") ?? ""));
         }
         else col.Add(new FormSelect("assignee", "form.who", state, [.. given], i?.AssigneeId?.ToString("D") ?? ""));
         if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, ItemForm.ChosenLabels(state, v?.Labels?.Select(l => l.LabelId).ToArray() ?? [])));

@@ -38,8 +38,8 @@ public sealed class CalendarPage(ReadPlanSwitch read, SavePlanSwitch save) : Pag
     {
         page.Title("calendar.title").Sub("calendar.sub").Layout("narrow stack");
         // only what is not in order, and one thing at a time: without a calendar nothing else matters yet
-        if (!_switch.Connected) page.Add(new Notice("", new T("calendar.not_connected")));
-        else if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub")));
+        if (!_switch.Connected) page.Add(new Notice("", new T("calendar.not_connected"), _admin ? GBits.Cluster(new LinkButton("/settings/connections", "settings.to_connections", ButtonKind.Tonal) { IconName = Ic.Link }) : new Text("")));
+        else if (!_switch.Hub) page.Add(new Notice("warn", new T("calendar.no_hub"), GBits.Cluster(new LinkButton("/account", "settings.to_account", ButtonKind.Tonal) { IconName = Ic.User })));
         page.Add(new Card("calendar.switch_title", new Form("/settings/calendar", Tip.Beside(new FormSwitch("on", "calendar.switch", Form, _switch.On), "switch-tip", "calendar.switch_hint")) { Id = "calendar-form", Autosave = true }));
         if (_admin)
             page.Add(new ActionBar(null, null, new LinkButton("/settings/calendar/import", "calendar.import_go", ButtonKind.Tonal) { IconName = Ic.Download }));

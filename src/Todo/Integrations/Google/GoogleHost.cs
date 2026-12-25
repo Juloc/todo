@@ -21,6 +21,7 @@ public static class GoogleHost
         s.AddSingleton<GoogleThrottle>();
         s.AddSingleton<GoogleWriter>();
         s.AddSingleton<GoogleSync>();
+        s.AddSingleton<GoogleWake>();
         s.AddSingleton<GoogleSyncWorker>();
         s.AddHostedService(sp => sp.GetRequiredService<GoogleSyncWorker>());
     }

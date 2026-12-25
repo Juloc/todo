@@ -18,8 +18,14 @@ namespace Todo.Ai;
 /// </summary>
 internal static class AiBits
 {
-    /// <summary>The note a page shows when no hub is set up.</summary>
-    public static IComponent Off() => new Card(null, new Notice("info", new T("tai.off")), new El(Tag.P, new LinkButton("/settings/ai", "tai.off_link", ButtonKind.Tonal) { IconName = Ic.Spark }));
+    /// <summary>The note a page shows when the AI is not set up: what is missing, with the key to allow it at JulOS for who may; without any link the way to the base's AI settings.</summary>
+    public static IComponent Off(OutsideWay? missing) => missing is { Kind: OutsideWayKind.NeedsHubRight }
+        ? new Card(null, new OutsideMissing(missing, AiLink.Name))
+        : new Card(null, new Notice("info", new T("tai.off")), new El(Tag.P, new LinkButton("/settings/ai", "tai.off_link", ButtonKind.Tonal) { IconName = Ic.Spark }));
+
+    /// <summary>What stands between this app and the AI while it is not set up; null when it is.</summary>
+    public static async ValueTask<OutsideWay?> MissingAsync(PageContext c, ReadAiState state, bool configured) =>
+        !configured && await c.Run(state, new None()) is { Ok: true } read ? read.Value.Way : null;
 
     /// <summary>
     /// What stands where an AI help would, while the AI is set up but not switched on for the person: what this help sends (<paramref name="sends"/>), what else the switch covers, and the key that switches it on (posts
@@ -53,12 +59,13 @@ internal static class AiBits
 
 /// <summary>One sentence, a proposal, and the person's yes: "Bad putzen jeden Samstag, 30 Minuten" becomes an item they can still change before it is saved.</summary>
 [Page("/ai/new", "items.write", MaxBody = 8192)]
-public sealed class AiItemPage(ReadAiChoice choice, SaveSettings settings, ProposeItem propose, SaveItem save, ListAreas listAreas) : Page
+public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSettings settings, ProposeItem propose, SaveItem save, ListAreas listAreas) : Page
 {
     private static readonly Choice[] Whose = [new("household", "form.household"), new("mine", "form.mine")];
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays"), new("once", "form.comes.once")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
+    private OutsideWay? _missing;
     private bool _available = true, _configured, _posted;
     private ItemSuggestion? _s;
 
@@ -66,6 +73,7 @@ public sealed class AiItemPage(ReadAiChoice choice, SaveSettings settings, Propo
     {
         var r = await c.Run(choice, new None());
         (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
+        _missing = await AiBits.MissingAsync(c, aiState, _configured);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -95,7 +103,7 @@ public sealed class AiItemPage(ReadAiChoice choice, SaveSettings settings, Propo
     public override void Define(PageBody page)
     {
         page.Title("tai.title").Sub("tai.sub").Back("/").Layout("narrow stack");
-        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn("/ai/new", "tai.on.item")) : AiBits.Off()); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn("/ai/new", "tai.on.item")) : AiBits.Off(_missing)); return; }
         if (_s is null)
         {
             page.Add(new Card("tai.card", new Form("/ai/new",
@@ -132,8 +140,9 @@ public sealed class AiItemPage(ReadAiChoice choice, SaveSettings settings, Propo
 /// as the steps of the item (a task becomes a project). Nothing else is saved.
 /// </summary>
 [Page("/items/{id:guid}/steps-ai", "items.write", MaxBody = 16384)]
-public sealed class AiStepsPage(ReadAiChoice choice, SaveSettings settings, ReadItem read, ProposeSteps propose, TakeOverSteps take) : Page
+public sealed class AiStepsPage(ReadAiChoice choice, ReadAiState aiState, SaveSettings settings, ReadItem read, ProposeSteps propose, TakeOverSteps take) : Page
 {
+    private OutsideWay? _missing;
     private bool _available = true, _configured, _posted;
     private string _title = "";
     private Guid _item;
@@ -145,6 +154,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, SaveSettings settings, Read
         _item = c.RouteGuid("id") ?? Guid.Empty;
         var r = await c.Run(choice, new None());
         (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
+        _missing = await AiBits.MissingAsync(c, aiState, _configured);
         var item = await c.Run(read, _item);
         if (!item.Ok) { c.Fail(item.Error!); return; }
         _title = item.Value.Item.Title;
@@ -197,7 +207,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, SaveSettings settings, Read
         var back = "/items/" + _item.ToString("D");
         page.Title("tai.steps.title").Sub("tai.steps.sub").Back(back).Layout("narrow stack");
         page.Add(new El(Tag.P, new Say("tai.steps.for", ("title", _title))).Class("muted"));
-        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/steps-ai", "tai.on.steps")) : AiBits.Off()); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/steps-ai", "tai.on.steps")) : AiBits.Off(_missing)); return; }
         if (_steps is null)
         {
             page.Add(new Card(null, new Form(back + "/steps-ai", new HiddenField("step", "ask"), new Button("tai.steps.ask", ButtonKind.Primary) { IconName = Ic.Spark })));
@@ -225,8 +235,9 @@ public sealed class AiStepsPage(ReadAiChoice choice, SaveSettings settings, Read
 /// here without it and asks only on the button. The automatic ask is made once per person and item (<see cref="NoteAutoFill"/>). "Take over" saves the two fields as they stand and only where the item still has none.
 /// </summary>
 [Page("/items/{id:guid}/fill-ai", "items.write", MaxBody = 4096)]
-public sealed class AiFillPage(ReadAiChoice choice, SaveSettings settings, NoteAutoFill noteAsked, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
+public sealed class AiFillPage(ReadAiChoice choice, ReadAiState aiState, SaveSettings settings, NoteAutoFill noteAsked, ProposeFill propose, ApplyFill apply, ListAreas listAreas) : Page
 {
+    private OutsideWay? _missing;
     private bool _available = true, _configured, _posted;
     private Guid _item;
     private FillSuggestion? _s;
@@ -237,6 +248,7 @@ public sealed class AiFillPage(ReadAiChoice choice, SaveSettings settings, NoteA
         _item = c.RouteGuid("id") ?? Guid.Empty;
         var r = await c.Run(choice, new None());
         (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
+        _missing = await AiBits.MissingAsync(c, aiState, _configured);
         if (!_available || c.Query("auto") != "1") return;
         if (!r.Value.Suggest) return;                     // the person's switch "Propose area and size" is off: nothing is asked on load (the button still asks)
         var first = await c.Run(noteAsked, _item);                // remembered per person and item: a reload or a typed address never asks again
@@ -276,7 +288,7 @@ public sealed class AiFillPage(ReadAiChoice choice, SaveSettings settings, NoteA
     {
         var back = "/items/" + _item.ToString("D");
         page.Title("tai.fill.title").Sub("tai.fill.sub").Back(back).Layout("narrow stack");
-        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/fill-ai", "tai.on.fill")) : AiBits.Off()); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/fill-ai", "tai.on.fill")) : AiBits.Off(_missing)); return; }
         if (_error is not null) page.Add(new Notice("warn", new T("err." + _error.Code)));
         if (_s is null)
         {
@@ -298,8 +310,9 @@ public sealed class AiFillPage(ReadAiChoice choice, SaveSettings settings, NoteA
 
 /// <summary>Settings, AI in todo: the two switches of the person (the proposal for a new item, the weekly card). Whether the AI works at all, and the daily limit, are the base's card and the hub's.</summary>
 [Page("/settings/ai-todo", "items.read", MaxBody = 4096)]
-public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseAppOptions options) : Page
+public sealed class AiSettingsPage(ReadAiChoice read, ReadAiState aiState, SaveAiChoice save, BaseAppOptions options) : Page
 {
+    private OutsideWay? _missing;
     private AiChoice _choice = new(false, true, true, false);
 
     public override async ValueTask Load(PageContext c)
@@ -307,6 +320,7 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseApp
         var r = await c.Run(read, new None());
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _choice = r.Value;
+        _missing = await AiBits.MissingAsync(c, aiState, _choice.Configured);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -319,7 +333,9 @@ public sealed class AiSettingsPage(ReadAiChoice read, SaveAiChoice save, BaseApp
     {
         page.Title("aiset.title").Sub("aiset.sub").Layout("narrow stack");
         page.Add(AiTabs.Bar(options, "/settings/ai-todo"));
-        if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off")));
+        // not usable yet: what is missing and the key for it, never only the sentence
+        if (_missing is { Kind: OutsideWayKind.NeedsHubRight }) page.Add(new Card(null, new OutsideMissing(_missing, AiLink.Name)));
+        else if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off"), GBits.Cluster(new LinkButton(AiCard.Address, "aiset.to_switch", ButtonKind.Tonal) { IconName = Ic.Spark })));
         page.Add(new Card("aiset.card", new Form("/settings/ai-todo",
             Tip.Beside(new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest), "suggest-tip", "aiset.suggest_hint"),
             Tip.Beside(new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly), "weekly-tip", "aiset.weekly_hint")) { Id = "aiset-form", Autosave = true }));

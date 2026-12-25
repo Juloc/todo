@@ -225,50 +225,69 @@ public sealed class LinkGoogleList : ToolWrite<LinkInput, Guid>
     // dangerous: it sends a whole area of items to Google, so it always asks
     public override ServiceInfo Info => new(Op.Write, "items.write") { Danger = Danger.Dangerous, GoesOut = true };
 
-    protected override async ValueTask<Result<Guid>> Write(Call<LinkInput> c)
+    protected override ValueTask<Result<Guid>> Write(Call<LinkInput> c) => LinkAsync(c.Tx, c.UserId, c.In, c.Ct);
+
+    internal static async ValueTask<Result<Guid>> LinkAsync(SqlTx tx, Guid user, LinkInput input, CancellationToken ct)
     {
-        var list = await c.Tx.QueryAsync($"select l.title, l.chosen, l.google_id, {GoogleStore.OldAreaSql} from google_list l where l.id = $2 and l.user_id = $1 and l.state <> 'gone'",
-            r => (Title: r.GetString(0), Chosen: r.GetBoolean(1), GoogleId: r.GetString(2), Old: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)), c.Ct, c.UserId, c.In.ListId);
+        var list = await tx.QueryAsync($"select l.title, l.chosen, l.google_id, {GoogleStore.OldAreaSql} from google_list l where l.id = $2 and l.user_id = $1 and l.state <> 'gone'",
+            r => (Title: r.GetString(0), Chosen: r.GetBoolean(1), GoogleId: r.GetString(2), Old: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)), ct, user, input.ListId);
         if (list.Count == 0) return Error.NotFound();
         if (list[0].Chosen) return Error.Conflict("google.already_linked", "This list is linked already.");
-        var chosen = await c.Tx.QueryAsync("select count(*) from google_list where user_id = $1 and chosen", r => r.GetInt64(0), c.Ct, c.UserId);
+        var chosen = await tx.QueryAsync("select count(*) from google_list where user_id = $1 and chosen", r => r.GetInt64(0), ct, user);
         if (chosen[0] >= GoogleClient.MaxLists) return Error.Conflict("google.too_many_lists", "Too many lists are linked.");
 
         Guid area;
         // no area named: the one this list belonged to before, so connecting again makes nothing twice
-        if ((c.In.AreaId ?? (string.IsNullOrWhiteSpace(c.In.NewName) ? list[0].Old : null)) is { } given)
+        if ((input.AreaId ?? (string.IsNullOrWhiteSpace(input.NewName) ? list[0].Old : null)) is { } given)
         {
             // only the person's own private area; a household area's items are not the person's to send
-            var own = await c.Tx.QueryAsync("select 1 from area where id = $2 and owner_id = $1", r => r.GetInt32(0), c.Ct, c.UserId, given);
+            var own = await tx.QueryAsync("select 1 from area where id = $2 and owner_id = $1", r => r.GetInt32(0), ct, user, given);
             if (own.Count == 0) return Error.Invalid("google.area", "Only one of your own private areas can be linked.");
-            var taken = await c.Tx.QueryAsync("select 1 from google_list where area_id = $1 and chosen", r => r.GetInt32(0), c.Ct, given);
+            var taken = await tx.QueryAsync("select 1 from google_list where area_id = $1 and chosen", r => r.GetInt32(0), ct, given);
             if (taken.Count > 0) return Error.Conflict("google.area_linked", "This area is linked to another list already.");
             area = given;
         }
         else
         {
             area = Ids.New();
-            var baseName = GoogleText.Clean(string.IsNullOrWhiteSpace(c.In.NewName) ? list[0].Title : c.In.NewName, 50);
+            var baseName = GoogleText.Clean(string.IsNullOrWhiteSpace(input.NewName) ? list[0].Title : input.NewName, 50);
             for (var n = 0; ; n++)
             {
                 var name = n == 0 ? baseName : n == 1 ? baseName + " (Google)" : $"{baseName} (Google {n})";
                 if (name.Length == 0) name = "Google";
-                var made = await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon) values ($1, $2, $3, 'list') on conflict do nothing", c.Ct, area, c.UserId, name);
+                var made = await tx.ExecAsync("insert into area (id, owner_id, name, icon) values ($1, $2, $3, 'list') on conflict do nothing", ct, area, user, name);
                 if (made == 1) break;
                 if (n > 8) return Error.Conflict("google.area_name", "No free name for the new area.");
             }
         }
-        await c.Tx.ExecAsync("update google_list set chosen = true, area_id = $2, ai_write = false, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", c.Ct, c.In.ListId, area);
+        await tx.ExecAsync("update google_list set chosen = true, area_id = $2, ai_write = false, cursor = null, resume_token = null, resume_min = null, resume_newest = null, skip_runs = 0, state = 'ok' where id = $1", ct, input.ListId, area);
         // the same list linked to the same area again: the pairs an unlink kept come back, so the first pull decides each pair by its fingerprint and nothing is made twice
-        await c.Tx.ExecAsync(GoogleStore.RestorePairsSql, c.Ct, c.In.ListId, c.UserId, list[0].GoogleId, area);
+        await tx.ExecAsync(GoogleStore.RestorePairsSql, ct, input.ListId, user, list[0].GoogleId, area);
         // what is in the area already goes to Google (an item that is paired already is left to the pull); what is in the list comes in with the first pull
-        await c.Tx.ExecAsync("""
+        await tx.ExecAsync("""
             insert into google_outbox (user_id, item_id, op) select $1, id, 'upsert' from item where owner_id = $1 and area_id = $2 and state <> 'dropped' and deleted_at is null
               and not exists (select 1 from google_link k where k.item_id = item.id)
             on conflict (item_id) where op = 'upsert' do update set next_at = now(), attempts = 0, failed = false, last_error = null
-            """, c.Ct, c.UserId, area);
-        await c.Tx.ExecAsync("update google_sync set next_sync_at = least(next_sync_at, now()) where user_id = $1", c.Ct, c.UserId);
+            """, ct, user, area);
+        await tx.ExecAsync("update google_sync set next_sync_at = least(next_sync_at, now()) where user_id = $1", ct, user);
         return area;
+    }
+}
+
+/// <summary>Links several lists at once, each to the area it belonged to before, else to a new one named after it: the one key of the page after a connect. All or none; the answer is how many.</summary>
+[NoTool("the page's key for a person who just connected; an AI links one list at a time and asks each time")]
+public sealed class LinkGoogleLists : ToolWrite<Guid[], int>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = true };
+
+    protected override Error? Validate(Guid[] input) => input.Length is 0 or > GoogleClient.MaxLists ? Error.Invalid("google.none_ticked", "Tick at least one list.") : null;
+
+    protected override async ValueTask<Result<int>> Write(Call<Guid[]> c)
+    {
+        var lists = c.In.Distinct().ToArray();
+        foreach (var list in lists)
+            if (await LinkGoogleList.LinkAsync(c.Tx, c.UserId, new LinkInput(list, null), c.Ct) is { Ok: false } refused) return refused.Error!;
+        return lists.Length;
     }
 }
 
@@ -311,7 +330,7 @@ public sealed class UnlinkGoogleList : ToolWrite<Guid, None>
 
 /// <summary>"Sync now": the person's next run is due at once. At most once every 30 seconds; the answer is the seconds to wait (0: it was set).</summary>
 [Tool]
-public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : Service<None, int>
+public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle, GoogleWake wake) : Service<None, int>
 {
     // Execute: a single update through the store, outside the request's budget (a button, not a page)
     public override ServiceInfo Info => new(Op.Execute, "items.write") { GoesOut = false };
@@ -321,6 +340,7 @@ public sealed class SyncGoogleNow(GoogleStore store, GoogleThrottle throttle) : 
         var wait = throttle.Check(c.UserId, "sync", TimeSpan.FromSeconds(30));
         if (wait > 0) return wait;
         await store.SyncSoonAsync(c.UserId, c.Ct);
+        wake.Now();
         return 0;
     }
 }
