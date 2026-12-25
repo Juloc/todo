@@ -214,11 +214,11 @@ public sealed class RefreshGoogleLists(GoogleStore store, OutsideTokens tokens, 
 }
 
 /// <param name="ListId">The id of the list in Todo (<c>google_list.id</c>), not Google's.</param>
-/// <param name="AreaId">One of the person's own private areas, or null to make a new one named after the list.</param>
-/// <param name="NewName">The name of the new area when none is given; empty: named after the list.</param>
+/// <param name="AreaId">One of the person's own private areas, or null for the one the list belonged to before, else a new one.</param>
+/// <param name="NewName">With no area: always a new one of this name; empty: the old area of the list, else a new one named after it.</param>
 public sealed record LinkInput(Guid ListId, Guid? AreaId, string? NewName = null);
 
-/// <summary>Links a Google list to a private area of the person; every item of that area is then queued for Google, and the list is read in full. A new area is made when none is named.</summary>
+/// <summary>Links a Google list to a private area of the person (the one it belonged to before when none is named); every item of that area is then queued for Google, and the list is read in full. A new area is made when there is none.</summary>
 [Tool]
 public sealed class LinkGoogleList : ToolWrite<LinkInput, Guid>
 {
@@ -227,14 +227,16 @@ public sealed class LinkGoogleList : ToolWrite<LinkInput, Guid>
 
     protected override async ValueTask<Result<Guid>> Write(Call<LinkInput> c)
     {
-        var list = await c.Tx.QueryAsync("select title, chosen, google_id from google_list where id = $2 and user_id = $1 and state <> 'gone'", r => (Title: r.GetString(0), Chosen: r.GetBoolean(1), GoogleId: r.GetString(2)), c.Ct, c.UserId, c.In.ListId);
+        var list = await c.Tx.QueryAsync($"select l.title, l.chosen, l.google_id, {GoogleStore.OldAreaSql} from google_list l where l.id = $2 and l.user_id = $1 and l.state <> 'gone'",
+            r => (Title: r.GetString(0), Chosen: r.GetBoolean(1), GoogleId: r.GetString(2), Old: r.IsDBNull(3) ? (Guid?)null : r.GetGuid(3)), c.Ct, c.UserId, c.In.ListId);
         if (list.Count == 0) return Error.NotFound();
         if (list[0].Chosen) return Error.Conflict("google.already_linked", "This list is linked already.");
         var chosen = await c.Tx.QueryAsync("select count(*) from google_list where user_id = $1 and chosen", r => r.GetInt64(0), c.Ct, c.UserId);
         if (chosen[0] >= GoogleClient.MaxLists) return Error.Conflict("google.too_many_lists", "Too many lists are linked.");
 
         Guid area;
-        if (c.In.AreaId is { } given)
+        // no area named: the one this list belonged to before, so connecting again makes nothing twice
+        if ((c.In.AreaId ?? (string.IsNullOrWhiteSpace(c.In.NewName) ? list[0].Old : null)) is { } given)
         {
             // only the person's own private area; a household area's items are not the person's to send
             var own = await c.Tx.QueryAsync("select 1 from area where id = $2 and owner_id = $1", r => r.GetInt32(0), c.Ct, c.UserId, given);
@@ -341,8 +343,9 @@ public sealed class RestoreSyncRemoval : ToolWrite<Guid, Guid>
     }
 }
 
+/// <param name="OldAreaId">Not linked: the person's area this list belonged to before, which linking takes up again.</param>
 /// <param name="AiMayWrite">The switch "the AI may write here" (<see cref="SaveGoogleAiWrite"/>); an AI reads it, only the person sets it.</param>
-public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt, int Tasks = 0, bool AiMayWrite = false);
+public sealed record GoogleListView(Guid Id, string Title, bool Chosen, Guid? AreaId, string? AreaName, string State, DateTimeOffset? SyncedAt, int Tasks = 0, bool AiMayWrite = false, Guid? OldAreaId = null);
 public sealed record RemovedView(Guid ItemId, string Title, DateTimeOffset At);
 
 /// <summary>What the Settings card "Google Tasks" shows. Whether an account can be connected at all is the base's to say (<c>ReadOutsideWay</c>: the client is this installation's own or the one of JulOS). No token, no account label, no text of Google: only what the person needs.</summary>
@@ -366,10 +369,11 @@ public sealed class ReadGoogleCard : Service<None, GoogleCard>
         var sync = batch.Add("select last_sync_at, last_error, next_sync_at from google_sync where user_id = $1", r => (Last: r.IsDBNull(0) ? (DateTimeOffset?)null : r.Time(0), Error: r.TextOrNull(1), Next: (DateTimeOffset?)r.Time(2)), c.UserId);
         var flow = batch.Add("select 1 from outside_flows where user_id = $1 and provider = $3 and session_hash = $2 and code_sealed is not null and expires_at > now()", r => r.GetInt32(0), c.UserId, OutsideRules.SessionHash(c.Caller.SessionId), GoogleProvider.Name);
         var counts = batch.Add("select count(*) filter (where not failed), count(*) filter (where failed) from google_outbox where user_id = $1", r => (r.GetInt64(0), r.GetInt64(1)), c.UserId);
-        var lists = batch.Add("""
-            select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at, (select count(*)::int from google_link k where k.list_id = l.id), l.ai_write from google_list l left join area a on a.id = l.area_id
+        var lists = batch.Add($"""
+            select l.id, l.title, l.chosen, l.area_id, a.name, l.state, l.synced_at, (select count(*)::int from google_link k where k.list_id = l.id), l.ai_write, case when l.chosen then null else {GoogleStore.OldAreaSql} end
+            from google_list l left join area a on a.id = l.area_id
             where l.user_id = $1 order by lower(l.title), l.id
-            """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt32(7), r.GetBoolean(8)), c.UserId);
+            """, r => new GoogleListView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2), r.IsDBNull(3) ? null : r.GetGuid(3), r.TextOrNull(4), r.GetString(5), r.IsDBNull(6) ? null : r.Time(6), r.GetInt32(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetGuid(9)), c.UserId);
         var removed = batch.Add("select id, title, removed_by_sync_at from item where owner_id = $1 and state = 'dropped' and removed_by_sync_at > now() - interval '30 days' order by removed_by_sync_at desc limit 20",
             r => new RemovedView(r.GetGuid(0), r.GetString(1), r.Time(2)), c.UserId);
         var log = batch.Add("select at, kind, detail from google_log where user_id = $1 order by id desc limit 20", r => new SyncLine(r.Time(0), r.GetString(1), r.GetString(2)), c.UserId);

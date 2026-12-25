@@ -618,6 +618,55 @@ public class GoogleSyncTests
         Assert.Equal(0, await w.CountAsync("select count(*) from google_unlinked"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task After_a_disconnect_the_same_account_finds_the_area_of_the_list_again_and_nothing_is_made_twice(bool byThePage)
+    {
+        var (w, area, list) = await LinkedAsync();
+        await using var _ = w;
+        var mine = await w.ItemAsync(w.Anna.Id, area, "Mine");
+        w.Stand.Add(list, "Theirs");
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(2, await w.CountAsync("select count(*) from google_link"));
+
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<DisconnectGoogle>(), new None())).Ok);
+        Assert.Equal(0, await w.CountAsync("select (select count(*) from google_link) + (select count(*) from google_list)"));
+        await w.Kit.SqlAsync("update item set title = 'Mine, changed while apart' where id = $1", mine);
+        Assert.True((await w.ConnectAsync(w.Anna, Acc)).Ok);
+        var again = Assert.Single((await w.RunAsync(w.Anna.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Lists, l => l.Title == "Groceries");
+        Assert.Equal(area, again.OldAreaId);
+        if (byThePage)
+        {
+            var html = await (await w.Http.SendAsync(w.Kit.Get("/settings/google?link=" + again.Id.ToString("D"), w.Anna.Token))).Content.ReadAsStringAsync();
+            Assert.Matches("name=\"mode\" value=\"mine\"[^>]* checked", html);                                                       // the old area is chosen already
+            Assert.Matches("value=\"" + area.ToString("D") + "\" selected", html);
+            Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<LinkGoogleList>(), new LinkInput(again.Id, area))).Ok);
+        }
+        else Assert.Equal(area, await w.LinkAsync(w.Anna, "Groceries"));                                                       // no area named: the old one
+        await w.RunSyncAsync(w.Anna.Id);
+        await w.RunSyncAsync(w.Anna.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from area where owner_id = $1", w.Anna.Id));
+        Assert.Equal(2, await w.CountAsync("select count(*) from item where owner_id = $1", w.Anna.Id));
+        Assert.Equal(["Mine, changed while apart", "Theirs"], list.Tasks.Where(t => !t.Deleted).Select(t => t.Title).Order());
+    }
+
+    [Fact]
+    public async Task An_empty_area_a_link_made_is_taken_up_again_and_a_full_one_of_the_same_name_is_not()
+    {
+        var (w, area, _) = await LinkedAsync();
+        await using var __ = w;
+        var name = await w.ScalarAsync<string>("select name from area where id = $1", area);
+        Assert.True((await w.RunAsync(w.Anna.Token, w.Svc<DisconnectGoogle>(), new None())).Ok);
+        Assert.True((await w.ConnectAsync(w.Anna, Acc)).Ok);
+        async Task<Guid?> OldAsync() => (await w.RunAsync(w.Anna.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Lists.Single(l => l.Title == "Groceries").OldAreaId;
+        Assert.Equal(name == "Groceries" || name == "Groceries (Google)" ? area : null, await OldAsync());
+        await w.Kit.SqlAsync("update area set name = 'Groceries' where id = $1", area);
+        Assert.Equal(area, await OldAsync());
+        await w.ItemAsync(w.Anna.Id, area, "Never at Google");                                                                 // a name alone does not send a full area out
+        Assert.Null(await OldAsync());
+    }
+
     [Fact]
     public async Task A_delete_that_waits_when_the_list_is_unlinked_still_runs_and_the_task_does_not_come_back()
     {
