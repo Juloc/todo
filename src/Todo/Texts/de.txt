@@ -187,7 +187,6 @@ google.badge.gone = weg
 google.finish.title = Noch ein Schritt.
 google.finish.text = Google hat dich zurückgeschickt. Schließe die Verbindung in diesem Browser ab.
 google.finish.go = Verbindung abschließen
-google.unset = Google Tasks ist hier noch nicht eingerichtet. Das macht die Verwaltung.
 google.none.title = Nicht verbunden.
 google.none.text = Verbinde dein Google-Konto, dann bleiben deine Aufgabenlisten und To-Do gleich.
 google.connect = Google Tasks verbinden
@@ -288,7 +287,7 @@ hint.google_client_removed = Die Google-Einrichtung wurde entfernt.
 
 err.google.denied = Google durfte nicht verbinden: Du hast abgelehnt, oder Google hat es verweigert. Es wurde nichts verbunden.
 err.google.failed = Die Verbindung zu Google hat nicht geklappt. Es wurde nichts verbunden. Starte noch einmal.
-err.google.noclient = Google ist auf dieser Installation noch nicht eingerichtet. Eine Administratorin oder ein Administrator muss zuerst den Client eintragen.
+err.google.noclient = Gerade gab es keinen Zugang zu Google. Versuch es noch einmal.
 
 privacy.title = Datenschutz
 privacy.sub = Was To-Do mit deinem Google-Konto macht. Diese Seite ist öffentlich und braucht keine Anmeldung.

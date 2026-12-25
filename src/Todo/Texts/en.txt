@@ -187,7 +187,6 @@ google.badge.gone = gone
 google.finish.title = One step left.
 google.finish.text = Google sent you back. Finish connecting in this browser.
 google.finish.go = Finish connecting
-google.unset = Google Tasks is not set up here yet. An administrator does that.
 google.none.title = Not connected.
 google.none.text = Connect your Google account to keep your task lists and To-Do the same.
 google.connect = Connect Google Tasks
@@ -288,7 +287,7 @@ hint.google_client_removed = The Google set-up was removed.
 
 err.google.denied = Google was not allowed to connect: you declined, or Google refused. Nothing was connected.
 err.google.failed = The connection to Google did not work. Nothing was connected. Start again.
-err.google.noclient = Google is not set up on this installation yet. An administrator has to enter the client first.
+err.google.noclient = There was no access to Google a moment ago. Try it again.
 
 privacy.title = Privacy
 privacy.sub = What To-Do does with your Google account. This page is public and needs no sign-in.

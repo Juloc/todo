@@ -13,17 +13,21 @@ namespace Todo.Pages;
 /// <summary>
 /// Settings, Google Tasks (docs/GOOGLE-SYNC.md, the mockup <c>todo/google</c> of the ui-designer): the connection, the lists to sync and linking one to a private area, how the sync behaves, what it removed (with Undo), the events,
 /// and for an administrator the set-up of the Google client (the file Google lets you download, or id and secret by hand). One page, one address: every button posts here with a <c>do</c> field and the answer leads back here.
-/// The connect itself is the base's door (<c>POST /outside/google/connect</c>, <see cref="OutsidePaths"/>); Google's way back lands here with <c>?outside=google&amp;result=ready|denied|failed|noclient</c>; a failure of a button leads here with <c>?google_error=…</c>.
+/// The connect itself is the base's door (<c>POST /outside/google/connect</c>, <see cref="OutsidePaths"/>); Google's way back lands here with <c>?outside=google&amp;result=ready|denied|failed|noclient|allowed</c>; a failure of a button leads here with <c>?google_error=…</c>.
 /// Calls: the card, the client (administrators), and the areas (only while a list is being linked).
 /// </summary>
+// BUDGET (PERF-02): the card, what stands before a connect (the base looks up the client and the link to JulOS), the client (administrators) and the areas (while a list is linked)
+[Budget(Calls = 4, Trips = 14)]
 [Page(GoogleProvider.ReturnPath, "items.read")]
-public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow,
+public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow,
     LinkGoogleList link, UnlinkGoogleList unlink, SaveGoogleAiWrite aiWrite, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient) : Page
 {
     private const string Path = GoogleProvider.ReturnPath;
 
     private GoogleCard _card = default!;
     private GoogleClientView _client = new(false, "", []);
+    private OutsideWay? _way;
+    private string? _outcome;
     private bool _admin;
     private string _callback = "";
     private string _origin = "";
@@ -38,12 +42,16 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         _callback = _origin + OutsidePaths.Callback(GoogleProvider.Name);
         var shown = c.Query("google_error");
         _error = shown is { Length: > 0 and <= 60 } && (shown == "other" || Known(shown)) ? shown : null;
-        // the base's callback says how it went with one of four words; "ready" is the card's own "one step left" (the flow waits for this session)
-        if (_error is null && c.Query("outside") == GoogleProvider.Name && c.Query("result") is ("denied" or "failed" or "noclient") and var result) _error = "google." + result;
+        // the base's callback says how it went with one of five words; on "ready" the last step presses itself (the flow waits for this session)
+        _outcome = c.Query("outside") == GoogleProvider.Name && c.Query("result") is ("ready" or "denied" or "failed" or "noclient" or "allowed") and var result ? result : null;
+        if (_error is null && _outcome is ("denied" or "failed")) _error = "google." + _outcome;
 
         var card = await c.Run(read, new None());
         if (!card.Ok) { c.Fail(card.Error!); return; }
         _card = card.Value;
+        if ((await c.Run(readWay, new OutsideProviderInput(GoogleProvider.Name))) is { Ok: true } way) _way = way.Value;
+        // no client a moment ago: what is missing says it, and when nothing is missing any more one sentence does
+        if (_error is null && _outcome == "noclient" && _way is (null or { Kind: OutsideWayKind.Ready })) _error = "google.noclient";
         if (_admin)
         {
             var client = await c.Run(readClient, new None());
@@ -163,14 +171,15 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         if (_linking is { } id && Array.Find(_card.Lists, l => l.Id == id) is { } open) { LinkWindow(page, open); return; }
         page.Title("google.title").Sub("google.sub").Layout("narrow stack");
         if (_error is not null) page.Add(new ErrorNotice(_error));
-        page.Add(new Connection(_card));
+        page.Add(new Connection(_card, _way, _outcome));
         if (_card.Status != "none")
         {
             page.Add(new Lists(_card, Form));
             if (_card.Removed.Length > 0) page.Add(new Removed(_card.Removed));
             if (_card.Log.Length > 0) page.Add(new Events(_card.Log));
         }
-        if (_admin) page.Add(AdminCard());
+        // with the client of JulOS there is nothing to set up here; a client of its own can still be stored under "Outside accounts" of the base
+        if (_admin && (_client.Present || _way is null or { Kind: OutsideWayKind.NoHub })) page.Add(AdminCard());
         Actions(page);
     }
 
@@ -192,7 +201,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadGoogleClient readClient,
         {
             // "connect again" while connected: a fresh grant for the SAME account keeps every list, link and pair (FinishGoogle: only another account drops them)
             actions.Add(new Button("google.again.go", ButtonKind.Quiet) { FormId = "g-again", IconName = "cloud", InMenu = true });
-            page.Add(new Form(OutsidePaths.Connect(GoogleProvider.Name)) { Id = "g-again", Layout = "" });
+            page.Add(new OutsideWindow(GoogleProvider.Name, new Form(OutsidePaths.Connect(GoogleProvider.Name)) { Id = "g-again", Layout = "" }));
         }
         actions.Add(new LinkButton("/privacy", "google.privacy", ButtonKind.Quiet) { IconName = Ic.Shield, InMenu = true });
         if (_card.Status == "connected") actions.Add(new LinkButton(Path + "/disconnect", "google.disconnect", ButtonKind.QuietDanger) { IconName = "power", Dialog = true, InMenu = true });

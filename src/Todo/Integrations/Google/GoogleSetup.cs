@@ -1,3 +1,4 @@
+using Base.Ui;
 using Base.Core;
 using Base.Service;
 using Base.Web;
@@ -30,8 +31,9 @@ public static class GoogleSetup
             Permission = "items.write",
             Applies = async call =>
             {
-                var r = await call.Run(call.Service<ReadGoogleCard>(), new None());
-                return r.Ok && r.Value.Configured;
+                // the client is this installation's own or the one of JulOS: the base knows
+                var r = await call.Run(call.Service<ReadOutsideWay>(), new OutsideProviderInput(GoogleProvider.Name));
+                return r.Ok && r.Value.Kind == OutsideWayKind.Ready;
             },
         },
     ];

@@ -44,24 +44,26 @@ internal sealed class ErrorNotice(string code) : IComponent
     }
 }
 
-/// <summary>The connection: not set up, not connected, one step left, connect again, or connected with its last and next sync; always with the line about what is sent and the link to the privacy page.</summary>
-internal sealed class Connection(GoogleCard card) : IComponent
+/// <summary>The connection: what is missing before a connect (the base's part, also when the Tasks API is off at Google), not connected, one step left, connect again, or connected with its last and next sync; always with the line about what is sent and the link to the privacy page.</summary>
+internal sealed class Connection(GoogleCard card, OutsideWay? way, string? outcome) : IComponent
 {
     public void Write(ref Html h)
     {
         List<IComponent> parts = [];
-        if (card.FlowWaiting)
+        if (card.FlowWaiting && outcome == "ready") parts.Add(new OutsideFinish(GoogleProvider.ReturnPath));          // presses itself; without script one button
+        else if (card.FlowWaiting)
             parts.Add(new Notice("ok", new El(Tag.B, new T("google.finish.title")), new Text(" "), new T("google.finish.text"), GBits.Cluster(GBits.Post("finish", "google.finish.go", ButtonKind.Primary, Ic.Check))));
-        if (!card.Configured) parts.Add(new Notice("", new T("google.unset")));
-        else if (card.Status == "none" && !card.FlowWaiting) parts.Add(new Notice("accent", new El(Tag.B, new T("google.none.title")), new Text(" "), new T("google.none.text"), ConnectCluster("google.connect")));
-        else if (card.Status == "needs_reconnect") parts.Add(new Notice("warn", new El(Tag.B, new T("google.again.title")), new Text(" "), new T("google.again.text"), ConnectCluster("google.again.go")));
+        // the hub had none a moment ago: a press asks it again, so the button stays
+        var can = way is null or { Kind: OutsideWayKind.Ready or OutsideWayKind.HubHasNone };
+        if (way is { Kind: not OutsideWayKind.Ready }) parts.Add(new OutsideMissing(way, GoogleProvider.Name));
+        if (can && card.Status == "none" && !card.FlowWaiting) parts.Add(new Notice("accent", new El(Tag.B, new T("google.none.title")), new Text(" "), new T("google.none.text"), ConnectCluster("google.connect")));
+        else if (can && card.Status == "needs_reconnect") parts.Add(new Notice("warn", new El(Tag.B, new T("google.again.title")), new Text(" "), new T("google.again.text"), ConnectCluster("google.again.go")));
         else if (card.Status == "connected") Connected(parts);
         new Card("google.conn", [.. parts]) { Id = "g-conn", Action = new InfoTip("conn-tip", "google.conn.hint") }.Write(ref h);
     }
 
-    // the connect is a form of its own door (the session's token and the own origin are checked there)
-    private static IComponent ConnectCluster(string label) =>
-        GBits.Cluster(new Form(OutsidePaths.Connect(GoogleProvider.Name), new Button(label, ButtonKind.Primary) { IconName = "cloud" }) { Layout = "" });
+    // the base's form of its own door; in the window of a desk and in the installed app it opens a window of its own
+    private static IComponent ConnectCluster(string label) => GBits.Cluster(new OutsideConnectForm(GoogleProvider.Name, label) { IconName = "cloud" });
 
     private void Connected(List<IComponent> parts)
     {
