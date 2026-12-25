@@ -4,11 +4,18 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Right after connecting Google, all your lists stand there ticked, and one key brings them in; the sync starts at once and the page shows by itself when it is through.
+- When Google cannot be used any more (JulOS took it back, or nothing is set up), the page says "Resting, nothing is synced" instead of "Connected". The set-up no longer offers the Google console when JulOS has Google.
+- The back arrow stands in the title bar and leads back to where you were, with filter and place in the list.
+- Dates can be typed and picked by month and year, and long choices have a search.
+- In the form of a task, time and day stand side by side, and so do person and area: it fits a computer's screen without scrolling.
+- The AI can be used through JulOS: when To-Do is not allowed yet, its place says so and has the key for it.
+- Notices about reminders, calendar and AI have a key that leads there.
 - After disconnecting Google and connecting the same account again, a list goes back to its old area and no task is made twice; before, a new area was offered and every task doubled.
 - Google Tasks can be connected with the Google access of JulOS: the page says what is missing and has the key for it ("Allow in JulOS"); before, it asked for a set-up of its own although JulOS had given one.
 - Connecting Google also works in the window of a desk and in the installed app, and the last step presses itself.
 - When the Tasks API is still off at Google, the page says so and leads there.
-- Base 2.0.1-dev.115: a right for Google given later at JulOS counts at once, and a long choice has a search.
+- A right for Google given later at JulOS counts at once, and a long choice has a search.
 - When the AI is set up but not switched on for you, its keys are there all the same: they say what the AI gets, and "Turn on the AI" switches it on and goes on at once.
 - "Tidy up" for overdue tasks: from five on, the column "Overdue" starts with a key that opens a window. By age, choose for each block Today, Monday, No day or Done (single tasks can be left out), or go one task at a time (keys 1 to 4 on a computer). The list then says what was tidied and how far Google is, and the whole run can be taken back the same day. Your AI can do the same after your yes. With the AI switched on there is a third way, "AI proposal": the AI reads the titles and proposes for each task what to do; nothing changes until you press the key.
 - A task that repeats on weekdays and is moved to a day is due on the first of its days from then on (every other week could skip to the week after).
