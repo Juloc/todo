@@ -15,9 +15,14 @@ public static class GoogleSetup
     public const string GuidePath = GoogleProvider.ReturnPath + "/setup";
     public const string PersonKey = "google-connect";
 
+    /// <summary>What stands before a connect: the client is this installation's own or the one of JulOS, the base knows.</summary>
+    private static async ValueTask<OutsideWayKind?> WayAsync(SetupCall call) =>
+        await call.Run(call.Service<ReadOutsideWay>(), new OutsideProviderInput(GoogleProvider.Name)) is { Ok: true } way ? way.Value.Kind : null;
+
     public static IReadOnlyList<SetupStep> Steps { get; } =
     [
-        OutsideSetup.ClientStep(GoogleProvider.Name),       // the base's guide, file drop and check (OutsidePaths.Guide); the key is outside-google
+        // only without a link to JulOS: with one the client is the one of JulOS, and the person's step leads to the page that says what is missing
+        OutsideSetup.ClientStep(GoogleProvider.Name) with { Applies = async call => await WayAsync(call) is null or OutsideWayKind.NoHub },       // the base's guide, file drop and check (OutsidePaths.Guide); the key is outside-google
         new(PersonKey, new Localized("Connect Google Tasks", "Google Tasks verbinden"),
             new Localized("Connect your Google account and link the lists that stay in step with your areas.",
                 "Verbinde dein Google-Konto und verknüpfe die Listen, die mit deinen Bereichen im Gleichschritt bleiben."),
@@ -31,9 +36,7 @@ public static class GoogleSetup
             Permission = "items.write",
             Applies = async call =>
             {
-                // the client is this installation's own or the one of JulOS: the base knows
-                var r = await call.Run(call.Service<ReadOutsideWay>(), new OutsideProviderInput(GoogleProvider.Name));
-                return r.Ok && r.Value.Kind == OutsideWayKind.Ready;
+                return await WayAsync(call) is not (null or OutsideWayKind.NoHub);
             },
         },
     ];

@@ -32,7 +32,7 @@ public sealed class ReminderPage(ReadReminderChoice read, SaveReminderChoice sav
     public override void Define(PageBody page)
     {
         page.Title("reminders.title").Sub("reminders.sub").Layout("narrow stack");
-        if (!_choice.Hub) page.Add(new Notice("warn", new T("reminders.no_hub")));
+        if (!_choice.Hub) page.Add(new Notice("warn", new T("reminders.no_hub"), GBits.Cluster(new LinkButton("/account", "settings.to_account", ButtonKind.Tonal) { IconName = Ic.User })));
         page.Add(new Card("reminders.card", new Form("/settings/reminders",
             Tip.Beside(new FormSwitch("enabled", "reminders.enabled", Form, _choice.Enabled), "enabled-tip", "reminders.enabled_hint"),
             Tip.Beside(new FormControl("at", "reminders.at", Form, ControlKind.Time, start: _choice.AtText).Required(), "at-tip", "reminders.at_hint")) { Id = "reminders-form", Autosave = true }));

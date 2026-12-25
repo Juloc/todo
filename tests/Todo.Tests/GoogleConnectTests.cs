@@ -281,6 +281,74 @@ public class GoogleConnectTests
     }
 
     [Fact]
+    public async Task After_the_connect_every_list_stands_there_ticked_and_one_key_brings_them_in_at_once()
+    {
+        await using var w = await GoogleWorld.StartAsync();
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        Assert.True((await w.ConnectAsync(w.Ben, "acc-ben", "Mine", "Errands", "Books")).Ok);
+        w.Stand.Add(w.ListOf("acc-ben", "Mine"), "Buy milk");
+        async Task<string> PageAsync() => await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Ben.Token))).Content.ReadAsStringAsync();
+        var first = await PageAsync();
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(first, "name=\"lists\"[^>]* checked").Count);
+        Assert.Contains("Sync the lists", first);
+        Assert.DoesNotContain("?link=", first);                                             // no choice of an area before the first sync
+        Assert.DoesNotContain("/api/live/google", first);
+
+        var ids = new Dictionary<string, string>();
+        foreach (var l in (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Lists) ids[l.Title] = l.Id.ToString("D");
+        var none = await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "link_all"));
+        Assert.Contains("google_error=google.none_ticked", none.Headers.Location!.OriginalString);
+        var stranger = await w.Kit.PostAsync("/settings/google", w.Anna.Token, ("do", "link_all"), ("lists", ids["Mine"]));          // another person's list
+        Assert.Contains("google_error=", stranger.Headers.Location!.OriginalString);
+        Assert.Equal(0, await w.CountAsync("select count(*) from google_list where chosen"));
+
+        await w.Services.GetRequiredService<GoogleWake>().WaitAsync(TimeSpan.Zero, default);          // nothing waits
+        var posted = await w.Kit.PostAsync("/settings/google", w.Ben.Token, ("do", "link_all"), ("lists", ids["Mine"]), ("lists", ids["Errands"]));
+        Assert.Equal("/settings/google", posted.Headers.Location!.OriginalString.Split('?')[0]);
+        Assert.True(await w.Services.GetRequiredService<GoogleWake>().WaitAsync(TimeSpan.Zero, default));          // the worker was woken, it does not wait for its tick
+        Assert.Equal(["Errands", "Mine"], (await w.RunAsync(w.Ben.Token, w.Svc<ReadGoogleCard>(), new None())).Value.Lists.Where(l => l.Chosen).Select(l => l.AreaName!).Order());
+        var working = await PageAsync();
+        Assert.Contains("Is being synced now", working);
+        Assert.Contains("data-stream=\"/api/live/google\"", working);
+        Assert.Contains("?link=" + ids["Books"], working);                                    // the one left out can be linked later, with a choice of the area
+
+        await w.RunSyncAsync(w.Ben.Id);
+        Assert.Equal(1, await w.CountAsync("select count(*) from item where title = 'Buy milk'"));
+        var done = await PageAsync();
+        Assert.DoesNotContain("Is being synced now", done);
+        Assert.DoesNotContain("data-stream=\"/api/live/google\"", done);
+        foreach (var piece in new[] { "google-conn", "google-lists" })
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await w.Http.SendAsync(w.Kit.Get("/settings/google/state?piece=" + piece, w.Ben.Token))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_connection_whose_access_JulOS_took_away_rests_and_nothing_says_connected()
+    {
+        await using var w = await GoogleWorld.StartAsync(standIn: false);
+        w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
+        var granted = true;
+        var (hub, url) = await HubAsync(() => granted);
+        await using var _ = hub;
+        await w.Svc<HubKeyStore>().SaveAsync(url, null, HubKey);
+        await w.Kit.SqlAsync("insert into app_connections (id, origin, kind, name, base_url, scopes, key_hash, linked_at) values ($1, $2, 'hub', 'JulOS', $2, '{signin,google}', $3, now())", Guid.CreateVersion7(), url, ConnectRules.Hash(HubKey));
+        async Task<string> PageAsync() => await (await w.Http.SendAsync(w.Kit.Get("/settings/google", w.Ben.Token))).Content.ReadAsStringAsync();
+        await w.Svc<OutsideStore>().SetClientAsync(GoogleProvider.Name, "for-the-save-only", "for-the-save-only");          // a connection is saved only beside a client
+        Assert.True(await w.Svc<OutsideStore>().SaveAsync(w.Ben.Id, GoogleProvider.Name, "ben@example.com", "refresh", "access", DateTimeOffset.UtcNow.AddHours(1), ""));
+        await w.Kit.SqlAsync("delete from outside_clients");
+        await w.Kit.SqlAsync("update outside_accounts set hub_client = true, client_id = 'hub-client.example' where user_id = $1", w.Ben.Id);
+        await w.Kit.SqlAsync("insert into google_sync (user_id, next_sync_at) values ($1, now() + interval '5 minutes') on conflict (user_id) do nothing", w.Ben.Id);
+        Assert.Contains(">Connected<", await PageAsync());
+
+        granted = false;
+        await w.Kit.SqlAsync("delete from outside_clients");
+        w.Svc<OutsideHubClient>().AskAgain();
+        var html = await PageAsync();
+        Assert.DoesNotContain(">Connected<", html);
+        Assert.Contains("At rest, nothing is synced", html);
+        Assert.DoesNotContain("g-sync", html);                                                 // a sync could not work
+    }
+
+    [Fact]
     public async Task Back_from_Google_the_last_step_presses_itself()
     {
         await using var w = await GoogleWorld.StartAsync();

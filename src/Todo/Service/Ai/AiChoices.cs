@@ -10,7 +10,7 @@ namespace Todo.Ai;
 /// <summary>Whether the AI can be used by the caller, read in the batch of a service the way the base's <see cref="ReadAiState"/> reads it: a hub is set up (its keys are complete) and the person switched the AI on in the base's card.</summary>
 internal static class AiAvailability
 {
-    private static readonly string[] HubKeys = [HubKeyStore.UrlKey, HubKeyStore.InnerUrlKey, HubKeyStore.KeyKey, HubKeyStore.AiUrlKey, HubKeyStore.AiInnerUrlKey, HubKeyStore.AiKeyKey];
+    private static readonly string[] HubKeys = [.. HubKeyStore.ConnectionKeys];
 
     /// <summary>Queues the two statements; the returned function answers after the batch ran.</summary>
     public static Func<(bool Configured, bool Available)> Queue(SqlBatch batch, HubKeyStore keys, Guid user)

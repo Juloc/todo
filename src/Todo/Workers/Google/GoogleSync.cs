@@ -24,6 +24,12 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
     /// </summary>
     public async Task<bool> RunAsync(Guid userId, CancellationToken ct)
     {
+        try { return await TryAsync(userId, ct); }
+        finally { foreach (var region in GoogleLive.Regions) hub.PublishRegion(GoogleLive.Topic(userId), region); }          // the Google page that is open says how it went
+    }
+
+    private async Task<bool> TryAsync(Guid userId, CancellationToken ct)
+    {
         for (var attempt = 0; ; attempt++)
         {
             string? token;

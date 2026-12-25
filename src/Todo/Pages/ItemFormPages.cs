@@ -55,7 +55,7 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
         if (chosen is { Length: > 0 } && await c.Run(setLabels, new ItemLabelsInput(result.Value, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         // milestone 5: an item saved without an area or without a size gets both proposed, when the person's switch is on and the AI can be used (never an error: the page there says what it can)
         if (string.IsNullOrEmpty(form.Get("area")) || string.IsNullOrEmpty(form.Get("minutes")))
-            if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Redirect(at + "/fill-ai?auto=1", "hint.saved");
+            if (await c.Run(aiChoice, new None()) is { Ok: true } ai && ai.Value is { Available: true, Suggest: true }) return PageResult.Onward(at + "/fill-ai?auto=1", "hint.saved");
         return PageResult.Redirect(at, "hint.saved");
     }
 
@@ -261,15 +261,20 @@ internal static class ItemForm
                     new ShownWhen(state, "comes", ["weekdays"], new FormSelect("unit", "form.unit", state, Units, i?.Rule?.Unit ?? "day")) { Not = true }).Class("form-row"),
                 new ShownWhen(state, "comes", ["weekdays"], new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field"))),
             new ShownWhen(state, "kind", ["chore"], new FormSegmented("dayq", "form.day", state, FormDays, dayChoice.Length > 0 ? dayChoice : "none")) { Not = true },
-            new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "dayq", ["date"], new FormControl("due", "form.day.date", state, ControlKind.Date, start: dueText))) { Not = true },
-            new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText)),
-            new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
+            // the day stands beside the time, so picking "date" moves nothing and the form of a chore fits a computer's window
+            new FieldPair(
+                new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
+                new El(Tag.Div,
+                    new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "dayq", ["date"], new FormControl("due", "form.day.date", state, ControlKind.Date, start: dueText))) { Not = true },
+                    new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText)))),
         };
         if (!foreign)
         {
-            col.Add(new FormSelect("who", "form.who", state, [.. whoChoices], i is null && whoChoices.Exists(x => x.Value == whoAsked) ? whoAsked! : ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)));
+            // side by side, so the short form stands without scrolling on a computer
+            col.Add(new FieldPair(
+                new FormSelect("who", "form.who", state, [.. whoChoices], i is null && whoChoices.Exists(x => x.Value == whoAsked) ? whoAsked! : ForWhom.Start(i is null || i.Household, i?.AssigneeId, i?.Rotates ?? false)) { Dropdown = true },
+                new FormSelect("area", "form.area", state, areaChoices, (i is null && Array.Exists(areas, a => a.Id == areaAsked) ? areaAsked : v?.AreaId)?.ToString("D") ?? "") { Dropdown = true }));
             if (every.Count > 1) col.Add(new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "who", [ForWhom.RotaValue], new CheckList("rota", "form.rota", state, [.. every]), new InfoTip("rota-tip", "form.rota_hint"))));
-            col.Add(new FormSelect("area", "form.area", state, areaChoices, (i is null && Array.Exists(areas, a => a.Id == areaAsked) ? areaAsked : v?.AreaId)?.ToString("D") ?? ""));
         }
         else col.Add(new FormSelect("assignee", "form.who", state, [.. given], i?.AssigneeId?.ToString("D") ?? ""));
         if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, ItemForm.ChosenLabels(state, v?.Labels?.Select(l => l.LabelId).ToArray() ?? [])));

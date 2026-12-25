@@ -58,31 +58,40 @@ internal sealed class Connection(GoogleCard card, OutsideWay? way, string? outco
         if (way is { Kind: not OutsideWayKind.Ready }) parts.Add(new OutsideMissing(way, GoogleProvider.Name));
         if (can && card.Status == "none" && !card.FlowWaiting) parts.Add(new Notice("accent", new El(Tag.B, new T("google.none.title")), new Text(" "), new T("google.none.text"), ConnectCluster("google.connect")));
         else if (can && card.Status == "needs_reconnect") parts.Add(new Notice("warn", new El(Tag.B, new T("google.again.title")), new Text(" "), new T("google.again.text"), ConnectCluster("google.again.go")));
-        else if (card.Status == "connected") Connected(parts);
+        else if (card.Status == "connected") parts.Add(new Live(GoogleLive.Connection, card, way, new ConnectedLine(card, way)));
         new Card("google.conn", [.. parts]) { Id = "g-conn", Action = new InfoTip("conn-tip", "google.conn.hint") }.Write(ref h);
     }
 
     // the base's form of its own door; in the window of a desk and in the installed app it opens a window of its own
     private static IComponent ConnectCluster(string label) => GBits.Cluster(new OutsideConnectForm(GoogleProvider.Name, label) { IconName = "cloud" });
+}
 
-    private void Connected(List<IComponent> parts)
+/// <summary>
+/// The line of a connection: working ("is being synced now"), in step with its last and next run, or at rest because the access it was made with is not there any more (JulOS gives no client any more, or this installation has none): then nothing
+/// says "connected". The same markup at load and from <see cref="GoogleStatePart"/>.
+/// </summary>
+internal sealed class ConnectedLine(GoogleCard card, OutsideWay? way) : IComponent
+{
+    /// <summary>The access is gone: no run can work until it is back.</summary>
+    public static bool Rests(GoogleCard card, OutsideWay? way) => card.Status == "connected" && way is { Kind: OutsideWayKind.HubHasNone or OutsideWayKind.NeedsHubRight or OutsideWayKind.NoHub };
+
+    /// <summary>A run is due or under way: the page listens for its end.</summary>
+    public static bool Works(GoogleCard card, OutsideWay? way, DateTimeOffset now) => card.Status == "connected" && !Rests(card, way) && Array.Exists(card.Lists, l => l.Chosen) && card.NextSyncAt is { } next && next <= now;
+
+    public void Write(ref Html h)
     {
-        var sub = GBits.Words((ref Html h) =>
+        var rests = Rests(card, way);
+        var works = Works(card, way, h.Context.Now);
+        var sub = GBits.Words((ref Html w) =>
         {
-            if (card.LastSyncAt is { } last) { h.T("google.last_sync"); h.Text(" "); h.Ago(last); } else h.T("google.not_yet");
-            if (card.NextSyncAt is { } next)
-            {
-                h.Text(" · ");
-                if (next > h.Context.Now) { h.T("google.next_sync"); h.Text(" "); h.Ago(next); } else h.T("google.next_due");
-            }
+            if (works) { w.T("google.now"); return; }
+            if (card.LastSyncAt is { } last) { w.T("google.last_sync"); w.Text(" "); w.Ago(last); } else w.T("google.not_yet");
+            if (!rests && Array.Exists(card.Lists, l => l.Chosen) && card.NextSyncAt is { } next) { w.Text(" · "); w.T("google.next_sync"); w.Text(" "); w.Ago(next); }
         });
-        parts.Add(new RowList(new Base.Ui.ListRow(new Lead("cloud"), new T("google.connected"), sub)));
+        new RowList(new Base.Ui.ListRow(new Lead("cloud"), new T(rests ? "google.rests" : "google.connected"), sub)).Write(ref h);
         // Google was busy or could not be reached: the sync tries again by itself (the class of the last error is kept, never Google's own words)
-        parts.Add(GBits.Words((ref Html h) =>
-        {
-            if (card.LastError is { Length: > 0 } && card.NextSyncAt is { } retry && retry > h.Context.Now)
-                new Notice("", new T("google.busy"), new Text(" "), new T("google.busy_next"), new Text(" "), new AgoOf(retry)).Write(ref h);
-        }));
+        if (!rests && card.LastError is { Length: > 0 } && card.NextSyncAt is { } retry && retry > h.Context.Now)
+            new Notice("", new T("google.busy"), new Text(" "), new T("google.busy_next"), new Text(" "), new AgoOf(retry)).Write(ref h);
     }
 }
 
@@ -92,8 +101,46 @@ internal sealed class AgoOf(DateTimeOffset at) : IComponent
     public void Write(ref Html h) => h.Ago(at);
 }
 
+/// <summary>
+/// The first thing after a connect: every list of the account with a tick, and ONE key that brings them in at once. Each goes to the area it belonged to before, else to a new one of its name; "Link…" of a single list, with a choice of the area, comes
+/// afterwards.
+/// </summary>
+internal sealed class FirstLists(GoogleCard card, FormState form) : IComponent
+{
+    public const string Name = "lists";
+
+    /// <summary>Nothing is linked and there is something to link.</summary>
+    public static bool Shown(GoogleCard card) => card.Status == "connected" && !Array.Exists(card.Lists, l => l.Chosen) && Array.Exists(card.Lists, l => l.State != "gone");
+
+    public void Write(ref Html h)
+    {
+        var rows = new List<CheckRow>();
+        foreach (var l in card.Lists)
+        {
+            if (l.State == "gone") continue;
+            rows.Add(new CheckRow(l.Id.ToString("D"), null, true, l.Title, h.Plain(l.OldAreaId is null ? "google.first.new" : "google.first.old")));
+        }
+        new Card("google.first.title", new Form(GoogleProvider.ReturnPath, new HiddenField("do", "link_all"), new CheckList(Name, "google.first.text", form, [.. rows]),
+            new Button("google.first.go", ButtonKind.Primary) { IconName = Ic.Refresh, Wide = true }) { Id = "first-form", Layout = "stack" }) { Id = "g-lists", Action = new InfoTip("lists-tip", "google.lists.hint") }.Write(ref h);
+    }
+}
+
 /// <summary>The task lists of the Google account: a linked one with its area, the switch for the AI and a badge when something is up, an unlinked one with "Link…"; "Look for new lists"; a note for a big list and for one that is gone.</summary>
-internal sealed class Lists(GoogleCard card, FormState form) : IComponent
+internal sealed class Lists(GoogleCard card, OutsideWay? way, FormState form) : IComponent
+{
+    public void Write(ref Html h) =>
+        new Card("google.lists", new Live(GoogleLive.Lists, card, way, new ListsBody(card, form))) { Id = "g-lists", Action = new InfoTip("lists-tip", "google.lists.hint") }.Write(ref h);
+}
+
+/// <summary>A piece that is written again when the sync says it is through; it listens only while a run is due or under way.</summary>
+internal sealed class Live(string region, GoogleCard card, OutsideWay? way, IComponent piece) : IComponent
+{
+    public void Write(ref Html h) =>
+        new LiveRegion(region, GoogleLive.Address + "?piece=" + region, ConnectedLine.Works(card, way, h.Context.Now) ? GoogleLive.Stream : null, piece).Write(ref h);
+}
+
+/// <summary>What the card of the lists holds. The same markup at load and from <see cref="GoogleStatePart"/>.</summary>
+internal sealed class ListsBody(GoogleCard card, FormState form) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -126,7 +173,7 @@ internal sealed class Lists(GoogleCard card, FormState form) : IComponent
             if (l.State == "catching_up" && l.Chosen) parts.Add(new Notice("warn", new El(Tag.B, new Say("google.big.title", ("title", l.Title))), new Text(" "), new T("google.big.text")));
             else if (l.State == "gone" && l.Chosen) parts.Add(new Notice("warn", new El(Tag.B, new Say("google.gone.title", ("title", l.Title))), new Text(" "), new T("google.gone.text")));
         }
-        new Card("google.lists", [.. parts]) { Id = "g-lists", Action = new InfoTip("lists-tip", "google.lists.hint") }.Write(ref h);
+        foreach (var part in parts) part.Write(ref h);
     }
 }
 

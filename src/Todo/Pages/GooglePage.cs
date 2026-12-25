@@ -19,7 +19,7 @@ namespace Todo.Pages;
 // BUDGET (PERF-02): the card, what stands before a connect (the base looks up the client and the link to JulOS), the client (administrators) and the areas (while a list is linked)
 [Budget(Calls = 4, Trips = 14)]
 [Page(GoogleProvider.ReturnPath, "items.read")]
-public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow,
+public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow, LinkGoogleLists linkAll, GoogleWake wake,
     LinkGoogleList link, UnlinkGoogleList unlink, SaveGoogleAiWrite aiWrite, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient) : Page
 {
     private const string Path = GoogleProvider.ReturnPath;
@@ -93,7 +93,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
             case "finish":
             {
                 var r = await c.Run(finish, new None());
-                return r.Ok ? Back("hint.google_connected") : Failed(r.Error!);
+                return r.Ok ? PageResult.Onward(Path, "hint.google_connected") : Failed(r.Error!);          // the lists stand here now: the next step
             }
             case "disconnect":
             {
@@ -111,13 +111,24 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
                 var r = await c.Run(refresh, new None());
                 return r.Ok ? Back("hint.google_refreshed") : Failed(r.Error!);
             }
+            case "link_all":
+            {
+                var lists = new List<Guid>();
+                foreach (var ticked in form.GetAll(FirstLists.Name)) if (Guid.TryParse(ticked, out var one)) lists.Add(one);
+                var r = await c.Run(linkAll, [.. lists]);
+                if (!r.Ok) return Failed(r.Error!);
+                wake.Now();
+                return PageResult.Onward(Path, r.Value == 1 ? "hint.google_linked" : "hint.google_linked_n", [("n", r.Value)]);
+            }
             case "link":
             {
                 if (!Guid.TryParse(form.Get("list"), out var list)) return Failed(Error.NotFound());
                 Guid? area = form.Get("mode") == "mine" && Guid.TryParse(form.Get("area"), out var chosen) ? chosen : null;
                 if (form.Get("mode") == "mine" && area is null) return Failed(Error.Invalid("google.area", "An area is needed."));
                 var r = await c.Run(link, new LinkInput(list, area, form.Get("mode") == "mine" ? null : form.Get("new_name")));
-                return r.Ok ? Back("hint.google_linked") : Failed(r.Error!);
+                if (!r.Ok) return Failed(r.Error!);
+                wake.Now();
+                return Back("hint.google_linked");
             }
             case "unlink":
             {
@@ -136,7 +147,9 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
                 if (c.QueryGuid("list") is not { } list || c.QueryGuid("area") is not { } area) return Failed(Error.NotFound());
                 var r = await c.Run(link, new LinkInput(list, area));
                 if (r.Ok && c.Query("ai") == "1") await c.Run(aiWrite, new AiWriteInput(list, true));
-                return r.Ok ? Back("hint.google_linked") : Failed(r.Error!);
+                if (!r.Ok) return Failed(r.Error!);
+                wake.Now();
+                return Back("hint.google_linked");
             }
             case "ai_write":
             {
@@ -174,7 +187,9 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
         page.Add(new Connection(_card, _way, _outcome));
         if (_card.Status != "none")
         {
-            page.Add(new Lists(_card, Form));
+            // nothing to link while no sync could run
+            if (!FirstLists.Shown(_card)) page.Add(new Lists(_card, _way, Form));
+            else if (!ConnectedLine.Rests(_card, _way)) page.Add(new FirstLists(_card, Form));
             if (_card.Removed.Length > 0) page.Add(new Removed(_card.Removed));
             if (_card.Log.Length > 0) page.Add(new Events(_card.Log));
         }
@@ -187,7 +202,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
     private void Actions(PageBody page)
     {
         var actions = new List<IComponent>();
-        if (_card.Status == "connected")
+        if (_card.Status == "connected" && !ConnectedLine.Rests(_card, _way) && Array.Exists(_card.Lists, l => l.Chosen))
         {
             actions.Add(new Button("google.sync", ButtonKind.Tonal) { FormId = "g-sync", IconName = Ic.Refresh });
             page.Add(new Form(Path, new HiddenField("do", "sync")) { Id = "g-sync", Layout = "" });
