@@ -221,14 +221,14 @@ public class GoogleConnectTests
     }
 
     /// <summary>JulOS as To-Do sees it here: it gives its one Google client to the key of the link.</summary>
-    private static async Task<(WebApplication App, string Url)> HubAsync()
+    private static async Task<(WebApplication App, string Url)> HubAsync(Func<bool> granted)
     {
         var b = WebApplication.CreateSlimBuilder();
         b.WebHost.UseUrls("http://127.0.0.1:0");
         b.Logging.ClearProviders();
         var app = b.Build();
         app.MapGet("/api/apps/v1/google-client", (HttpContext c) => c.Request.Headers.Authorization == "Bearer " + HubKey
-            ? Results.Text("{\"clientId\":\"hub-client.example\",\"clientSecret\":\"hub-secret-for-tests\",\"version\":1}", "application/json") : Results.StatusCode(401));
+            ? !granted() ? Results.StatusCode(403) : Results.Text("{\"clientId\":\"hub-client.example\",\"clientSecret\":\"hub-secret-for-tests\",\"version\":1}", "application/json") : Results.StatusCode(401));
         await app.StartAsync();
         return (app, app.Urls.First().TrimEnd('/'));
     }
@@ -240,7 +240,8 @@ public class GoogleConnectTests
     {
         await using var w = await GoogleWorld.StartAsync(standIn: false);
         w.Http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
-        var (hub, url) = await HubAsync();
+        var granted = false;
+        var (hub, url) = await HubAsync(() => granted);
         await using var _ = hub;
         async Task<string> PageAsync((Guid Id, string Token) who, string query = "") => await (await w.Http.SendAsync(w.Kit.Get("/settings/google" + query, who.Token))).Content.ReadAsStringAsync();
         async Task LinkAsync(params string[] scopes)
@@ -266,6 +267,7 @@ public class GoogleConnectTests
         Assert.DoesNotContain(connect, await PageAsync(w.Ben));
 
         // with the right the client is JulOS's: everybody can connect, no address to copy, no secret on the page
+        granted = true;
         await LinkAsync("signin", "google");
         foreach (var who in new[] { w.Anna, w.Ben })
         {

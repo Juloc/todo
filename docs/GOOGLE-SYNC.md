@@ -162,3 +162,7 @@ Tests: `GoogleAiWriteTests`; one of them fails when a writing tool is not a `Too
 ## Whose Google client it is (0.7.5)
 
 The client is this installation's own or the one of JulOS, and only the base knows which (`OutsideClientResolver`). To-Do never looks into `outside_clients` to decide whether an account can be connected: the page and the person's setup step run the base's `ReadOutsideWay`, and `OutsideMissing` says what is missing (the right at JulOS, a client at JulOS, no link at all, the Tasks API off at Google). The card "Set up Google" shows only with an own client or without a link to JulOS. The connect is `OutsideConnectForm`, the last step `OutsideFinish`.
+
+## The area of a list is found again (0.7.5)
+
+A disconnect keeps who is paired with whom (`google_unlinked`, ids and hashes only), as an unlink does. When the same account is connected again, `GoogleStore.OldAreaSql` says for each list the area it belonged to: the one that holds its kept pairs, else an own area that is still empty and has the name a link gives. The dialog "Link" has it chosen, and `LinkGoogleList` without an area or a name takes it. An area with items is never taken by its name alone, because that would send them to Google.

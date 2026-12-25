@@ -210,15 +210,17 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
 
     private void LinkWindow(PageBody page, GoogleListView list)
     {
+        // the area this list belonged to before a disconnect or an unlink is chosen already
+        var old = Array.Find(_own, a => a.Id == list.OldAreaId)?.Id;
         var fields = new List<IComponent> { new HiddenField("do", "link"), new HiddenField("list", list.Id.ToString("D")), new El(Tag.P, new Text(list.Title)) };
-        if (_own.Length > 0) fields.Add(new FormSegmented("mode", "google.link.area", Form, [new("new", "google.link.new"), new("mine", "google.link.mine")], "new"));
+        if (_own.Length > 0) fields.Add(new FormSegmented("mode", "google.link.area", Form, [new("new", "google.link.new"), new("mine", "google.link.mine")], old is null ? "new" : "mine"));
         var newName = new FormControl("new_name", "google.link.name", Form, maxLength: 60, start: list.Title).Autofocus();
         fields.Add(_own.Length > 0 ? new ShownWhen(Form, "mode", ["new"], newName) : newName);
         if (_own.Length > 0)
         {
             var choices = new Choice[_own.Length];
             for (var k = 0; k < choices.Length; k++) choices[k] = new Choice(_own[k].Id.ToString("D"), "", Text: _own[k].Name);
-            fields.Add(new ShownWhen(Form, "mode", ["mine"], new FormSelect("area", "google.link.which", Form, choices, choices[0].Value)));
+            fields.Add(new ShownWhen(Form, "mode", ["mine"], new FormSelect("area", "google.link.which", Form, choices, old?.ToString("D") ?? choices[0].Value)));
         }
         page.Title("google.link.title").AddDialog(new DialogCard("google.link.title", Path,
             [new Form(Path, [.. fields]) { Id = "link-form", Layout = "stack" }], [new InfoTip("link-tip", "google.link.hint")],

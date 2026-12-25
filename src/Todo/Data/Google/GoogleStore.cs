@@ -74,8 +74,26 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
              b as (delete from google_link where user_id = $1),
              c as (delete from google_list where user_id = $1),
              d as (delete from google_log where user_id = $1),
-             e as (delete from google_unlinked where user_id = $1)
+             e as (insert into google_unlinked (item_id, user_id, list_google_id, google_id, parent_google_id, synced_hash, title_hash, note_hash, google_updated, closed_at)
+                   select k.item_id, k.user_id, l.google_id, k.google_id, k.parent_google_id, k.synced_hash, k.title_hash, k.note_hash, k.google_updated, k.closed_at
+                   from google_link k join google_list l on l.id = k.list_id where k.user_id = $1
+                   on conflict (item_id) do update set list_google_id = excluded.list_google_id, google_id = excluded.google_id, parent_google_id = excluded.parent_google_id, synced_hash = excluded.synced_hash,
+                       title_hash = excluded.title_hash, note_hash = excluded.note_hash, google_updated = excluded.google_updated, closed_at = excluded.closed_at)
         delete from google_sync where user_id = $1
+        """;
+
+    /// <summary>
+    /// The person's own private area a list of Google belonged to before, or null, as an expression over <c>google_list l</c>: the area that holds the pairs kept at an unlink or a disconnect; without any pair an own area that is still empty and has the
+    /// name a link gives. Never one that is linked to another list. Linking to it again makes nothing twice (<see cref="RestorePairsSql"/>).
+    /// </summary>
+    public const string OldAreaSql = """
+        coalesce(
+          (select i.area_id from google_unlinked u join item i on i.id = u.item_id join area a on a.id = i.area_id
+           where u.user_id = l.user_id and u.list_google_id = l.google_id and a.owner_id = l.user_id and not exists (select 1 from google_list x where x.area_id = a.id and x.chosen)
+           group by i.area_id order by count(*) desc, i.area_id desc limit 1),
+          (select a.id from area a where a.owner_id = l.user_id and a.name in (left(l.title, 50), left(l.title, 50) || ' (Google)')
+             and not exists (select 1 from item i where i.area_id = a.id) and not exists (select 1 from google_list x where x.area_id = a.id and x.chosen)
+           order by a.id desc limit 1))
         """;
 
     /// <summary>Whether the person's connection is the placeholder a moved connection without an account label got (<see cref="GoogleMove.PlaceholderPrefix"/>).</summary>
