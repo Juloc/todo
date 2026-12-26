@@ -277,7 +277,8 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             if (items.Any(i => !i.Repeats)) choices.Add(new("noday", "tidy.c.noday", Ic.X));
             choices.Add(new("done", "tidy.c.done", Ic.Check));
             // the value says whether a row repeats (the script: it keeps a day)
-            var rows = items.Select(i => new CheckRow((i.Repeats ? "r" : "") + i.Id.ToString("D"), null, true, i.Title, Sub(i, first(i)))).ToArray();
+            // what the AI takes for done is only proposed: the person ticks it (the AI guesses from the title)
+            var rows = items.Select(i => new CheckRow((i.Repeats ? "r" : "") + i.Id.ToString("D"), null, block != "ai-done", i.Title, Sub(i, first(i)))).ToArray();
             var card = new FoldCard(title, new CheckList("t-" + block, title, FormState.Empty, rows))
             {
                 Values = new Text(N(items.Length)),

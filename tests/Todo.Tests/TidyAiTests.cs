@@ -206,6 +206,9 @@ public class TidyAiTests
 
         Assert.Equal(["ai-done", "ai-today", "ai-unsure"], Regex.Matches(html, "data-tidy-block=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
         Assert.Matches("name=\"c-ai-done\" value=\"done\" checked", html);
+        // the AI only guesses what is done: proposed, never ticked beforehand; the other groups are
+        Assert.DoesNotMatch("name=\"t-ai-done\"[^>]* checked", html);
+        Assert.Matches("name=\"t-ai-today\"[^>]* checked", html);
         Assert.Matches("name=\"c-ai-today\" value=\"today\" checked", html);
         Assert.DoesNotMatch("name=\"c-ai-unsure\" value=\"(today|monday|noday|done)\" checked", html);
         Assert.DoesNotContain("name=\"c-ai-today\" value=\"noday\"", html);
