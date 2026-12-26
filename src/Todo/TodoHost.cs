@@ -34,8 +34,8 @@ public static class TodoHost
             "Aufgaben und Hausarbeit des Haushalts: was heute dran ist, in einem Tipp abgehakt, und wann und wie oft es erledigt wurde."),
         Icon = "check",                   // the symbol where no picture fits
         AppIcon = "to-do",                // the designed icon of the family (base decisions 778, 843): menu, browser tab, installed app and the hub
-        AccentColor = "#1f1f1f",          // the same as --accent-color in Assets/app.css (COLOR-01)
-        AccentHue = 218,                  // its hue, for /api/about and the hub's tile
+        AccentColor = "#3bca8c",          // the same as --accent-color in Assets/app.css (COLOR-01)
+        AccentHue = 156,                  // its hue, for /api/about and the hub's tile
         // the menu (UI-10, UI-12 to UI-16): Eingang, Today, Upcoming and all items (base cannot leave one place out of the phone's pill: the pill swipes); the settings are the foot place, and the app's own areas (areas, Google Tasks, away, calendar, reminders, AI) are settings areas
         // in the group "Personal" (the people of the household in "Administration", UI-12): the one settings page lists them; the base adds its own after them
         // ONE entry "KI": todo's switches are the first tab of the base's AI area (decision 439)

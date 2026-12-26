@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- To-Do is green like its icon, on light and dark, unless you chose a colour of your own.
 - Tidy: what the AI takes for done is only proposed, you tick it yourself.
 - Nothing you see: a dev version is built without testing it twice, so it arrives in minutes.
 - The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.

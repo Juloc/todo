@@ -227,7 +227,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             else
             {
                 if (_list.Capped) body.Add(new El(Tag.P, new T("tidy.capped")));
-                body.Add(new Form(here, _way == "ai" ? ByProposal() : ByAge()) { Id = "tidy", Layout = "stack s" });
+                body.Add(new Form(here, InColumns(_way == "ai" ? ByProposal() : ByAge())) { Id = "tidy", Layout = "stack s" });
                 if (_way == "ai")
                     body.Add(new Form(here, new Button("tidy.ai.again", ButtonKind.Quiet) { Name = "do", Value = "ask", IconName = Ic.Refresh }) { Layout = "stack center" });
                 line = new El(Tag.Span).Set(Attr.Data("tidy-sum"), "")
@@ -237,7 +237,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 foot = [new Button("tidy.change", ButtonKind.Primary) { FormId = "tidy" }];
             }
         }
-        page.AddDialog(new DialogCard("tidy.title", _from, [new El(Tag.Div, [.. body]).Class("stack")], [], foot) { AsSheet = true, FootLine = line });
+        page.AddDialog(new DialogCard("tidy.title", _from, [new El(Tag.Div, [.. body]).Class("stack")], [], foot, _way == "one" ? 'm' : 'l') { AsSheet = true, FootLine = line });
         page.Add(new TidyFiles());
     }
 
@@ -264,6 +264,10 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var groups = _list.Items.ToLookup(i => Of(i).What);
         return BlocksOf(Proposals.Select(what => ("ai-" + what, "tidy.p." + what, groups[what].ToArray(), what == "unsure" ? "" : what, (Func<TidyItem, string>)(i => Of(i).Reason))));
     }
+
+    /// <summary>On a computer the blocks stand in two columns, so the window uses its width instead of its height; on a phone they stay under each other in their order.</summary>
+    private static IComponent[] InColumns(IComponent[] blocks) =>
+        blocks.Length < 2 ? blocks : [new DialogCols([new El(Tag.Div, blocks[..((blocks.Length + 1) / 2)]).Class("stack s")], [new El(Tag.Div, blocks[((blocks.Length + 1) / 2)..]).Class("stack s")]) { LateColumns = true }];
 
     /// <summary>One block of the two bulk ways: its name and number, the choice (<c>Chosen</c> sets one), and folded under it its tasks, each with a box and a sub line that starts with <c>First</c>. An empty block is not shown.</summary>
     private IComponent[] BlocksOf(IEnumerable<(string Block, string Title, TidyItem[] Items, string Chosen, Func<TidyItem, string> First)> groups)
@@ -302,7 +306,6 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     {
         List<string> parts = first.Length > 0 ? [first] : [];
         if (i.AreaName is { } area) parts.Add(area);
-        if (i.Google) parts.Add("Google");
         if (i.PersonId is { } person && person != _me && i.PersonName is { } name) parts.Add(name);
         return string.Join(" · ", parts);
     }
