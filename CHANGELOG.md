@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Nothing you see: a dev version is built without testing it twice, so it arrives in minutes.
 - The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.
 - Right after connecting Google, all your lists stand there ticked, and one key brings them in; the sync starts at once and the page shows by itself when it is through.
 - When Google cannot be used any more (JulOS took it back, or nothing is set up), the page says "Resting, nothing is synced" instead of "Connected". The set-up no longer offers the Google console when JulOS has Google.
