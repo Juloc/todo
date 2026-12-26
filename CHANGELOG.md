@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Tidy: what the AI takes for done is only proposed, you tick it yourself.
 - Nothing you see: a dev version is built without testing it twice, so it arrives in minutes.
 - The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.
 - Right after connecting Google, all your lists stand there ticked, and one key brings them in; the sync starts at once and the page shows by itself when it is through.
