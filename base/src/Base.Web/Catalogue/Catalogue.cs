@@ -42,7 +42,7 @@ internal static class Catalogue
     internal sealed record Entry(string Group, string Id, string Title, string Note, Type[] Covers, Func<IComponent> Make, string Code, bool Wide = false);
 
     /// <summary>The groups, in the order the page shows them.</summary>
-    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Calendar", "Messages", "Dialogs", "Icons and marks", "Charts", "Records and totals", "Parts with script", "Building blocks", "Media", "Updates"];
+    public static readonly string[] Groups = ["Frame", "Actions", "Forms", "Lists", "Choose and tidy", "Calendar", "Messages", "Dialogs", "Icons and marks", "Charts", "Records and totals", "Parts with script", "Building blocks", "Media", "Updates"];
 
     /// <summary>
     /// What needs an entry: every public type of Base.Ui that is a component (it implements <see cref="IComponent"/>), and the few public types that are not components but are part of what a page is
@@ -303,6 +303,15 @@ internal sealed class CataloguePage : Page
             var at = back.IndexOf('#');
             var (head, anchor) = at < 0 ? (back, "") : (back[..at], back[at..]);
             return ValueTask.FromResult(PageResult.Redirect(head + (head.Contains('?') ? "&" : "?") + "marks=" + marks + anchor, "catalog.hint"));
+        }
+        // the board example: what each device shows travels in the address
+        if (c.Query("hint") == "board" && BoardChange.Read(form) is { } change)
+        {
+            var state = CatalogueBoard.Apply(CatalogueBoard.Read(c.Query("wb")), change);
+            var device = change.Device == BoardDevice.Phone ? "phone" : "pc";
+            var to = CatalogueBoard.Address(back, state);
+            var cut = to.IndexOf('#') is var f && f >= 0 ? f : to.Length;
+            return ValueTask.FromResult(PageResult.Redirect(to[..cut] + "&edit=1&device=" + device + (c.Query("bare") == "1" ? "&bare=1" : "") + to[cut..]));
         }
         return ValueTask.FromResult(c.Query("hint") switch
         {
