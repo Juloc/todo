@@ -74,7 +74,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
                 Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false, r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1, words is null ? opened : null);
         // the menu's numbers, on their own, whatever the list shows: the database counts what a row decides (Alle, and a task by its day); a repeating item's next day is worked out here, and a project stands in a day's list by its next step (steps)
         var tasks = batch.Add($"""
-            select count(*)::int from item i where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.rule_kind is null and i.holds is distinct from 'project' and i.due_on <= $2 and {ItemSql.Awake()}
+            select count(*)::int from item i where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.rule_kind is null and i.holds is distinct from 'project' and i.due_on = $2 and {ItemSql.Awake()}
             """, r => r.GetInt32(0), c.UserId, today);
         var chores = batch.Add($"""
             select {ItemSql.Columns} from item i {ItemSql.CallerJoins}
@@ -113,8 +113,8 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
         var doneLabel = doneLabels.Items.ToLookup(l => l.Item, l => l.Label);
         bool Passes(IEnumerable<Guid> has) => wantLabels is null || has.Any(wantLabels.Contains);
 
-        // the menu's number: what is due up to today, whatever the list shows: the database counts a task by its day; a repeating item's next day is worked out here, and a project counts by its next step (steps)
-        var todayOpen = tasks.Items[0] + chores.Items.Concat(steps.Items.Take(Read).Where(o => o.AreaId is not { } a || !areas.Items.Any(x => x.Id == a && x.Resting)).Select(o => o.Item)).Count(item => TodayPlan.Due(item) is { } at && at <= today);
+        // the menu's number: what is due today (not what lies late), whatever the list shows: the database counts a task by its day; a repeating item's next day is worked out here, and a project counts by its next step (steps)
+        var todayOpen = tasks.Items[0] + chores.Items.Concat(steps.Items.Take(Read).Where(o => o.AreaId is not { } a || !areas.Items.Any(x => x.Id == a && x.Resting)).Select(o => o.Item)).Count(item => TodayPlan.Due(item) == today);
         var counts = new BoardCounts(inboxCount.Items[0], todayOpen);
 
         var source = byDay ? top.Items.Take(Read).Concat(steps.Items.Take(Read)) : top.Items.Take(Read);

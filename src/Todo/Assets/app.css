@@ -81,9 +81,10 @@ body, .shell-main { overflow-anchor: none; }
 .area-tile { position: relative; display: grid; border-radius: var(--s4); background: color-mix(in oklab, var(--cat) 8%, var(--surface)); box-shadow: var(--shadow-1); min-width: 0; }
 .area-tile > a.al-open { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); color: var(--text); text-decoration: none; }
 .area-tile .al-count { font-size: 1.4rem; font-weight: 700; text-align: right; }
-.area-tile .al-name { font-weight: 700; overflow-wrap: anywhere; min-height: 2.4em; align-content: end; }
-.area-tile .al-late { color: var(--danger); font-weight: 700; font-size: .85rem; align-self: end; text-align: right; }
-.area-tile > a.al-edit { position: absolute; top: 6px; left: 52px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--text-2); }
+.area-tile > a.al-open { align-content: start; }
+.area-tile .al-name { font-weight: 700; overflow-wrap: anywhere; }
+.area-tile .al-late { color: var(--danger); font-weight: 700; font-size: .85rem; align-self: start; text-align: right; }
+.area-tile > a.al-edit { position: absolute; top: 11px; left: 52px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--text-2); }
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .looks-row > .field { grid-column: 2; }
 
@@ -98,7 +99,8 @@ body, .shell-main { overflow-anchor: none; }
 .al-rows .tick-sub .badge { border: 0; box-shadow: none; --own: transparent; }
 /* the raised look of the base's cards and small keys */
 .al-rows .task-row, .al-chip, .al-noday > summary, .area-tile { box-shadow: var(--raised-small); }
-.al-rows .task-row, .al-chip, .al-noday > summary { background: var(--surface-1, var(--surface)); }
+.al-rows .task-row, .al-chip, .al-noday > summary { background: var(--surface); }
+.al-rows .task-li, .al-rows .task-row { margin-inline: 0; }
 .al-chip.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent-color); }
 .al-side, .al-side a { min-width: 0; }
 .al-side .al-n { flex: none; }
