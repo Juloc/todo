@@ -178,7 +178,7 @@ public class BoardReadTests
             Assert.DoesNotContain(view.RowLabels, l => l.ItemId == secret);
             Assert.DoesNotContain(view.Areas, a => a.Id == area);
         }
-        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/?show=inbox", "/areas" })
+        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/?show=inbox", "/areas", "/areas?t=" + area, "/areas?t=none", "/areas?t=rest" })
             Assert.DoesNotContain("secret", await (await kit.Client.SendAsync(kit.Get(path, ben))).Content.ReadAsStringAsync());
     }
 

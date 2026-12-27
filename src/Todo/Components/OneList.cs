@@ -10,7 +10,7 @@ namespace Todo.Components;
 /// <summary>
 /// The board of the tasks: overdue, today, tomorrow, the rest of this week, later, without a day. From 900 px the groups stand side by side as columns that scroll for themselves, below as one list (app.css).
 /// A group without a row is left out, today always stays. The rows are the base's <see cref="TaskRow"/>: the area, the day or time and the person under the title, the star at the end.
-/// Nothing stands twice: every open row falls into exactly one group (<see cref="Split"/>).
+/// Nothing stands twice: every open row falls into exactly one group (<see cref="Split"/>). The same board stands in the tabs of "Bereiche" and "Personen" (<see cref="Only"/>), and "Alle" of the areas shows a column per area (<see cref="Groups"/>).
 /// </summary>
 internal sealed class OneList : IComponent
 {
@@ -26,11 +26,39 @@ internal sealed class OneList : IComponent
     public HashSet<string> More { get; init; } = [];
     public TidyState Tidy { get; init; } = new(null, 0, 0, 0, 0);
 
+    /// <summary>The page the board stands on: the list, "Bereiche" or "Personen".</summary>
+    public string Path { get; init; } = "/";
+
+    /// <summary>The chosen tab of "Bereiche" or "Personen" as it stands in the address (<c>?t=</c>); null: the page's first.</summary>
+    public string? Tab { get; init; }
+
+    /// <summary>The rows of the tab; null: all.</summary>
+    public Func<BoardRow, bool>? Only { get; init; }
+
+    /// <summary>A tab says the area or the person already, so the rows do not.</summary>
+    public bool HideArea { get; init; }
+
+    public bool HidePerson { get; init; }
+
+    /// <summary>One column per group instead of the days ("Bereiche", tab "Alle"): the columns of a computer, on a phone the groups under one another with their first five.</summary>
+    public IReadOnlyList<Group>? Groups { get; init; }
+
+    public sealed record Group(string Tab, IComponent Mark, string? Name, Func<BoardRow, bool> Has);
+
+    /// <summary>A group on a phone shows this many, then "all n".</summary>
+    private const int PhoneGroup = 5;
+
+    private bool InTab => Path != "/";
+
+    /// <summary>The rows the filters let through.</summary>
+    public IEnumerable<BoardRow> Filter() => Board.Rows.Where(Passes);
+
     public bool Filtered => Query.Length > 0 || Persons.Length > 0 || Areas.Length > 0 || Labels.Length > 0 || Important || Inbox;
 
     public List<(string Name, string Value)> Parts()
     {
         var parts = new List<(string, string)>();
+        if (Tab is not null) parts.Add(("t", Tab));
         if (Query.Length > 0) parts.Add(("q", Query));
         if (Inbox) parts.Add(("show", "inbox"));
         if (Important) parts.Add(("important", "1"));
@@ -40,21 +68,13 @@ internal sealed class OneList : IComponent
         return parts;
     }
 
-    public static string Address(IEnumerable<(string Name, string Value)> parts)
+    public static string Address(string path, IEnumerable<(string Name, string Value)> parts)
     {
         var query = string.Join('&', parts.Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value)));
-        return query.Length == 0 ? "/" : "/?" + query;
+        return query.Length == 0 ? path : path + "?" + query;
     }
 
-    public string Here => Address(Parts());
-
-    /// <summary>The address with this filter switched on, or off when it is on.</summary>
-    public string Toggle(string name, string value)
-    {
-        var parts = Parts();
-        if (!parts.Remove((name, value))) parts.Add((name, value));
-        return Address(parts);
-    }
+    public string Here => Address(Path, Parts());
 
     /// <summary>The colour an area is shown in: its own, else one from its place in the order.</summary>
     public static int Color(BoardArea[] areas, int at) => at < 0 ? 0 : areas[at].Color ?? at % 10;
@@ -88,7 +108,7 @@ internal sealed class OneList : IComponent
         return new([.. older], [.. now], [.. done], [.. tomorrow], [.. week], [.. later], [.. none]);
     }
 
-    private enum When { Old, Today, Tomorrow, Week, Later, NoDay }
+    private enum When { Old, Today, Tomorrow, Week, Later, NoDay, Any }
 
     // the group whose head holds "Aufräumen" on a phone: what is overdue, else what has no day
     private When _tidyAt;
@@ -97,10 +117,12 @@ internal sealed class OneList : IComponent
     {
         h.Use("c/TaskSheet.js");
         h.Use("p/Board.js");
-        var s = Split(Board.Rows.Where(Passes), Board.Today);
-        if (CanWrite && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("tdb-run").Write(ref h);
+        if (Groups is not null) { Columns(ref h); return; }
+        var s = Split(Filter().Where(r => Only is null || Only(r)), Board.Today);
+        if (CanWrite && !InTab && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("tdb-run").Write(ref h);
         // a choice shows only the groups that have something in them
-        if (Filtered && s.Older.Length + s.Today.Length + s.Done.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length == 0)
+        var total = s.Older.Length + s.Today.Length + s.Done.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length;
+        if ((Filtered || InTab) && total == 0)
         {
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
             return;
@@ -114,12 +136,43 @@ internal sealed class OneList : IComponent
         if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
         // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
         h.Open(Tag.Div); h.Class("tdb-rest"u8);
-        if (!Filtered || s.Today.Length + s.Done.Length > 0) Column(ref h, When.Today, new T("fmt.today"), new DayText(Board.Today, weekday: false), null, s.Today, null, s.Done);
-        if (s.Tomorrow.Length > 0) Column(ref h, When.Tomorrow, new T("fmt.tomorrow"), new T(Weekday(Board.Today.AddDays(1))), null, s.Tomorrow, null);
-        if (s.Week.Length > 0) Column(ref h, When.Week, new T("list.week"), null, null, s.Week, null);
+        if (!Filtered || s.Today.Length + s.Done.Length > 0) Column(ref h, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null, s.Done);
+        if (s.Tomorrow.Length > 0) Column(ref h, When.Tomorrow, new T("fmt.tomorrow"), InTab ? null : new T(Weekday(Board.Today.AddDays(1))), InTab ? s.Tomorrow.Length : null, s.Tomorrow, null);
+        if (s.Week.Length > 0) Column(ref h, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null);
         if (s.Later.Length > 0) Column(ref h, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later");
         if (s.NoDay.Length > 0) Column(ref h, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday");
         h.Close(Tag.Div);
+        h.Close(Tag.Div);
+    }
+
+    private void Columns(ref Html h)
+    {
+        var open = Filter().Where(r => r.Done is null).ToArray();
+        var columns = Groups!.Select(g => (Group: g, Rows: open.Where(g.Has).ToArray())).Where(c => c.Rows.Length > 0).ToArray();
+        if (columns.Length == 0)
+        {
+            new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
+            return;
+        }
+        h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-groups"u8);
+        foreach (var (group, rows) in columns)
+        {
+            Array.Sort(rows, Order);
+            h.Open(Tag.Section); h.Class("tdb-col"u8); h.Set(Attr.Id, "g-" + group.Tab);
+            h.Open(Tag.Div); h.Class("tdb-head"u8);
+            group.Mark.Write(ref h);
+            h.Open(Tag.H2); if (group.Name is { } name) h.Text(name); else new T("areas.none").Write(ref h); h.Close(Tag.H2);
+            h.Open(Tag.Small); h.Text(N(rows.Length)); h.Close(Tag.Small);
+            h.Close(Tag.Div);
+            h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), group.Tab);
+            var shown = rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
+            Rows(ref h, shown, When.Any);
+            var all = Address(Path, Parts().Where(p => p.Name != "t").Prepend(("t", group.Tab)));
+            if (rows.Length > PhoneGroup)
+                new El(Tag.A, new Say("list.all_n", ("n", N(rows.Length)))).Class(rows.Length > shown.Length ? "tdb-more" : "tdb-more tdb-phone").Set(Attr.Href, all).Write(ref h);
+            h.Close(Tag.Div);
+            h.Close(Tag.Section);
+        }
         h.Close(Tag.Div);
     }
 
@@ -148,7 +201,7 @@ internal sealed class OneList : IComponent
                 Rows(ref h, done, when);
                 h.Close(Tag.Details);
             }
-            if (CanWrite && !Filtered) new LinkButton("/tidy?fits=1&from=" + Uri.EscapeDataString(Here), "list.what_fits", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true, Dialog = true }.Write(ref h);
+            if (CanWrite && !InTab && !Filtered) new LinkButton("/tidy?fits=1&from=" + Uri.EscapeDataString(Here), "list.what_fits", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true, Dialog = true }.Write(ref h);
         }
         h.Close(Tag.Div);
         h.Close(Tag.Section);
@@ -157,7 +210,7 @@ internal sealed class OneList : IComponent
     private void MoreLink(ref Html h, string what, int left)
     {
         var parts = Parts(); parts.Add(("more", what));
-        new El(Tag.A, new Say("list.more", ("n", N(left)))).Class("tdb-more").Set(Attr.Href, Address(parts) + "#" + what).Write(ref h);
+        new El(Tag.A, new Say("list.more", ("n", N(left)))).Class("tdb-more").Set(Attr.Href, Address(Path, parts) + "#" + what).Write(ref h);
     }
 
     private void Rows(ref Html h, BoardRow[] rows, When when)
@@ -203,7 +256,7 @@ internal sealed class OneList : IComponent
         var item = r.Item;
         var parts = new List<TickPart>(6);
         var at = Array.FindIndex(Board.Areas, a => a.Id == r.AreaId);
-        if (at >= 0) parts.Add(new(Board.Areas[at].Name, Board.Areas[at].Icon, TickPartKind.Label, Color(Board.Areas, at)));
+        if (at >= 0 && !HideArea && Groups is null) parts.Add(new(Board.Areas[at].Name, Board.Areas[at].Icon, TickPartKind.Label, Color(Board.Areas, at)));
         if (r.Done is not null) { Person(); return [.. parts]; }
         // the group says the day where it is one day; else the row says it
         if (r.Due is { } due)
@@ -211,6 +264,13 @@ internal sealed class OneList : IComponent
             if (when == When.Old) parts.Add(new(Day(texts, due), Kind: TickPartKind.Late));
             else if (when == When.Week) parts.Add(new(PlainText.Of(texts, Weekday(due))));
             else if (when == When.Later) parts.Add(new(Day(texts, due)));
+            else if (when == When.Any)
+            {
+                // a column of an area holds every day, so the row says it
+                var days = due.DayNumber - Board.Today.DayNumber;
+                parts.Add(days < 0 ? new(Day(texts, due), Kind: TickPartKind.Late)
+                    : new(days == 0 ? PlainText.Of(texts, "item.today") : days == 1 ? PlainText.Of(texts, "list.tomorrow_word") : days < 7 ? PlainText.Of(texts, Weekday(due)) : Day(texts, due)));
+            }
         }
         if (item.Time is { } time) parts.Add(new(time.ToString("H:mm", CultureInfo.InvariantCulture)));
         if (item.Minutes is { } minutes) parts.Add(new(PlainText.Of(texts, "list.minutes", ("n", N(minutes)))));
@@ -229,7 +289,7 @@ internal sealed class OneList : IComponent
 
         void Person()
         {
-            if (r.ForId is { } who && who != Me) parts.Add(new(r.ForName ?? Array.Find(Board.People, p => p.Id == who)?.Name ?? ""));
+            if (!HidePerson && r.ForId is { } who && who != Me) parts.Add(new(r.ForName ?? Array.Find(Board.People, p => p.Id == who)?.Name ?? ""));
         }
     }
 

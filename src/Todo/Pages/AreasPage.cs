@@ -10,81 +10,93 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// "Bereiche": a tile per area (mark, name, open tasks, how many of them are late); a press opens the list of that area, the pencil changes it. While several areas look alike and the AI is there, the key that asks it for symbols and colours.
+/// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own, the resting areas are behind "Ruht".
+/// A new area and the AI's symbols and colours stand in "Alle"; the key that changes an area stands in its tab.
 /// </summary>
-[Budget(Kb = 450, Calls = 4, Trips = 5)]
+[Budget(Kb = 900, Calls = 5, Trips = 6)]
 [Page("/areas", "items.read")]
-public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges badges, FamilySize family) : Page
+public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : BoardPage(read, readRow, readTidy, badges, readAi, family)
 {
-    private BoardView? _board;
-    private bool _canWrite, _canAreas, _ai;
+    private bool _canAreas, _looks;
+    private BoardArea? _area;
+
+    private protected override string Path => "/areas";
+
+    private protected override string TitleKey => "nav.areas";
 
     public override async ValueTask Load(PageContext c)
     {
-        _canWrite = c.Allows("items.write");
         _canAreas = c.Allows("areas.write");
-        var result = await c.Run(read, new BoardQuery());
-        if (!result.Ok) { c.Fail(result.Error!); return; }
-        _board = result.Value;
-        badges.Set(c.Caller?.UserId ?? Guid.Empty, _board.Counts);
-        family.See(_board.People.Length);
-        _ai = _canAreas && Alike(_board.Areas) && await c.Run(choice, new None()) is { Ok: true, Value.Available: true };
+        await base.Load(c);
+        if (Board is null) return;
+        _looks = _canAreas && Tab is null && Alike(Board.Areas) && AiAvailable;
     }
 
     /// <summary>At least three areas share a symbol or have no colour.</summary>
     internal static bool Alike(BoardArea[] areas) => areas.GroupBy(a => a.Icon).Any(g => g.Count() >= 3) || areas.Count(a => a.Color is null) >= 3;
 
-    public override void Define(PageBody page)
+    private static IComponent Mark(BoardArea[] areas, int at) => new AreaMark(areas[at].Icon, OneList.Color(areas, at));
+
+    private protected override OneList Make()
     {
-        var board = _board!;
-        page.Title("nav.areas");
-        if (_ai) page.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true }));
-        if (board.Areas.Length == 0) page.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
-        else page.Add(new Tiles(board));
-        var resting = board.Areas.Where(a => a.Resting).ToArray();
-        if (resting.Length > 0) page.Add(new Resting(resting, _canAreas));
-        if (_canAreas) page.Add(new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true });
-        if (!_canWrite) return;
-        page.Add(new QuickAdd("/areas", TodayPage.Words(board)));
-        page.Add(new ActionBar(null, null, QuickAdd.Opener()) { Pill = true });
+        _area = Guid.TryParse(Tab, out var id) ? Array.Find(Board.Areas, a => a.Id == id) : null;
+        if (_area is { } one) return Start(r => r.AreaId == one.Id, hideArea: true, tab: Tab);
+        // an area that is gone leads to "Alle"
+        if (Tab is not (null or "none" or "rest") || Tab == "rest" && !Board.Areas.Any(a => a.Resting)) Tab = null;
+        if (Tab == "none") return Start(r => r.AreaId is null, hideArea: true, tab: Tab);
+        List<OneList.Group> groups = [];
+        for (var k = 0; k < Board.Areas.Length; k++)
+        {
+            var a = Board.Areas[k];
+            if (!a.Resting) groups.Add(new(a.Id.ToString("D"), Mark(Board.Areas, k), a.Name, r => r.AreaId == a.Id));
+        }
+        groups.Add(new("none", new AreaMark(Ic.Inbox, null), null, r => r.AreaId is null));
+        return Start(groups: groups, tab: Tab);
     }
 
-    /// <summary>The resting areas, folded under the tiles: a press wakes one.</summary>
+    private protected override void Body(PageBody page)
+    {
+        var open = List.Filter().Where(r => r.Done is null).ToArray();
+        var awake = Board.Areas.Where(a => !a.Resting).Select(a => a.Id).ToHashSet();
+        var bare = open.Count(r => r.AreaId is null);
+        List<TabItem> tabs = [new("/areas", new AreaMark(Ic.List, 2), new T("list.all"), open.Count(r => r.AreaId is null || awake.Contains(r.AreaId.Value)), Tab is null)];
+        for (var k = 0; k < Board.Areas.Length; k++)
+        {
+            var a = Board.Areas[k];
+            var on = _area?.Id == a.Id;
+            // a resting area stands behind "Ruht"; the one that is open is also in the row, so it shows what is chosen
+            if (!a.Resting || on) tabs.Add(new("/areas?t=" + a.Id.ToString("D"), Mark(Board.Areas, k), new Text(a.Name), open.Count(r => r.AreaId == a.Id), on));
+        }
+        if (bare > 0 || Tab == "none") tabs.Add(new("/areas?t=none", new AreaMark(Ic.Inbox, null), new T("areas.none"), bare, Tab == "none"));
+        var resting = Board.Areas.Where(a => a.Resting).ToArray();
+        if (resting.Length > 0) tabs.Add(new("/areas?t=rest", new AreaMark("moon", null), new T("areas.rest"), resting.Length, Tab == "rest"));
+
+        List<IComponent> tools = [];
+        if (_area is not null && _canAreas) tools.Add(new LinkButton("/settings/areas/" + _area.Id.ToString("D"), "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
+        if (Tab is null && _looks) tools.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark }) { Layout = "line" });
+        if (Tab is null && _canAreas) tools.Add(new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true });
+
+        List<IComponent> body = [];
+        if (tools.Count > 0) body.Add(new El(Tag.Div, [.. tools]).Class("tdb-tools"));
+        if (Tab == "rest") body.Add(new Resting(resting, _canAreas));
+        else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
+        else body.Add(List);
+        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]));
+    }
+
+    /// <summary>The resting areas: each leads to its tasks, a press wakes it.</summary>
     private sealed class Resting(BoardArea[] areas, bool canAreas) : IComponent
     {
         public void Write(ref Html h)
         {
-            h.Open(Tag.Details); h.Class("al-noday"u8);
-            h.Open(Tag.Summary); new T("areas.rest").Write(ref h); h.Open(Tag.Span); h.Class("al-n"u8); h.Text(OneList.N(areas.Length)); h.Close(Tag.Span); h.Close(Tag.Summary);
+            h.Open(Tag.Div); h.Class("tdb-resting"u8);
             foreach (var a in areas)
             {
-                var words = new El(Tag.A, new AreaMark(a.Icon, a.Color), new El(Tag.Span, new Text(a.Name))).Class("cluster").Set(Attr.Href, "/?area=" + a.Id.ToString("D"));
+                var words = new El(Tag.A, new AreaMark(a.Icon, a.Color), new El(Tag.Span, new Text(a.Name))).Class("cluster").Set(Attr.Href, "/areas?t=" + a.Id.ToString("D"));
                 if (canAreas) new Form("/areas/" + a.Id.ToString("D") + "/wake", words, new Button("areas.wake", ButtonKind.Tonal) { IconName = "sun" }) { Layout = "line" }.Write(ref h);
                 else words.Write(ref h);
             }
-            h.Close(Tag.Details);
-        }
-    }
-
-    private sealed class Tiles(BoardView board) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            var open = board.Rows.Where(r => r.Done is null && r.AreaId is not null).ToLookup(r => r.AreaId!.Value);
-            h.Open(Tag.Ul); h.Class("area-tiles"u8);
-            for (var k = 0; k < board.Areas.Length; k++)
-            {
-                var a = board.Areas[k];
-                if (a.Resting) continue;
-                var colour = OneList.Color(board.Areas, k);
-                var late = open[a.Id].Count(r => r.Due < board.Today);
-                var link = new El(Tag.A, new AreaMark(a.Icon, colour, Large: true), new El(Tag.Span, new Text(OneList.N(open[a.Id].Count()))).Class("al-count"),
-                    new El(Tag.Span, new Text(a.Name)).Class("al-name")).Class("al-open").Set(Attr.Href, "/?area=" + a.Id.ToString("D"));
-                if (late > 0) link.Add(new El(Tag.Span, new Say("areas.late", ("n", OneList.N(late)))).Class("al-late"));
-                var tile = new El(Tag.Li, link).Class("area-tile").Class("cat-" + OneList.N(colour));
-                tile.Write(ref h);
-            }
-            h.Close(Tag.Ul);
+            h.Close(Tag.Div);
         }
     }
 }

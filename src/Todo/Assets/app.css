@@ -35,6 +35,13 @@ body, .shell-main { overflow-anchor: none; }
 .board, .tdb-rest { gap: var(--s3); }
 .tdb-rows, .tdb-run { margin: 0; padding: 0; list-style: none; }
 .tdb-run { display: grid; gap: var(--s2); }
+.tdb-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
+.tdb-resting { display: grid; gap: var(--s3); }
+.tdb-resting a { min-height: 44px; color: var(--text); text-decoration: none; font-weight: 600; }
+.tab-panel.tdb-tabs > .tabbar > .tabbar-item { gap: var(--s2); }
+.tdb-head .area-mark { width: 28px; height: 28px; border-radius: 9px; }
+.tdb-head .area-mark .icon { width: 17px; height: 17px; }
+.tdb-groups .tdb-head h2 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tdb-head { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s1); }
 .tdb-head h2 { flex: none; margin: 0; font-size: 1.2rem; font-weight: 700; white-space: nowrap; }
 .tdb-head small { color: var(--text-2); font-size: .95rem; font-weight: 600; white-space: nowrap; }
@@ -70,20 +77,24 @@ body, .shell-main { overflow-anchor: none; }
   .tdb-old + .tdb-rest { min-height: calc(100dvh - 170px); }
   /* scrolling up from today meets the youngest of what is overdue first; the oldest stands on top */
   .tdb-old .tdb-scroll, .tdb-old .tdb-rows { display: flex; flex-direction: column-reverse; }
+  /* turned round, every row that arrives would push the others: it is shown once it is whole (what follows it is there) */
+  .tdb-old:not(:has(+ .tdb-rest)) { visibility: hidden; }
+  .tdb-groups .tdb-rows > .task-li:nth-child(n+6) { display: none; }
+  .tdb-groups { gap: var(--s4); }
   /* the top bar holds search, new and the profile; "Aufräumen" stands with what is overdue */
-  .shell:has(.board) a.btn[href^="/tidy?from="]:not(.board *) { display: none; }
+  .shell:has(.tdb-old, .tdb-head > .btn) a.btn[href^="/tidy?from="]:not(.board *) { display: none; }
 }
 
 /* a computer: the board fills the window, every column scrolls for itself, the board sideways when the columns do not fit (the next one is cut, so it shows) */
 @media (min-width: 900px) {
-  .tdb-head > .btn { display: none; }
+  .tdb-head > .btn, .tdb-phone { display: none; }
   /* the bar with the search on the light ground of the side menu, apart from the tray of the board */
-  .shell-main:has(.board) .fbar.strip > .fb-form { background: var(--surface-2); }
-  .shell:not(.topbar):has(.board) { height: 100dvh; }
-  .shell:not(.topbar) > .shell-body:has(.board) { min-height: 0; }
-  .shell:not(.topbar) > .shell-body > .shell-main:has(.board) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
-  .shell-main:has(.board) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-  .shell-main:has(.board) > .page > * { flex: none; }
+  .shell-main:has(.board, .tdb-tabs) .fbar.strip > .fb-form { background: var(--surface-2); }
+  .shell:not(.topbar):has(.board, .tdb-tabs) { height: 100dvh; }
+  .shell:not(.topbar) > .shell-body:has(.board, .tdb-tabs) { min-height: 0; }
+  .shell:not(.topbar) > .shell-body > .shell-main:has(.board, .tdb-tabs) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
+  .shell-main:has(.board, .tdb-tabs) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .shell-main:has(.board, .tdb-tabs) > .page > * { flex: none; }
   .shell-main:has(.board) > .page > :has(> .board) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
   .board { flex: 1 1 0; min-height: 0; margin-bottom: 64px; gap: var(--s4); padding: var(--s3) var(--s4); display: grid; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
   .tdb-rest { display: contents; }
@@ -93,26 +104,19 @@ body, .shell-main { overflow-anchor: none; }
   .tdb-n4 { grid-template-columns: repeat(4, minmax(260px, 1fr)); }
   .tdb-n5 { grid-template-columns: repeat(5, minmax(260px, 1fr)); }
   .tdb-n6 { grid-template-columns: repeat(6, minmax(260px, 1fr)); }
+  /* a column per area: a fixed width, so nothing moves while the page arrives and the next one is cut */
+  .tdb-groups { grid-template-columns: none; grid-auto-columns: 290px; }
+
+  /* in the tabs the panel is the tray: it fills the window as the board does, and the board in it has no ground of its own */
+  .shell-main:has(.board, .tdb-tabs) > .page > .tdb-tabs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .tdb-tabs > .tabbar { flex: none; align-self: stretch; }
+  .tab-panel.tdb-tabs > .tab-panel-body { flex: 1 1 0; min-height: 0; margin-bottom: 64px; display: flex; flex-direction: column; gap: var(--s2); }
+  .tdb-tabs .board { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .tdb-resting { overflow-y: auto; }
   .tdb-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; }
   .tdb-head { flex: none; }
   .tdb-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 4px var(--s6) 2px; margin-inline: -2px -4px; scrollbar-width: thin; scrollbar-gutter: stable; grid-auto-rows: max-content; }
 }
 
-/* "Ruht" under the areas */
-.al-n { font-size: .85rem; color: var(--text-2); }
-.al-noday { min-width: 0; }
-.al-noday > summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 var(--s3); border-radius: var(--s3); background: var(--surface); box-shadow: var(--raised-small); cursor: pointer; font-size: 1.2rem; font-weight: 700; }
-.al-noday[open] > summary { margin-bottom: var(--s2); }
-
-/* the areas as tiles */
-.area-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; }
-@media (min-width: 600px) { .area-tiles { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); } }
-.area-tile { position: relative; display: grid; border-radius: var(--s4); background: color-mix(in oklab, var(--cat) 8%, var(--surface)); box-shadow: var(--raised-small); min-width: 0; }
-.area-tile > a.al-open { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); color: var(--text); text-decoration: none; }
-.area-tile .al-count { font-size: 1.4rem; font-weight: 700; text-align: right; }
-.area-tile > a.al-open { align-content: start; }
-.area-tile .al-name { font-weight: 700; overflow-wrap: anywhere; hyphens: auto; }
-.area-tile .al-name:last-child { grid-column: 1 / -1; }
-.area-tile .al-late { color: var(--danger); font-weight: 700; font-size: .85rem; align-self: start; text-align: right; }
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .looks-row > .field { grid-column: 2; }

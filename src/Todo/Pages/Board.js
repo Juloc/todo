@@ -1,16 +1,53 @@
-// A tick or a star swaps the board in place: the columns of a computer keep their place (the base keeps the page's only). Stopgap until the base's swap does it for every scrolling part.
+// A tick, a star or another tab puts the board in place anew: the columns of a computer and the row of tabs keep their place (the base keeps the page's only), and what stands outside the tabs (the search's form, the new task, the keys) learns the chosen tab.
 (() => {
   let kept = null;
-  document.addEventListener('submit', () => {
-    const board = document.querySelector('.board');
-    kept = board && { x: board.scrollLeft, cols: [...board.querySelectorAll('[data-col]')].map(c => [c.dataset.col, c.scrollTop]), open: !!board.querySelector('.tdb-done[open]') };
+  const keep = () => {
+    const board = document.querySelector('.board'), tabs = document.querySelector('.tdb-tabs > .tabbar');
+    if (!board && !tabs) return;
+    kept = {
+      x: board?.scrollLeft, tabs: tabs?.scrollLeft, open: !!document.querySelector('.tdb-done[open]'),
+      tab: tabs?.querySelector('[aria-current]')?.getAttribute('href'),
+      cols: [...document.querySelectorAll('[data-col]')].map(c => [c.dataset.col, c.scrollTop]),
+    };
+  };
+  const restore = () => {
+    if (!kept) return;
+    const board = document.querySelector('.board'), tabs = document.querySelector('.tdb-tabs > .tabbar');
+    const current = tabs?.querySelector('[aria-current]');
+    if (tabs) {
+      tabs.scrollLeft = kept.tabs;
+      // the chosen tab is seen whole, with a bit of the next one
+      const row = tabs.getBoundingClientRect(), at = current?.getBoundingClientRect();
+      if (at && at.left < row.left + 40) tabs.scrollLeft -= row.left + 40 - at.left;
+      else if (at && at.right > row.right - 40) tabs.scrollLeft += at.right - row.right + 40;
+    }
+    // another tab is another board: it starts at its own beginning
+    if (current?.getAttribute('href') !== kept.tab) return;
+    if (kept.open) document.querySelector('.tdb-done')?.setAttribute('open', '');
+    for (const [name, top] of kept.cols) { const c = document.querySelector(`[data-col="${CSS.escape(name)}"]`); if (c) c.scrollTop = top; }
+    if (board) board.scrollLeft = kept.x;
+  };
+  addEventListener('click', e => { if (e.target.closest?.('.tdb-tabs a')) keep(); }, true);
+  addEventListener('submit', keep, true);
+  new MutationObserver(changes => {
+    if (!changes.some(c => [...c.addedNodes].some(n => n.nodeType === 1 && (n.matches('.tab-panel, .swap-part') || n.querySelector('.board'))))) return;
+    restore();
+  }).observe(document.querySelector('main') ?? document.body, { childList: true, subtree: true });
+
+  // the chosen tab of the address, for what stands outside the panel
+  const here = () => location.pathname + location.search;
+  const tell = () => {
+    const tab = new URLSearchParams(location.search).get('t') ?? '';
+    for (const input of document.querySelectorAll('.fbar input[type=hidden][name=t]')) input.value = tab;
+    for (const form of document.querySelectorAll('.fbar form')) if (tab && !form.querySelector('input[name=t]')) form.insertAdjacentHTML('afterbegin', `<input type="hidden" name="t" value="${encodeURIComponent(tab)}">`);
+    for (const input of document.querySelectorAll('#quick-form input[name=next]')) input.value = here();
+  };
+  for (const type of ['input', 'change', 'submit']) addEventListener(type, tell, true);
+  addEventListener('click', e => {
+    const link = e.target.closest?.('a[href*="from="]');
+    if (!link || link.closest('.tdb-tabs')) return;
+    const url = new URL(link.href);
+    url.searchParams.set('from', here());
+    link.href = url.pathname + url.search;
   }, true);
-  document.addEventListener('base-swapped', () => {
-    const board = document.querySelector('.board');
-    if (!board || !kept) return;
-    const done = board.querySelector('.tdb-done');
-    if (done && kept.open) done.open = true;
-    for (const [name, top] of kept.cols) { const c = board.querySelector(`[data-col="${name}"]`); if (c) c.scrollTop = top; }
-    board.scrollLeft = kept.x;
-  });
 })();

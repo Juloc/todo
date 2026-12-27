@@ -10,88 +10,113 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// "Aufgaben": everything the person sees as one board by day (docs/ARCHITECTURE.md, section 7; <see cref="OneList"/>): columns on a computer, one list on a phone that opens at today. The filters stand in the address; the search is the base's.
-/// Overdue, later and without a day are cut at <see cref="Stretch"/> rows with "more" (<c>?more=</c>). A tick or a star swaps the board in place.
+/// The page of the board, the same for the list, "Bereiche" and "Personen" (docs/ARCHITECTURE.md, section 7; <see cref="OneList"/>): one bar with the search and the filters, the board, the key for a new task and "Aufräumen".
+/// The filters and the chosen tab stand in the address. A tick or a star swaps the part "board" in place.
 /// </summary>
-// PERF-04: up to 3 x 100 rows, each with its tick's and star's form
-[Budget(Kb = 900, Calls = 4, Trips = 5)]
-[Page("/", "items.read")]
-public class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : Page
+public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : Page
 {
-    /// <summary>The page's name in the top bar.</summary>
-    protected virtual string TitleKey => "nav.list";
-
     public const int Stretch = 100;
 
-    private OneList _list = default!;
-    private string _query = "";
-    private Guid[] _labels = [];
-    private bool _canWrite, _phone;
+    private protected string Query = "";
+    private protected bool CanWrite, Important;
+    private protected Guid[] Persons = [], Areas = [], Labels = [];
+    private protected BoardView Board = default!;
+    private protected OneList List = default!;
+    private protected Guid Me;
+    private protected string? Tab;
+    private protected TidyState Tidy = new(null, 0, 0, 0, 0);
+    private protected HashSet<string> More = [];
+    private bool _phone, _inbox;
     private IComponent? _added;
     private AiChoice? _ai;
 
+    private protected bool AiAvailable => _ai is { Available: true };
+
+    private protected abstract string Path { get; }
+
+    private protected abstract string TitleKey { get; }
+
+    /// <summary>The board of this page, once the rows are read.</summary>
+    private protected abstract OneList Make();
+
+    /// <summary>What stands under the bar.</summary>
+    private protected virtual void Body(PageBody page) => page.Add(new SwapPart("board", List));
+
     public override async ValueTask Load(PageContext c)
     {
-        _canWrite = c.Allows("items.write");
+        CanWrite = c.Allows("items.write");
         _phone = c.Request.Headers["Sec-CH-UA-Mobile"] == "?1";
-        var me = c.Caller?.UserId ?? Guid.Empty;
-        _query = (c.Query("q") ?? "").Trim();
-        if (_query.Length > 100) _query = _query[..100];
-        var persons = Ids(c.QueryAll("person"));
-        var areas = Ids(c.QueryAll("area"));
-        _labels = Ids(c.QueryAll("label"));
-        var result = await c.Run(read, new BoardQuery(_query.Length == 0 ? null : _query, _labels, areas));
+        Me = c.Caller?.UserId ?? Guid.Empty;
+        Query = (c.Query("q") ?? "").Trim();
+        if (Query.Length > 100) Query = Query[..100];
+        Persons = Ids(c.QueryAll("person"));
+        Areas = Ids(c.QueryAll("area"));
+        Labels = Ids(c.QueryAll("label"));
+        Important = c.Query("important") == "1";
+        _inbox = c.Query("show") == "inbox";
+        Tab = c.Query("t") is { Length: > 0 and <= 36 } t ? t : null;
+        More = [.. c.QueryAll("more")];
+        // a resting area's tasks are read only for the tab of that area
+        var result = await c.Run(read, new BoardQuery(Query.Length == 0 ? null : Query, Labels, Guid.TryParse(Tab, out var opened) ? [.. Areas, opened] : Areas));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        var board = result.Value;
-        badges.Set(me, board.Counts);
-        family.See(board.People.Length);
-        var tidy = new TidyState(null, 0, 0, 0, 0);
-        if (_canWrite) tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : tidy;
+        Board = result.Value;
+        badges.Set(Me, Board.Counts);
+        family.See(Board.People.Length);
+        if (CanWrite) Tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : Tidy;
         _ai = (await c.Run(readAi, new None())) is { Ok: true } ai ? ai.Value : null;
-        _list = new OneList
-        {
-            Board = board, Me = me, CanWrite = _canWrite, Persons = persons, Areas = areas, Labels = _labels, Query = _query,
-            Important = c.Query("important") == "1", Inbox = c.Query("show") == "inbox",
-            More = [.. c.QueryAll("more")], Tidy = tidy,
-        };
-        if (_canWrite) _added = await CapturedLine.Read(c, readRow);
+        List = Make();
+        if (CanWrite) _added = await CapturedLine.Read(c, readRow);
     }
+
+    /// <summary>A board of this page with the filters of the address.</summary>
+    private protected OneList Start(Func<BoardRow, bool>? only = null, IReadOnlyList<OneList.Group>? groups = null, bool hideArea = false, bool hidePerson = false, string? tab = null) => new()
+    {
+        Board = Board, Me = Me, CanWrite = CanWrite, Persons = Persons, Areas = Areas, Labels = Labels, Query = Query, Important = Important, Inbox = _inbox,
+        More = More, Tidy = Tidy, Path = Path, Tab = tab, Only = only, Groups = groups, HideArea = hideArea, HidePerson = hidePerson,
+    };
 
     internal static Guid[] Ids(string[] values) => [.. values.Select(v => Guid.TryParse(v, out var id) ? id : (Guid?)null).OfType<Guid>().Distinct().Take(50)];
 
     public override void Define(PageBody page)
     {
-        var board = _list.Board;
-        page.Title(TitleKey);
-        // one bar with the search and every filter (the base's own, as in every app)
-        List<(string, string)> keep = [.. _list.Parts().Where(p => p.Name is not ("q" or "important" or "person" or "area"))];
-        List<FilterItem> filters = [FilterItem.Multi("area", "items.filter.area", [.. board.Areas.Where(a => !a.Resting || _list.Areas.Contains(a.Id)).Select(a => new CheckRow(a.Id.ToString("D"), null, _list.Areas.Contains(a.Id), a.Name))]).Sign(Ic.List)];
-        if (board.People.Length > 1) filters.Add(FilterItem.Multi("person", "items.filter.person", [.. board.People.OrderByDescending(p => p.Id == _list.Me).Select(p => new CheckRow(p.Id.ToString("D"), null, _list.Persons.Contains(p.Id), p.Name))]).Sign(Ic.User));
-        filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], _list.Important ? "1" : "").Sign("star"));
+        page.Title(Query.Length > 0 ? "list.found" : TitleKey);
+        // one bar with the search and every filter the tabs do not say already (the base's own, as in every app)
+        var byArea = Path == "/areas";
+        var byPerson = Path == "/persons";
+        List<(string, string)> keep = [.. List.Parts().Where(p => p.Name is not ("q" or "important") && (p.Name != "person" || byPerson) && (p.Name != "area" || byArea))];
+        List<FilterItem> filters = [];
+        if (!byArea) filters.Add(FilterItem.Multi("area", "items.filter.area", [.. Board.Areas.Where(a => !a.Resting || Areas.Contains(a.Id)).Select(a => new CheckRow(a.Id.ToString("D"), null, Areas.Contains(a.Id), a.Name))]).Sign(Ic.List));
+        if (!byPerson && Board.People.Length > 1) filters.Add(FilterItem.Multi("person", "items.filter.person", [.. Board.People.OrderByDescending(p => p.Id == Me).Select(p => new CheckRow(p.Id.ToString("D"), null, Persons.Contains(p.Id), p.Name))]).Sign(Ic.User));
+        filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], Important ? "1" : "").Sign("star"));
         // until the base's bar can leave its filter key out of a phone's top bar (asked for there): a phone that says it is one gets the search only
-        page.Add(new FilterBar("board.search", "/", _phone ? [] : [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
-        if (board.Capped) page.Add(new Notice("warn", new T("today.capped")));
-        page.Add(new SwapPart("board", _list));
-        if (_canWrite) page.Add(new TidyFiles());
+        page.Add(new FilterBar("board.search", Path, _phone ? [] : [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
+        if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
+        Body(page);
+        if (CanWrite) page.Add(new TidyFiles());
         if (_added is not null) page.Add(_added);
-        if (!_canWrite) return;
+        if (!CanWrite) return;
         // the AI stands in the create window and takes the words typed there; a person who has not switched it on is led to the switch
         IComponent? ai = _ai is not { Configured: true } a ? null
             : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", Wide = true }
             : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true };
-        page.Add(new QuickAdd(_list.Here, Words(board), ai));
-        page.Add(new ActionBar(null, null, QuickAdd.Opener(), TidyRow.Opener(_list.Here)) { Pill = true });
+        page.Add(new QuickAdd(List.Here, Words(Board), ai));
+        page.Add(new ActionBar(null, null, QuickAdd.Opener(), TidyRow.Opener(List.Here)) { Pill = true });
     }
 
     internal static CaptureWords Words(BoardView b) => new([.. b.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. b.People.Select(p => new CapturePerson(p.Id, p.Name))], b.Labels);
 }
 
-/// <summary>"Personen" of the navigation. Until its tabs are built it shows the same board; <c>/people</c> is the base's page of the accounts, so this has its own address.</summary>
+/// <summary>"Liste": everything the person sees as one board by day: columns on a computer, one list on a phone that opens at today. Overdue, later and without a day are cut at <see cref="BoardPage.Stretch"/> rows with "more" (<c>?more=</c>).</summary>
+// PERF-04: up to 3 x 100 rows, each with its tick's and star's form
 [Budget(Kb = 900, Calls = 4, Trips = 5)]
-[Page("/persons", "items.read")]
-public sealed class PersonsPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : TodayPage(read, readRow, readTidy, badges, readAi, family)
+[Page("/", "items.read")]
+public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : BoardPage(read, readRow, readTidy, badges, readAi, family)
 {
-    protected override string TitleKey => "nav.persons";
+    private protected override string Path => "/";
+
+    private protected override string TitleKey => "nav.list";
+
+    private protected override OneList Make() => Start();
 }
 
 /// <summary>The old places of the menu: their addresses lead into the one list, with what the address asked.</summary>
