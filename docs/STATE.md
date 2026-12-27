@@ -6,6 +6,10 @@ Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](
 
 - **To-Do as the approved draft**: services and lists, then the task window, the choices, the sheet "Neue Aufgabe" and the lists. On the base of `feat/board-fill` (not tagged): tag it and sync again before a release.
 
+## Now (2026-12-27, branch `feat/one-list`, not merged)
+
+- **One list and "Bereiche"** as the approved draft; the columns, Inbox, Upcoming, All and the weekly card are gone. Migration 021 (`area.color`, `area.resting`).
+
 ## Earlier: Now (2026-12-24, branch `feat/columns`, not merged)
 
 - **The lists as columns** (approved draft, layout B): `ReadBoard`, `BoardGroups`, `Components/Columns.cs`, `Pages/ListsPages.cs`, the task window (`Pages/WindowPage.cs`), day and time beside the capture line. Uses the base's `GroupColumns`, `TaskRow`, `TickCell.Mark/Calm`, `WhenPick` from `feat/group-columns` (not tagged; base copy taken with `--head`): tag base and sync again before a release.

@@ -14,7 +14,7 @@ src/Todo/
   Data/                  ItemRow, ItemInput (checks itself), Rule, CompletionRow, AreaRow, TodayView, ItemView
   Logic/                 Recurrence (pure), ItemStats (pure), Completions (write rules: settle the due day, trash), Items
   Service/               one class per operation (section 6)
-  Pages/                 ListsPages (Heute, Eingang, Demnächst, Alle), WindowPage, ItemPage, ItemFormPage, LaterPage, AreasPage (section 7)
+  Pages/                 ListsPages (the one list "Aufgaben"; old addresses redirect), AreasPage, WindowPage, ItemPage, ItemFormPage, LaterPage, AreasPage (section 7)
   Components/            DayStrip, WeekSquares: stopgaps for base, written like base parts; TickRows (rows of Today, on base's TickButton) (section 7)
   Texts/de.txt en.txt    every text, German first
   Migrations/001_items.sql
@@ -351,3 +351,7 @@ A service is a tool for the owner's AI only with `[Tool]`; its name is its class
 - **More routine writes**: `save_area`, `save_label`, `set_item_labels`, `save_away` (Undo `delete_away`), `assign_items` (once `BulkAssign`; `SaveAssignment` stays the page's service), `link_google_list`, `unlink_google_list`, `unshare_item` (new: takes people away from a private item, owner only, never adds one), `add_line` (Undo `delete_line`).
 - **Still no tools** (the person's own): `SaveSharing` (giving rights), `FinishGoogle`, `DisconnectGoogle`, `SaveGoogleClient`, `RemoveGoogleClient`, `SavePlanSwitch`, the calendar import.
 - **Review fixes (2026-12-22).** `remove_completion` and `link_google_list` are dangerous (history is deleted; a whole area goes to Google), so neither names an Undo (base: routine only) and `complete` still names `remove_completion` as its Undo. A recorded `complete` with a completion id that exists is 409 `completion.exists`. An undo service accepts only a change that base marked undone in its own transaction (`xmin` is the current transaction): a press is used up once, and `undo_add_item` also refuses an item whose version moved since the call. `update_item` with an area for an item the person is only shared with is 403 `item.owner_only`.
+
+## The one list and the areas (0.7.5)
+
+`Components/OneList` draws older, today, later and "without a day" from one `ReadBoard`; every open row falls into exactly one part. A resting area (`area.resting`) is left out by ONE condition, `ItemSql.Awake`, named by every statement that lists or counts open items; a search and the opened area still show it. The weekly card is gone (its tables stay, migrations only add).

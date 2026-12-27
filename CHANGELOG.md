@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- One list "Aufgaben": older tasks above, today, the coming days, "Ohne Tag"; a star for what is important; one line of filters. Inbox, Upcoming and All are gone, their addresses lead into the list.
+- "Bereiche" as tiles; every area has a colour and a symbol, and the AI can propose them for all at once.
+- An area can rest: its tasks stay but bother nowhere (list, numbers, reminders, proposals).
+- A late task's window: today, later, put away. The weekly card "Liegen geblieben" is gone.
 - Lying around: the three keys say in words what they do.
 - The tidy window is wide on a computer: groups in two columns, air between the rows, and no more unclear word Google in a row.
 - To-Do is green like its icon, on light and dark, unless you chose a colour of your own.
