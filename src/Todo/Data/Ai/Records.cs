@@ -35,7 +35,8 @@ public sealed record TakeStepsInput(Guid Item, StepProposal[] Steps);
 public sealed record ApplyFillInput(Guid Item, Guid? AreaId, int? Minutes);
 
 /// <summary>One overdue item as the AI is shown it for "Aufräumen": only these (<see cref="AiPrompts.TidyText"/>).</summary>
-public sealed record TidyLine(string Title, DateOnly Day, string? Area, string[] Labels, bool Repeats);
+/// <param name="Same">Items with the same number have the same title (case and spaces aside); null: no other has it.</param>
+public sealed record TidyLine(string Title, DateOnly Day, string? Area, string[] Labels, bool Repeats, int? Same = null);
 
 /// <param name="Run">The run of the window (<see cref="Todo.Services.ApplyTidy"/>): a proposal is kept for the person and this run.</param>
 /// <param name="Ask">Ask the AI now; false only reads what is kept.</param>
@@ -44,7 +45,9 @@ public sealed record TidyProposalInput(bool Ask, string Language);
 
 /// <param name="What">"today", "monday", "noday", "done" or "unsure".</param>
 /// <param name="Reason">The AI's few words, or empty.</param>
-public sealed record TidyProposed(Guid Item, string What, string Reason);
+/// <param name="Edit">Title, area or repeat it proposes besides, or null; filled into the card, saved only with the green key.</param>
+/// <param name="Same">Proposed as done because a newer one has the same title.</param>
+public sealed record TidyProposed(Guid Item, string What, string Reason, Todo.Services.TidyEdit? Edit = null, bool Same = false);
 
 /// <param name="Items">Null when nothing was asked in this run, or what was asked is forgotten.</param>
 public sealed record TidyProposal(TidyProposed[]? Items, TidyDraft? Draft = null);

@@ -25,6 +25,8 @@
 .tidy-mark { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding-left: var(--s3); border-radius: 999px; background: var(--accent-soft); font-size: var(--text-s); overflow-wrap: anywhere; }
 .tidy-mark[hidden] { display: none; }
 .tidy-mark > span { min-width: 0; }
+.tidy-mark > .icon { flex: none; width: 14px; height: 14px; margin-right: 5px; }
+.tidy-mark:not(.tidy-ai) > .icon { display: none; }
 .tidy-mark button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; color: inherit; cursor: pointer; }
 .tidy-mark button .icon { width: 16px; height: 16px; }
 .tidy-task > .field .select, .tidy-group-head .select { width: auto; min-height: 40px; padding-inline: var(--s3) var(--s6); border-color: transparent; border-radius: 999px; background-position: right 8px center; font-size: var(--text-s); font-weight: 600; }

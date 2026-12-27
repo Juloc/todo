@@ -82,6 +82,7 @@ class	src/Todo/Pages/PrivacyPage.cs	head-brand
 class	src/Todo/Pages/PrivacyPage.cs	page-head
 class	src/Todo/Pages/TidyPage.cs	muted
 class	src/Todo/Pages/TidyPage.cs	muted
+class	src/Todo/Pages/TidyPage.cs	tidy-ai
 class	src/Todo/Pages/TidyPage.cs	tidy-area
 class	src/Todo/Pages/TidyPage.cs	tidy-fields
 class	src/Todo/Pages/TidyPage.cs	tidy-group
@@ -195,9 +196,11 @@ css	src/Todo/Pages/Tidy.css	.tidy-group-head h3
 css	src/Todo/Pages/Tidy.css	.tidy-group-head h3 span
 css	src/Todo/Pages/Tidy.css	.tidy-guess
 css	src/Todo/Pages/Tidy.css	.tidy-mark
+css	src/Todo/Pages/Tidy.css	.tidy-mark > .icon
 css	src/Todo/Pages/Tidy.css	.tidy-mark > span
 css	src/Todo/Pages/Tidy.css	.tidy-mark button
 css	src/Todo/Pages/Tidy.css	.tidy-mark button .icon
+css	src/Todo/Pages/Tidy.css	.tidy-mark:not(.tidy-ai) > .icon
 css	src/Todo/Pages/Tidy.css	.tidy-mark[hidden]
 css	src/Todo/Pages/Tidy.css	.tidy-marks
 css	src/Todo/Pages/Tidy.css	.tidy-marks:not(:has(.tidy-mark:not([hidden])))

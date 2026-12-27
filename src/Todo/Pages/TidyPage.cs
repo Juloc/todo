@@ -350,7 +350,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     /// </summary>
     private IComponent[] ByProposal()
     {
-        TidyProposed Of(TidyItem i) => _proposed!.TryGetValue(i.Id, out var p) && !(p.What == "noday" && i.Repeats) ? p : new TidyProposed(i.Id, "unsure", "");
+        TidyProposed Of(TidyItem i) => _proposed!.TryGetValue(i.Id, out var p) && !(p.What == "noday" && i.Repeats) ? p : new TidyProposed(i.Id, "unsure", "", p?.Edit);
         var groups = _list.Items.ToLookup(i => Of(i).What);
         var draft = _draft;
         List<(IComponent Box, int Size)> boxes = [];
@@ -371,7 +371,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 new FormSelect("c-" + block, "tidy.every", FormState.Empty, [.. choices], chosen) { HideLabel = true }).Class("tidy-group-head");
             List<IComponent> parts = [head];
             if (what == "done") parts.Add(new El(Tag.P, new T("tidy.guess")).Class("tidy-guess muted"));
-            parts.AddRange(items.Select(i => Proposed(i, what, Of(i).Reason, draft)));
+            parts.AddRange(items.Select(i => Proposed(i, what, Of(i), draft)));
             boxes.Add((Block(block, items, new El(Tag.Div, [.. parts]).Class("tidy-group")), items.Length + 1));
         }
         var half = (boxes.Sum(b => b.Size) + 1) / 2;
@@ -385,11 +385,13 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     /// One task of the AI's way, a calm card: its box, its title (which folds open its fields: title, area, repeat, and the key to its edit window, the way back into this run) and its own small choice; under them a mark for each
     /// field that changes (its × takes that one back), its area and the AI's reason behind the spark. Unticked means it stays. What the AI takes for done is only proposed: the person ticks it (the AI guesses from the title).
     /// </summary>
-    private IComponent Proposed(TidyItem i, string what, string reason, TidyDraft? draft)
+    private IComponent Proposed(TidyItem i, string what, TidyProposed ai, TidyDraft? draft)
     {
         var id = i.Id.ToString("D");
         var proposed = what == "unsure" ? "today" : what;
-        var (now, on, own, edit) = draft?.Choices.GetValueOrDefault(i.Id) ?? new TidyPick(proposed, what is not ("done" or "unsure"), false);
+        // until the person's choice is kept, the card holds what the AI filled in
+        var (now, on, own, edit) = draft?.Choices.GetValueOrDefault(i.Id) ?? new TidyPick(proposed, what is not ("done" or "unsure"), false, ai.Edit);
+        var reason = ai.Same ? Words("tidy.ai.same") : ai.Reason;
         if (now == "noday" && i.Repeats) now = proposed;
         List<Choice> choices = [new("today", "tidy.c.today"), new("monday", "tidy.c.monday")];
         if (!i.Repeats) choices.Add(new("noday", "tidy.c.noday"));
@@ -406,7 +408,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             new HiddenField("e-t0-" + id, i.Title),
             new FormControl("e-t-" + id, "tidy.f.title", FormState.Empty, ControlKind.Text, 200, title),
         ];
-        var marks = new List<IComponent> { Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", i.Title))).Set(Attr.Data("word"), Words("tidy.m.was")) };
+        var marks = new List<IComponent> { Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", i.Title)), ai.Edit?.Title, edit?.Title).Set(Attr.Data("word"), Words("tidy.m.was")) };
         // somebody else's private item is not filed by the person it is shared with
         if (!i.Foreign)
         {
@@ -425,7 +427,8 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 var same = areas.FirstOrDefault(a => newName.Length > 0 ? string.Equals(a.Name, newName, StringComparison.CurrentCultureIgnoreCase) : a.Id == edit.Area);
                 said = same is not null ? Words("tidy.m.list", ("x", same.Name)) : newName.Length > 0 ? Words("tidy.m.new", ("x", newName)) : Words("tidy.m.nolist");
             }
-            marks.Add(Mark("a", id, said).Set(Attr.Data("word"), Words("tidy.m.list")).Set(Attr.Data("new"), Words("tidy.m.new")).Set(Attr.Data("none"), Words("tidy.m.nolist")));
+            static string? Code(TidyEdit? e) => e is not { AreaSet: true } ? null : e.NewArea is { } n ? "new:" + n : e.Area?.ToString("D") ?? "";
+            marks.Add(Mark("a", id, said, Code(ai.Edit), Code(edit)).Set(Attr.Data("word"), Words("tidy.m.list")).Set(Attr.Data("new"), Words("tidy.m.new")).Set(Attr.Data("none"), Words("tidy.m.nolist")));
         }
         var rule = i.Rule is null ? "once" : i.Rule.Kind == "every" ? N(i.Rule.N) + "-" + i.Rule.Unit : "keep";
         if (!FactInput.Repeats.Contains(rule)) rule = "keep";
@@ -434,7 +437,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         fields.Add(new HiddenField("e-r0-" + id, rule));
         fields.Add(new FormSelect("e-r-" + id, "tidy.f.repeat", FormState.Empty, [.. repeats], edit?.Repeat ?? rule) { Search = false });
         fields.Add(new El(Tag.Button, new T("tidy.more")).Set(Attr.Type, "submit").Set(Attr.NameOf, "go").Set(Attr.Value, "edit." + id).Class("tidy-more"));
-        marks.Add(Mark("r", id, edit?.Repeat is not { } to2 ? "" : to2 == "once" ? Words("tidy.m.once") : Words(RepeatKeys[Array.IndexOf(FactInput.Repeats, to2)])).Set(Attr.Data("once"), Words("tidy.m.once")));
+        marks.Add(Mark("r", id, edit?.Repeat is not { } to2 ? "" : to2 == "once" ? Words("tidy.m.once") : Words(RepeatKeys[Array.IndexOf(FactInput.Repeats, to2)]), ai.Edit?.Repeat, edit?.Repeat).Set(Attr.Data("once"), Words("tidy.m.once")));
 
         List<IComponent> parts =
         [
@@ -453,12 +456,17 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     // the words of FactInput.Repeats, in its order
     private static readonly string[] RepeatKeys = ["rule.once", "rule.every.day.one", "rule.every.week.one", "win.two_weeks", "rule.every.month.one", "rule.every.year"];
 
-    /// <summary>One change of a card, there only while it changes something; the × takes it back (without script it posts the form).</summary>
-    private El Mark(string field, string id, string said)
+    /// <summary>
+    /// One change of a card, there only while it changes something; the × takes it back (without script it posts the form). <paramref name="ai"/> is what the AI filled in: while the field still holds it, the spark says so.
+    /// </summary>
+    private El Mark(string field, string id, string said, string? ai, string? now)
     {
-        var mark = new El(Tag.Span, new El(Tag.Span, new Text(said)),
-            new El(Tag.Button, new Icon(Ic.X)).Set(Attr.Type, "submit").Set(Attr.NameOf, "reset").Set(Attr.Value, field + "." + id).Set(Attr.AriaLabel, Words("tidy.reset")))
-            .Class("tidy-mark").Set(Attr.Data("mark"), field);
+        List<IComponent> parts = ai is null ? [] : [new Icon(Ic.Spark)];
+        parts.Add(new El(Tag.Span, new Text(said)));
+        parts.Add(new El(Tag.Button, new Icon(Ic.X)).Set(Attr.Type, "submit").Set(Attr.NameOf, "reset").Set(Attr.Value, field + "." + id).Set(Attr.AriaLabel, Words("tidy.reset")));
+        var mark = new El(Tag.Span, [.. parts]).Class("tidy-mark").Set(Attr.Data("mark"), field);
+        if (ai is not null) mark.Set(Attr.Data("ai"), ai);
+        if (ai is not null && ai == now) mark.Class("tidy-ai");
         return said.Length > 0 ? mark : mark.Set(Attr.Hidden, "");
     }
 

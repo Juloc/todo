@@ -12,7 +12,7 @@ namespace Todo.Ai;
 public static class AiAnswers
 {
     public const string BadAnswer = "ai_bad_answer";
-    public const int MaxChars = 8000, MaxTidyChars = 24_000, MaxSteps = 12, MaxHint = 160, MaxReason = 40;
+    public const int MaxChars = 8000, MaxTidyChars = 32_000, MaxSteps = 12, MaxHint = 160, MaxReason = 40;
 
     public static Error Bad() => new(ErrorKind.BadGateway, BadAnswer, "The AI's answer could not be used.");
 
@@ -141,23 +141,30 @@ public static class AiAnswers
 
     private static readonly string[] TidyWords = ["today", "monday", "noday", "done"];
 
+    /// <summary>What the answer says about one item; the last three only when it says them (whether they change anything is the caller's to decide).</summary>
+    public readonly record struct TidyAnswer(string What, string Reason, string? Title = null, string? Repeat = null, string? List = null);
+
     /// <summary>
     /// What is proposed for the items of one batch, by the number the prompt gave each (<paramref name="repeats"/> says which of them repeat). One answer per item: a number that was not asked is dropped (the first of a number wins), a missing
-    /// one, an unknown word and "noday" for a repeating one are "unsure". A reason is one line of plain text, cut to <see cref="MaxReason"/> characters.
+    /// one, an unknown word and "noday" for a repeating one are "unsure". A reason is one line of plain text, cut to <see cref="MaxReason"/> characters. A title or list that is no clean line, and a repeat that is none of <see cref="Todo.Services.FactInput.Repeats"/> (or "once"), is left out.
     /// </summary>
-    public static Result<(string What, string Reason)[]> Tidy(string? answer, IReadOnlyList<bool> repeats)
+    public static Result<TidyAnswer[]> Tidy(string? answer, IReadOnlyList<bool> repeats)
     {
         if (Object(answer, MaxTidyChars) is not { } o || !o.TryGetProperty("items", out var list) || list.ValueKind != JsonValueKind.Array) return Bad();
-        var got = new (string What, string Reason)?[repeats.Count];
+        var got = new TidyAnswer?[repeats.Count];
         foreach (var x in list.EnumerateArray())
         {
             if (x.ValueKind != JsonValueKind.Object || !x.TryGetProperty("n", out var number) || Whole(number, 1, repeats.Count) is not { } n || got[n - 1] is not null) continue;
             var what = x.TryGetProperty("do", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString()! : "";
             var unfit = what == "noday" && repeats[n - 1];
             // the reason of a choice that was refused would speak for it, so it goes too
-            got[n - 1] = (TidyWords.Contains(what) && !unfit ? what : "unsure", !unfit && x.TryGetProperty("why", out var why) ? Reason(why) : "");
+            var repeat = x.TryGetProperty("repeat", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            got[n - 1] = new(TidyWords.Contains(what) && !unfit ? what : "unsure", !unfit && x.TryGetProperty("why", out var why) ? Reason(why) : "",
+                x.TryGetProperty("title", out var t) ? Line(t, 200) : null,
+                repeat != "once" && Todo.Services.FactInput.Repeats.Contains(repeat) ? repeat : null,
+                x.TryGetProperty("list", out var l) ? Line(l, 60) : null);
         }
-        return got.Select(g => g ?? ("unsure", "")).ToArray();
+        return got.Select(g => g ?? new("unsure", "")).ToArray();
     }
 
     private static string Reason(JsonElement e)

@@ -126,7 +126,7 @@ public class AiLogicTests
     {
         var long40 = new string('a', 60);
         var r = AiAnswers.Tidy("""{"items":[{"n":1,"do":"done","why":"two\nlines\t here"},{"n":1,"do":"today"},{"n":2,"do":"noday","why":"later"},{"n":3,"do":"DROP","why":7},{"n":9,"do":"done"},{"n":"4","do":"done"},"x",{"n":5,"do":"noday","why":"LONG"}]}""".Replace("LONG", long40), [false, true, false, false, false, false]);
-        Assert.Equal([("done", "two lines here"), ("unsure", ""), ("unsure", ""), ("unsure", ""), ("noday", long40[..40]), ("unsure", "")], r.Value);
+        Assert.Equal([new("done", "two lines here"), new("unsure", ""), new("unsure", ""), new("unsure", ""), new AiAnswers.TidyAnswer("noday", long40[..40]), new("unsure", "")], r.Value);
         Assert.False(AiAnswers.Tidy("""{"items":"all done"}""", [false]).Ok);
         Assert.False(AiAnswers.Tidy("""Here: {"items":[]}""", [false]).Ok);
         Assert.False(AiAnswers.Tidy("""{"items":[]} Done!""", [false]).Ok);

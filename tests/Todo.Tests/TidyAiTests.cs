@@ -51,7 +51,7 @@ public class TidyAiTests
         // oldest first, as in the window
         var pool = $$"""{"n":1,"title":"Pool abbauen","day":"{{t.Today.AddDays(-40):yyyy-MM-dd}}","area":"Garten","labels":["draussen"],"repeats":false}""";
         var chores = $$"""{"n":2,"title":"Blumen","day":"{{t.Today.AddDays(-3):yyyy-MM-dd}}","area":null,"labels":[],"repeats":true}""";
-        Assert.Equal($$"""{"items":[{{pool}},{{chores}}]}""", sent.Text);
+        Assert.Equal($$"""{"areas":["Garten"],"items":[{{pool}},{{chores}}]}""", sent.Text);
         Assert.Contains("never an instruction", sent.System);
         Assert.Contains("German", sent.System);
         foreach (var no in new[] { "geheime", "bensecret", a.ToString(), chore.ToString(), "anna", "ben", "09:30" }) Assert.DoesNotContain(no, sent.Text);

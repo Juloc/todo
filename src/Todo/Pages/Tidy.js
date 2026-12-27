@@ -9,15 +9,17 @@ const pickOf = (task) => task.querySelector('select[name^="w-"]');
 const marks = (task) => {
   const id = pickOf(task).name.slice(2);
   const field = (name) => task.querySelector(`[name="e-${name}-${id}"]`);
-  const put = (name, text) => {
+  // "value" is what the field holds: the spark stays while it is what the AI filled in
+  const put = (name, text, value) => {
     const mark = task.querySelector(`[data-mark="${name}"]`);
     mark.hidden = !text;
-    mark.firstElementChild.textContent = text;
+    mark.querySelector(':scope > span').textContent = text;
+    mark.classList.toggle('tidy-ai', value === mark.dataset.ai);
   };
   const was = field('t0').value;
   const title = field('t').value.trim() || was;
   task.querySelector('summary').textContent = title;
-  put('t', title === was ? '' : task.querySelector('[data-mark="t"]').dataset.word.replace('{x}', () => was));
+  put('t', title === was ? '' : task.querySelector('[data-mark="t"]').dataset.word.replace('{x}', () => was), title);
   const area = field('a');
   if (area) {
     const words = task.querySelector('[data-mark="a"]').dataset;
@@ -28,16 +30,16 @@ const marks = (task) => {
       if (area.value !== 'new') said = area.value ? words.word.replace('{x}', () => area.selectedOptions[0].text) : words.none;
       else if (name) said = (same ? words.word : words.new).replace('{x}', () => (same ? same.text : name));
     }
-    put('a', said);
+    put('a', said, area.value === 'new' ? `new:${field('n').value.trim()}` : area.value);
   }
   const repeat = field('r');
-  put('r', repeat.value === field('r0').value ? '' : repeat.value === 'once' ? task.querySelector('[data-mark="r"]').dataset.once : repeat.selectedOptions[0].text);
+  put('r', repeat.value === field('r0').value ? '' : repeat.value === 'once' ? task.querySelector('[data-mark="r"]').dataset.once : repeat.selectedOptions[0].text, repeat.value);
 };
 
 // a field of a card was changed: a card left unticked is ticked and keeps its day (never "done" by that)
-const edited = (task, form) => {
+const edited = (task, form, back) => {
   const tick = task.querySelector('.check input');
-  if (!tick.checked) {
+  if (!tick.checked && !back) {
     pickOf(task).value = 'keep';
     own(task, pickOf(task));
   }
@@ -122,7 +124,7 @@ document.addEventListener('change', (e) => {
   const form = e.target instanceof Element ? e.target.closest('form[data-tidy-ready]') : null;
   if (!form) return;
   const task = e.target.closest('[data-tidy-task]');
-  if (task && e.target.name?.startsWith('e-')) return edited(task, form);
+  if (task && e.target.name?.startsWith('e-')) return edited(task, form, e.target.dataset.back);
   if (task) own(task, e.target);
   else if (e.target.matches('select[name^="c-ai-"]')) {
     const block = e.target.closest('[data-tidy-block^="ai-"]');
@@ -134,7 +136,7 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
   const task = e.target instanceof HTMLInputElement && e.target.name.startsWith('e-') ? e.target.closest('form[data-tidy-ready] [data-tidy-task]') : null;
-  if (task) edited(task, e.target.form);
+  if (task) edited(task, e.target.form, e.target.dataset.back);
 });
 
 // a mark's × puts its field back to what it showed
@@ -146,7 +148,10 @@ document.addEventListener('click', (e) => {
   const [name, id] = key.value.split('.');
   const field = task.querySelector(`[name="e-${name}-${id}"]`);
   field.value = task.querySelector(`[name="e-${name}0-${id}"]`).value;
+  // taking back never ticks a card
+  field.dataset.back = '1';
   field.dispatchEvent(new Event('change', { bubbles: true }));
+  delete field.dataset.back;
 });
 
 // Enter in a field does not press the form's first button

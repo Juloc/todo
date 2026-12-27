@@ -34,12 +34,18 @@ public static class AiPrompts
         + "You can only choose; nothing you write is carried out. Answer with ONE JSON object and nothing else (no explanation, no code fence). "
         + "Today is " + Day(today) + " (" + today.DayOfWeek + "). "
         + "Members: items (a list with one object per item {\"n\": the number given, \"do\": \"today\" (it matters now) | \"monday\" (it can wait until next week) | \"noday\" (keep it without a day; never for one that repeats) "
-        + "| \"done\" (clearly over or no longer of any use) | \"unsure\" (the title does not tell), \"why\": a reason of at most five words, written in " + (language == "de" ? "German" : "English") + "}).";
+        + "| \"done\" (clearly over or no longer of any use) | \"unsure\" (the title does not tell), \"why\": a reason of at most five words, written in " + (language == "de" ? "German" : "English") + "}). "
+        + "Three more members of an object are optional; leave each out unless you are sure. \"title\": the title with a real typo fixed or in clearly better words, in its own language; when in doubt leave proper names as they are; never change the meaning. "
+        + "\"repeat\": \"1-day\" | \"1-week\" | \"2-week\" | \"1-month\" | \"12-month\", only when the title clearly comes back or several items have it (items with the same \"same\" number have the same title: give it to the one with the latest day); never for one that repeats already. "
+        + "\"list\": the one of \"areas\" it belongs to, or a new short name when at least three items belong to it; leave out when it is where it belongs.";
 
-    /// <summary>The overdue items, numbered from 1 in the order given: title, the day it was due, the name of the area and of the labels, and whether it repeats. Nothing else of an item goes to the AI.</summary>
-    public static string TidyText(IReadOnlyList<TidyLine> lines) =>
+    /// <summary>The overdue items, numbered from 1 in the order given: title, the day it was due, the name of the area and of the labels, whether it repeats, which have the same title, and the names of the person's areas. Nothing else of an item goes to the AI.</summary>
+    public static string TidyText(IReadOnlyList<TidyLine> lines, IReadOnlyList<string> areas) =>
         Json(w =>
         {
+            w.WriteStartArray("areas");
+            foreach (var a in areas) w.WriteStringValue(a);
+            w.WriteEndArray();
             w.WriteStartArray("items");
             for (var k = 0; k < lines.Count; k++)
             {
@@ -53,6 +59,7 @@ public static class AiPrompts
                 foreach (var l in x.Labels) w.WriteStringValue(l);
                 w.WriteEndArray();
                 w.WriteBoolean("repeats", x.Repeats);
+                if (x.Same is { } same) w.WriteNumber("same", same);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

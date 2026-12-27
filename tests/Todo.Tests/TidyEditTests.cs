@@ -105,4 +105,35 @@ public class TidyEditTests
         await PostAsync(t, window, t.Anna.Token, card);
         Assert.Equal("Better|Games|every|1|month", await t.Kit.SqlAsync("select concat_ws('|', i.title, x.name, i.rule_kind, i.rule_n, i.rule_unit) from item i join area x on x.id = i.area_id where i.id = $1", a));
     }
+
+    [Fact]
+    public async Task The_ai_fills_the_same_fields_only_where_they_change_something_and_the_person_may()
+    {
+        var ai = new FakeAi();
+        await using var t = await TidyKit.StartAsync(more: b => Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IAiClient>(b.Services, ai));
+        var garden = await AreaAsync(t, null, "Garten");
+        await AreaAsync(t, t.Ben.Id, "Bens");
+        // oldest first, as the AI numbers them
+        var old = await t.TaskAsync(t.Anna.Id, 40, "Blumen  giessen");
+        var young = await t.TaskAsync(t.Anna.Id, 30, "blumen giessen");
+        var a = await t.TaskAsync(t.Anna.Id, 20, "Rasen");
+        var b = await t.TaskAsync(t.Anna.Id, 10, "Lego");
+        var c = await t.TaskAsync(t.Anna.Id, 5, "Uno");
+        ai.Answers.Enqueue("""
+            {"items":[{"n":1,"do":"today","repeat":"1-week","title":"x"},{"n":2,"do":"done","repeat":"1-week"},
+            {"n":3,"do":"today","list":"garten","title":"Rasen","repeat":"hourly"},{"n":4,"do":"today","list":"Spiele"},{"n":5,"do":"today","list":"Bens"}]}
+            """);
+
+        var items = (await t.Kit.RunAsync(t.Anna.Token, t.Svc<ProposeTidy>(), new TidyProposalInput(true, "de"))).Value.Items!;
+
+        Assert.Contains("\"same\":1", ai.Asked[0].Text);
+        Assert.Equal(
+        [
+            new TidyProposed(old, "done", "", Same: true),
+            new TidyProposed(young, "today", "", new TidyEdit(Repeat: "1-week")),
+            new TidyProposed(a, "today", "", new TidyEdit(AreaSet: true, Area: garden)),
+            new TidyProposed(b, "today", ""),                 // one task is no new list
+            new TidyProposed(c, "today", ""),                 // nor is another person's area
+        ], items);
+    }
 }
