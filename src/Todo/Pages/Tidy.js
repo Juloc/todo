@@ -14,8 +14,8 @@ const sum = (form) => {
     for (const tick of block.querySelectorAll('.check input:checked')) {
       // the AI's way: the task's own choice; by age: the block's
       const task = tick.closest('[data-tidy-task]');
-      const choice = task ? task.querySelector('.mini input:checked')?.value : group;
-      if (!choice || choice === 'leave' || (tick.value.startsWith('r') && choice === 'noday')) continue;
+      const choice = task ? task.querySelector('select').value : group;
+      if (!choice || (tick.value.startsWith('r') && choice === 'noday')) continue;
       n[choice]++;
       all++;
       if (also.includes(tick.value.replace(/^r/, ''))) google++;
@@ -27,41 +27,28 @@ const sum = (form) => {
   key.textContent = !all ? line.dataset.none : all === 1 ? line.dataset.one : fill(line.dataset.many, all);
 };
 
-// the AI's way. A task follows its block until the person sets it himself: then a hidden "o-<id>" says so.
-const parts = (task) => ({ tick: task.querySelector('.check input'), choices: [...task.querySelectorAll('.mini input')] });
-const set = (task, what, on = what !== 'leave') => {
-  const { tick, choices } = parts(task);
-  for (const c of choices) c.checked = c.value === what;
-  tick.checked = on;
-};
-const say = (form) => {
-  const line = form.closest('dialog')?.querySelector('[data-tidy-sum]');
-  if (!line) return;
-  for (const task of form.querySelectorAll('[data-tidy-task]')) {
-    const { tick, choices } = parts(task);
-    const what = (tick.checked && choices.find((c) => c.checked)?.value) || 'leave';
-    task.querySelector('[data-tidy-to]').textContent = line.getAttribute(`data-to-${what}`);
-  }
-};
+// the AI's way. A task follows its block until the person sets it himself: then a hidden "o-<id>" says so. Its box says whether it changes.
 const follow = (block) => {
   const group = block.querySelector('.fold-under input:checked')?.value || '';
   const name = block.dataset.tidyBlock.slice(3);
   for (const task of block.querySelectorAll('[data-tidy-task]')) {
     if (task.querySelector('input[name^="o-"]')) continue;
+    const tick = task.querySelector('.check input');
+    const pick = task.querySelector('select');
     const proposed = task.dataset.tidyTask;
-    if (group === (name === 'unsure' ? '' : name)) set(task, proposed, proposed !== 'leave' && proposed !== 'done');
-    else if (!group || !parts(task).choices.some((c) => c.value === group)) set(task, 'leave');
-    else set(task, group);
+    if (group === (name === 'unsure' ? '' : name)) {
+      pick.value = proposed;
+      tick.checked = name !== 'done' && name !== 'unsure';
+    } else if ([...pick.options].some((o) => o.value === group)) {
+      pick.value = group;
+      tick.checked = true;
+    } else tick.checked = false;
   }
 };
 const own = (task, input) => {
-  const { tick, choices } = parts(task);
-  if (input === tick) {
-    const proposed = task.dataset.tidyTask;
-    const group = task.closest('[data-tidy-block]').querySelector('.fold-under input:checked')?.value;
-    set(task, tick.checked ? (proposed !== 'leave' ? proposed : group || 'today') : 'leave');
-  } else tick.checked = input.value !== 'leave';
-  const id = choices[0].name.slice(2);
+  const pick = task.querySelector('select');
+  if (input === pick) task.querySelector('.check input').checked = true;
+  const id = pick.name.slice(2);
   if (!task.querySelector(`input[name="o-${id}"]`)) {
     const mark = document.createElement('input');
     mark.type = 'hidden';
@@ -78,7 +65,6 @@ const ready = () => {
       form.dataset.tidyReady = '1';
       // back from elsewhere the blocks may hold a choice of the person's: the tasks not set by him show it
       for (const b of form.querySelectorAll('[data-tidy-block^="ai-"]')) follow(b);
-      say(form);
       sum(form);
     }
   }
@@ -93,7 +79,6 @@ document.addEventListener('change', (e) => {
     const block = e.target.closest('[data-tidy-block^="ai-"]');
     if (block) follow(block);
   }
-  say(form);
   sum(form);
 });
 

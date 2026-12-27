@@ -18,7 +18,7 @@ namespace Todo.Pages;
 /// One by one the page keeps in hidden fields what was passed over and where each act stood ("Zurück").
 /// </summary>
 // PERF-04: up to 500 rows with their boxes. PERF-02: an act (one call), the person's way (one), the list and, one by one, the note of the task shown or, the AI's way, what it proposed (two)
-[Budget(Kb = 1600, Calls = 5, Trips = 12)]
+[Budget(Kb = 900, Calls = 5, Trips = 12)]
 [Page("/tidy", "items.write", MaxBody = 131072)]
 public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, ProposeTidy propose, IAiClient ai, TidyProposals kept, ReadAiState aiState, ReadPersonSettings settings, SaveSettings save, TextCatalog texts) : Page
 {
@@ -170,11 +170,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         return PageResult.Render();
     }
 
-    private const string Leave = "leave";
+    private static bool Choosable(string what) => TidyInput.Whats.Contains(what);
 
-    private static bool Choosable(string what) => what == Leave || TidyInput.Whats.Contains(what);
-
-    /// <summary>The rows of one block of the AI's way as posted: the task and the choice proposed for it (<c>p-&lt;block&gt;</c> holds <c>id.choice</c>).</summary>
+    /// <summary>The rows of one block of the AI's way as posted: the task and the choice its field showed beforehand (<c>p-&lt;block&gt;</c> holds <c>id.choice</c>).</summary>
     private static IEnumerable<(Guid Id, string Proposed)> Rows(FormData form, string block)
     {
         foreach (var value in form.GetAll("p-" + block))
@@ -185,15 +183,15 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         [.. form.GetAll("t-" + block).Select(v => Guid.TryParse(v.TrimStart('r'), out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty)];
 
     /// <summary>
-    /// What a post changes. By age: the ticked tasks of every block that has a choice. The AI's way, task by task: unticked (or "So lassen") stays; the task's own choice wins (<c>w-&lt;id&gt;</c>, when it differs from what was proposed or
-    /// <c>o-&lt;id&gt;</c> says the person set it); else the block's choice when the person changed it or ticked the task, else what was proposed. What is no choice or no id is dropped.
+    /// What a post changes. By age: the ticked tasks of every block that has a choice. The AI's way, task by task: only a ticked one changes; its own choice wins (<c>w-&lt;id&gt;</c>, when it differs from what was shown or
+    /// <c>o-&lt;id&gt;</c> says the person set it); else the block's choice when the person changed it; else what was shown. What is no choice or no id is dropped.
     /// </summary>
     private static TidyChoice[] Chosen(FormData form)
     {
         var all = new List<TidyChoice>();
         void Take(Guid id, string what)
         {
-            if (TidyInput.Whats.Contains(what) && all.Count < Tidy.Max) all.Add(new TidyChoice(id, what));
+            if (Choosable(what) && all.Count < Tidy.Max) all.Add(new TidyChoice(id, what));
         }
         foreach (var block in Blocks)
             foreach (var id in Ticked(form, block)) Take(id, form.Get("c-" + block));
@@ -208,13 +206,10 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             var regrouped = group != (proposal == "unsure" ? "" : proposal);
             foreach (var (id, proposed) in rows)
             {
-                var preset = proposed != Leave && proposal != "done";      // whether its box was ticked beforehand
-                var on = ticked.Contains(id);
-                if (preset && !on) continue;
+                if (!ticked.Contains(id)) continue;
                 var own = form.Get("w-" + id.ToString("D"));
                 if (Choosable(own) && (own != proposed || form.Get("o-" + id.ToString("D")) == "1")) Take(id, own);
-                else if (regrouped) Take(id, group);
-                else if (on) Take(id, TidyInput.Whats.Contains(group) ? group : proposed);
+                else Take(id, regrouped ? group : proposed);
             }
         }
         return [.. all];
@@ -295,7 +290,6 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 line = new El(Tag.Span).Set(Attr.Data("tidy-sum"), "")
                     .Set(Attr.Data("today"), Words("tidy.sum.today")).Set(Attr.Data("monday"), Words("tidy.sum.monday")).Set(Attr.Data("noday"), Words("tidy.sum.noday"))
                     .Set(Attr.Data("done"), Words("tidy.sum.done")).Set(Attr.Data("google"), Words("tidy.sum.google"))
-                    .Set(Attr.Data("to-today"), After("today")).Set(Attr.Data("to-monday"), After("monday")).Set(Attr.Data("to-noday"), After("noday")).Set(Attr.Data("to-done"), After("done")).Set(Attr.Data("to-leave"), After(Leave))
                     .Set(Attr.Data("none"), Words("tidy.none_chosen")).Set(Attr.Data("one"), Words("tidy.change_one")).Set(Attr.Data("many"), Words("tidy.change_n"));
                 foot = [new Button("tidy.change", ButtonKind.Primary) { FormId = "tidy" }];
             }
@@ -330,53 +324,45 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var draft = kept.DraftOf(_me, _run);
         return BlocksOf(Proposals.Select(what => ("ai-" + what, "tidy.p." + what, groups[what].ToArray(),
             draft?.Groups.TryGetValue("ai-" + what, out var group) == true ? group : what == "unsure" ? "" : what,
-            (Func<TidyItem[], IComponent>)(items => new El(Tag.Div, [.. items.Select(i => Proposed(i, what, Of(i).Reason, draft))]).Class("stack")))));
+            (Func<TidyItem[], IComponent>)(items => new El(Tag.Div, [.. what == "done" ? [new El(Tag.P, new T("tidy.guess")).Class("muted")] : Array.Empty<IComponent>(),
+                .. items.Select(i => Proposed(i, what, Of(i).Reason, draft))]).Class("tidy-tasks")))));
     }
 
     /// <summary>
-    /// One task of the AI's way: its box and title, what would happen ("before → after"), the AI's reason behind its spark, its area, its own choice and its keys. What the AI takes for done is only proposed: the person ticks it (the AI
-    /// guesses from the title).
+    /// One task of the AI's way, in three short lines: its box, title and the keys to its edit window and steps; since when it is overdue and its own choice (and its area); the AI's reason behind its spark. Unticked means it stays.
+    /// What the AI takes for done is only proposed: the person ticks it (the AI guesses from the title).
     /// </summary>
     private IComponent Proposed(TidyItem i, string what, string reason, TidyDraft? draft)
     {
         var id = i.Id.ToString("D");
-        var proposed = what == "unsure" ? Leave : what;
-        var (now, on, own) = draft?.Choices.TryGetValue(i.Id, out var d) == true ? d : (proposed, proposed != Leave && proposed != "done", false);
+        var proposed = what == "unsure" ? "today" : what;
+        var (now, on, own) = draft?.Choices.TryGetValue(i.Id, out var d) == true ? d : (proposed, what is not ("done" or "unsure"), false);
         if (now == "noday" && i.Repeats) now = proposed;
         List<Choice> choices = [new("today", "tidy.c.today"), new("monday", "tidy.c.monday")];
         if (!i.Repeats) choices.Add(new("noday", "tidy.c.noday"));
         choices.Add(new("done", "tidy.c.done"));
-        choices.Add(new(Leave, "tidy.c.leave"));
-        List<IComponent> parts =
+        List<IComponent> head =
         [
-            new HiddenField("p-ai-" + what, id + "." + proposed),
             new CheckList("t-ai-" + what, "tidy.b.pick", FormState.Empty, [new CheckRow(Ticket(i), null, on, i.Title)]),
-            new El(Tag.P, new El(Tag.Span, new Text(Words("tidy.before", ("day", Day(i.Day))))), new Text(" "),
-                new El(Tag.Strong, new Text(After(on ? now : Leave))).Set(Attr.Data("tidy-to"), "")).Class("tidy-move"),
+            new Button("tidy.edit", ButtonKind.Quiet) { Name = "go", Value = "edit." + id, IconName = "edit", IconOnly = true, Size = ButtonSize.Compact },
         ];
-        if (reason.Length > 0) parts.Add(new El(Tag.P, new Icon(Ic.Spark), new El(Tag.Span, new Text(Words("tidy.why", ("why", reason))))).Class("tidy-why muted"));
-        List<IComponent> tags = [];
-        if (i.AreaName is { } area) tags.Add(Badge.OfText(area));
-        if (i.PersonId is { } person && person != _me && i.PersonName is { } name) tags.Add(Badge.OfText(name));
-        if (tags.Count > 0) parts.Add(new El(Tag.Div, [.. tags]).Class("cluster"));
-        parts.Add(new FormSegmented("w-" + id, "tidy.own", FormState.Empty, [.. choices], now));
+        if (!i.Repeats) head.Add(new Button("tidy.steps", ButtonKind.Quiet) { Name = "go", Value = "steps-ai." + id, IconName = Ic.Spark, IconOnly = true, Size = ButtonSize.Compact });
+        List<IComponent> line =
+        [
+            new El(Tag.Span, new Text(Words("tidy.before", ("day", Day(i.Day))))),
+            new El(Tag.Span, new Text("→")).Class("tidy-arrow"),
+            new FormSelect("w-" + id, "tidy.own", FormState.Empty, [.. choices], now) { HideLabel = true },
+        ];
+        if (i.AreaName is { } area) line.Add(Badge.OfText(area));
+        if (i.PersonId is { } person && person != _me && i.PersonName is { } name) line.Add(Badge.OfText(name));
+        List<IComponent> parts = [new HiddenField("p-ai-" + what, id + "." + proposed), new El(Tag.Div, [.. head]).Class("tidy-head"), new El(Tag.Div, [.. line]).Class("tidy-move")];
+        if (reason.Length > 0) parts.Add(new El(Tag.P, new Icon(Ic.Spark), new El(Tag.Span, new Text(reason))).Class("tidy-why muted"));
         if (own) parts.Add(new HiddenField("o-" + id, "1"));
-        List<IComponent> keys = [new Button("tidy.edit", ButtonKind.Tonal) { Name = "go", Value = "edit." + id, IconName = "edit", Size = ButtonSize.Small }];
-        if (!i.Repeats) keys.Add(new Button("tidy.steps", ButtonKind.Quiet) { Name = "go", Value = "steps-ai." + id, IconName = Ic.Spark, Size = ButtonSize.Small });
-        parts.Add(new El(Tag.Div, [.. keys]).Class("cluster"));
         return new El(Tag.Div, [.. parts]).Class("tidy-task").Set(Attr.Data("tidy-task"), proposed);
     }
 
     // the value says whether a row repeats (the script: it keeps a day)
     private static string Ticket(TidyItem i) => (i.Repeats ? "r" : "") + i.Id.ToString("D");
-
-    /// <summary>What a choice does, in words.</summary>
-    private string After(string what) => what switch
-    {
-        "today" => Words("tidy.after.today", ("day", Day(_list.Today))),
-        "monday" => Words("tidy.after.monday", ("day", Day(_list.Monday))),
-        _ => Words("tidy.after." + what),
-    };
 
     /// <summary>On a computer the blocks stand in two columns, so the window uses its width instead of its height; on a phone they stay under each other in their order.</summary>
     private static IComponent[] InColumns(IComponent[] blocks) =>

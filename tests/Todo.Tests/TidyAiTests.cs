@@ -243,13 +243,13 @@ public class TidyAiTests
         static (string, string) Row(string block, Guid id, string proposed) => ("p-ai-" + block, id.ToString("D") + "." + proposed);
         static (string, string) Own(Guid id, string what) => ("w-" + id.ToString("D"), what);
 
-        // the block changed to Monday: A keeps its own, B is left, C follows, D set by hand back to what was proposed, E (done, unticked) stays
+        // the block changed to Monday: A keeps its own, B is unticked, C follows, D set by hand back to what was proposed, E (done, unticked) stays
         await PostAsync(t, Window("ai", run, 1), t.Anna.Token,
             ("c-ai-today", "monday"), ("c-ai-done", "done"),
             Row("today", a, "today"), Row("today", b, "today"), Row("today", c, "today"), Row("today", d, "today"), Row("done", e, "done"),
             Row("today", foreign, "today"), Row("today", Guid.NewGuid(), "today"), ("p-ai-today", "nonsense"),
-            ("t-ai-today", a.ToString()), ("t-ai-today", b.ToString()), ("t-ai-today", c.ToString()), ("t-ai-today", d.ToString()), ("t-ai-today", foreign.ToString()),
-            Own(a, "noday"), Own(b, "leave"), Own(c, "today"), Own(d, "today"), ("o-" + d.ToString("D"), "1"), Own(e, "done"), Own(foreign, "done"));
+            ("t-ai-today", a.ToString()), ("t-ai-today", c.ToString()), ("t-ai-today", d.ToString()), ("t-ai-today", foreign.ToString()),
+            Own(a, "noday"), Own(b, "done"), Own(c, "today"), Own(d, "today"), ("o-" + d.ToString("D"), "1"), Own(e, "done"), Own(foreign, "done"));
 
         Assert.IsType<DBNull>(await t.ColumnAsync(a, "due_on"));
         Assert.Equal(1, await t.ColumnAsync(b, "version"));
@@ -271,10 +271,10 @@ public class TidyAiTests
         var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
         var id = pool.ToString("D");
 
-        Assert.Matches("seit [^<]+ überfällig</span>", html);
-        Assert.Matches("data-tidy-to[^>]*>→ Mo, [^<]+<", html);
-        Assert.Contains("Grund der KI: erst dann", html);
-        Assert.Matches($"name=\"w-{id}\" value=\"monday\" checked", html);
+        Assert.Matches("seit [^<]+</span><span class=\"tidy-arrow\">→</span>", html);
+        Assert.Contains("erst dann", html);
+        Assert.Matches("<option value=\"monday\" selected[^>]*>Montag<", html);
+        Assert.DoesNotContain("So lassen", html);
         Assert.Contains($"value=\"edit.{id}\"", html);
         Assert.Contains($"value=\"steps-ai.{id}\"", html);
 
@@ -287,8 +287,7 @@ public class TidyAiTests
         var edit = await PageAsync(t, to, t.Anna.Token);
         Assert.Contains("/tidy?from=", edit);
         var back = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
-        Assert.Matches($"name=\"w-{id}\" value=\"noday\" checked", back);
-        Assert.Contains("→ ohne Tag", back);
+        Assert.Matches("<option value=\"noday\" selected", back);
     }
 
     [Fact]

@@ -1,13 +1,18 @@
-/* "Aufräumen", the AI's way: one task is a calm block of its own, set off from the next by air and a line. */
-.tidy-task { display: grid; gap: 8px; min-width: 0; padding-block: 12px; }
-.tidy-task + .tidy-task { border-top: 1px solid var(--line); }
-.tidy-task p { margin: 0; overflow-wrap: anywhere; }
-.tidy-task .check { font-weight: 600; overflow-wrap: anywhere; }
-.tidy-task .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.tidy-task .field, .tidy-task .check-rows { margin: 0; }
-.tidy-task .mini { min-width: 0; }
-.tidy-task .mini input + span { padding-inline: 2px; font-size: 13px; }
-.tidy-why { display: flex; gap: 6px; align-items: flex-start; }
-.tidy-why .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
-/* two columns need the room: the base's sheet keeps 560 px also for a large dialog (docs: missing in base), so this window takes the large width itself */
-@media (min-width: 900px) { .sheet.like-sheet.size-l:has([data-tidy-block]) { width: min(940px, calc(100vw - 48px)); } }
+/* "Aufräumen", the AI's way: a task is three short lines on a quiet surface of its own; unticked it stays, and is paler. */
+.tidy-tasks { display: grid; gap: 6px; min-width: 0; }
+.tidy-tasks > p { margin: 0; font-size: var(--text-s); }
+.tidy-task { display: grid; gap: 2px; min-width: 0; padding: 6px var(--s2); border-radius: var(--r-row); background: var(--surface); }
+.tidy-head { display: flex; align-items: center; min-width: 0; }
+.tidy-head .field { flex: 1 1 auto; min-width: 0; margin: 0; }
+.tidy-head .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tidy-head .check { min-height: 32px; font-weight: 600; }
+.tidy-head .check span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.tidy-move { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-s); white-space: nowrap; }
+.tidy-move .field { flex: none; margin: 0; }
+.tidy-move .select { min-height: 36px; width: auto; padding-inline: var(--s2) var(--s6); background-position: right 6px center; }
+@media (min-width: 900px) { .tidy-move .select { min-height: 30px; } }
+.tidy-move .badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tidy-why { display: flex; gap: 6px; margin: 0; font-size: var(--text-s); line-height: 1.3; overflow-wrap: anywhere; }
+.tidy-why .icon { flex: none; width: 16px; height: 16px; }
+.tidy-task:has(.check input:not(:checked)) :is(.check span, .tidy-move, .tidy-why) { opacity: 0.55; }
+.tidy-task:has(.check input:not(:checked)) .tidy-arrow { visibility: hidden; }
