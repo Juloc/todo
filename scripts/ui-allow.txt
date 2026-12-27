@@ -170,6 +170,7 @@ css	src/Todo/Assets/app.css	.area-tile
 css	src/Todo/Assets/app.css	.area-tile .al-count
 css	src/Todo/Assets/app.css	.area-tile .al-late
 css	src/Todo/Assets/app.css	.area-tile .al-name
+css	src/Todo/Assets/app.css	.area-tile .al-name:last-child
 css	src/Todo/Assets/app.css	.area-tile > a.al-edit
 css	src/Todo/Assets/app.css	.area-tile > a.al-open
 css	src/Todo/Assets/app.css	.area-tile > a.al-open

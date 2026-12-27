@@ -80,6 +80,23 @@ public class TaskWindowTests
         Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and deleted_at is not null", id));
     }
 
+    /// <summary>The keys of a late task do what they say: the test sends exactly the form the window holds, so a key that leads to the wrong address turns red.</summary>
+    [Theory]
+    [InlineData("win-today", 0)]
+    [InlineData("win-later", 7)]
+    public async Task A_late_task_goes_to_the_day_its_key_names(string key, int days)
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var id = await ItemAsync(kit, null, "Old", due: -40);
+        var html = await PageAsync(kit, $"/items/{id}/window?from=%2F", token);
+        var form = System.Text.RegularExpressions.Regex.Match(html, "<form[^>]*id=\"?" + key + "[\" >].*?</form>", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+        var action = System.Text.RegularExpressions.Regex.Match(form, "action=\"?([^\" >]+)").Groups[1].Value;
+        var fields = System.Text.RegularExpressions.Regex.Matches(form, "name=\"?([a-z]+)\"? value=\"?([^\" >]*)").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).ToArray();
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync(action, token, fields)).StatusCode);
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and due_on between current_date + $2 - 1 and current_date + $2 + 1", id, days));
+    }
+
     [Fact]
     public async Task A_done_task_shows_plain_words_and_opens_again_and_a_reader_has_no_keys()
     {

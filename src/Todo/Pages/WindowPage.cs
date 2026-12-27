@@ -252,7 +252,7 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
                 }
                 void Move(string form, DateOnly day, string key, string icon)
                 {
-                    body.Add(new Form("/items/bulk", new HiddenField("do", "move"), new HiddenField("id", id), new HiddenField("day", Days.Text(day)), new HiddenField("next", back)) { Id = form, Layout = "" });
+                    body.Add(new Form("/items/bulk/move", new HiddenField("id", id), new HiddenField("day", Days.Text(day)), new HiddenField("next", back)) { Id = form, Layout = "" });
                     acts.Add(new Button(key, ButtonKind.Quiet) { FormId = form, IconName = icon });
                 }
             }

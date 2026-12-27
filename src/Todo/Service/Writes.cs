@@ -252,8 +252,8 @@ public sealed class SaveArea : ToolWrite<AreaInput, Guid>
         if (taken.Count > 0) return new Error(ErrorKind.Invalid, "invalid", "That name is taken.", new Dictionary<string, string> { ["name"] = "taken" });
         if (c.In.Id is not { } id)
         {
-            var made = Ids.New();
-            await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon, color) values ($1, $2, $3, $4, $5)", c.Ct, made, owner, name, c.In.Icon, c.In.Color is >= 0 ? (short?)c.In.Color : null);
+            var made = Ids.New(); // at the end: the areas without a colour of their own take it from their place, a new one must not move them
+            await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon, color, sort) values ($1, $2, $3, $4, $5, (select coalesce(max(sort), -1) + 1 from area))", c.Ct, made, owner, name, c.In.Icon, c.In.Color is >= 0 ? (short?)c.In.Color : null);
             if (c.In.Resting == true) await c.Tx.ExecAsync("update area set resting = true where id = $1", c.Ct, made);
             return made;
         }

@@ -83,7 +83,8 @@ body, .shell-main { overflow-anchor: none; }
 .area-tile > a.al-open { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); color: var(--text); text-decoration: none; }
 .area-tile .al-count { font-size: 1.4rem; font-weight: 700; text-align: right; }
 .area-tile > a.al-open { align-content: start; }
-.area-tile .al-name { font-weight: 700; overflow-wrap: anywhere; }
+.area-tile .al-name { font-weight: 700; overflow-wrap: anywhere; hyphens: auto; }
+.area-tile .al-name:last-child { grid-column: 1 / -1; }
 .area-tile .al-late { color: var(--danger); font-weight: 700; font-size: .85rem; align-self: start; text-align: right; }
 .area-tile > a.al-edit { position: absolute; top: 11px; left: 52px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--text-2); }
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
