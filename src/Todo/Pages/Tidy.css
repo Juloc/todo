@@ -11,8 +11,8 @@
 .tidy-move .field { flex: none; margin: 0; }
 .tidy-move .select { min-height: 36px; width: auto; padding-inline: var(--s2) var(--s6); background-position: right 6px center; }
 @media (min-width: 900px) { .tidy-move .select { min-height: 30px; } }
-.tidy-move .badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tidy-move .badge { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tidy-why { display: flex; gap: 6px; margin: 0; font-size: var(--text-s); line-height: 1.3; overflow-wrap: anywhere; }
 .tidy-why .icon { flex: none; width: 16px; height: 16px; }
 .tidy-task:has(.check input:not(:checked)) :is(.check span, .tidy-move, .tidy-why) { opacity: 0.55; }
-.tidy-task:has(.check input:not(:checked)) .tidy-arrow { visibility: hidden; }
+.tidy-task:has(.check input:not(:checked)) .tidy-arrow { display: none; }
