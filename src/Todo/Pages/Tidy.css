@@ -1,0 +1,11 @@
+/* "Aufräumen", the AI's way: one task is a calm block of its own, set off from the next by air and a line. */
+.tidy-task { display: grid; gap: 8px; min-width: 0; padding-block: 12px; }
+.tidy-task + .tidy-task { border-top: 1px solid var(--line); }
+.tidy-task p { margin: 0; overflow-wrap: anywhere; }
+.tidy-task .check { font-weight: 600; overflow-wrap: anywhere; }
+.tidy-task .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tidy-task .field, .tidy-task .check-rows { margin: 0; }
+.tidy-task .mini { min-width: 0; }
+.tidy-task .mini input + span { padding-inline: 2px; font-size: 13px; }
+.tidy-why { display: flex; gap: 6px; align-items: flex-start; }
+.tidy-why .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }

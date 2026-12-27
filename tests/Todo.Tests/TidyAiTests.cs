@@ -231,6 +231,67 @@ public class TidyAiTests
     }
 
     [Fact]
+    public async Task A_tasks_own_choice_beats_the_blocks_and_leaving_leaves()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        Guid a = await t.TaskAsync(t.Anna.Id, 40, "A"), b = await t.TaskAsync(t.Anna.Id, 30, "B"), c = await t.TaskAsync(t.Anna.Id, 20, "C"), d = await t.TaskAsync(t.Anna.Id, 10, "D"), e = await t.TaskAsync(t.Anna.Id, 5, "E");
+        var foreign = await t.TaskAsync(t.Ben.Id, 9, "bens");
+        var run = Guid.CreateVersion7();
+        ai.Answers.Enqueue(Answer((1, "today", "x"), (2, "today", "x"), (3, "today", "x"), (4, "today", "x"), (5, "done", "x")));
+        await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
+        static (string, string) Row(string block, Guid id, string proposed) => ("p-ai-" + block, id.ToString("D") + "." + proposed);
+        static (string, string) Own(Guid id, string what) => ("w-" + id.ToString("D"), what);
+
+        // the block changed to Monday: A keeps its own, B is left, C follows, D set by hand back to what was proposed, E (done, unticked) stays
+        await PostAsync(t, Window("ai", run, 1), t.Anna.Token,
+            ("c-ai-today", "monday"), ("c-ai-done", "done"),
+            Row("today", a, "today"), Row("today", b, "today"), Row("today", c, "today"), Row("today", d, "today"), Row("done", e, "done"),
+            Row("today", foreign, "today"), Row("today", Guid.NewGuid(), "today"), ("p-ai-today", "nonsense"),
+            ("t-ai-today", a.ToString()), ("t-ai-today", b.ToString()), ("t-ai-today", c.ToString()), ("t-ai-today", d.ToString()), ("t-ai-today", foreign.ToString()),
+            Own(a, "noday"), Own(b, "leave"), Own(c, "today"), Own(d, "today"), ("o-" + d.ToString("D"), "1"), Own(e, "done"), Own(foreign, "done"));
+
+        Assert.IsType<DBNull>(await t.ColumnAsync(a, "due_on"));
+        Assert.Equal(1, await t.ColumnAsync(b, "version"));
+        Assert.True(await t.DayIsAsync(c, "due_on", t.Monday));
+        Assert.True(await t.DayIsAsync(d, "due_on", t.Today));
+        Assert.Equal(1, await t.ColumnAsync(e, "version"));
+        Assert.Equal(1, await t.ColumnAsync(foreign, "version"));
+        Assert.Equal("open", await t.ColumnAsync(foreign, "state"));
+    }
+
+    [Fact]
+    public async Task Each_task_says_before_and_after_and_its_keys_lead_away_and_back_with_the_choices()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        var pool = await t.TaskAsync(t.Anna.Id, 40, "Pool");
+        var run = Guid.CreateVersion7();
+        ai.Answers.Enqueue(Answer((1, "monday", "erst dann")));
+        var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
+        var id = pool.ToString("D");
+
+        Assert.Matches("seit [^<]+ überfällig</span>", html);
+        Assert.Matches("data-tidy-to[^>]*>→ Montag, [^<]+<", html);
+        Assert.Contains("Grund der KI: erst dann", html);
+        Assert.Matches($"name=\"w-{id}\" value=\"monday\" checked", html);
+        Assert.Contains($"value=\"edit.{id}\"", html);
+        Assert.Contains($"value=\"steps-ai.{id}\"", html);
+
+        var away = await t.Kit.PostAsync(Window("ai", run, 1), t.Anna.Token,
+            ("go", "edit." + id), ("c-ai-monday", "monday"), ("p-ai-monday", id + ".monday"), ("t-ai-monday", id), ("w-" + id, "noday"));
+        var to = away.Headers.Location?.ToString() ?? away.Headers.GetValues("X-Base-Location").Single();
+        Assert.StartsWith("/items/" + id + "/edit?from=%2Ftidy%3F", to);
+        Assert.Equal(1, await t.ColumnAsync(pool, "version"));
+
+        var edit = await PageAsync(t, to, t.Anna.Token);
+        Assert.Contains("/tidy?from=", edit);
+        var back = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
+        Assert.Matches($"name=\"w-{id}\" value=\"noday\" checked", back);
+        Assert.Contains("→ ohne Tag", back);
+    }
+
+    [Fact]
     public async Task A_failure_is_one_sentence_and_the_key_again()
     {
         var ai = new FakeAi();

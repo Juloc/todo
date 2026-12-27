@@ -146,12 +146,14 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadAiState aiState, SaveSe
     private bool _available = true, _configured, _posted;
     private string _title = "";
     private Guid _item;
+    private string? _tidy;                               // opened from "Aufräumen": the way back there
     private StepProposal[]? _steps;
     private int[]? _rowNumbers;                          // after a failed take: the number each row had when it was posted (the controls keep their names, so the posted values stay in their rows)
 
     public override async ValueTask Load(PageContext c)
     {
         _item = c.RouteGuid("id") ?? Guid.Empty;
+        _tidy = TidyFrom(c);
         var r = await c.Run(choice, new None());
         (_available, _configured) = (r.Ok && r.Value.Available, r.Ok && r.Value.Configured);
         _missing = await AiBits.MissingAsync(c, aiState, _configured);
@@ -164,6 +166,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadAiState aiState, SaveSe
     {
         _posted = true;
         _item = c.RouteGuid("id") ?? Guid.Empty;
+        _tidy = TidyFrom(c);
         if (form.Get("step") == "take")
         {
             var kept = new List<StepProposal>();
@@ -175,7 +178,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadAiState aiState, SaveSe
                     keptRows.Add(k);
                 }
             var made = await c.Run(take, new TakeStepsInput(_item, [.. kept]));
-            if (made.Ok) return PageResult.Redirect("/items/" + _item.ToString("D"), "hint.steps_taken");
+            if (made.Ok) return PageResult.Redirect(_tidy ?? "/items/" + _item.ToString("D"), "hint.steps_taken");
             _title = form.Get("title");
             _rowNumbers = [.. Enumerable.Range(1, AiAnswers.MaxSteps).Where(k => form.Get("t" + k).Length > 0 || form.Get("k" + k).Length > 0)];
             _steps = [.. _rowNumbers.Select(_ => new StepProposal("", null))];
@@ -202,15 +205,19 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadAiState aiState, SaveSe
         return error with { Fields = fields };
     }
 
+    private static string? TidyFrom(PageContext c) => Back.Path(c.Query("from"), "") is var from && from.StartsWith("/tidy?", StringComparison.Ordinal) ? from : null;
+
     public override void Define(PageBody page)
     {
-        var back = "/items/" + _item.ToString("D");
+        var own = "/items/" + _item.ToString("D");
+        var back = _tidy ?? own;
+        var action = own + "/steps-ai" + (_tidy is null ? "" : "?from=" + Uri.EscapeDataString(_tidy));
         page.Title("tai.steps.title").Sub("tai.steps.sub").Back(back).Layout("narrow stack");
         page.Add(new El(Tag.P, new Say("tai.steps.for", ("title", _title))).Class("muted"));
-        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(back + "/steps-ai", "tai.on.steps")) : AiBits.Off(_missing)); return; }
+        if (!_available && !_posted) { page.Add(_configured ? new Card(null, AiBits.TurnOn(action, "tai.on.steps")) : AiBits.Off(_missing)); return; }
         if (_steps is null)
         {
-            page.Add(new Card(null, new Form(back + "/steps-ai", new HiddenField("step", "ask"), new Button("tai.steps.ask", ButtonKind.Primary) { IconName = Ic.Spark })));
+            page.Add(new Card(null, new Form(action, new HiddenField("step", "ask"), new Button("tai.steps.ask", ButtonKind.Primary) { IconName = Ic.Spark })));
             return;
         }
         var rows = new List<IComponent>();
@@ -226,7 +233,7 @@ public sealed class AiStepsPage(ReadAiChoice choice, ReadAiState aiState, SaveSe
         rows.Add(new HiddenField("title", _title));
         rows.Add(new El(Tag.Div, new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("tai.steps.take", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster"));
         page.Add(new Notice("info", new T("tai.proposal_hint")));
-        page.Add(new Card("tai.steps.proposal", new Form(back + "/steps-ai", [.. rows])));
+        page.Add(new Card("tai.steps.proposal", new Form(action, [.. rows])));
     }
 }
 

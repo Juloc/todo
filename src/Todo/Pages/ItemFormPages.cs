@@ -91,7 +91,7 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
         var from = Back.Path(c.Query("from"), "");
-        _window = from.StartsWith("/items/" + _v.Item.Id.ToString("D") + "/window?", StringComparison.Ordinal) ? from : null;
+        _window = WayBack(from, _v.Item.Id);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -101,8 +101,12 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
         if (!result.Ok) return PageResult.From(result.Error!);
         if (ItemForm.ReadLabels(form) is { } chosen && await c.Run(setLabels, new ItemLabelsInput(id, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         var window = Back.Path(c.Query("from"), "");
-        return PageResult.Redirect(window.StartsWith("/items/" + id.ToString("D") + "/window?", StringComparison.Ordinal) ? window : "/items/" + id.ToString("D"), "hint.saved");
+        return PageResult.Redirect(WayBack(window, id) ?? "/items/" + id.ToString("D"), "hint.saved");
     }
+
+    // where the form was opened from and leads back to: the task's window or "Aufräumen"
+    private static string? WayBack(string from, Guid item) =>
+        from.StartsWith("/items/" + item.ToString("D") + "/window?", StringComparison.Ordinal) || from.StartsWith("/tidy?", StringComparison.Ordinal) ? from : null;
 
     public override void Define(PageBody page)
     {
