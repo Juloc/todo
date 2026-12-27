@@ -73,16 +73,15 @@ body, .shell-main { overflow-anchor: none; }
 
 @media (max-width: 899px) {
   /* the list opens at today, what is overdue lies above it (no script; a browser without it starts at the top) */
-  .tdb-today { scroll-initial-target: nearest; scroll-margin-top: 76px; }
-  .tdb-old + .tdb-rest { min-height: calc(100dvh - 170px); }
+  /* only the list opens at today: a tab of an area or a person starts at its tabs */
+  .swap-part .tdb-today { scroll-initial-target: nearest; scroll-margin-top: 76px; }
+  .swap-part .tdb-old + .tdb-rest { min-height: calc(100dvh - 170px); }
   /* scrolling up from today meets the youngest of what is overdue first; the oldest stands on top */
   .tdb-old .tdb-scroll, .tdb-old .tdb-rows { display: flex; flex-direction: column-reverse; }
   /* turned round, every row that arrives would push the others: it is shown once it is whole (what follows it is there) */
   .tdb-old:not(:has(+ .tdb-rest)) { visibility: hidden; }
   .tdb-groups .tdb-rows > .task-li:nth-child(n+6) { display: none; }
   .tdb-groups { gap: var(--s4); }
-  /* the top bar holds search, new and the profile; "Aufräumen" stands with what is overdue */
-  .shell:has(.tdb-old, .tdb-head > .btn) a.btn[href^="/tidy?from="]:not(.board *) { display: none; }
 }
 
 /* a computer: the board fills the window, every column scrolls for itself, the board sideways when the columns do not fit (the next one is cut, so it shows) */
@@ -113,6 +112,14 @@ body, .shell-main { overflow-anchor: none; }
   .tab-panel.tdb-tabs > .tab-panel-body { flex: 1 1 0; min-height: 0; margin-bottom: 64px; display: flex; flex-direction: column; gap: var(--s2); }
   .tdb-tabs .board { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
   .tdb-resting { overflow-y: auto; }
+  /* the columns of one tab: no wider than 440 px, from the left (the number is said up front, as above) */
+  .tdb-tabs .board:not(.tdb-groups) { justify-content: start; }
+  .tdb-tabs .tdb-n1 { grid-template-columns: minmax(260px, 440px); }
+  .tdb-tabs .tdb-n2 { grid-template-columns: repeat(2, minmax(260px, 440px)); }
+  .tdb-tabs .tdb-n3 { grid-template-columns: repeat(3, minmax(260px, 440px)); }
+  .tdb-tabs .tdb-n4 { grid-template-columns: repeat(4, minmax(260px, 440px)); }
+  .tdb-tabs .tdb-n5 { grid-template-columns: repeat(5, minmax(260px, 440px)); }
+  .tdb-tabs .tdb-n6 { grid-template-columns: repeat(6, minmax(260px, 440px)); }
   .tdb-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; }
   .tdb-head { flex: none; }
   .tdb-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 4px var(--s6) 2px; margin-inline: -2px -4px; scrollbar-width: thin; scrollbar-gutter: stable; grid-auto-rows: max-content; }
@@ -120,3 +127,12 @@ body, .shell-main { overflow-anchor: none; }
 
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .looks-row > .field { grid-column: 2; }
+
+/* the head of "Bereiche" holds "Bereich ändern" for a tab of an area and "Neuer Bereich" for "Alle" (Pages/AreasPage.cs) */
+.shell:has(.tdb-tabs[data-kind]:not([data-kind="area"])) a.btn[href^="/settings/areas/"]:not([href$="/new"], .tdb-tabs *),
+.shell:has(.tdb-tabs[data-kind]:not([data-kind="all"])) a.btn[href="/settings/areas/new"]:not(.tdb-tabs *) { display: none; }
+/* those keys stand in the line of the page's name, at its right, and cost no line of their own (the base writes a page's keys under it) */
+@media (min-width: 900px) {
+  .shell-main:has(.tdb-tabs) > .page-head { position: relative; z-index: 60; height: 0; min-height: 0; margin: 0; padding: 0; }
+  .shell-main:has(.tdb-tabs) > .page-head > .page-actions { position: absolute; right: 0; bottom: var(--s2); }
+}

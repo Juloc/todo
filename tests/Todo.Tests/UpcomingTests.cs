@@ -129,7 +129,7 @@ public class UpcomingTests
     }
 
     [Fact]
-    public async Task The_inbox_page_lists_in_the_order_made_and_never_another_persons_private_item()
+    public async Task The_tab_without_area_lists_in_the_order_made_and_never_another_persons_private_item()
     {
         await using var kit = await AppKit.StartAsync();
         var anna = await kit.AddPersonAsync("anna", "admin");
@@ -144,15 +144,15 @@ public class UpcomingTests
         await Add("Has an area", null, area, null, 1);
         await Add("Has a day", null, null, "2026-12-30", 1);
 
-        var ben_ = await (await kit.Client.SendAsync(kit.Get("/?show=inbox", ben.Token))).Content.ReadAsStringAsync();
+        var ben_ = await (await kit.Client.SendAsync(kit.Get("/areas?t=none", ben.Token))).Content.ReadAsStringAsync();
         Assert.Contains("New household note", ben_);
         Assert.Contains("Old household note", ben_);
         Assert.DoesNotContain("Annas private note", ben_);
         Assert.DoesNotContain("Has an area", ben_);
-        Assert.DoesNotContain("Has a day", ben_);
+        Assert.Contains("Has a day", ben_);
         Assert.True(ben_.IndexOf("Old household note", StringComparison.Ordinal) < ben_.IndexOf("New household note", StringComparison.Ordinal));
 
-        var annas = await (await kit.Client.SendAsync(kit.Get("/?show=inbox", anna.Token))).Content.ReadAsStringAsync();
+        var annas = await (await kit.Client.SendAsync(kit.Get("/areas?t=none", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("Annas private note", annas);
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/", ben.Token))).StatusCode);
     }

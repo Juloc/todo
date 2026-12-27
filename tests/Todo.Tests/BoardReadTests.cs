@@ -51,7 +51,7 @@ public class BoardReadTests
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        foreach (var (old, to) in new[] { ("/inbox", "/?show=inbox"), ("/upcoming", "/#later"), ("/items", "/"), ("/items?q=mop", "/?q=mop"), ("/settings/areas", "/areas") })
+        foreach (var (old, to) in new[] { ("/inbox", "/areas?t=none"), ("/upcoming", "/#later"), ("/items", "/"), ("/items?q=mop", "/?q=mop"), ("/settings/areas", "/areas") })
         {
             var response = await kit.Client.SendAsync(kit.Get(old, token));
             Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
@@ -109,7 +109,7 @@ public class BoardReadTests
 
         var list = await ReadAsync(kit, token, new BoardQuery());
         Assert.Equal("awake", Titles(list));
-        Assert.Equal((0, 1), (list.Counts.Inbox, list.Counts.Today));
+        Assert.Equal(1, list.Counts.Today);
         var today = await RunAsync<ReadToday, TodayQuery, TodayView>(kit, token, new TodayQuery(null));
         Assert.Equal(["awake"], today.Value.Rows.Select(r => r.Item.Title));
         Assert.Contains("asleep old", Titles(await ReadAsync(kit, token, new BoardQuery(Words: "asleep"))));
@@ -178,7 +178,7 @@ public class BoardReadTests
             Assert.DoesNotContain(view.RowLabels, l => l.ItemId == secret);
             Assert.DoesNotContain(view.Areas, a => a.Id == area);
         }
-        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/?show=inbox", "/areas", "/areas?t=" + area, "/areas?t=none", "/areas?t=rest" })
+        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/areas", "/areas?t=" + area, "/areas?t=none", "/areas?t=rest" })
             Assert.DoesNotContain("secret", await (await kit.Client.SendAsync(kit.Get(path, ben))).Content.ReadAsStringAsync());
     }
 
@@ -200,7 +200,7 @@ public class BoardReadTests
         var found = await ReadAsync(kit, token, new BoardQuery(Words: "needle"));
         Assert.Equal("area needle,chore needle,undated needle", Titles(found));
         Assert.False(found.Capped);
-        Assert.Equal((1, 1), (found.Counts.Inbox, found.Counts.Today));
+        Assert.Equal(1, found.Counts.Today);
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public class BoardPageTests
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}/window", ben.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/items/{secret}/window", ben.Token, ("do", "add"), ("title", "x"))).StatusCode);
         Assert.Contains("form=\"win-done\"", await PageAsync(kit, $"/items/{secret}/window", anna.Token));
-        foreach (var path in new[] { "/", "/persons", "/?show=inbox", "/?q=errand", $"/?person={anna.Id}" })
+        foreach (var path in new[] { "/", "/persons", "/?q=errand", $"/?person={anna.Id}" })
             Assert.DoesNotContain("Private errand", await PageAsync(kit, path, ben.Token));
     }
 

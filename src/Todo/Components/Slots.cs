@@ -12,6 +12,6 @@ internal static class Slots
         var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(slot.Start, zone).DateTime);
         Span<char> b = stackalloc char[Format.BufferSize];
         var at = new string(b[..Format.Clock(b, slot.Start, zone)]);
-        return day == (beside ?? today) ? at : new string(b[..Format.Column(b, day, format)]) + " " + at;
+        return day == (beside ?? today) ? at : Bits.Day(format, day, today) + " " + at;
     }
 }

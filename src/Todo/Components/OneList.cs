@@ -22,7 +22,6 @@ internal sealed class OneList : IComponent
     public Guid[] Labels { get; init; } = [];
     public string Query { get; init; } = "";
     public bool Important { get; init; }
-    public bool Inbox { get; init; }
     public HashSet<string> More { get; init; } = [];
     public TidyState Tidy { get; init; } = new(null, 0, 0, 0, 0);
 
@@ -53,14 +52,13 @@ internal sealed class OneList : IComponent
     /// <summary>The rows the filters let through.</summary>
     public IEnumerable<BoardRow> Filter() => Board.Rows.Where(Passes);
 
-    public bool Filtered => Query.Length > 0 || Persons.Length > 0 || Areas.Length > 0 || Labels.Length > 0 || Important || Inbox;
+    public bool Filtered => Query.Length > 0 || Persons.Length > 0 || Areas.Length > 0 || Labels.Length > 0 || Important;
 
     public List<(string Name, string Value)> Parts()
     {
         var parts = new List<(string, string)>();
         if (Tab is not null) parts.Add(("t", Tab));
         if (Query.Length > 0) parts.Add(("q", Query));
-        if (Inbox) parts.Add(("show", "inbox"));
         if (Important) parts.Add(("important", "1"));
         foreach (var p in Persons) parts.Add(("person", p.ToString("D")));
         foreach (var a in Areas) parts.Add(("area", a.ToString("D")));
@@ -81,9 +79,7 @@ internal sealed class OneList : IComponent
 
     private bool Passes(BoardRow r) =>
         (Persons.Length == 0 || Persons.Contains(r.ForId ?? Guid.Empty)) && (Areas.Length == 0 || (r.AreaId is { } a && Areas.Contains(a)))
-        && (!Important || r.Item.Priority == 1) && (!Inbox || IsInbox(r));
-
-    private static bool IsInbox(BoardRow r) => r.Done is null && r.Due is null && r.AreaId is null && r.Item.Rule is null && !r.Item.Paused && r.Item.StepOf == 0;
+        && (!Important || r.Item.Priority == 1);
 
     /// <summary>The order in a group: the day, then the important ones, then as in every list.</summary>
     public static int Order(BoardRow a, BoardRow b)
@@ -122,27 +118,36 @@ internal sealed class OneList : IComponent
         if (CanWrite && !InTab && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("tdb-run").Write(ref h);
         // a choice shows only the groups that have something in them
         var total = s.Older.Length + s.Today.Length + s.Done.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length;
-        if ((Filtered || InTab) && total == 0)
+        if (InTab ? total == s.Done.Length : Filtered && total == 0)
         {
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
             return;
         }
         // the number of columns is said up front: while a long page still arrives, the first columns have their width
         var columns = 0;
-        foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !Filtered || s.Today.Length + s.Done.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
+        foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !(Filtered || InTab) || s.Today.Length + s.Done.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
             if (there) columns++;
         h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-n" + N(columns));
         _tidyAt = s.Older.Length > 0 ? When.Old : When.NoDay;
         if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
         // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
         h.Open(Tag.Div); h.Class("tdb-rest"u8);
-        if (!Filtered || s.Today.Length + s.Done.Length > 0) Column(ref h, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null, s.Done);
+        if (!(Filtered || InTab) || s.Today.Length + s.Done.Length > 0) Column(ref h, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null, s.Done);
         if (s.Tomorrow.Length > 0) Column(ref h, When.Tomorrow, new T("fmt.tomorrow"), InTab ? null : new T(Weekday(Board.Today.AddDays(1))), InTab ? s.Tomorrow.Length : null, s.Tomorrow, null);
         if (s.Week.Length > 0) Column(ref h, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null);
         if (s.Later.Length > 0) Column(ref h, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later");
         if (s.NoDay.Length > 0) Column(ref h, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday");
         h.Close(Tag.Div);
         h.Close(Tag.Div);
+    }
+
+    private int InColumn(BoardRow a, BoardRow b)
+    {
+        int Part(BoardRow r) => r.Due is not { } due ? 3 : due == Board.Today ? 0 : due < Board.Today ? 1 : 2;
+        var part = Part(a);
+        var d = part.CompareTo(Part(b));
+        if (d != 0) return d;
+        return part == 1 && a.Due != b.Due ? b.Due!.Value.CompareTo(a.Due!.Value) : Order(a, b);
     }
 
     private void Columns(ref Html h)
@@ -157,7 +162,7 @@ internal sealed class OneList : IComponent
         h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-groups"u8);
         foreach (var (group, rows) in columns)
         {
-            Array.Sort(rows, Order);
+            Array.Sort(rows, InColumn);
             h.Open(Tag.Section); h.Class("tdb-col"u8); h.Set(Attr.Id, "g-" + group.Tab);
             h.Open(Tag.Div); h.Class("tdb-head"u8);
             group.Mark.Write(ref h);
@@ -261,15 +266,15 @@ internal sealed class OneList : IComponent
         // the group says the day where it is one day; else the row says it
         if (r.Due is { } due)
         {
-            if (when == When.Old) parts.Add(new(Day(texts, due), Kind: TickPartKind.Late));
+            if (when == When.Old) parts.Add(new(Bits.Day(texts.Format, due, Board.Today), Kind: TickPartKind.Late));
             else if (when == When.Week) parts.Add(new(PlainText.Of(texts, Weekday(due))));
-            else if (when == When.Later) parts.Add(new(Day(texts, due)));
+            else if (when == When.Later) parts.Add(new(Bits.Day(texts.Format, due, Board.Today)));
             else if (when == When.Any)
             {
                 // a column of an area holds every day, so the row says it
                 var days = due.DayNumber - Board.Today.DayNumber;
-                parts.Add(days < 0 ? new(Day(texts, due), Kind: TickPartKind.Late)
-                    : new(days == 0 ? PlainText.Of(texts, "item.today") : days == 1 ? PlainText.Of(texts, "list.tomorrow_word") : days < 7 ? PlainText.Of(texts, Weekday(due)) : Day(texts, due)));
+                parts.Add(days < 0 ? new(Bits.Day(texts.Format, due, Board.Today), Kind: TickPartKind.Late)
+                    : new(days == 0 ? PlainText.Of(texts, "item.today") : days == 1 ? PlainText.Of(texts, "list.tomorrow_word") : days < 7 ? PlainText.Of(texts, Weekday(due)) : Bits.Day(texts.Format, due, Board.Today)));
             }
         }
         if (item.Time is { } time) parts.Add(new(time.ToString("H:mm", CultureInfo.InvariantCulture)));
@@ -291,12 +296,6 @@ internal sealed class OneList : IComponent
         {
             if (!HidePerson && r.ForId is { } who && who != Me) parts.Add(new(r.ForName ?? Array.Find(Board.People, p => p.Id == who)?.Name ?? ""));
         }
-    }
-
-    private static string Day(TextSet texts, DateOnly day)
-    {
-        Span<char> b = stackalloc char[Format.BufferSize];
-        return new string(b[..Format.Column(b, day, texts.Format)]);
     }
 
     internal static string Weekday(DateOnly day) => "fmt.weekday_long." + (((int)day.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture);

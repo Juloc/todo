@@ -12,10 +12,19 @@ internal sealed record TabItem(string Href, IComponent Mark, IComponent Words, i
 /// </summary>
 internal sealed class TabbedBoard(string labelKey, TabItem[] tabs, IComponent[] body) : IComponent
 {
+    private static readonly Attr KindAttr = Attr.Data("kind"), EditAttr = Attr.Data("edit");
+
+    /// <summary>Which tab of "Bereiche" is open ("all", "area", "other"): the keys of the head that belong to it are shown. <see cref="Edit"/>: where "Bereich ändern" leads there.</summary>
+    public string? Kind { get; init; }
+
+    public string? Edit { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/Tabs.css"); h.Use("c/TabPanel.css"); h.Use("c/TabPanel.js"); h.Use("c/Swipe.js"); h.Use("c/Swap.js");
         h.Open(Tag.Section); h.Class("tab-panel"u8); h.Class("tdb-tabs"u8); h.Set(Swap.PartAttr, "board");
+        if (Kind is not null) h.Set(KindAttr, Kind);
+        if (Edit is not null) h.Set(EditAttr, Edit);
         h.Open(Tag.Nav); h.Class("tabbar"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var t in tabs)
         {

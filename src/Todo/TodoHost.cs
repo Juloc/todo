@@ -68,7 +68,10 @@ public static class TodoHost
         // the guided setup (base decisions 796, 797): the administrator sets Google up with the guide page, each person connects (Integrations/Google/GoogleSetup.cs)
         Setup = GoogleSetup.Steps,
         // the way "Aufräumen" was last used (Pages/TidyPage.cs)
-        Settings = [SettingRule.OneOf(Pages.TidyPage.WayKey, SettingScope.Person, Pages.TidyPage.Ways)],
+        // and where To-Do was last, to open there again (Components/LastView.cs)
+        Settings = [SettingRule.OneOf(Pages.TidyPage.WayKey, SettingScope.Person, Pages.TidyPage.Ways),
+            SettingRule.Text(Components.LastView.Computer, SettingScope.Person, 60), SettingRule.Text(Components.LastView.Phone, SettingScope.Person, 60),
+            SettingRule.Text(Components.LastView.PersonComputer, SettingScope.Person, 40), SettingRule.Text(Components.LastView.PersonPhone, SettingScope.Person, 40)],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
@@ -89,6 +92,7 @@ public static class TodoHost
         builder.Services.AddSingleton(family);
         builder.Services.AddHttpContextAccessor();      // the door of calendar asks which connected app's key passed (CreateFromCalendar: the item is delivered per app and ref)
         builder.Services.AddSingleton<Components.TodoBadges>();
+        builder.Services.AddScoped<Components.LastView>();
         builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (the four lists), from memory
         builder.Services.AddScoped<Base.Ui.IHintNames, Services.ItemHintNames>();      // the toast names its item when this person may read it (decision 571)
         builder.Services.AddBinPurge("item");      // the bin for items (decision 484): what was deleted more than 30 days ago goes for good, once an hour

@@ -25,7 +25,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
     /// <param name="LabelsOf">The item whose labels the label filter asks: itself, or the project of a step.</param>
-    private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, bool Inbox, Guid LabelsOf, DateTimeOffset Made);
+    private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, Guid LabelsOf, DateTimeOffset Made);
     private sealed record Done(CompletionRow Completion, Guid? AreaId, bool Household, Guid? Owner, bool Matches);
 
     protected override async ValueTask<Result<BoardView>> Run(Call<BoardQuery> c)
@@ -46,7 +46,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
         static string Seen(string alias, int at) => $"(${at}::uuid[] is null or {alias}.area_id = any(${at}) or {ItemSql.Awake(alias)})";
         var batch = c.Sql.Batch();
         var top = batch.Add($"""
-            select {ItemSql.Columns}{more}, ({ItemSql.InboxWhere}), i.created_at
+            select {ItemSql.Columns}{more}, i.created_at
             from item i {ItemSql.CallerJoins}
             where {Visible.Item} and i.parent_id is null and i.state = 'open'
               and ($2::text is null or i.title ilike $2 or i.note ilike $2)
@@ -55,7 +55,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
               and {Seen("i", 6)}
             order by (i.rule_kind is null), i.due_on nulls last, i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width + 3), LinesDone = r.GetInt32(ItemSql.Width + 4), Google = r.GetBoolean(ItemSql.Width + 5) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetBoolean(ItemSql.Width + 6), r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 7)), c.UserId, like, Read + 1, byDay, wantLabels, words is null ? opened : null);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 6)), c.UserId, like, Read + 1, byDay, wantLabels, words is null ? opened : null);
         // a project is not ticked in a day's list: its first open step stands there under the project's title, on the project's day (today when it has none), as on Today (ReadToday)
         var steps = batch.Add($"""
             select {ItemSql.Columns}, a.id, p.owner_id, ($2::text is null or i.title ilike $2 or i.note ilike $2), p.title, p.due_on,
@@ -71,7 +71,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             order by i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width + 3), DueOn = (r.IsDBNull(ItemSql.Width + 4) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 4)) ?? today,
                     StepNo = r.GetInt32(ItemSql.Width + 5), StepOf = r.GetInt32(ItemSql.Width + 6), Google = r.GetBoolean(ItemSql.Width + 7) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), false, r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1, words is null ? opened : null);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1, words is null ? opened : null);
         // the menu's numbers, on their own, whatever the list shows: the database counts what a row decides (Alle, and a task by its day); a repeating item's next day is worked out here, and a project stands in a day's list by its next step (steps)
         var tasks = batch.Add($"""
             select count(*)::int from item i where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.rule_kind is null and i.holds is distinct from 'project' and i.due_on = $2 and {ItemSql.Awake()}
@@ -81,7 +81,6 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project' and i.rule_kind is not null and {ItemSql.Awake()}
             order by i.id limit $2
             """, ItemSql.Read, c.UserId, Read);
-        var inboxCount = batch.Add($"select count(*)::int from item i where {Visible.Item} and {ItemSql.InboxWhere}", r => r.GetInt32(0), c.UserId);
         var done = batch.Add($"""
             select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null, a.name, a.icon, a.id, i.owner_id is null, i.owner_id, ($3::text is null or i.title ilike $3 or i.note ilike $3)
             from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
@@ -115,7 +114,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
 
         // the menu's number: what is due today (not what lies late), whatever the list shows: the database counts a task by its day; a repeating item's next day is worked out here, and a project counts by its next step (steps)
         var todayOpen = tasks.Items[0] + chores.Items.Concat(steps.Items.Take(Read).Where(o => o.AreaId is not { } a || !areas.Items.Any(x => x.Id == a && x.Resting)).Select(o => o.Item)).Count(item => TodayPlan.Due(item) == today);
-        var counts = new BoardCounts(inboxCount.Items[0], todayOpen);
+        var counts = new BoardCounts(todayOpen);
 
         var source = byDay ? top.Items.Take(Read).Concat(steps.Items.Take(Read)) : top.Items.Take(Read);
         var rows = new List<BoardRow>();

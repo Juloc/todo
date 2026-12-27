@@ -13,9 +13,9 @@ namespace Todo.Pages;
 /// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own, the resting areas are behind "Ruht".
 /// A new area and the AI's symbols and colours stand in "Alle"; the key that changes an area stands in its tab.
 /// </summary>
-[Budget(Kb = 900, Calls = 5, Trips = 6)]
+[Budget(Kb = 900, Calls = 7, Trips = 8)]
 [Page("/areas", "items.read")]
-public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : BoardPage(read, readRow, readTidy, badges, readAi, family)
+public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readRow, readTidy, badges, readAi, family, last)
 {
     private bool _canAreas, _looks;
     private BoardArea? _area;
@@ -71,17 +71,24 @@ public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         var resting = Board.Areas.Where(a => a.Resting).ToArray();
         if (resting.Length > 0) tabs.Add(new("/areas?t=rest", new AreaMark("moon", null), new T("areas.rest"), resting.Length, Tab == "rest"));
 
-        List<IComponent> tools = [];
-        if (_area is not null && _canAreas) tools.Add(new LinkButton("/settings/areas/" + _area.Id.ToString("D"), "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
+        // a computer: the keys stand in the head, both written and the other one hidden (app.css, Board.js), so a change of tab in place finds them. A phone: at the end of the surface
+        var edit = "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
+        List<IComponent> keys = [];
+        if (_canAreas)
+        {
+            if (!IsPhone || _area is not null) keys.Add(new LinkButton(edit, "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
+            if (!IsPhone || Tab is null) keys.Add(new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true });
+        }
+        if (!IsPhone) foreach (var key in keys) page.Action(key);
+        List<IComponent> tools = IsPhone ? keys : [];
         if (Tab is null && _looks) tools.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark }) { Layout = "line" });
-        if (Tab is null && _canAreas) tools.Add(new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true });
 
         List<IComponent> body = [];
-        if (tools.Count > 0) body.Add(new El(Tag.Div, [.. tools]).Class("tdb-tools"));
         if (Tab == "rest") body.Add(new Resting(resting, _canAreas));
         else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
         else body.Add(List);
-        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]));
+        if (tools.Count > 0) body.Add(new El(Tag.Div, [.. tools]).Class("tdb-tools"));
+        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]) { Kind = _area is not null ? "area" : Tab is null ? "all" : "other", Edit = edit });
     }
 
     /// <summary>The resting areas: each leads to its tasks, a press wakes it.</summary>

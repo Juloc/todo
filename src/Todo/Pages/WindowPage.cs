@@ -325,8 +325,7 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
     private string DayWords(TextSet texts, DateOnly? day)
     {
         if (day is not { } d) return PlainText.Of(texts, "win.no_day");
-        Span<char> b = stackalloc char[Format.BufferSize];
-        var date = new string(b[..Format.Column(b, d, texts.Format)]);
+        var date = Bits.Day(texts.Format, d, _v.Today);
         var n = d.DayNumber - _v.Today.DayNumber;
         if (n is < -1 or > 6) return date;
         var name = n switch { -1 => "fmt.yesterday", 0 => "fmt.today", 1 => "fmt.tomorrow", _ => "fmt.weekday_long." + (((int)d.DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture) };

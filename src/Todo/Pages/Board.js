@@ -32,6 +32,9 @@
   new MutationObserver(changes => {
     if (!changes.some(c => [...c.addedNodes].some(n => n.nodeType === 1 && (n.matches('.tab-panel, .swap-part') || n.querySelector('.board'))))) return;
     restore();
+    // the key of the head that changes an area learns the chosen one
+    const edit = document.querySelector('.tdb-tabs')?.dataset.edit;
+    if (edit) for (const a of document.querySelectorAll('a[href^="/settings/areas/"]:not([href$="/new"])')) if (!a.closest('.tdb-tabs, dialog')) a.href = edit;
   }).observe(document.querySelector('main') ?? document.body, { childList: true, subtree: true });
 
   // the chosen tab of the address, for what stands outside the panel

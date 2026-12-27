@@ -131,10 +131,14 @@ css	src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs) .fbar.strip > .fb
 css	src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs) > .page
 css	src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs) > .page > *
 css	src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs) > .page > .tdb-tabs
-css	src/Todo/Assets/app.css	.shell:has(.tdb-old, .tdb-head > .btn) a.btn[href^="/tidy?from="]:not(.board *)
+css	src/Todo/Assets/app.css	.shell-main:has(.tdb-tabs) > .page-head
+css	src/Todo/Assets/app.css	.shell-main:has(.tdb-tabs) > .page-head > .page-actions
+css	src/Todo/Assets/app.css	.shell:has(.tdb-tabs[data-kind]:not([data-kind="area"])) a.btn[href^="/settings/areas/"]:not([href$="/new"], .tdb-tabs *), .shell:has(.tdb-tabs[data-kind]:not([data-kind="all"])) a.btn[href="/settings/areas/new"]:not(.tdb-tabs *)
 css	src/Todo/Assets/app.css	.shell:not(.topbar) > .shell-body > .shell-main:has(.board, .tdb-tabs)
 css	src/Todo/Assets/app.css	.shell:not(.topbar) > .shell-body:has(.board, .tdb-tabs)
 css	src/Todo/Assets/app.css	.shell:not(.topbar):has(.board, .tdb-tabs)
+css	src/Todo/Assets/app.css	.swap-part .tdb-old + .tdb-rest
+css	src/Todo/Assets/app.css	.swap-part .tdb-today
 css	src/Todo/Assets/app.css	.tab-panel.tdb-tabs > .tab-panel-body
 css	src/Todo/Assets/app.css	.tab-panel.tdb-tabs > .tabbar > .tabbar-item
 css	src/Todo/Assets/app.css	.tdb-col
@@ -164,7 +168,6 @@ css	src/Todo/Assets/app.css	.tdb-n3
 css	src/Todo/Assets/app.css	.tdb-n4
 css	src/Todo/Assets/app.css	.tdb-n5
 css	src/Todo/Assets/app.css	.tdb-n6
-css	src/Todo/Assets/app.css	.tdb-old + .tdb-rest
 css	src/Todo/Assets/app.css	.tdb-old .tdb-scroll, .tdb-old .tdb-rows
 css	src/Todo/Assets/app.css	.tdb-old:not(:has(+ .tdb-rest))
 css	src/Todo/Assets/app.css	.tdb-rest
@@ -188,14 +191,21 @@ css	src/Todo/Assets/app.css	.tdb-star
 css	src/Todo/Assets/app.css	.tdb-star .icon
 css	src/Todo/Assets/app.css	.tdb-star.on .icon
 css	src/Todo/Assets/app.css	.tdb-tabs .board
+css	src/Todo/Assets/app.css	.tdb-tabs .board:not(.tdb-groups)
+css	src/Todo/Assets/app.css	.tdb-tabs .tdb-n1
+css	src/Todo/Assets/app.css	.tdb-tabs .tdb-n2
+css	src/Todo/Assets/app.css	.tdb-tabs .tdb-n3
+css	src/Todo/Assets/app.css	.tdb-tabs .tdb-n4
+css	src/Todo/Assets/app.css	.tdb-tabs .tdb-n5
+css	src/Todo/Assets/app.css	.tdb-tabs .tdb-n6
 css	src/Todo/Assets/app.css	.tdb-tabs > .tabbar
-css	src/Todo/Assets/app.css	.tdb-today
 css	src/Todo/Assets/app.css	.tdb-tools
 css	src/Todo/Assets/app.css	.tidy-area .area-mark
 css	src/Todo/Assets/app.css	.ts-acts:has([form="win-later"])
 css	src/Todo/Assets/app.css	.weekday-checks
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
 css	src/Todo/Assets/app.css	@media (max-width: 899px)
+css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	body, .shell-main
 css	src/Todo/Pages/Tidy.css	.tidy-area, .tidy-why

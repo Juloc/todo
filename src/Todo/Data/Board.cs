@@ -30,5 +30,5 @@ public sealed record BoardArea(Guid Id, string Name, string Icon, bool Household
 /// </summary>
 public sealed record BoardView(DateOnly Today, BoardRow[] Rows, bool Capped, BoardArea[] Areas, PersonRow[] People, CaptureLabel[] Labels, ItemLabel[] RowLabels, Todo.Services.ItemSlot[] Slots, BoardCounts Counts);
 
-/// <summary>The inbox (no day, no area) and what is due today (the menu's number), of everything the reader sees.</summary>
-public sealed record BoardCounts(int Inbox, int Today);
+/// <summary>What is due today (the menu's number), of everything the reader sees.</summary>
+public sealed record BoardCounts(int Today);

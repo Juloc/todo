@@ -508,8 +508,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
 
     private string Day(DateOnly day)
     {
-        Span<char> b = stackalloc char[Format.BufferSize];
-        return new string(b[..Format.Column(b, day, _texts.Format)]);
+        return Bits.Day(_texts.Format, day, _list.Today);
     }
 
     private string Sub(TidyItem i, string first)

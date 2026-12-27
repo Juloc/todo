@@ -8,6 +8,14 @@ namespace Todo.Components;
 /// <summary>What todo writes in several places: an item's id as an element id, how an item comes back in words.</summary>
 internal static class Bits
 {
+    /// <summary>A day beside others ("Do, 10. Dez"); one of another year says the year, else the order reads wrong.</summary>
+    public static string Day(Base.Ui.FormatSpec format, DateOnly day, DateOnly today)
+    {
+        Span<char> b = stackalloc char[Base.Ui.Format.BufferSize];
+        var words = new string(b[..Base.Ui.Format.Column(b, day, format)]);
+        return day.Year == today.Year ? words : words + " " + day.Year.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>The id <c>item-&lt;id&gt;</c> of a row, so a redirect to <c>#item-&lt;id&gt;</c> keeps the place without script.</summary>
     public static void RowId(ref Html h, Guid id)
     {
