@@ -67,7 +67,7 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
                 if (value.Length > 0 && !chore && input.DueOn is null) input = input with { DueOn = Days.Today(zones, c.Caller, time) };
                 break;
             default:
-                input = await RepeatAsync(c, was, input, value);
+                input = await RepeatAsync(c, was, input, value, zones, time);
                 break;
         }
         // a task's "not before" never stays after its day (the form's rule)
@@ -78,7 +78,8 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
         return await Items.SaveAsync(c, input, zones, time);
     }
 
-    private async ValueTask<ItemInput> RepeatAsync(Call<FactInput> c, ItemSnap was, ItemInput input, string value)
+    /// <summary>The item with the repeat <paramref name="value"/> of <see cref="FactInput.Repeats"/>; also "Aufräumen" comes here.</summary>
+    internal static async ValueTask<ItemInput> RepeatAsync<T>(Call<T> c, ItemSnap was, ItemInput input, string value, Zones zones, TimeProvider time)
     {
         var due = was.DueOn;
         if (was.Comes != "once")

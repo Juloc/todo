@@ -12,7 +12,8 @@ namespace Todo.Ai;
 /// <param name="What">What the task's choice showed.</param>
 /// <param name="On">Whether its box was ticked.</param>
 /// <param name="Own">Whether the person set it himself.</param>
-public sealed record TidyPick(string What, bool On, bool Own);
+/// <param name="Edit">What the person changed in the card: title, area, repeat.</param>
+public sealed record TidyPick(string What, bool On, bool Own, TidyEdit? Edit = null);
 
 /// <param name="Choices">The choice of each task.</param>
 /// <param name="Groups">The choice of each block.</param>

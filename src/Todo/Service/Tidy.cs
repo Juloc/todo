@@ -16,12 +16,16 @@ public sealed record TidyQuery(Guid? One = null);
 /// <param name="Note">Only for the item <see cref="TidyQuery.One"/> names.</param>
 /// <param name="Rule">How a repeating one comes back, else null.</param>
 public sealed record TidyItem(Guid Id, string Title, DateOnly Day, int LateDays, string Block, Guid? AreaId, string? AreaName,
-    Guid? PersonId, string? PersonName, ItemLabel[] Labels, bool Repeats, bool Google, string? Note, Rule? Rule = null, string? AreaIcon = null);
+    Guid? PersonId, string? PersonName, ItemLabel[] Labels, bool Repeats, bool Google, string? Note, Rule? Rule = null, string? AreaIcon = null, bool Household = false, bool Foreign = false);
+
+/// <summary>An area the reader may file an item in.</summary>
+public sealed record TidyArea(Guid Id, string Name, bool Household);
 
 /// <param name="Monday">The day "Monday" of <see cref="TidyChoice.What"/> means now.</param>
 /// <param name="Items">Oldest first, at most <see cref="Tidy.Max"/>.</param>
 /// <param name="Capped">There are more than these.</param>
-public sealed record TidyList(DateOnly Today, DateOnly Monday, TidyItem[] Items, bool Capped);
+/// <param name="Areas">The reader's areas, in their order.</param>
+public sealed record TidyList(DateOnly Today, DateOnly Monday, TidyItem[] Items, bool Capped, TidyArea[] Areas);
 
 /// <summary>What "Aufräumen" is about: the reader's overdue open items of the top level, the same as the column "Überfällig" of <see cref="ReadBoard"/> (not paused, no project and no step of one). One batch.</summary>
 [NoTool("the window of the page; a tool reads with list_items")]
@@ -53,6 +57,7 @@ public sealed class ReadTidy(Zones zones, TimeProvider time) : Service<TidyQuery
             where {Visible.Item} and {Visible.Label} and {Tidy.Candidates} order by il.item_id, lower(l.name), l.id
             """, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), user);
         var rotas = Rotas.Add(batch, user, today);
+        var areas = batch.Add($"select a.id, a.name, a.owner_id is null from area a where {Visible.Area} order by a.sort, lower(a.name)", r => new TidyArea(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), user);
         await batch.RunAsync(ct);
 
         var book = rotas();
@@ -68,9 +73,9 @@ public sealed class ReadTidy(Zones zones, TimeProvider time) : Service<TidyQuery
             var person = turn.Id ?? (o.Item.Household ? null : o.Owner);
             var days = today.DayNumber - due.DayNumber;
             return new TidyItem(o.Item.Id, o.Item.Title, due, days, TidyBlocks.Of(days, o.Item.Rule is not null), o.AreaId, o.Item.AreaName,
-                person, turn.Name ?? (person is null ? null : o.OwnerName), of[o.Item.Id].ToArray(), o.Item.Rule is not null, o.Item.Google, o.Note, o.Item.Rule, o.Item.AreaIcon);
+                person, turn.Name ?? (person is null ? null : o.OwnerName), of[o.Item.Id].ToArray(), o.Item.Rule is not null, o.Item.Google, o.Note, o.Item.Rule, o.Item.AreaIcon, o.Item.Household, !o.Item.Household && o.Owner != user);
         }).ToArray();
-        return new TidyList(today, TidyBlocks.NextMonday(today), items, late.Count > Tidy.Max || open.Items.Count > ReadToday.Cap);
+        return new TidyList(today, TidyBlocks.NextMonday(today), items, late.Count > Tidy.Max || open.Items.Count > ReadToday.Cap, [.. areas.Items]);
     }
 }
 

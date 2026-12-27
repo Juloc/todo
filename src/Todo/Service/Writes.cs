@@ -252,13 +252,20 @@ public sealed class SaveArea : ToolWrite<AreaInput, Guid>
         if (taken.Count > 0) return new Error(ErrorKind.Invalid, "invalid", "That name is taken.", new Dictionary<string, string> { ["name"] = "taken" });
         if (c.In.Id is not { } id)
         {
-            var made = Ids.New(); // at the end: the areas without a colour of their own take it from their place, a new one must not move them
-            await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon, color, sort) values ($1, $2, $3, $4, $5, (select coalesce(max(sort), -1) + 1 from area))", c.Ct, made, owner, name, c.In.Icon, c.In.Color is >= 0 ? (short?)c.In.Color : null);
+            var made = await InsertAsync(c.Tx, owner, name, c.In.Icon, c.In.Color, c.Ct);
             if (c.In.Resting == true) await c.Tx.ExecAsync("update area set resting = true where id = $1", c.Ct, made);
             return made;
         }
         await c.Tx.ExecAsync($"update area a set name = $3, icon = $4, color = case when $5::int is null then a.color else nullif($5::int, -1)::smallint end, resting = coalesce($6::boolean, a.resting) where {Visible.Area} and a.id = $2", c.Ct, c.UserId, id, name, c.In.Icon, c.In.Color, c.In.Resting);
         return id;
+    }
+
+    /// <summary>The one insert of an area (also "Aufräumen"): at the end, because the areas without a colour of their own take it from their place and a new one must not move them.</summary>
+    internal static async ValueTask<Guid> InsertAsync(SqlTx tx, object? owner, string name, string icon, int? color, CancellationToken ct)
+    {
+        var made = Ids.New();
+        await tx.ExecAsync("insert into area (id, owner_id, name, icon, color, sort) values ($1, $2, $3, $4, $5, (select coalesce(max(sort), -1) + 1 from area))", ct, made, owner, name, icon, color is >= 0 ? (short?)color : null);
+        return made;
     }
 }
 

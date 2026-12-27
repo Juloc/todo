@@ -16,7 +16,7 @@ public sealed record TidyUndoInput(Guid Run, int? Act = null);
 public sealed record TidyUndone(int Undone, int Left, int Google);
 
 /// <summary>
-/// Takes back an act of "Aufräumen", or the whole run, newest act first; only the person whose run it is. An item gets the day, start, "not before" and time it had, a completion is taken back; only if nothing else changed the item since (its version is the one the act left).
+/// Takes back an act of "Aufräumen", or the whole run, newest act first; only the person whose run it is. An item gets the day, start, "not before" and time it had (and title, area and repeat when the act changed them), a completion is taken back; only if nothing else changed the item since (its version is the one the act left).
 /// Undoing a later act hands the version it made to the earlier act of the same item, so that one can still be taken back. The same undo twice does nothing more. Google follows through the triggers, as after every change.
 /// </summary>
 [Tool]
@@ -42,7 +42,7 @@ public sealed class UndoTidy(TimeProvider time) : ToolWrite<TidyUndoInput, TidyU
             if (moved.Count > 0)
                 await c.Tx.ExecAsync("""
                     update item i set due_on = t.due_on, starts_on = t.starts_on, not_before = t.not_before, due_time = t.due_time, version = i.version + 1, updated_at = now()
-                    from tidy_step t where t.item_id = i.id and t.run_id = $1 and t.act = $2 and i.id = any($3)
+                    from tidy_step t where t.item_id = i.id and t.run_id = $1 and t.act = $2 and i.id = any($3) and t.was is null
                     """, c.Ct, run, act, moved.ToArray());
             var done = new List<Guid>();
             foreach (var (item, completion) in steps)
@@ -53,10 +53,17 @@ public sealed class UndoTidy(TimeProvider time) : ToolWrite<TidyUndoInput, TidyU
                 done.Add(item);
             }
             Guid[] reverted = [.. moved, .. done];
+            // what an edit changed goes back in one statement with the day: rule and day only fit together
+            await c.Tx.ExecAsync("""
+                update item i set title = t.was->>'title', area_id = (select a.id from area a where a.id = (t.was->>'area')::uuid), rule_kind = t.was->>'kind', rule_n = (t.was->>'n')::smallint,
+                       rule_unit = t.was->>'unit', rule_days = (t.was->>'days')::smallint, starts_on = t.starts_on, due_on = t.due_on, not_before = t.not_before, due_time = t.due_time,
+                       version = i.version + case when t.completion_id is null then 1 else 0 end, updated_at = now()
+                from tidy_step t where t.item_id = i.id and t.run_id = $1 and t.act = $2 and i.id = any($3) and t.was is not null
+                """, c.Ct, run, act, reverted);
             await c.Tx.ExecAsync("update tidy_step set undone_at = $4 where run_id = $1 and act = $2 and item_id = any($3)", c.Ct, run, act, reverted, now);
             await c.Tx.ExecAsync("""
                 update tidy_step p set after_version = i.version from tidy_step t join item i on i.id = t.item_id
-                where p.run_id = t.run_id and p.item_id = t.item_id and p.act < t.act and p.undone_at is null and p.after_version = t.after_version - 1
+                where p.run_id = t.run_id and p.item_id = t.item_id and p.act < t.act and p.undone_at is null and p.after_version = coalesce(t.before_version, t.after_version - 1)
                   and t.run_id = $1 and t.act = $2 and t.item_id = any($3)
                 """, c.Ct, run, act, reverted);
             back.UnionWith(reverted);

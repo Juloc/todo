@@ -7,15 +7,25 @@ using Todo.Logic;
 namespace Todo.Services;
 
 /// <param name="Item">An overdue item, as "Aufräumen" lists it.</param>
-/// <param name="What">"today", "monday" (the next Monday after today), "noday" (no day and no time; not for a repeating item) or "done" (ticked off today).</param>
-public sealed record TidyChoice(Guid Item, string What);
+/// <param name="What">"today", "monday" (the next Monday after today), "noday" (no day and no time; not for a repeating item), "done" (ticked off today) or "keep" (the day stays; only with <paramref name="Edit"/>).</param>
+/// <param name="Edit">What else changes with it, or null.</param>
+public sealed record TidyChoice(Guid Item, string What, TidyEdit? Edit = null);
+
+/// <param name="Title">The new title, or null.</param>
+/// <param name="AreaSet">The area changes: to <paramref name="NewArea"/> when that is given, else to <paramref name="Area"/> (null: none).</param>
+/// <param name="NewArea">The name of an area: the one of that name is taken, else it is made (needs areas.write).</param>
+/// <param name="Repeat">"once", "1-day", "1-week", "2-week", "1-month" or "12-month" (<see cref="FactInput.Repeats"/>), or null.</param>
+public sealed record TidyEdit(string? Title = null, bool AreaSet = false, Guid? Area = null, string? NewArea = null, string? Repeat = null)
+{
+    internal bool Empty => Title is null && !AreaSet && Repeat is null;
+}
 
 /// <param name="Run">Made by the caller (a UUID): one tidy of one person; every act of it carries the same.</param>
 /// <param name="Act">The number of this act in the run, from 1, a new one for every act. The same run and act sent twice changes nothing twice.</param>
 /// <param name="Items">What becomes of which item, at most <see cref="Tidy.Max"/>.</param>
 public sealed record TidyInput(Guid Run, int Act, TidyChoice[] Items)
 {
-    public static readonly string[] Whats = ["today", "monday", "noday", "done"];
+    public static readonly string[] Whats = ["today", "monday", "noday", "done", "keep"];
 }
 
 /// <param name="Changed">How many items the act changed.</param>
@@ -25,10 +35,10 @@ public sealed record TidyApplied(int Act, int Changed, int LeftAlone, int Google
 
 /// <summary>
 /// One act of "Aufräumen" on many overdue items, in one transaction and able to be taken back (<see cref="UndoTidy"/>). "today" and "monday" go through <see cref="ItemDay.MoveAsync"/>, "done" through <see cref="Items.TickAsync"/> (a completion, never a delete),
-/// "noday" clears day and time. An item that cannot take its choice is left alone and counted; it never stops the others. Runs whose last act was before yesterday (the person's day) are removed when a new one starts.
+/// "noday" clears day and time, "keep" leaves the day. An <see cref="TidyEdit"/> goes first, through the logic of the item's own saves. An item that cannot take its choice is left alone and counted; it never stops the others. Runs whose last act was before yesterday (the person's day) are removed when a new one starts.
 /// </summary>
 [Tool]
-public sealed class ApplyTidy(Zones zones, TimeProvider time) : ToolWrite<TidyInput, TidyApplied>
+public sealed class ApplyTidy(Zones zones, TimeProvider time, Permissions permissions) : ToolWrite<TidyInput, TidyApplied>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
@@ -40,6 +50,13 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time) : ToolWrite<TidyIn
         if (input.Items is not { Length: > 0 }) v.Fail("items", Validator.Required);
         else if (input.Items.Length > Tidy.Max) v.Fail("items", Validator.OutOfRange);
         else if (input.Items.Any(x => x is null || Array.IndexOf(TidyInput.Whats, x.What) < 0)) v.Fail("items", Validator.NotValid);
+        foreach (var edit in (input.Items ?? []).Select(x => x?.Edit))
+        {
+            if (edit is null) continue;
+            if (edit.Title is { } title) v.Text("title", title, 200);
+            if (edit is { AreaSet: true, NewArea: { } name }) v.Text("name", name, 60);
+            if (edit.Repeat is { } repeat && Array.IndexOf(FactInput.Repeats, repeat) < 0) v.Fail("repeat", Validator.NotValid);
+        }
         return v.Error;
     }
 
@@ -47,7 +64,10 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time) : ToolWrite<TidyIn
     {
         var now = time.GetUtcNow();
         var run = c.In.Run;
-        var choices = c.In.Items.DistinctBy(x => x.Item).ToDictionary(x => x.Item, x => x.What);
+        // "keep" without anything else changes nothing and counts as nothing
+        var asked = c.In.Items.DistinctBy(x => x.Item).Where(x => x.What != "keep" || x.Edit is { Empty: false }).ToArray();
+        var choices = asked.ToDictionary(x => x.Item, x => x.What);
+        var edits = asked.Where(x => x.Edit is { Empty: false }).ToDictionary(x => x.Item, x => x.Edit!);
         var ids = choices.Keys.ToArray();
         // the run is the person's own; its row is locked, so the same act posted twice at once is done once
         var started = await c.Tx.ExecAsync("insert into tidy_run (id, user_id, started_at, last_at) values ($1, $2, $3, $3) on conflict (id) do nothing", c.Ct, run, c.UserId, now);
@@ -62,15 +82,30 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time) : ToolWrite<TidyIn
         var monday = TidyBlocks.NextMonday(today);
         await c.Tx.ExecAsync($"select 1 from item i where {Visible.Item} and {Tidy.Candidates} and i.id = any($2) order by i.id for update", c.Ct, c.UserId, ids);
         var rows = await c.Tx.QueryAsync($"select {ItemSql.Columns} from item i {ItemSql.CallerJoins} where {Visible.Item} and {Tidy.Candidates} and i.id = any($2) order by i.id", ItemSql.Read, c.Ct, c.UserId, ids);
-        var take = rows.Where(i => TodayPlan.Due(i) is { } due && due < today && !(choices[i.Id] == "noday" && i.Rule is not null)).Select(i => i.Id).ToArray();
+        // a repeating one keeps a day (also one that only becomes repeating now)
+        bool Repeats(ItemRow i) => edits.GetValueOrDefault(i.Id)?.Repeat is { } r ? r != "once" : i.Rule is not null;
+        var take = rows.Where(i => TodayPlan.Due(i) is { } due && due < today && !(choices[i.Id] == "noday" && Repeats(i))).Select(i => i.Id).ToArray();
         var whats = take.Select(id => choices[id]).ToArray();
         var completions = whats.Select(w => w == "done" ? Ids.New() : (Guid?)null).ToArray();
-        // what each item was, written before it changes; every act raises the version by one
+        // what each item was, written before it changes; the version it is left at follows at the end
         await c.Tx.ExecAsync("""
-            insert into tidy_step (run_id, act, item_id, what, due_on, starts_on, not_before, due_time, completion_id, after_version)
-            select $1, $2, i.id, x.what, i.due_on, i.starts_on, i.not_before, i.due_time, x.completion, i.version + 1
+            insert into tidy_step (run_id, act, item_id, what, due_on, starts_on, not_before, due_time, completion_id, after_version, before_version, was)
+            select $1, $2, i.id, x.what, i.due_on, i.starts_on, i.not_before, i.due_time, x.completion, i.version, i.version,
+                   case when i.id = any($6) then jsonb_build_object('title', i.title, 'area', i.area_id, 'kind', i.rule_kind, 'n', i.rule_n, 'unit', i.rule_unit, 'days', i.rule_days) end
             from unnest($3::uuid[], $4::text[], $5::uuid[]) x(id, what, completion) join item i on i.id = x.id
-            """, c.Ct, run, c.In.Act, take, whats, completions);
+            """, c.Ct, run, c.In.Act, take, whats, completions, edits.Keys.ToArray());
+
+        // household items first: a new area named for a household item and for a private one is then one household area
+        var refused = new HashSet<Guid>();
+        foreach (var row in rows.Where(i => take.Contains(i.Id) && edits.ContainsKey(i.Id)).OrderByDescending(i => i.Household))
+            if (!await EditAsync(c, row.Id, edits[row.Id])) refused.Add(row.Id);
+        if (refused.Count > 0)
+        {
+            await c.Tx.ExecAsync("delete from tidy_step where run_id = $1 and act = $2 and item_id = any($3)", c.Ct, run, c.In.Act, refused.ToArray());
+            take = [.. take.Where(id => !refused.Contains(id))];
+            completions = [.. take.Select(id => choices[id] == "done" ? Ids.New() : (Guid?)null)];
+            await c.Tx.ExecAsync("update tidy_step t set completion_id = x.completion from unnest($3::uuid[], $4::uuid[]) x(id, completion) where t.run_id = $1 and t.act = $2 and t.item_id = x.id", c.Ct, run, c.In.Act, take, completions);
+        }
 
         Guid[] Of(string what) => take.Where(id => choices[id] == what).ToArray();
         if (Of("today") is { Length: > 0 } toToday) await ItemDay.MoveAsync(c.Tx, c.UserId, toToday, today, c.Ct);
@@ -86,8 +121,45 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time) : ToolWrite<TidyIn
             await c.Tx.ExecAsync("delete from tidy_step where run_id = $1 and act = $2 and item_id = $3", c.Ct, run, c.In.Act, take[k]);
             changed.Remove(take[k]);
         }
+        await c.Tx.ExecAsync("update tidy_step t set after_version = i.version from item i where i.id = t.item_id and t.run_id = $1 and t.act = $2", c.Ct, run, c.In.Act);
         var google = await Tidy.GoogleCountAsync(c.Tx, c.UserId, [.. changed], c.Ct);
         if (google > 0) await Tidy.SyncSoonAsync(c.Tx, c.UserId, now, c.Ct);
         return new TidyApplied(c.In.Act, changed.Count, ids.Length - changed.Count, google);
+    }
+
+    /// <summary>
+    /// Title, area and repeat of one item, through the logic of its own saves. False: it cannot take one of them and nothing of it was written (somebody else's private item keeps its area, a household item stays out of a private
+    /// area, a new area needs areas.write, a rotation is not thrown away).
+    /// </summary>
+    private async ValueTask<bool> EditAsync(Call<TidyInput> c, Guid id, TidyEdit edit)
+    {
+        if (await Family.LockAsync(c.Tx, c.UserId, id, c.Ct) is not { } found || await ItemSnap.ReadAsync(c.Tx, c.UserId, id, c.Ct) is not { } was) return false;
+        if (edit.Repeat == "once" && was.Rotation.Length > 0) return false;
+        if (edit.AreaSet)
+        {
+            if (found.Owner is { } o && o != c.UserId) return false;
+            var area = edit.Area;
+            if (edit.NewArea?.Trim() is { } name)
+            {
+                var same = await c.Tx.QueryAsync($"select a.id from area a where {Visible.Area} and lower(a.name) = lower($2) and (not $3 or a.owner_id is null) order by (a.owner_id is null) limit 1",
+                    r => r.GetGuid(0), c.Ct, c.UserId, name, was.Household);
+                if (same.Count > 0) area = same[0];
+                else if (!permissions.Has(c.Caller!.Role, "areas.write")) return false;
+                else area = await SaveArea.InsertAsync(c.Tx, was.Household ? null : c.UserId, name, "list", null, c.Ct);
+            }
+            if (area != was.AreaId)
+            {
+                var moved = await SetAreaOfItems.SetAsync(c.Tx, c.UserId, [id], area, c.Ct);
+                if (!moved.Ok || moved.Value.Changed == 0) return false;
+                was = (await ItemSnap.ReadAsync(c.Tx, c.UserId, id, c.Ct))!;
+            }
+        }
+        if (edit.Title is null && edit.Repeat is null) return true;
+        var input = new ItemInput(id, was.Version, edit.Title ?? was.Title, was.Note, was.Household, was.AreaId, was.Comes, was.N, was.Unit, was.Days, was.StartsOn, was.DueOn, was.Minutes, KeepWhose: true,
+            Holds: was.Holds, Priority: was.Priority, MinPart: was.MinPart, Splittable: was.Splittable, NotBefore: was.NotBefore, NoReminder: was.NoReminder, DueTime: was.DueTime);
+        if (edit.Repeat is { } repeat) input = await ChangeFact.RepeatAsync(c, was, input, repeat, zones, time);
+        if (input.Comes == "once" && input.DueOn is { } due && input.NotBefore > due) input = input with { NotBefore = due };
+        // the title was checked with the input; an imported one the form would refuse does not block the repeat
+        return (await Items.SaveAsync(c, input, zones, time)).Ok;
     }
 }
