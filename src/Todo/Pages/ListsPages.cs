@@ -24,13 +24,14 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
     private OneList _list = default!;
     private string _query = "";
     private Guid[] _labels = [];
-    private bool _canWrite;
+    private bool _canWrite, _canAreas;
     private IComponent? _added;
-    private bool _ai;
+    private AiChoice? _ai;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("items.write");
+        _canAreas = c.Allows("areas.write");
         var me = c.Caller?.UserId ?? Guid.Empty;
         _query = (c.Query("q") ?? "").Trim();
         if (_query.Length > 100) _query = _query[..100];
@@ -43,7 +44,7 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         badges.Set(me, board.Counts);
         var tidy = new TidyState(null, 0, 0, 0, 0);
         if (_canWrite) tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : tidy;
-        _ai = (await c.Run(readAi, new None())) is { Ok: true, Value.Configured: true };
+        _ai = (await c.Run(readAi, new None())) is { Ok: true } ai ? ai.Value : null;
         _list = new OneList
         {
             Board = board, Me = me, CanWrite = _canWrite, Persons = persons, Areas = areas, Labels = _labels, Query = _query,
@@ -58,7 +59,11 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
     public override void Define(PageBody page)
     {
         var board = _list.Board;
-        if (_query.Length > 0) page.Title("list.found"); else page.Title("nav.tasks");
+        // one area is a page of its own for the person: its name on top, the way back to the areas, and the key that changes it
+        var area = _query.Length == 0 && _list.Areas.Length == 1 ? Array.Find(board.Areas, a => a.Id == _list.Areas[0]) : null;
+        if (area is not null) page.TitleOf(area.Name).Place("/areas").Back("/areas");
+        else if (_list.Inbox) page.Title("list.unsorted_title").Back("/");
+        else page.Title(_query.Length > 0 ? "list.found" : "nav.tasks");
         List<(string, string)> keep = [.. _list.Parts().Where(p => p.Name != "q")];
         page.Add(new FilterBar("board.search", "/", []) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         page.Add(new ListChips(_list));
@@ -69,10 +74,13 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         page.Add(new El(Tag.Div).Set(Attr.Data("one-list"), "1"));
         page.Add(new Script());
         if (!_canWrite) return;
-        page.Add(new QuickAdd(_list.Here, Words(board)));
-        List<IComponent> actions = [QuickAdd.Opener()];
-        if (_ai) actions.Add(new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark });
-        page.Add(new ActionBar(null, null, [.. actions]) { Pill = true });
+        // the AI stands in the create window and takes the words typed there; a person who has not switched it on is led to the switch
+        IComponent? ai = _ai is not { Configured: true } a ? null
+            : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", Wide = true }
+            : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true };
+        page.Add(new QuickAdd(_list.Here, Words(board), ai));
+        IComponent second = area is not null && _canAreas ? new LinkButton("/settings/areas/" + area.Id.ToString("D"), "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true } : TidyRow.Opener(_list.Here);
+        page.Add(new ActionBar(null, null, QuickAdd.Opener(), second) { Pill = true });
     }
 
     internal static CaptureWords Words(BoardView b) => new([.. b.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. b.People.Select(p => new CapturePerson(p.Id, p.Name))], b.Labels);

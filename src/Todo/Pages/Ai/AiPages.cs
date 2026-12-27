@@ -109,7 +109,7 @@ public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
             page.Add(new Card("tai.card", new Form("/ai/new",
                 new FormControl("text", "tai.sentence", Form, maxLength: 400).Required().Autofocus().Hints("off").Placeholder("tai.sentence_hint"),
                 new HiddenField("step", "ask"),
-                new Button("tai.propose", ButtonKind.Primary) { IconName = Ic.Spark })));
+                new Button("tai.propose", ButtonKind.Primary) { IconName = Ic.Spark }) { Id = QuickAdd.FormId }));      // the create window's form sends here too: with its name the words and the message of a failure come back
             return;
         }
         var p = _s.Proposal;

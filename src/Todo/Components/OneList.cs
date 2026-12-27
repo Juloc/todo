@@ -82,6 +82,7 @@ internal sealed class OneList : IComponent
         foreach (var r in rows)
             (r.Done is not null ? done : r.Due is not { } due ? none : due < today ? older : due == today ? now : later).Add(r);
         older.Sort(Order); now.Sort(Order); later.Sort(Order); none.Sort(Order);
+        done.Reverse();      // read with the newest first: the newest stands next to what is open
         return new([.. older], [.. now], [.. done], [.. later], [.. none]);
     }
 
@@ -89,39 +90,35 @@ internal sealed class OneList : IComponent
     {
         h.Use("c/TaskSheet.js");
         var s = Split(Board.Rows.Where(Passes), Board.Today);
-        h.Open(Tag.Div); h.Class("al-grid"u8);
+        h.Open(Tag.Div); h.Class("al-grid"u8); if (Filtered) h.Class("al-chosen"u8);
         Side(ref h);
         h.Open(Tag.Div); h.Class("al-main"u8);
         if (Board.Counts.Inbox > 0 && !Filtered)
             new El(Tag.A, new Icon(Ic.Inbox), new Say("list.unsorted", ("n", N(Board.Counts.Inbox)))).Class("al-inbox").Set(Attr.Href, "/?show=inbox").Write(ref h);
-        if (Inbox) new El(Tag.A, new Icon(Ic.X), new T("list.unsorted_leave")).Class("al-inbox").Set(Attr.Href, "/").Write(ref h);
 
-        var tidy = CanWrite && !Filtered && (Tidy.Run is not null || s.Older.Length >= TidyRow.From) ? new TidyRow(Tidy, s.Older.Length, Here) : null;
-        if (s.Older.Length > 0 || Tidy.Run is not null && tidy is not null)
+        if (s.Older.Length > 0)
         {
             h.Open(Tag.Section); h.Class("al-older"u8); if (OlderShown || Filtered || More.Contains("older")) h.Class("al-shown"u8); h.Set(Attr.Id, "older");
             Head(ref h, new T("list.older"), null, s.Older.Length);
-            if (tidy is not null) new El(Tag.Ul, tidy).Class("al-rows").Write(ref h);
             var shown = More.Contains("older") || s.Older.Length <= TodayPage.Stretch ? s.Older : s.Older[^TodayPage.Stretch..];
             if (shown.Length < s.Older.Length) MoreLink(ref h, "older", s.Older.Length - shown.Length);
             Rows(ref h, shown, date: true);
             h.Close(Tag.Section);
-            if (s.Older.Length > 0)
-            {
-                var parts = Parts(); parts.Add(("older", "1"));
-                new El(Tag.A, new Icon(Ic.Up), new Say("list.older_line", ("n", N(s.Older.Length)))).Class("al-line").Set(Attr.Href, Address(parts) + "#older").Write(ref h);
-            }
+            var parts = Parts(); parts.Add(("older", "1"));
+            if (!Filtered) new El(Tag.A, new Icon(Ic.Up), new Say("list.older_line", ("n", N(s.Older.Length)))).Class("al-line").Set(Attr.Href, Address(parts) + "#older").Write(ref h);
         }
+        if (CanWrite && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("al-rows").Write(ref h);
 
-        if (Query.Length > 0 && s.Older.Length + s.Today.Length + s.Done.Length + s.Later.Length + s.NoDay.Length == 0)
-            new EmptyState(Ic.CheckCircle, "list.none") { Compact = true }.Write(ref h);
+        // a choice shows only the parts that have something in it: no empty day above the one task that has none
+        if (Filtered && s.Older.Length + s.Today.Length + s.Done.Length + s.Later.Length + s.NoDay.Length == 0)
+            new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
         h.Open(Tag.Section); h.Class("al-today"u8); h.Set(Attr.Id, "today");
-        if (!Inbox && !(Query.Length > 0 && s.Today.Length + s.Done.Length == 0))
+        if (!Filtered || s.Today.Length + s.Done.Length > 0)
         {
             Head(ref h, new T("fmt.today"), new DayText(Board.Today, weekday: false), null);
-            if (s.Today.Length == 0) new El(Tag.P, new T(Filtered ? "list.today_filtered" : "list.today_empty")).Class("muted").Write(ref h);
-            Rows(ref h, s.Today, date: false);
-            if (s.Done.Length > 0) { new El(Tag.H3, new T("today.g.done")).Class("al-sub").Write(ref h); Rows(ref h, s.Done, date: false); }
+            // one list a day: what is done stands above what is open, as what is past stands above what comes (the owner, 27 Dec)
+            Rows(ref h, [.. s.Done, .. s.Today], date: false);
+            if (s.Today.Length == 0) new El(Tag.P, new T("list.today_empty")).Class("muted").Write(ref h);
             if (CanWrite && !Filtered) new LinkButton("/tidy?fits=1&from=" + Uri.EscapeDataString(Here), "list.what_fits", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true, Dialog = true }.Write(ref h);
         }
         h.Close(Tag.Section);
@@ -141,7 +138,7 @@ internal sealed class OneList : IComponent
 
         if (s.NoDay.Length > 0)
         {
-            h.Open(Tag.Details); h.Class("al-noday"u8); h.Set(Attr.Id, "noday"); if (Inbox || Query.Length > 0 || More.Contains("noday") || Areas.Length > 0 || Important) h.Flag(Attr.Open);
+            h.Open(Tag.Details); h.Class("al-noday"u8); h.Set(Attr.Id, "noday"); if (Filtered || More.Contains("noday")) h.Flag(Attr.Open);
             h.Open(Tag.Summary); new T("board.noday").Write(ref h); h.Open(Tag.Span); h.Class("al-n"u8); h.Text(N(s.NoDay.Length)); h.Close(Tag.Span); h.Close(Tag.Summary);
             var none = More.Contains("noday") || s.NoDay.Length <= TodayPage.Stretch ? s.NoDay : s.NoDay[..TodayPage.Stretch];
             Rows(ref h, none, date: false);
@@ -284,13 +281,15 @@ internal sealed class ListChips(OneList list) : IComponent
         var board = list.Board;
         h.Open(Tag.Nav); h.Class("al-chips"u8); h.AttrT(Attr.AriaLabel, "items.filter.area");
         Chip(ref h, "/", !list.Filtered, null, new T("list.all"));
+        foreach (var (a, k) in board.Areas.Select((a, k) => (a, k)).Where(x => list.Areas.Contains(x.a.Id)))
+            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), true, new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name));
         Chip(ref h, list.Toggle("important", "1"), list.Important, new Icon("star"), new T("list.important"));
         if (board.People.Length > 1)
             foreach (var p in board.People.OrderByDescending(p => p.Id == list.Me))
                 Chip(ref h, list.Toggle("person", p.Id.ToString("D")), list.Persons.Contains(p.Id), new Avatar(p.Name) { Size = AvatarSize.Small }, p.Id == list.Me ? new T("list.me") : new Text(p.Name));
         var due = board.Rows.Where(r => r.Done is null && r.Due <= board.Today).Select(r => r.AreaId).ToHashSet();
-        foreach (var (a, k) in board.Areas.Select((a, k) => (a, k)).Where(x => !x.a.Resting || list.Areas.Contains(x.a.Id)).OrderByDescending(x => due.Contains(x.a.Id)))
-            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), list.Areas.Contains(a.Id), new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name), "al-area");
+        foreach (var (a, k) in board.Areas.Select((a, k) => (a, k)).Where(x => !x.a.Resting && !list.Areas.Contains(x.a.Id)).OrderByDescending(x => due.Contains(x.a.Id)))
+            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), false, new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name), "al-area");
         foreach (var l in board.Labels.Where(l => list.Labels.Contains(l.Id)))
             Chip(ref h, list.Toggle("label", l.Id.ToString("D")), true, null, new Text(l.Name));
         h.Close(Tag.Nav);

@@ -39,7 +39,7 @@ public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges ba
         page.Title("nav.areas");
         if (_ai) page.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true }));
         if (board.Areas.Length == 0) page.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
-        else page.Add(new Tiles(board, _canAreas));
+        else page.Add(new Tiles(board));
         var resting = board.Areas.Where(a => a.Resting).ToArray();
         if (resting.Length > 0) page.Add(new Resting(resting, _canAreas));
         if (_canAreas) page.Add(new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true });
@@ -57,7 +57,7 @@ public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges ba
             h.Open(Tag.Summary); new T("areas.rest").Write(ref h); h.Open(Tag.Span); h.Class("al-n"u8); h.Text(OneList.N(areas.Length)); h.Close(Tag.Span); h.Close(Tag.Summary);
             foreach (var a in areas)
             {
-                var words = new El(Tag.Div, new AreaMark(a.Icon, a.Color), new El(Tag.Span, new Text(a.Name))).Class("cluster");
+                var words = new El(Tag.A, new AreaMark(a.Icon, a.Color), new El(Tag.Span, new Text(a.Name))).Class("cluster").Set(Attr.Href, "/?area=" + a.Id.ToString("D"));
                 if (canAreas) new Form("/areas/" + a.Id.ToString("D") + "/wake", words, new Button("areas.wake", ButtonKind.Tonal) { IconName = "sun" }) { Layout = "line" }.Write(ref h);
                 else words.Write(ref h);
             }
@@ -65,7 +65,7 @@ public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges ba
         }
     }
 
-    private sealed class Tiles(BoardView board, bool canAreas) : IComponent
+    private sealed class Tiles(BoardView board) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -81,11 +81,9 @@ public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges ba
                     new El(Tag.Span, new Text(a.Name)).Class("al-name")).Class("al-open").Set(Attr.Href, "/?area=" + a.Id.ToString("D"));
                 if (late > 0) link.Add(new El(Tag.Span, new Say("areas.late", ("n", OneList.N(late)))).Class("al-late"));
                 var tile = new El(Tag.Li, link).Class("area-tile").Class("cat-" + OneList.N(colour));
-                if (canAreas) tile.Add(new El(Tag.A, new Icon("more")).Class("al-edit").Set(Attr.Href, "/settings/areas/" + a.Id.ToString("D")).Set(Attr.AriaLabel, a.Name).Flag(Attr.DataDialog));
                 tile.Write(ref h);
             }
             h.Close(Tag.Ul);
-            if (canAreas) h.Use("c/DialogHost.js");
         }
     }
 }

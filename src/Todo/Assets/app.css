@@ -30,86 +30,72 @@ body, .shell-main { overflow-anchor: none; }
 .area-mark.large { width: 34px; height: 34px; border-radius: 11px; }
 .area-mark.large .icon { width: 20px; height: 20px; }
 
-/* the one filter line, sideways on a phone */
-.al-chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
-.al-chip { display: inline-flex; align-items: center; gap: var(--s1); flex: none; max-width: 16rem; white-space: nowrap; min-height: 40px; padding: 0 var(--s3); border-radius: 99px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
+/* the one filter line: sideways on a phone, under the top bar while the list moves */
+.al-chips { position: sticky; top: 64px; z-index: 5; display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; padding-block: var(--s2); background: var(--bg); }
+.al-chip { display: inline-flex; align-items: center; gap: var(--s1); flex: none; max-width: 16rem; white-space: nowrap; min-height: 40px; padding: 0 var(--s3); border-radius: 99px; background: var(--surface); box-shadow: var(--raised-small); color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
 .al-chip.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent-color); }
 
 .al-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
-.al-main { display: grid; gap: var(--s3); min-height: 100vh; align-content: start; min-width: 0; }
-.al-main > section { display: grid; gap: var(--s2); min-width: 0; }
-.al-main > section:empty { display: none; }
-.al-side { display: none; }
-.al-rows { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; min-width: 0; }
-.al-head { display: flex; align-items: baseline; gap: var(--s2); margin: var(--s2) 0 0; font-size: 1.2rem; }
-.al-head small, .al-n { font-size: .85rem; font-weight: 400; color: var(--text-2); }
-.al-sub { margin: var(--s2) 0 0; font-size: .95rem; color: var(--text-2); }
+.al-main, .al-main > section, .al-rows { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.al-main { gap: var(--s3); align-content: start; }
+.al-main > section { gap: var(--s2); }
+.al-main > section:empty, .al-side { display: none; }
+.al-rows { gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+/* every heading of the list looks the same: the day, its date, "no day" and its number */
+.al-head, .al-noday > summary { font-size: 1.2rem; font-weight: 700; }
+.al-head { display: flex; align-items: baseline; gap: var(--s2); margin: var(--s2) 0 0; }
+.al-head small, .al-noday > summary .al-n { font-size: 1rem; font-weight: 700; color: var(--text-2); }
+.al-n { font-size: .85rem; color: var(--text-2); }
 .al-line, .al-inbox { display: flex; justify-content: center; align-items: center; gap: var(--s2); min-height: 44px; color: var(--text-2); font-weight: 600; text-decoration: none; }
 .al-inbox { justify-content: flex-start; padding: 0 var(--s3); border-radius: var(--s3); background: var(--accent-soft); color: var(--text); }
-.al-line { scroll-margin-top: 76px; }
+.al-line { scroll-margin-top: 132px; }
 /* older: shown by the script, or asked for in the address */
 .al-older:not(.al-shown) { display: none !important; }
 .al-js .al-older { display: grid !important; }
 .al-noday { min-width: 0; }
-.al-noday > summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 var(--s3); border-radius: var(--s3); background: var(--surface); box-shadow: var(--shadow-1); font-weight: 700; cursor: pointer; }
+.al-noday > summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 var(--s3); border-radius: var(--s3); background: var(--surface); box-shadow: var(--raised-small); cursor: pointer; }
 .al-noday[open] > summary { margin-bottom: var(--s2); }
 .al-noday > .al-line { margin-top: var(--s2); }
 
-/* a row: the area under the title as its mark and its name, the person and the star at the end */
-.al-rows .tick-sub .badge { background: none; padding: 0; color: var(--text-2); font-weight: 400; gap: 4px; }
+/* a task is the same row everywhere: ring, bold title (no link look), the area as its mark and its name under it, the person and the star at the end */
+.al-rows .task-li, .al-rows .task-row { margin-inline: 0; }
+.al-rows .task-row { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--s4); background: var(--surface); box-shadow: var(--raised-small); }
+.al-rows .task-row > .tick-cell { flex: 1; min-width: 0; }
+.al-rows .tick-main { text-decoration: none; color: var(--text); }
+.al-rows .tick-title { font-weight: 600; }
+.al-rows .tick-sub .badge { --own: transparent; background: none; border: 0; box-shadow: none; padding: 0; color: var(--text-2); font-weight: 400; gap: 4px; }
 .al-rows .tick-sub .badge .icon { box-sizing: content-box; width: 12px; height: 12px; padding: 2px; border-radius: 5px; background: color-mix(in oklab, var(--cat) 20%, transparent); color: color-mix(in oklab, var(--cat) 75%, var(--text)); }
 .al-end { display: inline-flex; align-items: center; gap: var(--s1); position: relative; z-index: 2; }
 .al-star .icon { opacity: .4; }
 .al-star.on .icon { opacity: 1; color: #e8a200; fill: currentColor; }
+.ts-acts:has([form="win-later"]) { flex-wrap: wrap; row-gap: var(--s2); }
 
+/* a computer: the areas beside the list (so not in the filter line too), from 1300 px the tasks without a day as a column of their own (not in a choice: there they follow the rest) */
 @media (min-width: 900px) {
-  .al-grid { grid-template-columns: 13rem minmax(0, 56rem); }
-  .al-side { display: grid; grid-row: span 2; gap: 2px; position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; }
-  .al-side a { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s2); border-radius: var(--s2); color: var(--text); text-decoration: none; }
+  .al-chip.al-area { display: none; }
+  .al-grid { grid-template-columns: 13rem minmax(0, 56rem); grid-template-rows: auto 1fr; column-gap: 32px; }
+  .al-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: span 2; gap: 2px; min-width: 0; position: sticky; top: 136px; max-height: calc(100vh - 152px); overflow-y: auto; }
+  .al-side a { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 36px; padding: 0 var(--s2); border-radius: var(--s2); color: var(--text); text-decoration: none; }
   .al-side a.on { background: var(--accent-soft); font-weight: 700; }
   .al-side .al-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .al-side .al-n { flex: none; }
   .al-noday { grid-column: 2; }
 }
 @media (min-width: 1300px) {
-  .al-grid { grid-template-columns: 13rem minmax(0, 56rem) minmax(18rem, 26rem); }
-  .al-side { grid-row: auto; }
-  .al-noday { grid-column: 3; grid-row: 1; }
+  .al-grid:not(.al-chosen) { grid-template-columns: 13rem minmax(0, 56rem) minmax(18rem, 26rem); }
+  .al-grid:not(.al-chosen) .al-noday { grid-column: 3; grid-row: 1; position: sticky; top: 128px; max-height: calc(100vh - 152px); overflow-y: auto; padding-inline: 2px; }
+  .al-grid:not(.al-chosen) .al-noday > summary { position: sticky; top: 0; z-index: 3; }
 }
 
 /* the areas as tiles */
 .area-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 @media (min-width: 600px) { .area-tiles { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); } }
-.area-tile { position: relative; display: grid; border-radius: var(--s4); background: color-mix(in oklab, var(--cat) 8%, var(--surface)); box-shadow: var(--shadow-1); min-width: 0; }
+.area-tile { position: relative; display: grid; border-radius: var(--s4); background: color-mix(in oklab, var(--cat) 8%, var(--surface)); box-shadow: var(--raised-small); min-width: 0; }
 .area-tile > a.al-open { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); color: var(--text); text-decoration: none; }
 .area-tile .al-count { font-size: 1.4rem; font-weight: 700; text-align: right; }
 .area-tile > a.al-open { align-content: start; }
 .area-tile .al-name { font-weight: 700; overflow-wrap: anywhere; hyphens: auto; }
 .area-tile .al-name:last-child { grid-column: 1 / -1; }
 .area-tile .al-late { color: var(--danger); font-weight: 700; font-size: .85rem; align-self: start; text-align: right; }
-.area-tile > a.al-edit { position: absolute; top: 11px; left: 52px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--text-2); }
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .looks-row > .field { grid-column: 2; }
-
-/* a task is the same row everywhere: ring, bold title (no link look), the area and the facts under it */
-.al-rows .tick-main { text-decoration: none; color: var(--text); }
-.al-rows .tick-title { font-weight: 600; }
-/* the filter line stays under the top bar; the rows are raised like cards */
-.al-chips { position: sticky; top: 64px; z-index: 5; background: var(--bg); padding-block: var(--s2); }
-.al-line { scroll-margin-top: 132px; }
-.al-rows .task-row { background: var(--surface); border-radius: var(--s4); box-shadow: var(--shadow-1); padding: var(--s1) var(--s2); display: flex; align-items: center; gap: var(--s2); }
-.al-rows .task-row > .tick-cell { flex: 1; min-width: 0; }
-.al-rows .tick-sub .badge { border: 0; box-shadow: none; --own: transparent; }
-/* the raised look of the base's cards and small keys */
-.al-rows .task-row, .al-chip, .al-noday > summary, .area-tile { box-shadow: var(--raised-small); }
-.al-rows .task-row, .al-chip, .al-noday > summary { background: var(--surface); }
-.al-rows .task-li, .al-rows .task-row { margin-inline: 0; }
-.al-chip.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent-color); }
-.al-side, .al-side a { min-width: 0; }
-.al-side .al-n { flex: none; }
-@media (min-width: 900px) { .al-side { top: 136px; max-height: calc(100vh - 152px); grid-template-columns: minmax(0, 1fr); } }
-.al-main, .al-main > section, .al-rows, .al-noday { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1300px) { .al-noday { position: sticky; top: 136px; max-height: calc(100vh - 152px); overflow-y: auto; } .al-noday > summary { position: sticky; top: 0; z-index: 3; } }
-.ts-acts:has([form="win-later"]) { flex-wrap: wrap; row-gap: var(--s2); }
-/* from the width with the areas beside the list they are not named twice; the two columns of tasks stand apart */
-@media (min-width: 900px) { .al-chip.al-area { display: none; } .al-grid { column-gap: 32px; } }
-@media (min-width: 1300px) { .al-noday { top: 128px; padding-inline: 2px; } .al-noday > summary { top: 0; } }

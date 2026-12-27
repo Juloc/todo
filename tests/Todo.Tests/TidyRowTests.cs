@@ -8,13 +8,10 @@ namespace Todo.Tests;
 public class TidyRowTests
 {
     [Fact]
-    public async Task The_row_comes_from_five_overdue_tasks_on_and_only_with_the_right_to_write()
+    public async Task The_key_that_tidies_stands_in_the_bar_and_only_with_the_right_to_write()
     {
         await using var t = await TidyKit.StartAsync(o => o with { Roles = [.. o.Roles, new("viewer", new Base.Core.Localized("Viewer", "Ansicht"), ["items.read"])] });
-        for (var i = 0; i < 4; i++) await t.TaskAsync(null, i + 1);
-        Assert.False(HasKey(await PageAsync(t, "/", t.Anna.Token)));
-        await t.TaskAsync(null, 9);
-        foreach (var list in new[] { "/" }) Assert.True(HasKey(await PageAsync(t, list, t.Anna.Token)), list);
+        Assert.True(HasKey(await PageAsync(t, "/", t.Anna.Token)));       // always there, so the bar never changes its keys
         var viewer = await t.Kit.AddPersonAsync("vera", "viewer");
         Assert.False(HasKey(await PageAsync(t, "/", viewer.Token)));
         Assert.Equal(HttpStatusCode.Forbidden, (await t.Kit.Client.SendAsync(t.Kit.Get("/tidy?from=%2F", viewer.Token), TestContext.Current.CancellationToken)).StatusCode);
@@ -32,16 +29,13 @@ public class TidyRowTests
         var list = await PageAsync(t, "/", t.Anna.Token);
         Assert.Contains("6 aufgeräumt", list);
         Assert.Contains($"/tidy/undo?run={run:D}", list);
-        Assert.False(HasKey(list));                                            // nothing is late any more: no small key, the column stays for the row
-        Assert.Contains("Ältere", list);
+        Assert.DoesNotContain("Ältere", list);                                 // nothing is late any more, the row stands above today
         Assert.DoesNotContain("bei Google", list);
         Assert.Contains("6 aufgeräumt", await PageAsync(t, "/?older=1", t.Anna.Token));
         Assert.DoesNotContain("aufgeräumt", await PageAsync(t, "/", t.Ben.Token));
         Assert.Contains("6 aufgeräumt", await PageAsync(t, "/tidy/state", t.Anna.Token));
 
         await t.TaskAsync(t.Anna.Id, 3, "new");
-        Assert.True(HasKey(await PageAsync(t, "/", t.Anna.Token)));       // the small key
-
         await t.Kit.SqlAsync("update item set version = version + 1 where id = $1", items[0]);
         var response = await t.Kit.PostAsync($"/tidy/undo?run={run:D}", t.Anna.Token, ("next", "/"));
         Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);

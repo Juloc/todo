@@ -120,6 +120,19 @@ public class AiTests
     }
 
     [Fact]
+    public async Task The_words_of_the_create_window_go_to_the_AI_and_come_back_when_it_fails()
+    {
+        await using var w = await StartAsync();
+        (string, string)[] form = [("_form", "quick-form"), ("text", "Water the plants"), ("area", ""), ("noday", ""), ("next", "/")];
+        w.Ai.Answers.Enqueue("no answer that can be read");
+        w.Ai.Answers.Enqueue("no answer that can be read");
+        Assert.Contains("value=\"Water the plants\"", await BodyAsync(await w.Kit.PostAsync("/ai/new", w.Anna.Token, form)));
+        w.Ai.Answers.Clear();
+        w.Ai.Answers.Enqueue("""{"title":"Water all plants","minutes":10,"kind":"chore","rhythm":{"type":"weekdays","days":["sat"]}}""");
+        Assert.Contains("Water all plants", await BodyAsync(await w.Kit.PostAsync("/ai/new", w.Anna.Token, form)));
+    }
+
+    [Fact]
     public async Task A_proposal_without_an_area_starts_on_household_and_with_a_private_area_on_mine()
     {
         await using var w = await StartAsync();

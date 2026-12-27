@@ -5,7 +5,12 @@
     if (!document.querySelector('[data-one-list]')) return;
     const line = document.querySelector('.al-older ~ .al-line');
     root.classList.add('al-js');
-    if (line && !location.hash && !(history.state && history.state.alSeen)) line.scrollIntoView({ block: 'start' });
+    if (line && !location.hash && !(history.state && history.state.alSeen)) {
+      // today stands at the top also when little comes after it: the room it needs is added under the last part, never between two
+      const grid = line.closest('.al-grid'), room = innerHeight - (grid.getBoundingClientRect().bottom - line.getBoundingClientRect().top);
+      if (room > 0) grid.style.paddingBottom = Math.ceil(room) + 'px';
+      line.scrollIntoView({ block: 'start' });
+    }
     if (matchMedia('(min-width: 1300px)').matches) { const none = document.querySelector('.al-noday'); if (none) none.open = true; }
   };
   document.addEventListener('click', e => {
