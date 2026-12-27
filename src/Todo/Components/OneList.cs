@@ -8,7 +8,7 @@ using Todo.Services;
 namespace Todo.Components;
 
 /// <summary>
-/// The one list: older, today, the coming days, without a day; beside it on a computer the areas. The rows are the base's <see cref="TaskRow"/> with the area (its mark) under the title, the person when it is not the reader and the star.
+/// The one list, the same at every width: older, today, the coming days, without a day. The rows are the base's <see cref="TaskRow"/> with the area (its mark) under the title, the person when it is not the reader and the star.
 /// Nothing stands twice: every open row falls into exactly one of the four parts (<see cref="Split"/>).
 /// </summary>
 internal sealed class OneList : IComponent
@@ -90,8 +90,7 @@ internal sealed class OneList : IComponent
     {
         h.Use("c/TaskSheet.js");
         var s = Split(Board.Rows.Where(Passes), Board.Today);
-        h.Open(Tag.Div); h.Class("al-grid"u8); if (Filtered) h.Class("al-chosen"u8);
-        Side(ref h);
+        h.Open(Tag.Div); h.Class("al-grid"u8);
         h.Open(Tag.Div); h.Class("al-main"u8);
         if (Board.Counts.Inbox > 0 && !Filtered)
             new El(Tag.A, new Icon(Ic.Inbox), new Say("list.unsorted", ("n", N(Board.Counts.Inbox)))).Class("al-inbox").Set(Attr.Href, "/?show=inbox").Write(ref h);
@@ -146,24 +145,6 @@ internal sealed class OneList : IComponent
             h.Close(Tag.Details);
         }
         h.Close(Tag.Div);
-    }
-
-    /// <summary>The areas beside the list on a computer: mark, name, how many are open; a press filters.</summary>
-    private void Side(ref Html h)
-    {
-        var open = Board.Rows.Where(r => r.Done is null && r.AreaId is not null).GroupBy(r => r.AreaId!.Value).ToDictionary(g => g.Key, g => g.Count());
-        h.Open(Tag.Nav); h.Class("al-side"u8); h.AttrT(Attr.AriaLabel, "nav.areas");
-        for (var k = 0; k < Board.Areas.Length; k++)
-        {
-            var a = Board.Areas[k];
-            var on = Areas.Contains(a.Id);
-            if (a.Resting && !on) continue;
-            var link = new El(Tag.A, new AreaMark(a.Icon, Color(Board.Areas, k)), new El(Tag.Span, new Text(a.Name)).Class("al-name"),
-                new El(Tag.Span, new Text(N(open.GetValueOrDefault(a.Id)))).Class("al-n")).Set(Attr.Href, Toggle("area", a.Id.ToString("D")));
-            if (on) link.Class("on").Set(Attr.AriaCurrent, "true");
-            link.Write(ref h);
-        }
-        h.Close(Tag.Nav);
     }
 
     private static void Head(ref Html h, IComponent title, IComponent? sub, int? count)
@@ -249,7 +230,6 @@ internal sealed class OneList : IComponent
         else if (item.Rule is not null) parts.Add(new(item.Rotates ? PlainText.Of(texts, "today.rotates") : Bits.RuleWords(texts, item.Rule)));
         foreach (var label in Board.RowLabels.Where(l => l.ItemId == item.Id).Take(3)) parts.Add(new(label.Name));
         foreach (var slot in Board.Slots.Where(x => x.ItemId == item.Id).Take(1)) parts.Add(new(PlainText.Of(texts, "row.planned") + " " + Slots.PlannedAt(texts.Format, zone, slot.Span, Board.Today)));
-        if (item.Google) parts.Add(new("Google"));
         return [.. parts];
     }
 
@@ -273,7 +253,7 @@ internal sealed class OneList : IComponent
     }
 }
 
-/// <summary>The one filter line: all, important, the people (when there is more than one), the areas with their mark, those with something due first. Several can be on.</summary>
+/// <summary>The filter line of a phone (a computer has the same filters in the bar with the search): all, important, the people (when there is more than one), the areas with their mark, those with something due first. Several can be on.</summary>
 internal sealed class ListChips(OneList list) : IComponent
 {
     public void Write(ref Html h)

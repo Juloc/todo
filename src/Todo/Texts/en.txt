@@ -6,6 +6,7 @@ today.capped = There are more open items than this page reads at once. The list 
 items.new = New
 items.edit = Edit
 items.filter.area = Area
+items.filter.person = Person
 
 hint.done = Done.
 hint.removed = Taken back.
@@ -831,6 +832,7 @@ list.star = Mark as important
 list.unstar = No longer important
 list.minutes = {n} min
 list.all = All
+list.weight = Importance
 list.important = Important
 list.me = Me
 areas.late = {n} old

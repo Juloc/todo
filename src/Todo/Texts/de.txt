@@ -6,6 +6,7 @@ today.capped = Es gibt mehr offene Einträge, als diese Seite auf einmal liest. 
 items.new = Neu
 items.edit = Bearbeiten
 items.filter.area = Bereich
+items.filter.person = Person
 
 hint.done = Erledigt.
 hint.removed = Zurückgenommen.
@@ -831,6 +832,7 @@ list.star = Als wichtig markieren
 list.unstar = Nicht mehr wichtig
 list.minutes = {n} Min.
 list.all = Alle
+list.weight = Wichtigkeit
 list.important = Wichtig
 list.me = Ich
 areas.late = {n} alt
