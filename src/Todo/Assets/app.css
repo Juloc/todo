@@ -59,7 +59,8 @@ body, .shell-main { overflow-anchor: none; }
 
 /* a task is the same row everywhere: ring, bold title (no link look), the area as its mark and its name under it, the person and the star at the end */
 .al-rows .task-li, .al-rows .task-row { margin-inline: 0; }
-.al-rows .task-row { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--s4); background: var(--surface); box-shadow: var(--raised-small); }
+/* positioned: the title's press area (an ::after over the whole row) ends at the row and not at the page */
+.al-rows .task-row { position: relative; display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--s4); background: var(--surface); box-shadow: var(--raised-small); }
 .al-rows .task-row > .tick-cell { flex: 1; min-width: 0; }
 .al-rows .tick-main { text-decoration: none; color: var(--text); }
 .al-rows .tick-title { font-weight: 600; }
