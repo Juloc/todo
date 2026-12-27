@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Lying around: the three keys say in words what they do.
 - The tidy window is wide on a computer: groups in two columns, air between the rows, and no more unclear word Google in a row.
 - To-Do is green like its icon, on light and dark, unless you chose a colour of your own.
 - Tidy: what the AI takes for done is only proposed, you tick it yourself.
