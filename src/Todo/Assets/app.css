@@ -39,7 +39,7 @@ body, .shell-main { overflow-anchor: none; }
 .al-main, .al-main > section, .al-rows { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .al-main { gap: var(--s3); align-content: start; }
 .al-main > section { gap: var(--s2); }
-.al-main > section:empty, .al-side { display: none; }
+.al-main > section:empty { display: none; }
 .al-rows { gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 /* every heading of the list looks the same: the day, its date, "no day" and its number */
 .al-head, .al-noday > summary { font-size: 1.2rem; font-weight: 700; }
@@ -71,21 +71,22 @@ body, .shell-main { overflow-anchor: none; }
 .al-star.on .icon { opacity: 1; color: #e8a200; fill: currentColor; }
 .ts-acts:has([form="win-later"]) { flex-wrap: wrap; row-gap: var(--s2); }
 
-/* a computer: the areas beside the list (so not in the filter line too), from 1300 px the tasks without a day as a column of their own (not in a choice: there they follow the rest) */
+/* a computer: the bar with the search and the filters stays on top (the ring in the page's colour covers what passes under it), the list has the whole width and a task is one line: title, facts, day, area, person, star */
 @media (min-width: 900px) {
-  .al-chip.al-area { display: none; }
-  .al-grid { grid-template-columns: 13rem minmax(0, 56rem); grid-template-rows: auto 1fr; column-gap: 32px; }
-  .al-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: span 2; gap: 2px; min-width: 0; position: sticky; top: 136px; max-height: calc(100vh - 152px); overflow-y: auto; }
-  .al-side a { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 36px; padding: 0 var(--s2); border-radius: var(--s2); color: var(--text); text-decoration: none; }
-  .al-side a.on { background: var(--accent-soft); font-weight: 700; }
-  .al-side .al-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .al-side .al-n { flex: none; }
-  .al-noday { grid-column: 2; }
-}
-@media (min-width: 1300px) {
-  .al-grid:not(.al-chosen) { grid-template-columns: 13rem minmax(0, 56rem) minmax(18rem, 26rem); }
-  .al-grid:not(.al-chosen) .al-noday { grid-column: 3; grid-row: 1; position: sticky; top: 128px; max-height: calc(100vh - 152px); overflow-y: auto; padding-inline: 2px; }
-  .al-grid:not(.al-chosen) .al-noday > summary { position: sticky; top: 0; z-index: 3; }
+  .al-chips { display: none; }
+  .fbar.strip:has(~ .al-chips) > .fb-form { position: sticky; top: var(--s3); z-index: 6; background: var(--tray-solid, var(--surface-2)); box-shadow: var(--set-in), 0 0 0 var(--s3) var(--bg); }
+  .al-line { scroll-margin-top: 92px; }
+  .al-rows { gap: var(--s1); }
+  .al-rows .task-row { min-height: 48px; padding-block: 2px; }
+  .al-rows .tick-main { display: flex; flex-direction: row; align-items: center; gap: var(--s4); }
+  .al-rows .tick-title { flex: 1; min-width: 0; text-align: start; }
+  .al-today > .btn.wide { width: auto; justify-self: start; }
+  .al-rows .tick-sub { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--s4); margin: 0; }
+  .al-rows .tick-sub .late-text { order: 1; width: 5.5rem; }
+  .al-rows .tick-sub .badge { order: 2; box-sizing: border-box; display: block; width: 10rem; height: 20px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .al-rows .tick-sub .badge .icon { display: inline-block; margin-right: 6px; vertical-align: middle; }
+  .al-rows .tick-sub:not(:has(.badge)) { padding-right: calc(10rem + var(--s4)); }
+  .al-end { min-width: 84px; justify-content: flex-end; }
 }
 
 /* the areas as tiles */

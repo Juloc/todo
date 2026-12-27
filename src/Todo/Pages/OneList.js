@@ -11,7 +11,6 @@
       if (room > 0) grid.style.paddingBottom = Math.ceil(room) + 'px';
       line.scrollIntoView({ block: 'start' });
     }
-    if (matchMedia('(min-width: 1300px)').matches) { const none = document.querySelector('.al-noday'); if (none) none.open = true; }
   };
   document.addEventListener('click', e => {
     const line = e.target.closest('.al-older ~ .al-line');

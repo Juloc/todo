@@ -6,7 +6,6 @@ class	src/Todo/Components/OneList.cs	(expression)
 class	src/Todo/Components/OneList.cs	(expression)
 class	src/Todo/Components/OneList.cs	(expression)
 class	src/Todo/Components/OneList.cs	al-chips
-class	src/Todo/Components/OneList.cs	al-chosen
 class	src/Todo/Components/OneList.cs	al-end
 class	src/Todo/Components/OneList.cs	al-grid
 class	src/Todo/Components/OneList.cs	al-head
@@ -16,17 +15,13 @@ class	src/Todo/Components/OneList.cs	al-line
 class	src/Todo/Components/OneList.cs	al-line
 class	src/Todo/Components/OneList.cs	al-main
 class	src/Todo/Components/OneList.cs	al-n
-class	src/Todo/Components/OneList.cs	al-n
-class	src/Todo/Components/OneList.cs	al-name
 class	src/Todo/Components/OneList.cs	al-noday
 class	src/Todo/Components/OneList.cs	al-older
 class	src/Todo/Components/OneList.cs	al-rows
 class	src/Todo/Components/OneList.cs	al-rows
 class	src/Todo/Components/OneList.cs	al-shown
-class	src/Todo/Components/OneList.cs	al-side
 class	src/Todo/Components/OneList.cs	al-today
 class	src/Todo/Components/OneList.cs	muted
-class	src/Todo/Components/OneList.cs	on
 class	src/Todo/Components/Parts.cs	tip-row
 class	src/Todo/Components/QuickAdd.cs	qa-data
 class	src/Todo/Pages/Ai/AiPages.cs	field
@@ -105,48 +100,50 @@ class	src/Todo/Pages/TodayWidget.cs	tick-row
 class	src/Todo/Pages/TodayWidget.cs	tick-rows
 class	src/Todo/Pages/TodayWidget.cs	tick-title
 css	src/Todo/Assets/app.css	.al-chip
-css	src/Todo/Assets/app.css	.al-chip.al-area
 css	src/Todo/Assets/app.css	.al-chip.on
 css	src/Todo/Assets/app.css	.al-chips
+css	src/Todo/Assets/app.css	.al-chips
+css	src/Todo/Assets/app.css	.al-end
 css	src/Todo/Assets/app.css	.al-end
 css	src/Todo/Assets/app.css	.al-grid
-css	src/Todo/Assets/app.css	.al-grid
-css	src/Todo/Assets/app.css	.al-grid:not(.al-chosen)
-css	src/Todo/Assets/app.css	.al-grid:not(.al-chosen) .al-noday
-css	src/Todo/Assets/app.css	.al-grid:not(.al-chosen) .al-noday > summary
 css	src/Todo/Assets/app.css	.al-head
 css	src/Todo/Assets/app.css	.al-head small, .al-noday > summary .al-n
 css	src/Todo/Assets/app.css	.al-head, .al-noday > summary
 css	src/Todo/Assets/app.css	.al-inbox
 css	src/Todo/Assets/app.css	.al-js .al-older
 css	src/Todo/Assets/app.css	.al-line
+css	src/Todo/Assets/app.css	.al-line
 css	src/Todo/Assets/app.css	.al-line, .al-inbox
 css	src/Todo/Assets/app.css	.al-main
 css	src/Todo/Assets/app.css	.al-main > section
-css	src/Todo/Assets/app.css	.al-main > section:empty, .al-side
+css	src/Todo/Assets/app.css	.al-main > section:empty
 css	src/Todo/Assets/app.css	.al-main, .al-main > section, .al-rows
 css	src/Todo/Assets/app.css	.al-n
-css	src/Todo/Assets/app.css	.al-noday
 css	src/Todo/Assets/app.css	.al-noday
 css	src/Todo/Assets/app.css	.al-noday > .al-line
 css	src/Todo/Assets/app.css	.al-noday > summary
 css	src/Todo/Assets/app.css	.al-noday[open] > summary
 css	src/Todo/Assets/app.css	.al-older:not(.al-shown)
 css	src/Todo/Assets/app.css	.al-rows
+css	src/Todo/Assets/app.css	.al-rows
 css	src/Todo/Assets/app.css	.al-rows .task-li, .al-rows .task-row
+css	src/Todo/Assets/app.css	.al-rows .task-row
 css	src/Todo/Assets/app.css	.al-rows .task-row
 css	src/Todo/Assets/app.css	.al-rows .task-row > .tick-cell
 css	src/Todo/Assets/app.css	.al-rows .tick-main
+css	src/Todo/Assets/app.css	.al-rows .tick-main
+css	src/Todo/Assets/app.css	.al-rows .tick-sub
+css	src/Todo/Assets/app.css	.al-rows .tick-sub .badge
 css	src/Todo/Assets/app.css	.al-rows .tick-sub .badge
 css	src/Todo/Assets/app.css	.al-rows .tick-sub .badge .icon
+css	src/Todo/Assets/app.css	.al-rows .tick-sub .badge .icon
+css	src/Todo/Assets/app.css	.al-rows .tick-sub .late-text
+css	src/Todo/Assets/app.css	.al-rows .tick-sub:not(:has(.badge))
 css	src/Todo/Assets/app.css	.al-rows .tick-title
-css	src/Todo/Assets/app.css	.al-side
-css	src/Todo/Assets/app.css	.al-side .al-n
-css	src/Todo/Assets/app.css	.al-side .al-name
-css	src/Todo/Assets/app.css	.al-side a
-css	src/Todo/Assets/app.css	.al-side a.on
+css	src/Todo/Assets/app.css	.al-rows .tick-title
 css	src/Todo/Assets/app.css	.al-star .icon
 css	src/Todo/Assets/app.css	.al-star.on .icon
+css	src/Todo/Assets/app.css	.al-today > .btn.wide
 css	src/Todo/Assets/app.css	.area-mark
 css	src/Todo/Assets/app.css	.area-mark .icon
 css	src/Todo/Assets/app.css	.area-mark.large
@@ -161,6 +158,7 @@ css	src/Todo/Assets/app.css	.area-tile > a.al-open
 css	src/Todo/Assets/app.css	.area-tiles
 css	src/Todo/Assets/app.css	.area-tiles
 css	src/Todo/Assets/app.css	.cell-icon
+css	src/Todo/Assets/app.css	.fbar.strip:has(~ .al-chips) > .fb-form
 css	src/Todo/Assets/app.css	.form-row
 css	src/Todo/Assets/app.css	.form-trio
 css	src/Todo/Assets/app.css	.form-trio
@@ -176,7 +174,6 @@ css	src/Todo/Assets/app.css	.tidy-area .area-mark
 css	src/Todo/Assets/app.css	.ts-acts:has([form="win-later"])
 css	src/Todo/Assets/app.css	.weekday-checks
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
-css	src/Todo/Assets/app.css	@media (min-width: 1300px)
 css	src/Todo/Assets/app.css	@media (min-width: 600px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	body, .shell-main

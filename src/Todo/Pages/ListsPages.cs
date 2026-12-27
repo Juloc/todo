@@ -24,7 +24,7 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
     private OneList _list = default!;
     private string _query = "";
     private Guid[] _labels = [];
-    private bool _canWrite, _canAreas;
+    private bool _canWrite, _canAreas, _phone;
     private IComponent? _added;
     private AiChoice? _ai;
 
@@ -32,6 +32,7 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
     {
         _canWrite = c.Allows("items.write");
         _canAreas = c.Allows("areas.write");
+        _phone = c.Request.Headers["Sec-CH-UA-Mobile"] == "?1";
         var me = c.Caller?.UserId ?? Guid.Empty;
         _query = (c.Query("q") ?? "").Trim();
         if (_query.Length > 100) _query = _query[..100];
@@ -64,8 +65,13 @@ public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         if (area is not null) page.TitleOf(area.Name).Place("/areas").Back("/areas");
         else if (_list.Inbox) page.Title("list.unsorted_title").Back("/");
         else page.Title(_query.Length > 0 ? "list.found" : "nav.tasks");
-        List<(string, string)> keep = [.. _list.Parts().Where(p => p.Name != "q")];
-        page.Add(new FilterBar("board.search", "/", []) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
+        // one bar with the search and every filter (the base's own, as in every app); a phone has the line of chips instead
+        List<(string, string)> keep = [.. _list.Parts().Where(p => p.Name is not ("q" or "important" or "person" or "area"))];
+        List<FilterItem> filters = [FilterItem.Multi("area", "items.filter.area", [.. board.Areas.Where(a => !a.Resting || _list.Areas.Contains(a.Id)).Select(a => new CheckRow(a.Id.ToString("D"), null, _list.Areas.Contains(a.Id), a.Name))]).Sign(Ic.List)];
+        if (board.People.Length > 1) filters.Add(FilterItem.Multi("person", "items.filter.person", [.. board.People.OrderByDescending(p => p.Id == _list.Me).Select(p => new CheckRow(p.Id.ToString("D"), null, _list.Persons.Contains(p.Id), p.Name))]).Sign(Ic.User));
+        filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], _list.Important ? "1" : "").Sign("star"));
+        // until the base's bar can leave its filter key out of a phone's top bar (asked for there): a phone that says it is one gets the search only, its filters are the chips
+        page.Add(new FilterBar("board.search", "/", _phone ? [] : [.. filters]) { SearchValue = _query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         page.Add(new ListChips(_list));
         if (board.Capped) page.Add(new Notice("warn", new T("today.capped")));
         page.Add(new SwapPart("board", _list));
