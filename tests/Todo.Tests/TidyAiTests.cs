@@ -272,7 +272,7 @@ public class TidyAiTests
         var id = pool.ToString("D");
 
         Assert.Matches("seit [^<]+ überfällig</span>", html);
-        Assert.Matches("data-tidy-to[^>]*>→ Montag, [^<]+<", html);
+        Assert.Matches("data-tidy-to[^>]*>→ Mo, [^<]+<", html);
         Assert.Contains("Grund der KI: erst dann", html);
         Assert.Matches($"name=\"w-{id}\" value=\"monday\" checked", html);
         Assert.Contains($"value=\"edit.{id}\"", html);

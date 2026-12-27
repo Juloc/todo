@@ -9,3 +9,5 @@
 .tidy-task .mini input + span { padding-inline: 2px; font-size: 13px; }
 .tidy-why { display: flex; gap: 6px; align-items: flex-start; }
 .tidy-why .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
+/* two columns need the room: the base's sheet keeps 560 px also for a large dialog (docs: missing in base), so this window takes the large width itself */
+@media (min-width: 900px) { .sheet.like-sheet.size-l:has([data-tidy-block]) { width: min(940px, calc(100vw - 48px)); } }
