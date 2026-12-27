@@ -1,5 +1,6 @@
 /* "Aufräumen", the AI's way: a group is a head of one line and a calm card for each task; unticked it stays, and is paler. */
 .tidy-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+@media (min-width: 900px) { .tidy-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--s3); align-items: start; } .tidy-group > :is(.tidy-group-head, .tidy-guess) { grid-column: 1 / -1; } }
 .tidy-group-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .tidy-group-head h3 { margin: 0; min-width: 0; font-size: var(--text-ml); }
 .tidy-group-head h3 span { margin-left: var(--s2); font-weight: 400; }
@@ -27,8 +28,10 @@
 .tidy-mark > span { min-width: 0; }
 .tidy-mark > .icon { flex: none; width: 14px; height: 14px; margin-right: 5px; }
 .tidy-mark:not(.tidy-ai) > .icon { display: none; }
-.tidy-mark button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; color: inherit; cursor: pointer; }
-.tidy-mark button .icon { width: 16px; height: 16px; }
+.tidy-mark button { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; color: inherit; cursor: pointer; }
+.tidy-mark button::after { content: ""; position: absolute; inset: -6px; }      /* 40 px to press, 28 px to see */
+.tidy-mark button .icon { width: 14px; height: 14px; }
+.tidy-task:has([data-mark="a"]:not([hidden])) .tidy-area { display: none; }
 .tidy-task > .field .select, .tidy-group-head .select { width: auto; min-height: 40px; padding-inline: var(--s3) var(--s6); border-color: transparent; border-radius: 999px; background-position: right 8px center; font-size: var(--text-s); font-weight: 600; }
 .tidy-task > .field .select { background-color: var(--accent-soft); }
 .tidy-group-head .select { background-color: transparent; box-shadow: none; }

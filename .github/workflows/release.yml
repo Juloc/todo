@@ -22,7 +22,8 @@ jobs:
     # PostgreSQL for the database tests (each test makes its own schema). A throwaway account for this run only.
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:18
+        # a dev version runs no tests here, so it needs no database (an empty name starts none): a busy registry stopped a finished image (27 Dec)
+        image: ${{ !contains(github.ref_name, '-dev.') && 'mirror.gcr.io/library/postgres:18' || '' }}
         env:
           POSTGRES_DB: base
           POSTGRES_USER: base

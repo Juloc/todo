@@ -346,14 +346,14 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
 
     /// <summary>
     /// Grouped by what was proposed: a head of one line with the group's own choice, then a card for each task. What the proposal does not know (also a task that became overdue since) is "unsure".
-    /// From 900 px two columns, split so that both hold about as many tasks.
+    /// From 900 px the cards of a group stand in two columns, so no half of the window is ever empty.
     /// </summary>
     private IComponent[] ByProposal()
     {
         TidyProposed Of(TidyItem i) => _proposed!.TryGetValue(i.Id, out var p) && !(p.What == "noday" && i.Repeats) ? p : new TidyProposed(i.Id, "unsure", "", p?.Edit);
         var groups = _list.Items.ToLookup(i => Of(i).What);
         var draft = _draft;
-        List<(IComponent Box, int Size)> boxes = [];
+        List<IComponent> boxes = [];
         foreach (var what in Proposals)
         {
             var items = groups[what].ToArray();
@@ -372,13 +372,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             List<IComponent> parts = [head];
             if (what == "done") parts.Add(new El(Tag.P, new T("tidy.guess")).Class("tidy-guess muted"));
             parts.AddRange(items.Select(i => Proposed(i, what, Of(i), draft)));
-            boxes.Add((Block(block, items, new El(Tag.Div, [.. parts]).Class("tidy-group")), items.Length + 1));
+            boxes.Add(Block(block, items, new El(Tag.Div, [.. parts]).Class("tidy-group")));
         }
-        var half = (boxes.Sum(b => b.Size) + 1) / 2;
-        var first = 0;
-        for (var size = 0; first < boxes.Count - 1 && (first == 0 || size + boxes[first].Size / 2 < half); first++) size += boxes[first].Size;
-        IComponent[] all = [.. boxes.Select(b => b.Box)];
-        return all.Length < 2 ? all : [Columns(all, first)];
+        return [.. boxes];
     }
 
     /// <summary>
@@ -421,14 +417,16 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             fields.Add(new HiddenField("e-a0-" + id, shown));
             fields.Add(new FormSelect("e-a-" + id, "tidy.f.area", FormState.Empty, [.. to], picked) { Search = false });
             if (_newAreas) fields.Add(new El(Tag.Div, new FormControl("e-n-" + id, "tidy.f.name", FormState.Empty, ControlKind.Text, 60, newName)).Class("tidy-new"));
+            // before and after in one mark: "Garden → Home"; the old area is then not named a second time (Tidy.css)
+            string Word(string key) => i.AreaName is { } old ? Words("tidy.m.from_" + key).Replace("{from}", old, StringComparison.Ordinal) : Words("tidy.m." + key);
             var said = "";
             if (edit is { AreaSet: true })
             {
                 var same = areas.FirstOrDefault(a => newName.Length > 0 ? string.Equals(a.Name, newName, StringComparison.CurrentCultureIgnoreCase) : a.Id == edit.Area);
-                said = same is not null ? Words("tidy.m.list", ("x", same.Name)) : newName.Length > 0 ? Words("tidy.m.new", ("x", newName)) : Words("tidy.m.nolist");
+                said = same is not null ? Word("list").Replace("{x}", same.Name, StringComparison.Ordinal) : newName.Length > 0 ? Word("new").Replace("{x}", newName, StringComparison.Ordinal) : Words("tidy.m.nolist");
             }
             static string? Code(TidyEdit? e) => e is not { AreaSet: true } ? null : e.NewArea is { } n ? "new:" + n : e.Area?.ToString("D") ?? "";
-            marks.Add(Mark("a", id, said, Code(ai.Edit), Code(edit)).Set(Attr.Data("word"), Words("tidy.m.list")).Set(Attr.Data("new"), Words("tidy.m.new")).Set(Attr.Data("none"), Words("tidy.m.nolist")));
+            marks.Add(Mark("a", id, said, Code(ai.Edit), Code(edit)).Set(Attr.Data("word"), Word("list")).Set(Attr.Data("new"), Word("new")).Set(Attr.Data("none"), Words("tidy.m.nolist")));
         }
         var rule = i.Rule is null ? "once" : i.Rule.Kind == "every" ? N(i.Rule.N) + "-" + i.Rule.Unit : "keep";
         if (!FactInput.Repeats.Contains(rule)) rule = "keep";
