@@ -191,10 +191,10 @@ public class CalendarImportTests
         Assert.Equal(0L, await CountAsync(w, "select count(*) from calendar_import"));          // the kept file is gone
 
         // they are private: Ben does not see Anna's, Anna does not see Ben's
-        var annaList = await (await w.Kit.Client.SendAsync(w.Kit.Get("/items", w.Anna.Token))).Content.ReadAsStringAsync();
+        var annaList = await (await w.Kit.Client.SendAsync(w.Kit.Get("/", w.Anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("Prune the roses", annaList);
         Assert.DoesNotContain("Fix the bike", annaList);
-        var benList = await (await w.Kit.Client.SendAsync(w.Kit.Get("/items", w.Ben.Token))).Content.ReadAsStringAsync();
+        var benList = await (await w.Kit.Client.SendAsync(w.Kit.Get("/", w.Ben.Token))).Content.ReadAsStringAsync();
         Assert.Contains("Fix the bike", benList);
         Assert.DoesNotContain("Prune the roses", benList);
     }

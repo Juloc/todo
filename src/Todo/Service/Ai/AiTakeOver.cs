@@ -77,61 +77,6 @@ public sealed class ApplyFill : Service<ApplyFillInput, None>
     }
 }
 
-/// <summary>
-/// What the person does with one line of the weekly card (docs/ARCHITECTURE.md, section 13), each a plain edit of the item they see: "today" (a task is due today; a chore has none, it is refused), "later" (a week from today: a task's day, a chore's
-/// start), "drop" (the item is archived, not deleted: its state is "dropped" and "restore" brings it back, the card keeps the line for that), "restore". The entry must be the caller's own.
-/// </summary>
-[Tool]
-public sealed class ActOnWeekCard(Zones zones, TimeProvider time) : ToolWrite<WeekActInput, None>
-{
-    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
-
-    protected override Error? Validate(WeekActInput input)
-    {
-        var v = new Validator();
-        v.OneOf("act", input.Act, WeekActInput.Acts);
-        return v.Error;
-    }
-
-    protected override async ValueTask<Result<None>> Write(Call<WeekActInput> c)
-    {
-        var found = await c.Tx.QueryAsync($"""
-            select e.item_id, e.state, i.rule_kind is not null, i.state from ai_week_entry e join item i on i.id = e.item_id
-            where e.id = $2 and e.user_id = $1 and {Visible.Item} for update of i
-            """, r => (Item: r.GetGuid(0), Entry: r.GetString(1), Chore: r.GetBoolean(2), State: r.GetString(3)), c.Ct, c.UserId, c.In.Entry);
-        if (found.Count == 0) return Error.NotFound();
-        var f = found[0];
-        var today = Days.Today(zones, c.Caller, time);
-        switch (c.In.Act)
-        {
-            case "today":
-                if (f.Entry != "open" || f.State != "open") return Error.Conflict("ai.week_state", "The line is not open.");
-                if (f.Chore) return Error.Conflict("ai.week_chore_today", "A chore has no day to set.");          // the card shows no "today" for a chore (owner, 13 Dec); nothing is written, the line stays open
-                if (await ItemDay.MoveAsync(c.Tx, c.UserId, [f.Item], today, c.Ct) == 0) return Error.NotFound();
-                await Entry(c, "today");
-                break;
-            case "later":
-                if (f.Entry != "open" || f.State != "open") return Error.Conflict("ai.week_state", "The line is not open.");
-                if (await ItemDay.MoveAsync(c.Tx, c.UserId, [f.Item], today.AddDays(7), c.Ct) == 0) return Error.NotFound();
-                await Entry(c, "later");
-                break;
-            case "drop":
-                if (f.Entry != "open" || f.State != "open") return Error.Conflict("ai.week_state", "The line is not open.");
-                if (await c.Tx.ExecAsync($"update item i set state = 'dropped', version = version + 1, updated_at = now() where i.id = $2 and {Visible.ItemRemovable}", c.Ct, c.UserId, f.Item) == 0) return Error.NotFound();
-                await Entry(c, "dropped");
-                break;
-            default:
-                if (f.Entry != "dropped" || f.State != "dropped") return Error.Conflict("ai.week_state", "The item is not archived.");
-                await c.Tx.ExecAsync("update item set state = 'open', version = version + 1, updated_at = now() where id = $1", c.Ct, f.Item);
-                await Entry(c, "open");
-                break;
-        }
-        return new None();
-    }
-
-    private static ValueTask<int> Entry(Call<WeekActInput> c, string state) => c.Tx.ExecAsync("update ai_week_entry set state = $2 where id = $1", c.Ct, c.In.Entry, state);
-}
-
 /// <summary>Remembers that the person's automatic ask (an area and a size after a save, <c>?auto=1</c>) was made for an item. True the first time, false after: a reload or a typed address never calls the AI again. An item the person does not see is not found.</summary>
 [NoTool("the page's own bookkeeping for the automatic ask")]
 public sealed class NoteAutoFill : Service<Guid, bool>

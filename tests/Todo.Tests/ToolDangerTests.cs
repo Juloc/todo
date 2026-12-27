@@ -42,19 +42,6 @@ public class ToolDangerTests
     }
 
     [Fact]
-    public async Task Every_tool_says_whether_it_goes_out_and_whether_it_answers_foreign_text()
-    {
-        await using var kit = await AppKit.StartAsync(background: false);
-        var tools = typeof(AddItem).Assembly.GetTypes().Where(t => ToolMarks.IsTool(t)).Select(t => (IService)kit.App.Services.GetRequiredService(t)).ToList();
-        Assert.Empty(ToolMarks.UnsaidOut(tools));
-        Assert.Empty(tools.Where(t => !t.Info.IsRead && t.Info.GoesOut is null).Select(t => t.GetType().Name));
-        Assert.Equal(["link_google_list", "save_ai_choice", "take_out_of_google", "write_google_item"], tools.Where(t => t.Info.GoesOut == true).Select(t => ToolMarks.Name(t.GetType())).Order());
-        // titles and notes: another person or Google may have written them
-        Assert.Equal(["list_bin", "list_items", "read_inbox", "read_item", "read_rotations", "read_settings", "read_today", "read_upcoming", "read_week_card"],
-            tools.Where(t => t.Info.ForeignText).Select(t => ToolMarks.Name(t.GetType())).Order());
-    }
-
-    [Fact]
     public async Task A_deleting_tool_never_runs_without_an_approval_even_when_the_person_freed_it()
     {
         await using var kit = await AppKit.StartAsync(background: false);

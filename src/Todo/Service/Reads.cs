@@ -37,6 +37,12 @@ internal static class ItemSql
         """;
 
     /// <summary>The Eingang (inbox): open items of the top level without a day, a rule, an area or a pause (docs/PLAN-daily-use.md, "Small decisions"); the condition for an item of the alias <c>i</c>. <see cref="Inbox.Matches"/> is the same rule in memory.</summary>
+    /// <summary>
+    /// The item of this alias is not in a resting area. A resting area's tasks stay, but stand in no list, no number, no reminder and no proposal; a search and the area itself still show them.
+    /// Every statement that lists or counts open items names it (a step by its project's alias).
+    /// </summary>
+    public static string Awake(string alias = "i") => $"not exists (select 1 from area ra where ra.id = {alias}.area_id and ra.resting)";
+
     public const string InboxWhere = "i.parent_id is null and i.state = 'open' and not i.paused and i.rule_kind is null and i.due_on is null and i.area_id is null";
 
     public static ItemRow Read(NpgsqlDataReader r) => new(
@@ -98,7 +104,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             select {ItemSql.Columns}, (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null), (select count(*)::int from item l where l.parent_id = i.id and l.deleted_at is null and l.state = 'done'),
               exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
             from item i {ItemSql.CallerJoins}
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and i.holds is distinct from 'project'
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and (i.rule_kind is not null or i.due_on <= $2) and {ItemSql.Awake()} and i.holds is distinct from 'project'
             order by i.id limit $3
             """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1), Google = r.GetBoolean(ItemSql.Width + 2) }, userId, reach, Cap + 1);
         // a project is not ticked on Today: its first open step (by position) stands there under the project's title, on the project's day (or today when it has none)
@@ -109,7 +115,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
             left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
-            where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2)
+            where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2) and {ItemSql.Awake("p")}
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.deleted_at is null and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3
             """, r => ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width), DueOn = (r.IsDBNull(ItemSql.Width + 1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 1)) ?? today,
@@ -224,12 +230,13 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
               and ($9::uuid is null or exists (select 1 from item_label il join label l on l.id = il.label_id where il.item_id = i.id and il.label_id = $9 and {Visible.Label}))
               and ($10::uuid is null or i.assignee_id = $10)
               and ($11::smallint is null or i.priority = $11)
+              and ($2::uuid is not null or $7::text is not null or {ItemSql.Awake()})
             order by lower(i.title), i.id limit $6
             """, r => ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width), LinesDone = r.GetInt32(ItemSql.Width + 1) }, c.UserId, c.In.Area, kind, afterTitle, afterId, take, search, today, c.In.Label, c.In.Person, (short?)c.In.Priority);
         var counts = batch.Add($"""
             select count(*) filter (where i.holds is null and i.rule_kind is null)::int, count(*) filter (where i.holds is null and i.rule_kind is not null)::int,
                    count(*) filter (where i.holds = 'checklist')::int, count(*) filter (where i.holds = 'project')::int
-            from item i where {Visible.Item} and {shown.Replace("$8", "$2")}
+            from item i where {Visible.Item} and {shown.Replace("$8", "$2")} and {ItemSql.Awake()}
             """, r => new KindCounts(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)), c.UserId, today);
         // the area chips count what the list shows, not everything the area holds (the settings page counts that: ListAreas)
         var byArea = batch.Add($"select i.area_id, count(*)::int from item i where {Visible.Item} and i.area_id is not null and {shown.Replace("$8", "$2")} group by i.area_id", r => (Area: r.GetGuid(0), Count: r.GetInt32(1)), c.UserId, today);
@@ -237,7 +244,7 @@ public sealed class ListItems(Zones zones, TimeProvider time) : Service<ItemsQue
         var open = batch.Add($"""
             select {ItemSql.Columns}
             from item i {ItemSql.CallerJoins}
-            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and {ItemSql.Awake()}
             limit {SortCap * 7}
             """, ItemSql.Read, c.UserId);
         await batch.RunAsync(c.Ct);
@@ -380,7 +387,7 @@ public sealed class ListAreas : Service<None, AreaRow[]>
 
     protected override async ValueTask<Result<AreaRow[]>> Run(Call<None> c) =>
         (await c.Sql.QueryAsync($"""
-            select a.id, a.name, a.icon, a.owner_id is null, (select count(*)::int from item i where i.area_id = a.id and {Visible.Item})
+            select a.id, a.name, a.icon, a.owner_id is null, (select count(*)::int from item i where i.area_id = a.id and {Visible.Item}), a.color::int, a.resting
             from area a where {Visible.Area} order by a.sort, lower(a.name), a.id
-            """, r => new AreaRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4)), c.Ct, c.UserId)).ToArray();
+            """, r => new AreaRow(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetInt32(4), r.IsDBNull(5) ? null : r.GetInt32(5), r.GetBoolean(6)), c.Ct, c.UserId)).ToArray();
 }

@@ -7,7 +7,7 @@ using Todo.Services;
 namespace Todo.Components;
 
 /// <summary>
-/// The menu's counts on EVERY page, from memory (<see cref="IMenuBadges"/>): a quiet number at each of the four lists, the open rows the list shows without search and filters (<see cref="ReadBoard"/> counts them, in one place).
+/// The menu's counts on EVERY page, from memory (<see cref="IMenuBadges"/>): a quiet number at "Aufgaben", what is due up to today (<see cref="ReadBoard"/> counts them, in one place).
 /// The lists note what they read in <see cref="Set"/> (counts per person, no database here); a page that reads no list shows the last counts, so the menu is the same on every page. A person who has not opened one since the app started sees none until then.
 /// A write (any post) raises the epoch (<see cref="Touch"/>); a page that does not read the counts itself asks <see cref="Ensure"/>, which reads them again when they are older than the last write (F10).
 /// </summary>
@@ -35,7 +35,7 @@ public sealed class TodoBadges : IMenuBadges
     public MenuBadge For(Place place, Caller caller)
     {
         if (!_counts.TryGetValue(caller.UserId, out var n)) return MenuBadge.None;
-        var count = place.Path switch { "/inbox" => n.Counts.Inbox, "/" => n.Counts.Today, "/upcoming" => n.Counts.Next, "/items" => n.Counts.All, _ => 0 };
+        var count = place.Path switch { "/" => n.Counts.Today, _ => 0 };
         return MenuBadge.Of(count, MenuBadgeTone.Quiet);
     }
 }

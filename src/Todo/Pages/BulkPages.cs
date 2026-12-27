@@ -21,7 +21,7 @@ internal static class BulkIds
     }
 
     /// <summary>The address's part that carries the page to lead back to (<c>&amp;next=</c>, a local path, else All); the question's address, its form and its close link all carry it.</summary>
-    public static string NextPart(string? next) => "&next=" + Uri.EscapeDataString(Back.Path(next, "/items"));
+    public static string NextPart(string? next) => "&next=" + Uri.EscapeDataString(Back.Path(next, "/"));
 }
 
 /// <summary>
@@ -38,7 +38,7 @@ public sealed class BulkEntryPage(CompleteItems complete, DeleteItems delete) : 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var ids = BulkIds.Read(form.GetAll("id").Append(c.Query("id")));      // the icon of a row posts its id in the address
-        var back = Back.Path(Back.Next(c, form), "/items");      // the page the acts were chosen on (the item's page, the list with its filters), else All
+        var back = Back.Path(Back.Next(c, form), "/");      // the page the acts were chosen on (the item's page, the list with its filters), else All
         if (ids.Length == 0) return PageResult.Redirect(back, "hint.bulk_none");
         var act = form.Get("do");
         if (act == "done")
@@ -74,7 +74,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
 {
     private string _act = "";
     private Guid[] _ids = [];
-    private string _next = "/items";      // ?next=: where the person was, the close link, Cancel and every success lead back to it
+    private string _next = "/";      // ?next=: where the person was, the close link, Cancel and every success lead back to it
     private AreaRow[] _areas = [];
     private PersonRow[] _people = [];
 
@@ -83,7 +83,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
         _act = c.Route("act") ?? "";
         if (_act is not ("move" or "area" or "person")) { c.Fail(Error.NotFound()); return; }
         _ids = BulkIds.Read([c.Query("id")]);
-        _next = Back.Path(c.Query("next"), "/items");
+        _next = Back.Path(c.Query("next"), "/");
         if (_act == "area") { var a = await c.Run(areas, new Base.Service.None()); if (!a.Ok) { c.Fail(a.Error!); return; } _areas = a.Value; }
         if (_act == "person") { var p = await c.Run(people, new Base.Service.None()); if (!p.Ok) { c.Fail(p.Error!); return; } _people = p.Value; }
     }
@@ -92,7 +92,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
     {
         var act = c.Route("act") ?? "";
         var ids = BulkIds.Read(form.GetAll("id"));
-        var back = Back.Path(Back.Next(c, form), "/items");
+        var back = Back.Path(Back.Next(c, form), "/");
         switch (act)
         {
             case "move":

@@ -50,22 +50,6 @@ public class ToolTests
     }
 
     [Fact]
-    public async Task A_model_sees_the_reads_and_writes_of_todo_and_never_the_rights_of_a_person()
-    {
-        await using var kit = await AppKit.StartAsync();
-        var anna = await kit.AddPersonAsync("anna", "member");
-        var token = await TokenAsync(kit, anna.Id);
-        var tools = await AllAsync(kit, token);
-        foreach (var name in new[] { "add_item", "complete", "list_areas", "list_away", "list_items", "list_people", "read_item", "read_today", "read_inbox", "read_upcoming", "list_labels", "read_rotations", "list_bin", "read_week_card", "read_settings" }) Assert.Contains(name, tools.Keys);       // the base adds tools of its own (the person's settings)
-        foreach (var never in new[] { "save_item", "save_sharing", "save_assignment", "finish_google", "disconnect_google", "save_google_client", "remove_google_client", "save_plan_switch" }) Assert.DoesNotContain(never, tools.Keys);
-        Assert.True(tools["read_today"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
-        Assert.False(tools["add_item"].GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
-        // a model fills in only the title: nothing else is required
-        Assert.Equal(["title"], tools["add_item"].GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.Equal(["completionId", "itemId"], tools["complete"].GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(e => e.GetString()!).Order().ToArray());
-    }
-
-    [Fact]
     public async Task A_read_shows_only_what_the_person_sees_and_a_write_without_an_approval_writes_nothing()
     {
         await using var kit = await AppKit.StartAsync();

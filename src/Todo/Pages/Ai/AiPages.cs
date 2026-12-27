@@ -308,12 +308,12 @@ public sealed class AiFillPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
     }
 }
 
-/// <summary>Settings, AI in todo: the two switches of the person (the proposal for a new item, the weekly card). Whether the AI works at all, and the daily limit, are the base's card and the hub's.</summary>
+/// <summary>Settings, AI in todo: the switch of the person (the proposal for a new item). Whether the AI works at all, and the daily limit, are the base's card and the hub's.</summary>
 [Page("/settings/ai-todo", "items.read", MaxBody = 4096)]
 public sealed class AiSettingsPage(ReadAiChoice read, ReadAiState aiState, SaveAiChoice save, BaseAppOptions options) : Page
 {
     private OutsideWay? _missing;
-    private AiChoice _choice = new(false, true, true, false);
+    private AiChoice _choice = new(false, true, false);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -325,7 +325,7 @@ public sealed class AiSettingsPage(ReadAiChoice read, ReadAiState aiState, SaveA
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var result = await c.Run(save, new AiChoiceInput(form.Get("suggest") == "1", form.Get("weekly") == "1"));
+        var result = await c.Run(save, new AiChoiceInput(form.Get("suggest") == "1"));
         return result.Ok ? PageResult.Redirect("/settings/ai-todo", "hint.ai_saved") : PageResult.From(result.Error!);
     }
 
@@ -337,23 +337,6 @@ public sealed class AiSettingsPage(ReadAiChoice read, ReadAiState aiState, SaveA
         if (_missing is { Kind: OutsideWayKind.NeedsHubRight }) page.Add(new Card(null, new OutsideMissing(_missing, AiLink.Name)));
         else if (!_choice.Available) page.Add(new Notice("warn", new T("aiset.off"), GBits.Cluster(new LinkButton(AiCard.Address, "aiset.to_switch", ButtonKind.Tonal) { IconName = Ic.Spark })));
         page.Add(new Card("aiset.card", new Form("/settings/ai-todo",
-            Tip.Beside(new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest), "suggest-tip", "aiset.suggest_hint"),
-            Tip.Beside(new FormSwitch("weekly", "aiset.weekly", Form, _choice.Weekly), "weekly-tip", "aiset.weekly_hint")) { Id = "aiset-form", Autosave = true }));
-    }
-}
-
-/// <summary>What a button of the weekly card posts: <c>act</c> (today, later, drop, restore) and <c>next</c> (where to lead back to).</summary>
-[Page("/ai/week/{id:guid}", "items.write", PostOnly = true, MaxBody = 4096)]
-public sealed class AiWeekActPage(ActOnWeekCard act) : Page
-{
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
-    public override void Define(PageBody page) { }
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        var a = form.Get("act");
-        var result = await c.Run(act, new WeekActInput(c.RouteGuid("id") ?? Guid.Empty, a));
-        return result.Ok ? PageResult.Redirect(Back.Path(form.Get("next")), "hint.week_" + a) : PageResult.From(result.Error!);
+            Tip.Beside(new FormSwitch("suggest", "aiset.suggest", Form, _choice.Suggest), "suggest-tip", "aiset.suggest_hint")) { Id = "aiset-form", Autosave = true }));
     }
 }

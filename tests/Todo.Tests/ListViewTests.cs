@@ -22,10 +22,10 @@ public class ListViewTests
         var ben = await kit.AddPersonAsync("ben", "member");
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, null, 'Zebra crossing', current_date + 5), ($2, null, 'Mop the floor', current_date + 1)", Guid.CreateVersion7(), Guid.CreateVersion7());
 
-        var found = await PageAsync(kit, "/items?q=mop", ben.Token);
+        var found = await PageAsync(kit, "/?q=mop", ben.Token);
         Assert.Contains("Mop the floor", found);
         Assert.DoesNotContain("Zebra crossing", found);
-        Assert.DoesNotContain("Mop the floor", await PageAsync(kit, "/items?q=100%25_", ben.Token));       // % and _ are plain letters in a search
+        Assert.DoesNotContain("Mop the floor", await PageAsync(kit, "/?q=100%25_", ben.Token));       // % and _ are plain letters in a search
     }
 
     [Fact]
@@ -49,8 +49,8 @@ public class ListViewTests
         var secret = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Plan the surprise', current_date), ($3, $2, 'Private errand', current_date)", mine, anna.Id, secret);
 
-        var list = await PageAsync(kit, "/items", anna.Token);
-        Assert.Contains($"/items/{mine}/window?from=%2Fitems", list);
+        var list = await PageAsync(kit, "/", anna.Token);
+        Assert.Contains($"/items/{mine}/window?from=%2F", list);
         Assert.DoesNotContain("side-panel", list);
         var page = await PageAsync(kit, $"/items/{mine}?from=%2Finbox", anna.Token);
         Assert.Contains("Plan the surprise", page);
@@ -60,14 +60,12 @@ public class ListViewTests
     }
 
     [Fact]
-    public async Task The_settings_page_lists_the_areas_of_the_app_and_each_area_is_in_the_settings_menu()
+    public async Task The_settings_page_lists_the_areas_of_settings_and_Bereiche_is_a_place_of_its_own()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var ben = await kit.AddPersonAsync("ben", "member");
         var settings = await PageAsync(kit, "/settings", ben.Token);
-        foreach (var path in new[] { "/settings/areas", "/settings/away", "/settings/calendar", "/settings/reminders", "/settings/ai-todo" }) Assert.Contains($"href=\"{path}\"", settings);
-        // the areas are in the app's own menu (base dev.71, UI-12): an area page has no menu of its own and its way back is /settings
-        Assert.Contains("href=\"/settings\"", await PageAsync(kit, "/settings/areas", ben.Token));
+        foreach (var path in new[] { "/areas", "/settings/away", "/settings/calendar", "/settings/reminders", "/settings/ai-todo" }) Assert.Contains($"href=\"{path}\"", settings);
     }
 
     [Fact]
@@ -79,9 +77,7 @@ public class ListViewTests
         var secret = Guid.CreateVersion7();
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Private errand', current_date), ($3, null, 'Mop the floor', current_date)", secret, anna.Id, Guid.CreateVersion7());
 
-        // a column's "+" opens the quick-add sheet with script and the form as a page of its own without it
-        var list = await PageAsync(kit, "/items", anna.Token);
-        Assert.Matches("href=\"/items/new\\?kind=task[^\"]*\"", list);
+        var list = await PageAsync(kit, "/", anna.Token);
         Assert.DoesNotContain("<dialog class=\"sheet\"", list);
         var fresh = await PageAsync(kit, "/items/new", anna.Token);
         Assert.Contains("<dialog class=\"sheet", fresh);

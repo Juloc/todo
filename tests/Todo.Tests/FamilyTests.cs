@@ -99,7 +99,7 @@ public class FamilyTests
 
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Cleo.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", w.Cleo.Token))).StatusCode);
-        Assert.Contains("Clean the bathroom", await PageAsync(w, "/items", w.Cleo.Token));
+        Assert.Contains("Clean the bathroom", await PageAsync(w, "/", w.Cleo.Token));
         Assert.Contains("Clean the bathroom", await PageAsync(w, "/", w.Cleo.Token));
 
         var cid = Guid.CreateVersion7();
@@ -131,7 +131,7 @@ public class FamilyTests
         {
             Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}", token))).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", token))).StatusCode);
-            Assert.DoesNotContain("Clean the bathroom", await PageAsync(w, "/items", token));
+            Assert.DoesNotContain("Clean the bathroom", await PageAsync(w, "/", token));
             Assert.DoesNotContain("Clean the bathroom", await PageAsync(w, "/", token));
             Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", token, Tick(Guid.CreateVersion7()))).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", token, Form("Mine now", "mine", 1, share: [w.Anna.Id], assignee: w.Anna.Id))).StatusCode);

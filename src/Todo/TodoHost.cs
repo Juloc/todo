@@ -42,12 +42,9 @@ public static class TodoHost
         AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.CheckCircle),
         Places =
         [
-            new("/inbox", "nav.inbox", "inbox", "items.read"),
-            new("/", "nav.today", "check-circle", "items.read"),
-            new("/upcoming", "nav.upcoming", "clock", "items.read"),
-            new("/items", "nav.all", "list", "items.read"),
+            new("/", "nav.tasks", "check-circle", "items.read", Also: ["/items", "/inbox", "/upcoming"]),
+            new("/areas", "nav.areas", "list", "items.read", Also: ["/settings/areas"]),
             new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
-            new("/settings/areas", "nav.areas", "home", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.areas"),
             new("/settings/labels", "nav.labels", "bookmark", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.labels"),
             new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.google"),
             new("/settings/calendar", "nav.calendar", "calendar", "items.read", Also: ["/settings/calendar/import"], SettingsGroup: "settings.group.person", SubKey: "settings.sub.calendar"),

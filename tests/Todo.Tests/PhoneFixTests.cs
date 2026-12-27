@@ -35,11 +35,11 @@ public class PhoneFixTests
         var anna = await kit.AddPersonAsync("anna", "admin");
         var item = await ItemAsync(kit, null, "Water the plants");
 
-        Assert.Equal(["/items"], await PillAsync(kit, $"/items/{item}", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}", anna.Token));
         Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=/", anna.Token));
-        Assert.Equal(["/items"], await PillAsync(kit, $"/items/{item}?from=/items", anna.Token));
-        Assert.Equal(["/items"], await PillAsync(kit, $"/items/{item}?from=/items%3Fkind%3Dchore", anna.Token));
-        Assert.Equal(["/items"], await PillAsync(kit, $"/items/{item}?from=https://evil.example", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=/items", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=/items%3Fkind%3Dchore", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=https://evil.example", anna.Token));
     }
 
     /// <summary>Deletes the item on its own page and returns the page the redirect leads to, with the toast.</summary>
@@ -48,7 +48,7 @@ public class PhoneFixTests
         var deleted = await kit.PostAsync($"/items/{item}/delete", token, ("version", "1"), ("next", "/items"));
         Assert.Equal(HttpStatusCode.SeeOther, deleted.StatusCode);
         var hint = deleted.Headers.GetValues("Set-Cookie").Select(v => v.Split(';')[0]).First(v => v.StartsWith(Cookies.HintName(new AppId(TodoHost.AppIdValue), https: false) + "="));
-        var request = kit.Get("/items", token);
+        var request = kit.Get("/", token);
         request.Headers.Remove("Cookie");
         request.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), https: false) + "=" + token + "; " + hint);
         return await (await kit.Client.SendAsync(request)).Content.ReadAsStringAsync();

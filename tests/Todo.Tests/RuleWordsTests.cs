@@ -12,7 +12,7 @@ public class RuleWordsTests
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
         await kit.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'Smoke alarm', 'every', 12, 'month', current_date), ($2, 'Water', 'every', 1, 'week', current_date)", Guid.CreateVersion7(), Guid.CreateVersion7());
         kit.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
-        var response = await kit.Client.SendAsync(kit.Get("/items", token));
+        var response = await kit.Client.SendAsync(kit.Get("/", token));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.Content.ReadAsStringAsync();
         Assert.Contains("every year", page);

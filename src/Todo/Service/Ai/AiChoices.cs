@@ -38,10 +38,10 @@ public sealed class ReadAiChoice(HubKeyStore keys) : Service<None, AiChoice>
     {
         var batch = c.Sql.Batch();
         var available = AiAvailability.Queue(batch, keys, c.UserId);
-        var mine = batch.Add("select suggest, weekly from person_ai where user_id = $1", static r => (Suggest: r.GetBoolean(0), Weekly: r.GetBoolean(1)), c.UserId);
+        var mine = batch.Add("select suggest from person_ai where user_id = $1", static r => r.GetBoolean(0), c.UserId);
         await batch.RunAsync(c.Ct);
         var (configured, usable) = available();
-        return new AiChoice(usable, mine.Items.Count == 0 || mine.Items[0].Suggest, mine.Items.Count == 0 || mine.Items[0].Weekly, configured);
+        return new AiChoice(usable, mine.Items.Count == 0 || mine.Items[0], configured);
     }
 }
 
@@ -55,38 +55,9 @@ public sealed class SaveAiChoice : ToolWrite<AiChoiceInput, None>
     protected override async ValueTask<Result<None>> Write(Call<AiChoiceInput> c)
     {
         await c.Tx.ExecAsync("""
-            insert into person_ai (user_id, suggest, weekly) values ($1, $2, $3)
-            on conflict (user_id) do update set suggest = excluded.suggest, weekly = excluded.weekly
-            """, c.Ct, c.UserId, c.In.Suggest, c.In.Weekly);
+            insert into person_ai (user_id, suggest) values ($1, $2)
+            on conflict (user_id) do update set suggest = excluded.suggest
+            """, c.Ct, c.UserId, c.In.Suggest);
         return new None();
-    }
-}
-
-/// <summary>
-/// What Today needs of the AI in one batch: whether to show its entry points, and this week's card (the person's own entries that are still open, or archived and not yet put back, of items they still see and may remove (a line made before that rule for an item only shared with them is left out); an archived line stays on the card after its week until it is put back, so nothing the card archived is lost). A person who
-/// switched the card off gets none. Nothing is made here: the card is made by the round (<see cref="WeekCardRound"/>).
-/// </summary>
-[Tool]
-public sealed class ReadWeekCard(HubKeyStore keys, Zones zones, TimeProvider time) : Service<None, AiToday>
-{
-    public override ServiceInfo Info => new(Op.Read, "items.read") { ForeignText = true };
-
-    protected override async ValueTask<Result<AiToday>> Run(Call<None> c)
-    {
-        var week = WeekCandidates.WeekStart(Days.Today(zones, c.Caller, time));
-        var batch = c.Sql.Batch();
-        var available = AiAvailability.Queue(batch, keys, c.UserId);
-        var weekly = batch.Add("select weekly from person_ai where user_id = $1", static r => r.GetBoolean(0), c.UserId);
-        var entries = batch.Add($"""
-            select e.id, e.item_id, i.title, e.reason, e.days, e.hint, e.state, i.rule_kind is not null
-            from ai_week_entry e join item i on i.id = e.item_id
-            where e.user_id = $1 and {Visible.Item} and {Visible.ItemRemovable}
-              and ((e.week_start = $2 and e.state in ('open', 'dropped')) or (e.week_start < $2 and e.state = 'dropped' and i.state = 'dropped'))
-            order by e.week_start = $2 desc, e.week_start desc, e.position limit 50
-            """, static r => new WeekEntry(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), r.GetBoolean(7)), c.UserId, week);
-        await batch.RunAsync(c.Ct);
-        var on = weekly.Items.Count == 0 || weekly.Items[0];
-        var (configured, usable) = available();
-        return new AiToday(usable, on && entries.Items.Count > 0 ? [.. entries.Items] : null, configured);
     }
 }

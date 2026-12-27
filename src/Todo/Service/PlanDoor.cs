@@ -83,7 +83,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         join item i on {Visible.ItemFor("u.id")} and i.parent_id is null
         {Joins}
         where u.hub_sub is not null and {Family.Person}
-          and (($1::uuid[] is null and i.holds is distinct from 'project' and i.state = 'open' and not i.paused) or i.id = any($1::uuid[]))
+          and (($1::uuid[] is null and i.holds is distinct from 'project' and i.state = 'open' and not i.paused and {ItemSql.Awake()}) or i.id = any($1::uuid[]))
         order by u.hub_sub, i.id limit {MaxRows + 1}
         """;
 
@@ -96,7 +96,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
         left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         where u.hub_sub is not null and {Family.Person}
-          and (($1::uuid[] is null and i.state = 'open' and not {Waiting}) or i.id = any($1::uuid[]) or i.parent_id = any($1::uuid[]))
+          and (($1::uuid[] is null and i.state = 'open' and not {Waiting} and {ItemSql.Awake()}) or i.id = any($1::uuid[]) or i.parent_id = any($1::uuid[]))
         order by u.hub_sub, i.id limit {MaxRows + 1}
         """;
 

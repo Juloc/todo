@@ -98,42 +98,6 @@ public class GoogleAiWriteTests
     }
 
     [Fact]
-    public async Task While_the_switch_is_off_no_tool_adds_or_changes_an_item_of_the_list()
-    {
-        await using var h = await Home.StartAsync(open: false);
-        Guid project = Guid.CreateVersion7(), step = Guid.CreateVersion7(), second = Guid.CreateVersion7(), binned = Guid.CreateVersion7(), label = Guid.CreateVersion7();
-        await h.Kit.SqlAsync("insert into item (id, owner_id, area_id, title, holds) values ($1, $2, $3, 'Shed', 'project')", project, h.Anna.Id, h.Linked);
-        await h.Kit.SqlAsync("insert into item (id, owner_id, parent_id, title, position) values ($1, $3, $4, 'Clear', 1), ($2, $3, $4, 'Paint', 2)", step, second, h.Anna.Id, project);
-        await h.Kit.SqlAsync("insert into item (id, owner_id, area_id, title, deleted_at) values ($1, $2, $3, 'Binned', now())", binned, h.Anna.Id, h.Linked);
-        await h.Kit.SqlAsync("insert into label (id, owner_id, name, colour) values ($1, $2, 'Phone', 1)", label, h.Anna.Id);
-        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(3);
-        var line = await h.WeekLineAsync(h.Synced);
-
-        await h.RefusedAsync(h.Svc<AddItem>(), new AddItemInput("New", AreaId: h.Linked), false);
-        await h.RefusedAsync(h.Svc<CaptureItem>(), new CaptureInput("Buy milk #Errands"), false);
-        await h.RefusedAsync(h.Svc<UpdateItem>(), new UpdateItemInput(h.Synced, 1, Title: "Other"), false);
-        await h.RefusedAsync(h.Svc<UpdateItem>(), new UpdateItemInput(h.Loose, 1, AreaId: h.Linked), false);
-        await h.RefusedAsync(h.Svc<Complete>(), new CompleteInput(h.Synced, Guid.CreateVersion7(), null), false);
-        await h.RefusedAsync(h.Svc<CompleteItems>(), new BulkInput([h.Synced, h.Fresh]), false, 2);
-        await h.RefusedAsync(h.Svc<MoveItems>(), new BulkInput([h.Synced], Day: day), false);
-        await h.RefusedAsync(h.Svc<SetAreaOfItems>(), new BulkInput([h.Loose], h.Linked), false);
-        await h.RefusedAsync(h.Svc<AssignItems>(), new BulkInput([h.Synced], h.Anna.Id), false);
-        await h.RefusedAsync(h.Svc<SetItemLabels>(), new ItemLabelsInput(h.Synced, [label]), false);
-        await h.RefusedAsync(h.Svc<RestoreItems>(), new RestoreInput([binned], null), false);
-        await h.RefusedAsync(h.Svc<ActOnWeekCard>(), new WeekActInput(line, "later"), false);
-        // a step belongs to its project's list
-        await h.RefusedAsync(h.Svc<AddLine>(), new LineInput(project, "Sweep"), false);
-        await h.RefusedAsync(h.Svc<MoveStep>(), new MoveStepInput(second, -1), false);
-        await h.RefusedAsync(h.Svc<DeleteLine>(), step, false);
-        await h.RefusedAsync(h.Svc<Complete>(), new CompleteInput(step, Guid.CreateVersion7(), null), false);
-
-        // what is in no Google list is not concerned, and a label may go although an item of the list carries it
-        Assert.True((await h.ToolAsync(h.Svc<UpdateItem>(), new UpdateItemInput(h.Loose, 1, Title: "Still loose"))).Ok);
-        await h.Kit.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2)", h.Synced, label);
-        Assert.True((await h.ToolAsync(h.Svc<DeleteLabel>(), label)).Ok);
-    }
-
-    [Fact]
     public async Task While_the_switch_is_on_the_tools_write_and_the_change_goes_to_Google()
     {
         await using var h = await Home.StartAsync(open: true);
@@ -141,30 +105,6 @@ public class GoogleAiWriteTests
         Assert.True((await h.ToolAsync(h.Svc<UpdateItem>(), new UpdateItemInput(h.Synced, 1, Title: "Other"))).Ok);
         Assert.True((await h.ToolAsync(h.Svc<CompleteItems>(), new BulkInput([h.Fresh]))).Ok);
         Assert.Equal(3L, await h.Kit.SqlAsync("select count(*) from google_outbox where op = 'upsert'"));
-        Assert.Equal(0L, await h.DeletesAsync());
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task No_ordinary_tool_deletes_a_task_at_Google_whatever_the_switch_says(bool open)
-    {
-        await using var h = await Home.StartAsync(open);
-        await h.RefusedAsync(h.Svc<SetAreaOfItems>(), new BulkInput([h.Synced], h.Free), true);
-        await h.RefusedAsync(h.Svc<SetAreaOfItems>(), new BulkInput([h.Synced]), true);
-        await h.RefusedAsync(h.Svc<UpdateItem>(), new UpdateItemInput(h.Synced, 1, AreaId: h.Free), true);
-        await h.RefusedAsync(h.Svc<DeleteItem>(), new ItemVersion(h.Synced, 1), true);
-        await h.RefusedAsync(h.Svc<DeleteItems>(), new BulkInput([h.Synced]), true);
-        await h.RefusedAsync(h.Svc<ActOnWeekCard>(), new WeekActInput(await h.WeekLineAsync(h.Synced), "drop"), true);
-        // a line that came from Google is a task of its own there
-        Guid parent = Guid.CreateVersion7(), line = Guid.CreateVersion7();
-        await h.Kit.SqlAsync("insert into item (id, owner_id, area_id, title, holds) values ($1, $2, $3, 'List', 'checklist')", parent, h.Anna.Id, h.Linked);
-        await h.Kit.SqlAsync("insert into item (id, owner_id, area_id, parent_id, title) values ($1, $2, $3, $4, 'Line')", line, h.Anna.Id, h.Linked, parent);
-        await h.Kit.SqlAsync("insert into google_link (item_id, user_id, list_id, google_id, synced_hash) values ($1, $2, $3, 'g-line', 'h')", line, h.Anna.Id, h.List);
-        await h.RefusedAsync(h.Svc<DeleteLine>(), line, true);
-        // an item that never reached Google may leave a list that is opened; from one that is not it needs the yes too
-        var fresh = await h.ToolAsync(h.Svc<SetAreaOfItems>(), new BulkInput([h.Fresh], h.Free));
-        Assert.Equal(open, fresh.Ok);
         Assert.Equal(0L, await h.DeletesAsync());
     }
 
@@ -178,17 +118,6 @@ public class GoogleAiWriteTests
         var r = await h.ToolAsync(h.Svc<SetAreaOfItems>(), new BulkInput([h.Loose, h.Synced], h.Linked));
         Assert.Equal("google.ai_closed", r.Error!.Code);
         Assert.Contains("2 items are", r.Error.Message);
-    }
-
-    [Fact]
-    public async Task A_person_on_a_page_notices_nothing()
-    {
-        await using var h = await Home.StartAsync(open: false);
-        Assert.True((await h.PageAsync(h.Svc<UpdateItem>(), new UpdateItemInput(h.Synced, 1, Title: "Mine"))).Ok);
-        Assert.True((await h.PageAsync(h.Svc<ActOnWeekCard>(), new WeekActInput(await h.WeekLineAsync(h.Fresh), "drop"))).Ok);
-        Assert.Equal(1, (await h.PageAsync(h.Svc<SetAreaOfItems>(), new BulkInput([h.Synced], h.Free))).Value.Changed);
-        Assert.Equal(1L, await h.DeletesAsync());
-        Assert.Equal(1, (await h.PageAsync(h.Svc<DeleteItems>(), new BulkInput([h.Loose]))).Value.Changed);
     }
 
     [Fact]

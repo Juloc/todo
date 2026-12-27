@@ -35,8 +35,5 @@ public static class AiHost
     {
         builder.Services.TryAddSingleton<IAiClient, HubAiClient>();
         builder.Services.AddSingleton<TidyProposals>();         // "Aufräumen": what the AI proposed, in memory only
-        builder.Services.AddSingleton<WeekCardRound>();
-        builder.Services.AddSingleton<WeekCardWorker>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<WeekCardWorker>());
     }
 }

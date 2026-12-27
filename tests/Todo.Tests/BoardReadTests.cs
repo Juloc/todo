@@ -6,7 +6,7 @@ using Todo.Services;
 
 namespace Todo.Tests;
 
-/// <summary><see cref="ReadBoard"/> against PostgreSQL: what each view holds, and that another person's private item never comes, not through a view, a search or a filter.</summary>
+/// <summary><see cref="ReadBoard"/> against PostgreSQL: what the one list holds, and that another person's private item never comes, not through a stretch, a search or a filter.</summary>
 public class BoardReadTests
 {
     private static async Task<BoardView> ReadAsync(AppKit kit, string token, BoardQuery query)
@@ -30,75 +30,108 @@ public class BoardReadTests
     private static string Titles(BoardView v) => string.Join(",", v.Rows.Select(r => r.Item.Title + (r.Done is null ? "" : "*")).Order(StringComparer.Ordinal));
 
     [Fact]
-    public async Task Each_view_holds_its_rows_and_done_today_stays_where_it_belongs()
+    public void The_list_is_older_today_later_without_a_day_important_first_and_nothing_twice()
     {
-        await using var kit = await AppKit.StartAsync(background: false);
-        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
-        await ItemAsync(kit, "inbox");
-        await ItemAsync(kit, "late", due: -3);
-        await ItemAsync(kit, "today", due: 0);
-        await ItemAsync(kit, "tomorrow", due: 1);
-        await ItemAsync(kit, "week later", due: 8);
-        var done = await ItemAsync(kit, "done", due: 0);
-        await kit.SqlAsync("update item set state = 'done' where id = $1", done);
-        await kit.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, source) values ($1, $2, $3, current_date, now(), 'tap')", Guid.CreateVersion7(), done, anna);
-
-        Assert.Equal("inbox", Titles(await ReadAsync(kit, token, new BoardQuery("inbox"))));
-        Assert.Equal("done*,late,today,tomorrow", Titles(await ReadAsync(kit, token, new BoardQuery("today"))));
-        Assert.Equal("tomorrow,week later", Titles(await ReadAsync(kit, token, new BoardQuery("next"))));
-        var all = await ReadAsync(kit, token, new BoardQuery("all"));
-        Assert.Equal("done*,inbox,late,today,tomorrow,week later", Titles(all));
-        Assert.Equal(new BoardCounts(1, 2, 2, 5), all.Counts);
-        Assert.Equal("week later", Titles(await ReadAsync(kit, token, new BoardQuery("inbox", Words: "week"))));      // a search looks through everything
-        Assert.Equal("late,week later", Titles(await ReadAsync(kit, token, new BoardQuery("today", Day: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-30), Words: "late"))));
+        var today = new DateOnly(2026, 12, 27);
+        BoardRow Row(string title, int? due, int priority = 2) =>
+            new(new ItemRow(Guid.CreateVersion7(), title, true, null, null, null, null, null, null, "open", false, 0, null, null, Priority: priority), due is { } d ? today.AddDays(d) : null, 0, null, null, null, null);
+        var rows = new[] { Row("none", null), Row("later", 3), Row("today b", 0), Row("old", -9), Row("today a important", 0, 1), Row("tomorrow", 1), Row("older", -20) };
+        var s = Todo.Components.OneList.Split(rows, today);
+        Assert.Equal(["older", "old"], s.Older.Select(r => r.Item.Title));
+        Assert.Equal(["today a important", "today b"], s.Today.Select(r => r.Item.Title));
+        Assert.Equal(["tomorrow", "later"], s.Later.Select(r => r.Item.Title));
+        Assert.Equal(["none"], s.NoDay.Select(r => r.Item.Title));
+        Assert.Equal(rows.Length, s.Older.Length + s.Today.Length + s.Later.Length + s.NoDay.Length);
     }
 
     [Fact]
-    public async Task The_menus_numbers_are_the_open_rows_of_each_list_of_everything_the_reader_sees()
-    {
-        await using var kit = await AppKit.StartAsync(background: false);
-        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
-        var (ben, _) = await kit.AddPersonAsync("ben", "member");
-        await ItemAsync(kit, "inbox");
-        await ItemAsync(kit, "late", due: -3);
-        await ItemAsync(kit, "bens today", due: 0, assignee: ben);
-        await ItemAsync(kit, "tomorrow", due: 1);
-        await ItemAsync(kit, "far", due: 40);
-        await ItemAsync(kit, "bens secret", ben, due: 0);
-        await ItemAsync(kit, "bens secret idea", ben);
-        var paused = await ItemAsync(kit, "paused", due: 0);
-        await kit.SqlAsync("update item set paused = true where id = $1", paused);
-        await kit.SqlAsync("insert into item (id, title, rule_kind, rule_n, rule_unit, starts_on) values ($1, 'chore now', 'every', 1, 'week', current_date), ($2, 'chore later', 'every', 1, 'week', current_date + 4)", Guid.CreateVersion7(), Guid.CreateVersion7());
-        foreach (var (title, due) in new[] { ("project now", 0), ("project later", 3) })
-        {
-            var project = await ItemAsync(kit, title, due: due);
-            await kit.SqlAsync("update item set holds = 'project' where id = $1", project);
-            await kit.SqlAsync("insert into item (id, parent_id, title, position) values ($1, $2, 'one', 1), ($3, $2, 'two', 2)", Guid.CreateVersion7(), project, Guid.CreateVersion7());
-        }
-
-        var views = new Dictionary<string, BoardView>();
-        foreach (var name in ReadBoard.Views) views[name] = await ReadAsync(kit, token, new BoardQuery(name));
-        int Open(string view) => views[view].Rows.Count(r => r.Done is null);
-        var today = views["today"].Today;
-        var expected = new BoardCounts(Open("inbox"), views["today"].Rows.Count(r => r.Done is null && r.Due <= today), Open("next"), Open("all"));
-        Assert.Equal(new BoardCounts(1, 4, 4, 10), expected);
-        Assert.All(views.Values, v => Assert.Equal(expected, v.Counts));
-        Assert.Equal(expected, (await ReadAsync(kit, token, new BoardQuery("all", Words: "far", Persons: [anna]))).Counts);
-    }
-
-    [Fact]
-    public async Task The_columns_fill_the_window_and_dates_have_no_year_and_no_full_stops()
+    public async Task The_old_addresses_lead_into_the_one_list_and_keep_what_they_asked()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        await ItemAsync(kit, "far", due: 40);
-        kit.Client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
-        var response = await kit.Client.SendAsync(kit.Get("/items", token));
-        var html = await response.Content.ReadAsStringAsync();
-        Assert.Contains("gcols-box fill", html);
-        var far = DateTime.UtcNow.Date.AddDays(40);
-        Assert.Contains(far.ToString("ddd, d MMM", System.Globalization.CultureInfo.InvariantCulture), html);
-        Assert.DoesNotContain(far.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture), html);
+        foreach (var (old, to) in new[] { ("/inbox", "/?show=inbox"), ("/upcoming", "/#later"), ("/items", "/"), ("/items?q=mop", "/?q=mop"), ("/settings/areas", "/areas") })
+        {
+            var response = await kit.Client.SendAsync(kit.Get(old, token));
+            Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+            Assert.Equal(to, response.Headers.Location!.OriginalString);
+        }
+    }
+
+    [Fact]
+    public async Task The_star_toggles_the_priority_and_a_stranger_cannot()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        var (_, ben) = await kit.AddPersonAsync("ben", "member");
+        var mine = await ItemAsync(kit, "mine", anna, due: 0);
+        async Task<string> Priority() => (await kit.SqlAsync("select priority::text from item where id = $1", mine))!.ToString()!;
+        Assert.False((await RunAsync<SetImportant, ImportantInput, None>(kit, ben, new(mine, true))).Ok);
+        Assert.False((await RunAsync<SetArchived, ArchiveInput, None>(kit, ben, new(mine, true))).Ok);
+        Assert.Equal("2", await Priority());
+        Assert.True((await RunAsync<SetImportant, ImportantInput, None>(kit, token, new(mine, true))).Ok);
+        Assert.Equal("1", await Priority());
+        Assert.True((await RunAsync<SetImportant, ImportantInput, None>(kit, token, new(mine, false))).Ok);
+        Assert.Equal("2", await Priority());
+    }
+
+    [Fact]
+    public async Task An_area_keeps_its_colour_unless_told_and_only_its_people_change_it()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var (_, ben) = await kit.AddPersonAsync("ben", "member");
+        var id = (await RunAsync<SaveArea, AreaInput, Guid>(kit, token, new(null, "Garden", "sun", false, 4))).Value;
+        Assert.True((await RunAsync<SaveArea, AreaInput, Guid>(kit, token, new(id, "Garden", "car", false))).Ok);
+        async Task<string> Look() => (await kit.SqlAsync("select icon || ' ' || coalesce(color::text, '-') from area where id = $1", id))!.ToString()!;
+        Assert.Equal("car 4", await Look());
+        Assert.False((await RunAsync<SaveAreaLooks, AreaLooksInput, None>(kit, ben, new([new(id, "home", 1)]))).Ok);
+        Assert.False((await RunAsync<SaveAreaLooks, AreaLooksInput, None>(kit, token, new([new(id, "nope", 1)]))).Ok);
+        Assert.True((await RunAsync<SaveAreaLooks, AreaLooksInput, None>(kit, token, new([new(id, "home", null)]))).Ok);
+        Assert.Equal("home -", await Look());
+    }
+
+    [Fact]
+    public async Task A_resting_areas_tasks_stand_in_no_list_and_no_number_but_search_and_the_area_show_them()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var area = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name, resting) values ($1, null, 'Games', true)", area);
+        await ItemAsync(kit, "awake", due: 0);
+        await ItemAsync(kit, "asleep today", due: 0, area: area);
+        await ItemAsync(kit, "asleep old", due: -400, area: area);
+        await ItemAsync(kit, "asleep undated", area: area);
+        var chore = await ItemAsync(kit, "asleep chore", area: area);
+        await kit.SqlAsync("update item set rule_kind = 'every', rule_n = 1, rule_unit = 'day', starts_on = current_date where id = $1", chore);
+        var before = await kit.SqlAsync("select string_agg(version::text || updated_at::text, ',' order by id) from item");
+
+        var list = await ReadAsync(kit, token, new BoardQuery());
+        Assert.Equal("awake", Titles(list));
+        Assert.Equal((0, 1), (list.Counts.Inbox, list.Counts.Today));
+        var today = await RunAsync<ReadToday, TodayQuery, TodayView>(kit, token, new TodayQuery(null));
+        Assert.Equal(["awake"], today.Value.Rows.Select(r => r.Item.Title));
+        Assert.Contains("asleep old", Titles(await ReadAsync(kit, token, new BoardQuery(Words: "asleep"))));
+        Assert.Equal("asleep chore,asleep old,asleep today,asleep undated,awake", Titles(await ReadAsync(kit, token, new BoardQuery(Opened: [area]))));
+        Assert.Contains("asleep old", await (await kit.Client.SendAsync(kit.Get("/?older=1&area=" + area, token))).Content.ReadAsStringAsync());
+        Assert.Equal(before, await kit.SqlAsync("select string_agg(version::text || updated_at::text, ',' order by id) from item"));
+    }
+
+    [Fact]
+    public void The_proposal_of_the_ai_is_checked_and_what_is_not_allowed_is_dropped()
+    {
+        AreaRow[] areas = [new(Guid.CreateVersion7(), "Car", "home", true, 0), new(Guid.CreateVersion7(), "Garden", "home", true, 0, 3)];
+        var looks = Todo.Ai.ProposeLooks.Read("""{"areas":[{"n":1,"icon":"car","color":12},{"n":2,"icon":"<script>","color":5},{"n":7,"icon":"sun","color":1}]}""", areas);
+        Assert.Equal([new AreaLook(areas[0].Id, "car", null), new AreaLook(areas[1].Id, "home", 5)], looks);
+        Assert.Empty(Todo.Ai.ProposeLooks.Read("Here you are!", areas));
+    }
+
+    private static async Task<Base.Core.Result<TOut>> RunAsync<TService, TIn, TOut>(AppKit kit, string token, TIn input) where TService : Service<TIn, TOut>
+    {
+        await using var scope = kit.App.Services.CreateAsyncScope();
+        var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+        rs.Enter();
+        await rs.ResolveCallerAsync(token, default);
+        return await rs.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, default);
     }
 
     [Fact]
@@ -109,7 +142,7 @@ public class BoardReadTests
         foreach (var (name, owner, sort) in new (string, Guid?, int)[] { ("b own", anna, 0), ("c", null, 0), ("a late", null, 2), ("z early", anna, 1) })
             await kit.SqlAsync("insert into area (id, owner_id, name, sort) values ($1, $2, $3, $4)", Guid.CreateVersion7(), owner, name, sort);
         string[] wanted = ["b own", "c", "z early", "a late"];
-        Assert.Equal(wanted, (await ReadAsync(kit, token, new BoardQuery("all"))).Areas.Select(a => a.Name));
+        Assert.Equal(wanted, (await ReadAsync(kit, token, new BoardQuery())).Areas.Select(a => a.Name));
 
         await using var scope = kit.App.Services.CreateAsyncScope();
         var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
@@ -120,7 +153,7 @@ public class BoardReadTests
     }
 
     [Fact]
-    public async Task Another_persons_private_item_never_comes()
+    public async Task Another_persons_private_item_never_comes_not_in_any_stretch()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var (anna, _) = await kit.AddPersonAsync("anna", "admin");
@@ -133,13 +166,18 @@ public class BoardReadTests
         await kit.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2)", secret, label);
         await kit.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, source) values ($1, $2, $3, current_date, now(), 'tap')", Guid.CreateVersion7(), secret, anna);
 
-        foreach (var q in new BoardQuery[] { new("today"), new("all"), new("next"), new("inbox"), new("all", Words: "secret"), new("all", Persons: [anna]), new("all", Areas: [area]), new("all", Labels: [label]) })
+        await ItemAsync(kit, "secret old", anna, due: -5);
+        await ItemAsync(kit, "secret later", anna, due: 9);
+        await ItemAsync(kit, "secret undated", anna);
+        foreach (var q in new BoardQuery[] { new(), new(Words: "secret"), new(Labels: [label]), new(Opened: [area]) })
         {
             var view = await ReadAsync(kit, ben, q);
             Assert.Empty(view.Rows);
             Assert.DoesNotContain(view.RowLabels, l => l.ItemId == secret);
             Assert.DoesNotContain(view.Areas, a => a.Id == area);
         }
+        foreach (var path in new[] { "/", "/?older=1&more=older&more=later&more=noday", "/?area=" + area, "/?show=inbox", "/areas" })
+            Assert.DoesNotContain("secret", await (await kit.Client.SendAsync(kit.Get(path, ben))).Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -157,16 +195,10 @@ public class BoardReadTests
         var chore = await ItemAsync(kit, "chore needle");
         await kit.SqlAsync("update item set rule_kind = 'every', rule_n = 1, rule_unit = 'day', starts_on = current_date where id = $1", chore);
 
-        var inbox = await ReadAsync(kit, token, new BoardQuery("inbox"));
-        Assert.Equal("undated needle", Titles(inbox));
-        Assert.False(inbox.Capped);
-        Assert.Equal("area needle,chore needle,undated needle", Titles(await ReadAsync(kit, token, new BoardQuery("all", Words: "needle"))));
-        Assert.Equal("area needle", Titles(await ReadAsync(kit, token, new BoardQuery("all", Areas: [area]))));
-        var today = await ReadAsync(kit, token, new BoardQuery("today"));
-        Assert.Equal("chore needle", Titles(today));
-        var filtered = await ReadAsync(kit, token, new BoardQuery("all", Words: "nothing has this", Areas: [area]));
-        Assert.Empty(filtered.Rows);
-        foreach (var view in new[] { inbox, today, filtered }) Assert.Equal((1, 1), (view.Counts.Inbox, view.Counts.Today));
+        var found = await ReadAsync(kit, token, new BoardQuery(Words: "needle"));
+        Assert.Equal("area needle,chore needle,undated needle", Titles(found));
+        Assert.False(found.Capped);
+        Assert.Equal((1, 1), (found.Counts.Inbox, found.Counts.Today));
     }
 
     [Fact]
@@ -185,9 +217,8 @@ public class BoardReadTests
             await kit.SqlAsync("insert into item (id, owner_id, title, parent_id, position) values ($1, null, $2, $3, 1)", step, title + " step", project);
             await kit.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2), ($3, $4)", project, label, step, other);
         }
-        Assert.Equal("now step", Titles(await ReadAsync(kit, token, new BoardQuery("today", Labels: [label]))));
-        Assert.Equal("later step", Titles(await ReadAsync(kit, token, new BoardQuery("next", Labels: [label]))));
-        Assert.Empty((await ReadAsync(kit, token, new BoardQuery("today", Labels: [other]))).Rows);
+        Assert.Equal("later step,now step", Titles(await ReadAsync(kit, token, new BoardQuery(Labels: [label]))));
+        Assert.Empty((await ReadAsync(kit, token, new BoardQuery(Labels: [other]))).Rows);
     }
 }
 
@@ -218,7 +249,7 @@ public class BoardPageTests
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}/window", ben.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/items/{secret}/window", ben.Token, ("do", "add"), ("title", "x"))).StatusCode);
         Assert.Contains("form=\"win-done\"", await PageAsync(kit, $"/items/{secret}/window", anna.Token));
-        foreach (var path in new[] { "/", "/inbox", "/upcoming", "/items", "/items?by=area", "/items?by=person", "/items?q=errand", $"/items?person={anna.Id}" })
+        foreach (var path in new[] { "/", "/?older=1", "/?show=inbox", "/?q=errand", $"/?person={anna.Id}" })
             Assert.DoesNotContain("Private errand", await PageAsync(kit, path, ben.Token));
     }
 
@@ -330,7 +361,7 @@ public class BoardPageTests
     }
 
     [Fact]
-    public async Task The_plus_without_script_carries_its_column_and_the_form_preselects_only_what_the_person_may_see()
+    public async Task The_form_preselects_only_what_the_person_may_see()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var anna = await kit.AddPersonAsync("anna", "admin");
@@ -339,17 +370,6 @@ public class BoardPageTests
         var secret = Guid.CreateVersion7();
         await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
         await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Geheimraum')", secret, ben.Id);
-        await ItemAsync(kit, anna.Id, "mine");
-        await ItemAsync(kit, null, "ours");
-        var his = await ItemAsync(kit, null, "his");
-        await kit.SqlAsync("update item set assignee_id = $1, area_id = $2 where id = $3", ben.Id, area, his);
-
-        var people = await PageAsync(kit, "/?by=person", anna.Token);
-        Assert.Contains("&amp;who=mine\"", people);
-        Assert.Contains("&amp;who=household\"", people);
-        Assert.Contains($"&amp;who={ben.Id}\"", people);
-        Assert.Contains($"&amp;who=mine&amp;area={area}\"", await PageAsync(kit, "/?by=area", anna.Token));
-
         static string Selected(string value) => $"<option value=\"{value}\"[^>]* selected";
         Assert.Matches(Selected("mine"), await PageAsync(kit, "/items/new?kind=task&who=mine", anna.Token));
         Assert.Matches(Selected(ben.Id.ToString()), await PageAsync(kit, $"/items/new?who={ben.Id}", anna.Token));

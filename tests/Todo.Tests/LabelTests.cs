@@ -184,18 +184,18 @@ public class LabelTests
         var annas = await LabelAsync(k, w.Anna.Id, "Annas secret");
         await k.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2), ($1, $3)", item, shared, annas);
         // Anna filters by her own label: the item shows; Ben filters by it: nothing shows (not even an error), and he does not see the label named anywhere
-        Assert.Contains("Call the plumber", await PageAsync(k, $"/items?label={annas}", w.Anna.Token));
-        var ben = await PageAsync(k, $"/items?label={annas}", w.Ben.Token);
+        Assert.Contains("Call the plumber", await PageAsync(k, $"/?label={annas}", w.Anna.Token));
+        var ben = await PageAsync(k, $"/?label={annas}", w.Ben.Token);
         Assert.DoesNotContain("Call the plumber", ben);
         Assert.DoesNotContain("Water the plants", ben);
         Assert.DoesNotContain("Annas secret", ben);
         // the household label filters for both; the item page and the list name only what the reader may use
-        var byShared = await PageAsync(k, $"/items?label={shared}", w.Ben.Token);
+        var byShared = await PageAsync(k, $"/?label={shared}", w.Ben.Token);
         Assert.Contains("Call the plumber", byShared);
         Assert.DoesNotContain("Water the plants", byShared);
         Assert.DoesNotContain("Annas secret", await PageAsync(k, $"/items/{item}", w.Ben.Token));
         Assert.Contains("Annas secret", await PageAsync(k, $"/items/{item}", w.Anna.Token));
-        Assert.DoesNotContain("Annas secret", await PageAsync(k, "/items", w.Ben.Token));
+        Assert.DoesNotContain("Annas secret", await PageAsync(k, "/", w.Ben.Token));
     }
 
     private static bool Ticked(string html, Guid label)

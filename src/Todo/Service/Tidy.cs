@@ -85,7 +85,7 @@ internal static class Tidy
     public static string Topic(Guid user) => "tidy:" + user.ToString("D");
 
     /// <summary>The items "Aufräumen" is about, of the alias <c>i</c>: the open top-level ones of the column "Überfällig" (not paused, no project: its next step stands for it there, and steps stay out). Whether one is overdue is <see cref="TodayPlan.Due"/>'s word.</summary>
-    public const string Candidates = "i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project'";
+    public const string Candidates = "i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project' and not exists (select 1 from area ra where ra.id = i.area_id and ra.resting)";
 
     /// <summary>Whether a change of the item (a column or parameter) goes to Google for the person <c>$1</c>: it has an open task there or one is on its way.</summary>
     public static string GoesToGoogle(string item) => $"""

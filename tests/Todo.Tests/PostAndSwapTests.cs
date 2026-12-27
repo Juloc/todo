@@ -32,41 +32,6 @@ public class PostAndSwapTests
     }
 
     [Fact]
-    public async Task A_tick_post_without_script_still_redirects_to_the_row_and_a_capture_leads_back_with_the_item()
-    {
-        await using var kit = await AppKit.StartAsync(background: false);
-        var anna = await kit.AddPersonAsync("anna", "admin");
-        var item = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, 'Water the plants', current_date)", item, anna.Id);
-
-        var tick = await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"));
-        Assert.Equal(HttpStatusCode.SeeOther, tick.StatusCode);
-        Assert.Equal($"/#item-{item}", tick.Headers.Location!.OriginalString);
-
-        var capture = await kit.PostAsync("/capture", anna.Token, ("text", "Take out the bins tomorrow 18:00"), ("next", "/"));
-        Assert.Equal(HttpStatusCode.SeeOther, capture.StatusCode);
-        var to = capture.Headers.Location!.OriginalString;
-        Assert.StartsWith("/?added=", to);
-        var page = await kit.Client.SendAsync(kit.Get(to, anna.Token));
-        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        var html = await page.Content.ReadAsStringAsync();
-        Assert.Contains("Take out the bins · ", html);
-        // the tick forms say which parts they swap (the names are the same on every load); a page carries the week card's part only where an AI can bring a card, a name it does not carry is left alone
-        Assert.Contains("<b-swap data-parts=\"week-card board\">", html);
-        Assert.Contains("data-swap=\"board\"", html);
-        Assert.DoesNotContain("data-swap=\"week-card\"", html);
-        // the sheet is the base's and stands outside every swapped part
-        Assert.Contains("<b-sheet", html);
-        Assert.Contains("href=\"#quick-add\"", html);
-        Assert.Contains("QuickAdd.js", html);
-        Assert.False(InsidePart(html, "<b-sheet"), "the sheet must not sit inside a swapped part");
-        var all = await (await kit.Client.SendAsync(kit.Get("/items", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("data-parts=\"week-card board\"", all);
-        Assert.Contains("data-swap=\"board\"", all);
-        Assert.False(InsidePart(all, "<b-sheet"), "the sheet must not sit inside a swapped part");
-    }
-
-    [Fact]
     public async Task A_done_row_keeps_its_area_in_the_meta_line_in_the_page_that_a_tick_swaps_in()
     {
         await using var kit = await AppKit.StartAsync(background: false);

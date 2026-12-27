@@ -18,7 +18,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
     private ItemView _v = default!;
     private bool _canWrite;
     private string _here = "/";
-    private string _back = "/items";      // the list the row was opened from (?from=, a local path, Back.Path)
+    private string _back = "/";      // the list the row was opened from (?from=, a local path, Back.Path)
     private bool _fromGiven;              // ?from= was a local path that Back.Path accepted: the page then names that place (decision 570)
     private bool _ai, _aiOff;      // the AI can be used; it is set up but not switched on for this person
 
@@ -30,7 +30,7 @@ public sealed class ItemPage(ReadItem read, ReadAiChoice aiChoice, TodoBadges ba
         _v = result.Value;
         await badges.Ensure(c, readBoard);      // the first page after a start (a link from a reminder) shows the menu's counts too
         _here = "/items/" + _v.Item.Id.ToString("D");
-        _back = Back.Path(c.Query("from"), "/items");
+        _back = Back.Path(c.Query("from"), "/");
         _fromGiven = Base.Service.RequestChecks.LocalOrNull(c.Query("from")) is not null;
         // milestone 5: the AI's helps on this page show only when the AI can be used (a failure to ask is no failure of the page)
         if (_canWrite && _v.Item.State == "open" && await c.Run(aiChoice, new Base.Service.None()) is { Ok: true } ai) (_ai, _aiOff) = (ai.Value.Available, ai.Value.Configured && !ai.Value.Available);
@@ -281,7 +281,7 @@ public sealed class ItemDeletePage(DeleteItem delete) : Page
         var version = int.TryParse(form.Get("version"), out var v) ? v : 0;
         var result = await c.Run(delete, new ItemVersion(id, version));
         if (!result.Ok) return PageResult.From(result.Error!);
-        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/items"), "hint.deleted", null, Back.UndoItems("id=" + id.ToString("D"), Back.Next(c, form)), new HintItem("item", id));
+        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/"), "hint.deleted", null, Back.UndoItems("id=" + id.ToString("D"), Back.Next(c, form)), new HintItem("item", id));
     }
 }
 
@@ -299,6 +299,6 @@ public sealed class ItemsRestorePage(RestoreItems restore) : Page
         DateTimeOffset? at = long.TryParse(c.Query("at"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
         var result = await c.Run(restore, new RestoreInput(ids, at));
         if (!result.Ok) return PageResult.From(result.Error!);
-        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/items"), "hint.restored");
+        return PageResult.Redirect(Back.Path(Back.Next(c, form), "/"), "hint.restored");
     }
 }

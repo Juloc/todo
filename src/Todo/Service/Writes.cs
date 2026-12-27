@@ -213,13 +213,16 @@ public sealed class RestoreCompletion : ToolWrite<Guid, Guid>
     }
 }
 
-public sealed record AreaInput(Guid? Id, string Name, string Icon, bool Household);
+/// <param name="Resting">True: the area rests, its tasks stand in no list or number; left out it stays.</param>
+/// <param name="Color">0 to 9, one of the ten category colours; -1 takes the colour away; left out it stays.</param>
+public sealed record AreaInput(Guid? Id, string Name, string Icon, bool Household, int? Color = null, bool? Resting = null);
 
 /// <summary>Makes or renames an area: the household's (any person) or the person's own. A name is unique per owner without regard to case.</summary>
 [Tool]
 public sealed class SaveArea : ToolWrite<AreaInput, Guid>
 {
-    public static readonly string[] Icons = ["home", "drop", "flame", "coffee", "paw", "child", "car", "heart", "pill", "cart", "bag", "gift", "plug", "sun", "folder", "file", "receipt", "list"];
+    public static readonly string[] Icons = ["home", "drop", "flame", "coffee", "paw", "child", "car", "heart", "pill", "cart", "bag", "gift", "plug", "sun", "folder", "file", "receipt", "list",
+        "bed", "briefcase", "users", "user", "wallet", "card", "book", "monitor", "globe", "plane", "calendar", "star", "school", "phone"];
 
     public override ServiceInfo Info => new(Op.Write, "areas.write") { GoesOut = false };
 
@@ -228,6 +231,7 @@ public sealed class SaveArea : ToolWrite<AreaInput, Guid>
         var v = new Validator();
         v.Text("name", input.Name, 60);
         v.OneOf("icon", input.Icon, Icons);
+        if (input.Color is < -1 or > 9) v.Fail("color", Validator.OutOfRange);
         return v.Error;
     }
 
@@ -243,16 +247,17 @@ public sealed class SaveArea : ToolWrite<AreaInput, Guid>
             owner = found[0];
         }
         var taken = await c.Tx.QueryAsync("""
-            select 1 from area where coalesce(owner_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000') and lower(name) = lower($2) and id <> coalesce($3, '00000000-0000-0000-0000-000000000000')
+            select 1 from area where coalesce(owner_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000') and lower(name) = lower($2) and id <> coalesce($3::uuid, '00000000-0000-0000-0000-000000000000')
             """, r => r.GetInt32(0), c.Ct, owner, name, c.In.Id);
         if (taken.Count > 0) return new Error(ErrorKind.Invalid, "invalid", "That name is taken.", new Dictionary<string, string> { ["name"] = "taken" });
         if (c.In.Id is not { } id)
         {
             var made = Ids.New();
-            await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon) values ($1, $2, $3, $4)", c.Ct, made, owner, name, c.In.Icon);
+            await c.Tx.ExecAsync("insert into area (id, owner_id, name, icon, color) values ($1, $2, $3, $4, $5)", c.Ct, made, owner, name, c.In.Icon, c.In.Color is >= 0 ? (short?)c.In.Color : null);
+            if (c.In.Resting == true) await c.Tx.ExecAsync("update area set resting = true where id = $1", c.Ct, made);
             return made;
         }
-        await c.Tx.ExecAsync($"update area a set name = $3, icon = $4 where {Visible.Area} and a.id = $2", c.Ct, c.UserId, id, name, c.In.Icon);
+        await c.Tx.ExecAsync($"update area a set name = $3, icon = $4, color = case when $5::int is null then a.color else nullif($5::int, -1)::smallint end, resting = coalesce($6::boolean, a.resting) where {Visible.Area} and a.id = $2", c.Ct, c.UserId, id, name, c.In.Icon, c.In.Color, c.In.Resting);
         return id;
     }
 }

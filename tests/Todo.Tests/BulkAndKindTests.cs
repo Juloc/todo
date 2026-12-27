@@ -105,12 +105,12 @@ public class BulkAndKindTests
 
         // the dialog posts to an address that carries the ids; "Date" with an empty field answers the dialog again, still holding the item
         var dialog = await (await kit.Client.SendAsync(kit.Get($"/items/bulk/move?id={mine}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains($"action=\"/items/bulk/move?id={mine}&amp;next=%2Fitems\"", dialog);
+        Assert.Contains($"action=\"/items/bulk/move?id={mine}&amp;next=%2F\"", dialog);
         var again = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("dayq", "date"), ("day", ""));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, again.StatusCode);
         var html = await again.Content.ReadAsStringAsync();
         Assert.Contains($"value=\"{mine}\"", html);
-        Assert.Contains($"action=\"/items/bulk/move?id={mine}&amp;next=%2Fitems\"", html);
+        Assert.Contains($"action=\"/items/bulk/move?id={mine}&amp;next=%2F\"", html);
     }
 
     [Fact]
@@ -159,9 +159,9 @@ public class BulkAndKindTests
         Assert.Equal($"/items/bulk/area?id={mine}&next=" + Uri.EscapeDataString("/items?kind=chore"), ask.Headers.Location!.OriginalString);
 
         var foreign = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", Ahead(32)), ("next", "https://evil.example"));
-        Assert.Equal("/items", foreign.Headers.Location!.OriginalString);
+        Assert.Equal("/", foreign.Headers.Location!.OriginalString);
         var foreignBar = await kit.PostAsync("/items/bulk", anna.Token, ("do", "done"), ("id", mine.ToString()), ("next", "https://evil.example"));
-        Assert.Equal("/items", foreignBar.Headers.Location!.OriginalString);
+        Assert.Equal("/", foreignBar.Headers.Location!.OriginalString);
     }
 
     [Fact]
@@ -170,10 +170,10 @@ public class BulkAndKindTests
         var (kit, anna, _) = await StartAsync();
         await using var _ = kit;
 
-        var capture = await kit.PostAsync("/capture", anna.Token, ("text", "Take out the bins tomorrow 18:00"), ("next", "/items"));
+        var capture = await kit.PostAsync("/capture", anna.Token, ("text", "Take out the bins tomorrow 18:00"), ("next", "/"));
         Assert.Equal(HttpStatusCode.SeeOther, capture.StatusCode);
         var to = capture.Headers.Location!.OriginalString;
-        Assert.StartsWith("/items?added=", to);
+        Assert.StartsWith("/?added=", to);
         var all = await kit.Client.SendAsync(kit.Get(to, anna.Token));
         Assert.Equal(HttpStatusCode.OK, all.StatusCode);
         Assert.Contains("Take out the bins", await all.Content.ReadAsStringAsync());

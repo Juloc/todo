@@ -14,8 +14,7 @@ public class TidyRowTests
         for (var i = 0; i < 4; i++) await t.TaskAsync(null, i + 1);
         Assert.False(HasKey(await PageAsync(t, "/", t.Anna.Token)));
         await t.TaskAsync(null, 9);
-        foreach (var list in new[] { "/", "/items", "/?by=area", "/?by=person" }) Assert.True(HasKey(await PageAsync(t, list, t.Anna.Token)), list);
-        foreach (var list in new[] { "/inbox", "/upcoming" }) Assert.False(HasKey(await PageAsync(t, list, t.Anna.Token)), list);
+        foreach (var list in new[] { "/" }) Assert.True(HasKey(await PageAsync(t, list, t.Anna.Token)), list);
         var viewer = await t.Kit.AddPersonAsync("vera", "viewer");
         Assert.False(HasKey(await PageAsync(t, "/", viewer.Token)));
         Assert.Equal(HttpStatusCode.Forbidden, (await t.Kit.Client.SendAsync(t.Kit.Get("/tidy?from=%2F", viewer.Token), TestContext.Current.CancellationToken)).StatusCode);
@@ -34,9 +33,9 @@ public class TidyRowTests
         Assert.Contains("6 aufgeräumt", list);
         Assert.Contains($"/tidy/undo?run={run:D}", list);
         Assert.False(HasKey(list));                                            // nothing is late any more: no small key, the column stays for the row
-        Assert.Contains("Überfällig", list);
+        Assert.Contains("Ältere", list);
         Assert.DoesNotContain("bei Google", list);
-        Assert.Contains("6 aufgeräumt", await PageAsync(t, "/?by=area", t.Anna.Token));
+        Assert.Contains("6 aufgeräumt", await PageAsync(t, "/?older=1", t.Anna.Token));
         Assert.DoesNotContain("aufgeräumt", await PageAsync(t, "/", t.Ben.Token));
         Assert.Contains("6 aufgeräumt", await PageAsync(t, "/tidy/state", t.Anna.Token));
 

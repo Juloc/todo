@@ -64,7 +64,7 @@ public class ListsTests
         Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{lines[0]}", w.Anna.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{steps[1]}", w.Anna.Token))).StatusCode);
         Assert.DoesNotContain("Prime", await PageAsync(w, "/", w.Anna.Token));
-        Assert.DoesNotContain("Socks", await PageAsync(w, "/items", w.Anna.Token));
+        Assert.DoesNotContain("Socks", await PageAsync(w, "/", w.Anna.Token));
 
         Assert.Equal(HttpStatusCode.NotFound, (await LineAsync(w, w.Anna.Token, list, "tick", lines[0])).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await LineAsync(w, w.Anna.Token, list, "add", title: "Hat")).StatusCode);
@@ -168,7 +168,7 @@ public class ListsTests
         var k = w.Kit;
         var (list, _) = await HolderAsync(k, w.Ben.Id, "checklist", "Pack the bag", "Socks");
         var (project, _) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand");
-        var page = await PageAsync(w, "/items", w.Ben.Token);
+        var page = await PageAsync(w, "/", w.Ben.Token);
         Assert.Contains($"action=\"/items/{list}/done\"", page);
         Assert.DoesNotContain($"action=\"/items/{project}/done\"", page);
 

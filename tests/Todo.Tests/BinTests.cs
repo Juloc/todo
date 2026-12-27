@@ -27,13 +27,13 @@ public class BinTests
         var deleted = await kit.PostAsync($"/items/{item}/delete", anna.Token, ("version", "1"), ("next", "/items"));
         Assert.Equal(HttpStatusCode.SeeOther, deleted.StatusCode);
         Assert.IsType<DateTime>(await kit.SqlAsync("select deleted_at from item where id = $1", item));        // the row stays
-        Assert.DoesNotContain("Water the plants", await PageAsync(kit, "/items", anna.Token));
+        Assert.DoesNotContain("Water the plants", await PageAsync(kit, "/", anna.Token));
         Assert.DoesNotContain("Water the plants", await PageAsync(kit, "/", anna.Token));
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{item}", anna.Token))).StatusCode);
 
         var restored = await kit.PostAsync($"/items/restore?id={item}", anna.Token, ("next", "/items"));
         Assert.Equal(HttpStatusCode.SeeOther, restored.StatusCode);
-        Assert.Contains("Water the plants", await PageAsync(kit, "/items", anna.Token));
+        Assert.Contains("Water the plants", await PageAsync(kit, "/", anna.Token));
         Assert.IsType<DBNull>(await kit.SqlAsync("select deleted_at from item where id = $1", item));
     }
 

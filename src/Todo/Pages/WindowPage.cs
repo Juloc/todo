@@ -240,7 +240,23 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
                 body.Add(new Form("/completions/" + done.Id.ToString("D") + "/remove", new HiddenField("next", back)) { Id = DoneId, Layout = "" });
                 acts.Add(new Button("win.reopen", ButtonKind.Primary) { FormId = DoneId, IconName = Ic.Check });
             }
-            if (open && !step) acts.Add(new LinkButton(_here + "&pick=day", "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar, Dialog = true });
+            // what one does with a task that lies late: today, later (a week), put away
+            if (open && !step && _v.LateDays > 0)
+            {
+                if (item.Rule is null) Move("win-today", _v.Today, "win.today", "sun");
+                Move("win-later", _v.Today.AddDays(7), "win.later", Ic.Clock);
+                if (item.Household || _v.Mine)
+                {
+                    body.Add(new Form("/items/" + id + "/archive", new HiddenField("next", back)) { Id = "win-archive", Layout = "" });
+                    acts.Add(new Button("win.archive", ButtonKind.Quiet) { FormId = "win-archive", IconName = "archive" });
+                }
+                void Move(string form, DateOnly day, string key, string icon)
+                {
+                    body.Add(new Form("/items/bulk", new HiddenField("do", "move"), new HiddenField("id", id), new HiddenField("day", Days.Text(day)), new HiddenField("next", back)) { Id = form, Layout = "" });
+                    acts.Add(new Button(key, ButtonKind.Quiet) { FormId = form, IconName = icon });
+                }
+            }
+            if (open && !step && _v.LateDays == 0) acts.Add(new LinkButton(_here + "&pick=day", "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar, Dialog = true });
             // into the bin without a version (a change in the window raises it), with the list's Undo
             Form? gone = null;
             if (_v.Parent is { } under) gone = new Form("/items/" + under.ToString("D") + "/lines", new HiddenField("do", "delete"), new HiddenField("line", id), new HiddenField("next", _from)) { Id = DeleteId, Layout = "" };

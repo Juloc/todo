@@ -59,7 +59,7 @@ public sealed class ItemNewPage(ListAreas areas, ListPeople people, ListLabels l
         return PageResult.Redirect(at, "hint.saved");
     }
 
-    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/items", Form, _areas, null, _people, _labels, _me, _today, _kind, _day, _who, _area));
+    public override void Define(PageBody page) => page.Title("items.new").AddDialog(ItemForm.Dialog("items.new", "/items/new", "/", Form, _areas, null, _people, _labels, _me, _today, _kind, _day, _who, _area));
 }
 
 /// <summary>Changing an item: the same form with what it holds, and the version it was read at (a change on another device meanwhile is 409).</summary>

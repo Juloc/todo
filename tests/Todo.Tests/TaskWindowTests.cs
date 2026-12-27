@@ -194,13 +194,12 @@ public class TaskWindowTests
     }
 
     [Fact]
-    public async Task The_new_task_sheet_is_one_line_with_its_key_and_a_columns_plus_names_the_column()
+    public async Task The_new_task_sheet_is_one_line_with_its_key_and_nothing_more()
     {
         await using var kit = await StartAsync();
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
         var html = await PageAsync(kit, "/", token);
         Assert.Contains("New task, e.g.", html);
-        Assert.Contains("data-qa-name=\"Today\"", html);
         Assert.Contains("mf-line", html);
         foreach (var gone in new[] { "qa-icons", "mf-chips", "data-t-prio", "All fields" }) Assert.DoesNotContain(gone, html);
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/items/new", token))).StatusCode);
@@ -211,13 +210,11 @@ public class TaskWindowTests
     {
         await using var kit = await StartAsync();
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var empty = await PageAsync(kit, "/items", token);
-        Assert.Contains("empty compact", empty);
-        Assert.Contains("Nothing open", empty);
-        var found = await PageAsync(kit, "/items?q=needle", token);
+        var empty = await PageAsync(kit, "/", token);
+        Assert.Contains("Nothing on for today", empty);
+        var found = await PageAsync(kit, "/?q=needle", token);
         Assert.Contains("<title>Search", found);
         Assert.Contains("Nothing found", found);
-        Assert.DoesNotContain("btn go", found[found.IndexOf("empty compact", StringComparison.Ordinal)..].Split("</div></div>")[0]);
     }
 
     [Fact]
