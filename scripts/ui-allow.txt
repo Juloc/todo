@@ -88,10 +88,16 @@ class	src/Todo/Pages/PrivacyPage.cs	page-head
 class	src/Todo/Pages/TidyPage.cs	muted
 class	src/Todo/Pages/TidyPage.cs	muted
 class	src/Todo/Pages/TidyPage.cs	tidy-area
+class	src/Todo/Pages/TidyPage.cs	tidy-fields
 class	src/Todo/Pages/TidyPage.cs	tidy-group
 class	src/Todo/Pages/TidyPage.cs	tidy-group-head
 class	src/Todo/Pages/TidyPage.cs	tidy-guess
+class	src/Todo/Pages/TidyPage.cs	tidy-mark
+class	src/Todo/Pages/TidyPage.cs	tidy-marks
 class	src/Todo/Pages/TidyPage.cs	tidy-meta
+class	src/Todo/Pages/TidyPage.cs	tidy-more
+class	src/Todo/Pages/TidyPage.cs	tidy-new
+class	src/Todo/Pages/TidyPage.cs	tidy-open
 class	src/Todo/Pages/TidyPage.cs	tidy-task
 class	src/Todo/Pages/TidyPage.cs	tidy-title
 class	src/Todo/Pages/TidyPage.cs	tidy-why
@@ -181,6 +187,9 @@ css	src/Todo/Assets/app.css	@media (min-width: 600px)
 css	src/Todo/Assets/app.css	@media (min-width: 900px)
 css	src/Todo/Assets/app.css	body, .shell-main
 css	src/Todo/Pages/Tidy.css	.tidy-area, .tidy-why
+css	src/Todo/Pages/Tidy.css	.tidy-fields
+css	src/Todo/Pages/Tidy.css	.tidy-fields .field
+css	src/Todo/Pages/Tidy.css	.tidy-fields:not(:has(option[value="new"]:checked)) .tidy-new
 css	src/Todo/Pages/Tidy.css	.tidy-group
 css	src/Todo/Pages/Tidy.css	.tidy-group-head
 css	src/Todo/Pages/Tidy.css	.tidy-group-head .field
@@ -188,21 +197,29 @@ css	src/Todo/Pages/Tidy.css	.tidy-group-head .select
 css	src/Todo/Pages/Tidy.css	.tidy-group-head h3
 css	src/Todo/Pages/Tidy.css	.tidy-group-head h3 span
 css	src/Todo/Pages/Tidy.css	.tidy-guess
+css	src/Todo/Pages/Tidy.css	.tidy-mark
+css	src/Todo/Pages/Tidy.css	.tidy-mark > span
+css	src/Todo/Pages/Tidy.css	.tidy-mark button
+css	src/Todo/Pages/Tidy.css	.tidy-mark button .icon
+css	src/Todo/Pages/Tidy.css	.tidy-mark[hidden]
+css	src/Todo/Pages/Tidy.css	.tidy-marks
+css	src/Todo/Pages/Tidy.css	.tidy-marks:not(:has(.tidy-mark:not([hidden])))
 css	src/Todo/Pages/Tidy.css	.tidy-meta
 css	src/Todo/Pages/Tidy.css	.tidy-meta > span
+css	src/Todo/Pages/Tidy.css	.tidy-more
+css	src/Todo/Pages/Tidy.css	.tidy-open
+css	src/Todo/Pages/Tidy.css	.tidy-open[open] ~ .tidy-fields
 css	src/Todo/Pages/Tidy.css	.tidy-task
 css	src/Todo/Pages/Tidy.css	.tidy-task .check
-css	src/Todo/Pages/Tidy.css	.tidy-task .check, .tidy-title
 css	src/Todo/Pages/Tidy.css	.tidy-task .check-rows
 css	src/Todo/Pages/Tidy.css	.tidy-task .field
 css	src/Todo/Pages/Tidy.css	.tidy-task .field, .tidy-group-head .field
-css	src/Todo/Pages/Tidy.css	.tidy-task .field-label, .tidy-group-head .field-label, .tidy-task .check span
-css	src/Todo/Pages/Tidy.css	.tidy-task .select
-css	src/Todo/Pages/Tidy.css	.tidy-task .select, .tidy-group-head .select
-css	src/Todo/Pages/Tidy.css	.tidy-task .select, .tidy-group-head .select
-css	src/Todo/Pages/Tidy.css	.tidy-task:has(.check input:not(:checked)) :is(.tidy-title, .tidy-meta, .select)
+css	src/Todo/Pages/Tidy.css	.tidy-task > .field .field-label, .tidy-group-head .field-label, .tidy-task .check span
+css	src/Todo/Pages/Tidy.css	.tidy-task > .field .select
+css	src/Todo/Pages/Tidy.css	.tidy-task > .field .select, .tidy-group-head .select
+css	src/Todo/Pages/Tidy.css	.tidy-task:has(.check input:not(:checked)) :is(.tidy-title, .tidy-meta), .tidy-task:has(.check input:not(:checked)) > .field
 css	src/Todo/Pages/Tidy.css	.tidy-title
+css	src/Todo/Pages/Tidy.css	.tidy-title::-webkit-details-marker
 css	src/Todo/Pages/Tidy.css	.tidy-title:hover
 css	src/Todo/Pages/Tidy.css	.tidy-why
 css	src/Todo/Pages/Tidy.css	.tidy-why .icon
-css	src/Todo/Pages/Tidy.css	@media (min-width: 900px)

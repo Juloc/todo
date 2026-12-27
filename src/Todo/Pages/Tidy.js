@@ -3,12 +3,55 @@
 // the choice of a block: the AI's way a select in its head, by age the keys under it
 const groupOf = (block) => block.querySelector('select[name^="c-"], .fold-under input:checked')?.value || '';
 
+const pickOf = (task) => task.querySelector('select[name^="w-"]');
+
+// the marks of a card follow its fields, and its title is the new one
+const marks = (task) => {
+  const id = pickOf(task).name.slice(2);
+  const field = (name) => task.querySelector(`[name="e-${name}-${id}"]`);
+  const put = (name, text) => {
+    const mark = task.querySelector(`[data-mark="${name}"]`);
+    mark.hidden = !text;
+    mark.firstElementChild.textContent = text;
+  };
+  const was = field('t0').value;
+  const title = field('t').value.trim() || was;
+  task.querySelector('summary').textContent = title;
+  put('t', title === was ? '' : task.querySelector('[data-mark="t"]').dataset.word.replace('{x}', () => was));
+  const area = field('a');
+  if (area) {
+    const words = task.querySelector('[data-mark="a"]').dataset;
+    let said = '';
+    if (area.value !== field('a0').value) {
+      const name = area.value === 'new' ? field('n').value.trim() : '';
+      const same = [...area.options].find((o) => o.value && o.value !== 'new' && o.text.toLowerCase() === name.toLowerCase());
+      if (area.value !== 'new') said = area.value ? words.word.replace('{x}', () => area.selectedOptions[0].text) : words.none;
+      else if (name) said = (same ? words.word : words.new).replace('{x}', () => (same ? same.text : name));
+    }
+    put('a', said);
+  }
+  const repeat = field('r');
+  put('r', repeat.value === field('r0').value ? '' : repeat.value === 'once' ? task.querySelector('[data-mark="r"]').dataset.once : repeat.selectedOptions[0].text);
+};
+
+// a field of a card was changed: a card left unticked is ticked and keeps its day (never "done" by that)
+const edited = (task, form) => {
+  const tick = task.querySelector('.check input');
+  if (!tick.checked) {
+    pickOf(task).value = 'keep';
+    own(task, pickOf(task));
+  }
+  marks(task);
+  sum(form);
+  note(form);
+};
+
 const sum = (form) => {
   const box = form.closest('dialog');
   const line = box?.querySelector('[data-tidy-sum]');
   const key = box?.querySelector('.sheet-foot button[form]');
   if (!line || !key) return;
-  const n = { today: 0, monday: 0, noday: 0, done: 0 };
+  const n = { today: 0, monday: 0, noday: 0, done: 0, keep: 0 };
   let google = 0;
   let all = 0;
   for (const block of form.querySelectorAll('[data-tidy-block]')) {
@@ -17,7 +60,9 @@ const sum = (form) => {
     for (const tick of block.querySelectorAll('.check input:checked')) {
       // the AI's way: the task's own choice; by age: the block's
       const task = tick.closest('[data-tidy-task]');
-      const choice = task ? task.querySelector('select').value : group;
+      const choice = task ? pickOf(task).value : group;
+      // "keep" changes something only with a changed field
+      if (choice === 'keep' && !task.querySelector('[data-mark]:not([hidden])')) continue;
       if (!choice || (tick.value.startsWith('r') && choice === 'noday')) continue;
       n[choice]++;
       all++;
@@ -37,7 +82,7 @@ const follow = (block) => {
   for (const task of block.querySelectorAll('[data-tidy-task]')) {
     if (task.querySelector('input[name^="o-"]')) continue;
     const tick = task.querySelector('.check input');
-    const pick = task.querySelector('select');
+    const pick = pickOf(task);
     const proposed = task.dataset.tidyTask;
     if (group === (name === 'unsure' ? '' : name)) {
       pick.value = proposed;
@@ -49,7 +94,7 @@ const follow = (block) => {
   }
 };
 const own = (task, input) => {
-  const pick = task.querySelector('select');
+  const pick = pickOf(task);
   if (input === pick) task.querySelector('.check input').checked = true;
   const id = pick.name.slice(2);
   if (!task.querySelector(`input[name="o-${id}"]`)) {
@@ -77,6 +122,7 @@ document.addEventListener('change', (e) => {
   const form = e.target instanceof Element ? e.target.closest('form[data-tidy-ready]') : null;
   if (!form) return;
   const task = e.target.closest('[data-tidy-task]');
+  if (task && e.target.name?.startsWith('e-')) return edited(task, form);
   if (task) own(task, e.target);
   else if (e.target.matches('select[name^="c-ai-"]')) {
     const block = e.target.closest('[data-tidy-block^="ai-"]');
@@ -84,6 +130,30 @@ document.addEventListener('change', (e) => {
   }
   sum(form);
   if (form.querySelector('[data-tidy-task]')) note(form);
+});
+
+document.addEventListener('input', (e) => {
+  const task = e.target instanceof HTMLInputElement && e.target.name.startsWith('e-') ? e.target.closest('form[data-tidy-ready] [data-tidy-task]') : null;
+  if (task) edited(task, e.target.form);
+});
+
+// a mark's × puts its field back to what it showed
+document.addEventListener('click', (e) => {
+  const key = e.target instanceof Element ? e.target.closest('form[data-tidy-ready] button[name="reset"]') : null;
+  if (!key) return;
+  e.preventDefault();
+  const task = key.closest('[data-tidy-task]');
+  const [name, id] = key.value.split('.');
+  const field = task.querySelector(`[name="e-${name}-${id}"]`);
+  field.value = task.querySelector(`[name="e-${name}0-${id}"]`).value;
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+// Enter in a field does not press the form's first button
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement) || !e.target.name.startsWith('e-')) return;
+  e.preventDefault();
+  e.target.blur();
 });
 
 // the AI's way: every change is kept on the server at once (one request at a time, the last state wins), so nothing is lost by leaving
@@ -99,7 +169,7 @@ const note = async (form) => {
 };
 addEventListener('pagehide', () => { if (next) navigator.sendBeacon('/tidy/note', new URLSearchParams(new FormData(next))); });
 
-// a title opens the edit window, leaving the window for a page: sent the plain way, not into the dialog
+// "Change everything else" opens the edit window, leaving the window for a page: sent the plain way, not into the dialog
 document.addEventListener('click', (e) => {
   const key = e.target instanceof Element ? e.target.closest('form[data-tidy-ready] button[name="go"]') : null;
   if (!key) return;

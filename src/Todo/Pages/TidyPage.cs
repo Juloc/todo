@@ -17,11 +17,13 @@ namespace Todo.Pages;
 /// The AI's way: each task shows what would happen and why, has its own choice (it wins over the block's, <see cref="Chosen"/>) and keys that lead to its edit window and its steps and back; what was chosen is kept with the run (<see cref="TidyProposals.Note"/>).
 /// One by one the page keeps in hidden fields what was passed over and where each act stood ("Zurück").
 /// </summary>
-// PERF-04: up to 500 rows with their boxes. PERF-02: an act (one call), the person's way (one), the list and, one by one, the note of the task shown or, the AI's way, what it proposed (two)
-[Budget(Kb = 900, Calls = 5, Trips = 12)]
-[Page("/tidy", "items.write", MaxBody = 131072)]
+// PERF-04: up to 500 rows with their boxes, the AI's way each with its fields. PERF-02: an act (one call), the person's way (one), the list and, one by one, the note of the task shown or, the AI's way, what it proposed (two)
+[Budget(Kb = 2500, Calls = 5, Trips = 12)]
+[Page("/tidy", "items.write", MaxBody = TidyPage.Body)]
 public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, ProposeTidy propose, IAiClient ai, TidyProposals kept, ReadAiState aiState, ReadPersonSettings settings, SaveSettings save, TextCatalog texts) : Page
 {
+    // 500 tasks with their fields, titles escaped
+    internal const int Body = 2 * 1024 * 1024;
     internal const string WayKey = "tidy_way";
     internal static readonly string[] Ways = ["age", "one", "ai"];
     private static readonly string[] Blocks = [TidyBlocks.Week, TidyBlocks.Month, TidyBlocks.Quarter, TidyBlocks.Older, TidyBlocks.Repeat];
@@ -30,6 +32,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
 
     private string _from = "/", _way = "age";
     private Guid _run, _me;
+    private bool _newAreas;                                // the person may make an area
     private int _act = 1;                                  // the number of the next act
     private TidyList _list = default!;
     private TidyItem? _current;                            // one by one: the task shown
@@ -62,6 +65,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     private void Address(PageContext c)
     {
         _me = c.Caller?.UserId ?? Guid.Empty;
+        _newAreas = c.Allows("areas.write");
         _texts = texts.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _from = Back.Path(c.Query("from"), "/");
         _run = Guid.TryParse(c.Query("run"), out var run) && run != Guid.Empty ? run : Guid.CreateVersion7();
@@ -131,6 +135,8 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 _start = last.Start;
             }
         }
+        // a mark's × without script: the draft above was read without that field
+        else if (form.Get("reset").Length > 0) { }
         else if (act is "ask" or "on")
         {
             // "KI einschalten" sets the person's own switch and asks at once
@@ -184,6 +190,27 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         [.. form.GetAll("t-" + block).Select(v => Guid.TryParse(v.TrimStart('r'), out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty)];
 
     /// <summary>
+    /// What the fields of one card changed, against what they showed (<c>e-t0-</c>, <c>e-a0-</c>, <c>e-r0-</c>); null: nothing. A mark's × (<c>reset</c> = <c>field.id</c>) takes its field out.
+    /// </summary>
+    private static TidyEdit? Edited(FormData form, Guid item)
+    {
+        var id = item.ToString("D");
+        var reset = form.Get("reset");
+        string? Field(string f)
+        {
+            var now = form.Get("e-" + f + "-" + id).Trim();
+            return reset != f + "." + id && now != form.Get("e-" + f + "0-" + id).Trim() ? now : null;
+        }
+        var title = Field("t") is { Length: > 0 and <= 200 } t ? t : null;
+        var repeat = Field("r") is { } r && FactInput.Repeats.Contains(r) ? r : null;
+        var area = Field("a");
+        var name = area == "new" ? form.Get("e-n-" + id).Trim() : "";
+        Guid? to = Guid.TryParse(area, out var a) ? a : null;
+        var edit = new TidyEdit(title, area == "" || to is not null || name.Length is > 0 and <= 60, to, name.Length is > 0 and <= 60 ? name : null, repeat);
+        return edit.Empty ? null : edit;
+    }
+
+    /// <summary>
     /// What a post changes. By age: the ticked tasks of every block that has a choice. The AI's way, task by task: only a ticked one changes; its own choice wins (<c>w-&lt;id&gt;</c>, when it differs from what was shown or
     /// <c>o-&lt;id&gt;</c> says the person set it); else the block's choice when the person changed it; else what was shown. What is no choice or no id is dropped.
     /// </summary>
@@ -192,7 +219,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var all = new List<TidyChoice>();
         void Take(Guid id, string what)
         {
-            if (Choosable(what) && all.Count < Tidy.Max) all.Add(new TidyChoice(id, what));
+            if (Choosable(what) && all.Count < Tidy.Max) all.Add(new TidyChoice(id, what, Edited(form, id)));
         }
         foreach (var block in Blocks)
             foreach (var id in Ticked(form, block)) Take(id, form.Get("c-" + block));
@@ -229,7 +256,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             foreach (var (id, proposed) in Rows(form, block).Take(Tidy.Max))
             {
                 var own = form.Get("w-" + id.ToString("D"));
-                choices[id] = new TidyPick(Choosable(own) ? own : proposed, ticked.Contains(id), form.Get("o-" + id.ToString("D")) == "1");
+                choices[id] = new TidyPick(Choosable(own) ? own : proposed, ticked.Contains(id), form.Get("o-" + id.ToString("D")) == "1", Edited(form, id));
                 rows++;
             }
             if (rows > 0) groups[block] = form.Get("c-" + block) is var g && TidyInput.Whats.Contains(g) ? g : "";
@@ -290,7 +317,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                     body.Add(new Form(here, new Button("tidy.ai.again", ButtonKind.Quiet) { Name = "do", Value = "ask", IconName = Ic.Refresh }) { Layout = "stack center" });
                 line = new El(Tag.Span).Set(Attr.Data("tidy-sum"), "")
                     .Set(Attr.Data("today"), Words("tidy.sum.today")).Set(Attr.Data("monday"), Words("tidy.sum.monday")).Set(Attr.Data("noday"), Words("tidy.sum.noday"))
-                    .Set(Attr.Data("done"), Words("tidy.sum.done")).Set(Attr.Data("google"), Words("tidy.sum.google"))
+                    .Set(Attr.Data("done"), Words("tidy.sum.done")).Set(Attr.Data("keep"), Words("tidy.sum.keep")).Set(Attr.Data("google"), Words("tidy.sum.google"))
                     .Set(Attr.Data("none"), Words("tidy.none_chosen")).Set(Attr.Data("one"), Words("tidy.change_one")).Set(Attr.Data("many"), Words("tidy.change_n"));
                 foot = [new Button("tidy.change", ButtonKind.Primary) { FormId = "tidy" }];
             }
@@ -355,32 +382,84 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     }
 
     /// <summary>
-    /// One task of the AI's way, a calm card: its box, its title (which opens its edit window, the way back into this run) and its own small choice; under them its area and the AI's reason behind the spark.
-    /// Unticked means it stays. What the AI takes for done is only proposed: the person ticks it (the AI guesses from the title).
+    /// One task of the AI's way, a calm card: its box, its title (which folds open its fields: title, area, repeat, and the key to its edit window, the way back into this run) and its own small choice; under them a mark for each
+    /// field that changes (its × takes that one back), its area and the AI's reason behind the spark. Unticked means it stays. What the AI takes for done is only proposed: the person ticks it (the AI guesses from the title).
     /// </summary>
     private IComponent Proposed(TidyItem i, string what, string reason, TidyDraft? draft)
     {
         var id = i.Id.ToString("D");
         var proposed = what == "unsure" ? "today" : what;
-        var (now, on, own) = draft?.Choices.GetValueOrDefault(i.Id) ?? new TidyPick(proposed, what is not ("done" or "unsure"), false);
+        var (now, on, own, edit) = draft?.Choices.GetValueOrDefault(i.Id) ?? new TidyPick(proposed, what is not ("done" or "unsure"), false);
         if (now == "noday" && i.Repeats) now = proposed;
         List<Choice> choices = [new("today", "tidy.c.today"), new("monday", "tidy.c.monday")];
         if (!i.Repeats) choices.Add(new("noday", "tidy.c.noday"));
         choices.Add(new("done", "tidy.c.done"));
+        choices.Add(new("keep", "tidy.c.keep"));
         List<IComponent> meta = [];
         if (i.AreaName is { } area) meta.Add(new El(Tag.Span, new AreaMark(i.AreaIcon, null), new El(Tag.Span, new Text(area))).Class("tidy-area"));
         if (i.PersonId is { } person && person != _me && i.PersonName is { } name) meta.Add(new El(Tag.Span, new Text(name)));
         if (reason.Length > 0) meta.Add(new El(Tag.Span, new Icon(Ic.Spark), new El(Tag.Span, new Text(reason))).Class("tidy-why"));
+
+        var title = edit?.Title ?? i.Title;
+        List<IComponent> fields =
+        [
+            new HiddenField("e-t0-" + id, i.Title),
+            new FormControl("e-t-" + id, "tidy.f.title", FormState.Empty, ControlKind.Text, 200, title),
+        ];
+        var marks = new List<IComponent> { Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", i.Title))).Set(Attr.Data("word"), Words("tidy.m.was")) };
+        // somebody else's private item is not filed by the person it is shared with
+        if (!i.Foreign)
+        {
+            var areas = _list.Areas.Where(a => a.Household || !i.Household).ToArray();
+            var shown = i.AreaId?.ToString("D") ?? "";
+            var newName = edit is { AreaSet: true, NewArea: { } n } ? n : "";
+            var picked = edit is not { AreaSet: true } ? shown : newName.Length > 0 && _newAreas ? "new" : edit.Area?.ToString("D") ?? "";
+            List<Choice> to = [new("", "win.none"), .. areas.Select(a => new Choice(a.Id.ToString("D"), "", Text: a.Name))];
+            if (_newAreas) to.Add(new("new", "tidy.f.new"));
+            fields.Add(new HiddenField("e-a0-" + id, shown));
+            fields.Add(new FormSelect("e-a-" + id, "tidy.f.area", FormState.Empty, [.. to], picked) { Search = false });
+            if (_newAreas) fields.Add(new El(Tag.Div, new FormControl("e-n-" + id, "tidy.f.name", FormState.Empty, ControlKind.Text, 60, newName)).Class("tidy-new"));
+            var said = "";
+            if (edit is { AreaSet: true })
+            {
+                var same = areas.FirstOrDefault(a => newName.Length > 0 ? string.Equals(a.Name, newName, StringComparison.CurrentCultureIgnoreCase) : a.Id == edit.Area);
+                said = same is not null ? Words("tidy.m.list", ("x", same.Name)) : newName.Length > 0 ? Words("tidy.m.new", ("x", newName)) : Words("tidy.m.nolist");
+            }
+            marks.Add(Mark("a", id, said).Set(Attr.Data("word"), Words("tidy.m.list")).Set(Attr.Data("new"), Words("tidy.m.new")).Set(Attr.Data("none"), Words("tidy.m.nolist")));
+        }
+        var rule = i.Rule is null ? "once" : i.Rule.Kind == "every" ? N(i.Rule.N) + "-" + i.Rule.Unit : "keep";
+        if (!FactInput.Repeats.Contains(rule)) rule = "keep";
+        List<Choice> repeats = rule == "keep" ? [new("keep", "", Text: Bits.RuleWords(_texts, i.Rule))] : [];
+        repeats.AddRange(RepeatKeys.Select((key, k) => new Choice(FactInput.Repeats[k], key)));
+        fields.Add(new HiddenField("e-r0-" + id, rule));
+        fields.Add(new FormSelect("e-r-" + id, "tidy.f.repeat", FormState.Empty, [.. repeats], edit?.Repeat ?? rule) { Search = false });
+        fields.Add(new El(Tag.Button, new T("tidy.more")).Set(Attr.Type, "submit").Set(Attr.NameOf, "go").Set(Attr.Value, "edit." + id).Class("tidy-more"));
+        marks.Add(Mark("r", id, edit?.Repeat is not { } to2 ? "" : to2 == "once" ? Words("tidy.m.once") : Words(RepeatKeys[Array.IndexOf(FactInput.Repeats, to2)])).Set(Attr.Data("once"), Words("tidy.m.once")));
+
         List<IComponent> parts =
         [
             new HiddenField("p-ai-" + what, id + "." + proposed),
             new CheckList("t-ai-" + what, "tidy.b.pick", FormState.Empty, [new CheckRow(Ticket(i), null, on, i.Title)]),
-            new El(Tag.Button, new Text(i.Title)).Set(Attr.Type, "submit").Set(Attr.NameOf, "go").Set(Attr.Value, "edit." + id).Class("tidy-title"),
+            new El(Tag.Details, new El(Tag.Summary, new Text(title)).Class("tidy-title")).Class("tidy-open"),
             new FormSelect("w-" + id, "tidy.own", FormState.Empty, [.. choices], now) { HideLabel = true },
+            new El(Tag.Div, [.. marks]).Class("tidy-marks"),
         ];
         if (meta.Count > 0) parts.Add(new El(Tag.Div, [.. meta]).Class("tidy-meta"));
+        parts.Add(new El(Tag.Div, [.. fields]).Class("tidy-fields"));
         if (own) parts.Add(new HiddenField("o-" + id, "1"));
         return new El(Tag.Div, [.. parts]).Class("tidy-task").Set(Attr.Data("tidy-task"), proposed);
+    }
+
+    // the words of FactInput.Repeats, in its order
+    private static readonly string[] RepeatKeys = ["rule.once", "rule.every.day.one", "rule.every.week.one", "win.two_weeks", "rule.every.month.one", "rule.every.year"];
+
+    /// <summary>One change of a card, there only while it changes something; the × takes it back (without script it posts the form).</summary>
+    private El Mark(string field, string id, string said)
+    {
+        var mark = new El(Tag.Span, new El(Tag.Span, new Text(said)),
+            new El(Tag.Button, new Icon(Ic.X)).Set(Attr.Type, "submit").Set(Attr.NameOf, "reset").Set(Attr.Value, field + "." + id).Set(Attr.AriaLabel, Words("tidy.reset")))
+            .Class("tidy-mark").Set(Attr.Data("mark"), field);
+        return said.Length > 0 ? mark : mark.Set(Attr.Hidden, "");
     }
 
     private static El Block(string block, TidyItem[] items, IComponent content)
@@ -479,7 +558,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
 }
 
 /// <summary>What the person chose in the AI's way, kept as it is chosen (Tidy.js sends the form after each change): leaving or closing the window loses nothing.</summary>
-[Page("/tidy/note", "items.write", PostOnly = true, MaxBody = 131072)]
+[Page("/tidy/note", "items.write", PostOnly = true, MaxBody = TidyPage.Body)]
 public sealed class TidyNotePage(TidyProposals kept) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
