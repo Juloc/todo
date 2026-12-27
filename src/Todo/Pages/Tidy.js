@@ -1,5 +1,8 @@
 // The window "Aufräumen": the line over the key says what would change and the key says how many; the keys 1 to 4 work one by one.
 // The window is put into the page by the base's DialogHost, so everything listens on the document. Without this script the key says "Change" and works.
+// the choice of a block: the AI's way a select in its head, by age the keys under it
+const groupOf = (block) => block.querySelector('select[name^="c-"], .fold-under input:checked')?.value || '';
+
 const sum = (form) => {
   const box = form.closest('dialog');
   const line = box?.querySelector('[data-tidy-sum]');
@@ -9,7 +12,7 @@ const sum = (form) => {
   let google = 0;
   let all = 0;
   for (const block of form.querySelectorAll('[data-tidy-block]')) {
-    const group = block.querySelector('.fold-under input:checked')?.value;
+    const group = groupOf(block);
     const also = (block.dataset.tidyGoogle || '').split(' ');
     for (const tick of block.querySelectorAll('.check input:checked')) {
       // the AI's way: the task's own choice; by age: the block's
@@ -29,7 +32,7 @@ const sum = (form) => {
 
 // the AI's way. A task follows its block until the person sets it himself: then a hidden "o-<id>" says so. Its box says whether it changes.
 const follow = (block) => {
-  const group = block.querySelector('.fold-under input:checked')?.value || '';
+  const group = groupOf(block);
   const name = block.dataset.tidyBlock.slice(3);
   for (const task of block.querySelectorAll('[data-tidy-task]')) {
     if (task.querySelector('input[name^="o-"]')) continue;
@@ -75,14 +78,14 @@ document.addEventListener('change', (e) => {
   if (!form) return;
   const task = e.target.closest('[data-tidy-task]');
   if (task) own(task, e.target);
-  else if (e.target.closest('.fold-under')) {
+  else if (e.target.matches('select[name^="c-ai-"]')) {
     const block = e.target.closest('[data-tidy-block^="ai-"]');
     if (block) follow(block);
   }
   sum(form);
 });
 
-// "Ändern" and "Unterpunkte" leave the window for a page: sent the plain way, not into the dialog
+// a title opens the edit window, leaving the window for a page: sent the plain way, not into the dialog
 document.addEventListener('click', (e) => {
   const key = e.target instanceof Element ? e.target.closest('form[data-tidy-ready] button[name="go"]') : null;
   if (!key) return;

@@ -20,6 +20,14 @@ public class TidyAiTests
     private static string Answer(params (int N, string Do, string Why)[] items) =>
         JsonSerializer.Serialize(new { items = items.Select(i => new Dictionary<string, object> { ["n"] = i.N, ["do"] = i.Do, ["why"] = i.Why }) });
 
+    // the value the select of that name shows: its selected option, else its first
+    private static string Chosen(string html, string name)
+    {
+        var select = Regex.Match(html, "<select[^>]*name=\"" + name + "\"[^>]*>(.*?)</select>", RegexOptions.Singleline).Groups[1].Value;
+        var option = Regex.Match(select, "<option value=\"([^\"]*)\"[^>]* selected");
+        return (option.Success ? option : Regex.Match(select, "<option value=\"([^\"]*)\"")).Groups[1].Value;
+    }
+
     [Fact]
     public async Task The_ai_is_sent_title_day_area_labels_and_repeats_and_nothing_else()
     {
@@ -204,14 +212,14 @@ public class TidyAiTests
 
         var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
 
-        Assert.Equal(["ai-done", "ai-today", "ai-unsure"], Regex.Matches(html, "data-tidy-block=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
-        Assert.Matches("name=\"c-ai-done\" value=\"done\" checked", html);
+        Assert.Equal(["ai-today", "ai-done", "ai-unsure"], Regex.Matches(html, "data-tidy-block=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
+        Assert.Equal("done", Chosen(html, "c-ai-done"));
         // the AI only guesses what is done: proposed, never ticked beforehand; the other groups are
         Assert.DoesNotMatch("name=\"t-ai-done\"[^>]* checked", html);
         Assert.Matches("name=\"t-ai-today\"[^>]* checked", html);
-        Assert.Matches("name=\"c-ai-today\" value=\"today\" checked", html);
-        Assert.DoesNotMatch("name=\"c-ai-unsure\" value=\"(today|monday|noday|done)\" checked", html);
-        Assert.DoesNotContain("name=\"c-ai-today\" value=\"noday\"", html);
+        Assert.Equal("today", Chosen(html, "c-ai-today"));
+        Assert.Equal("", Chosen(html, "c-ai-unsure"));
+        Assert.Contains("Alle: Heute", html);
         Assert.Contains("war im Sommer", html);
         Assert.Contains("Neu vorschlagen", html);
         Assert.Equal(before, await t.PrintAsync());
@@ -271,12 +279,10 @@ public class TidyAiTests
         var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
         var id = pool.ToString("D");
 
-        Assert.Matches("seit [^<]+</span><span class=\"tidy-arrow\">→</span>", html);
         Assert.Contains("erst dann", html);
         Assert.Matches("<option value=\"monday\" selected[^>]*>Montag<", html);
         Assert.DoesNotContain("So lassen", html);
         Assert.Contains($"value=\"edit.{id}\"", html);
-        Assert.Contains($"value=\"steps-ai.{id}\"", html);
 
         var away = await t.Kit.PostAsync(Window("ai", run, 1), t.Anna.Token,
             ("go", "edit." + id), ("c-ai-monday", "monday"), ("p-ai-monday", id + ".monday"), ("t-ai-monday", id), ("w-" + id, "noday"));
@@ -286,6 +292,7 @@ public class TidyAiTests
 
         var edit = await PageAsync(t, to, t.Anna.Token);
         Assert.Contains("/tidy?from=", edit);
+        Assert.Contains("/items/" + id + "/steps-ai?from=%2Ftidy%3F", edit);
         var back = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
         Assert.Matches("<option value=\"noday\" selected", back);
     }

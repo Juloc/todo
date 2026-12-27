@@ -1,18 +1,29 @@
-/* "Aufräumen", the AI's way: a task is three short lines on a quiet surface of its own; unticked it stays, and is paler. */
-.tidy-tasks { display: grid; gap: 6px; min-width: 0; }
-.tidy-tasks > p { margin: 0; font-size: var(--text-s); }
-.tidy-task { display: grid; gap: 2px; min-width: 0; padding: 6px var(--s2); border-radius: var(--r-row); background: var(--surface); }
-.tidy-head { display: flex; align-items: center; min-width: 0; }
-.tidy-head .field { flex: 1 1 auto; min-width: 0; margin: 0; }
-.tidy-head .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.tidy-head .check { min-height: 32px; font-weight: 600; }
-.tidy-head .check span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-.tidy-move { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-s); white-space: nowrap; }
-.tidy-move .field { flex: none; margin: 0; }
-.tidy-move .select { min-height: 36px; width: auto; padding-inline: var(--s2) var(--s6); background-position: right 6px center; }
-@media (min-width: 900px) { .tidy-move .select { min-height: 30px; } }
-.tidy-move .badge { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tidy-why { display: flex; gap: 6px; margin: 0; font-size: var(--text-s); line-height: 1.3; overflow-wrap: anywhere; }
-.tidy-why .icon { flex: none; width: 16px; height: 16px; }
-.tidy-task:has(.check input:not(:checked)) :is(.check span, .tidy-move, .tidy-why) { opacity: 0.55; }
-.tidy-task:has(.check input:not(:checked)) .tidy-arrow { display: none; }
+/* "Aufräumen", the AI's way: a group is a head of one line and a calm card for each task; unticked it stays, and is paler. */
+.tidy-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.tidy-group-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.tidy-group-head h3 { margin: 0; min-width: 0; font-size: var(--text-ml); }
+.tidy-group-head h3 span { margin-left: var(--s2); font-weight: 400; }
+.tidy-group-head .field { flex: none; margin: 0 0 0 auto; }
+.tidy-guess { margin: 0; font-size: var(--text-s); }
+.tidy-task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); min-width: 0; padding: 6px var(--s2) 8px; border-radius: var(--r-row); background: var(--surface); box-shadow: var(--shadow-card); }
+.tidy-task .field, .tidy-group-head .field { min-width: 0; }
+.tidy-task .field { margin: 0; }
+.tidy-task .field-label, .tidy-group-head .field-label, .tidy-task .check span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tidy-task .check-rows { margin: 0; }
+.tidy-task .check { min-height: 36px; min-width: 28px; gap: 0; padding: 0; margin: 0; }
+.tidy-title { min-width: 0; min-height: 36px; padding: 4px 0; border: 0; border-radius: var(--r-s, 6px); background: none; box-shadow: none; color: inherit; font: 600 var(--text-m, 15px)/1.25 var(--font); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.tidy-title:hover { text-decoration: underline; background: none; }
+.tidy-task .select, .tidy-group-head .select { width: auto; min-height: 36px; padding-inline: var(--s3) var(--s6); border-color: transparent; border-radius: 999px; background-position: right 8px center; font-size: var(--text-s); font-weight: 600; }
+.tidy-task .select { background-color: var(--accent-soft); }
+.tidy-group-head .select { background-color: transparent; box-shadow: none; }
+@media (min-width: 900px) { .tidy-task .select, .tidy-group-head .select { min-height: 32px; } .tidy-task .check, .tidy-title { min-height: 32px; } }
+.tidy-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-width: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.3; overflow-wrap: anywhere; }
+.tidy-meta > span { min-width: 0; }
+.tidy-area, .tidy-why { display: flex; align-items: center; gap: 5px; }
+.tidy-why { align-items: flex-start; }
+.tidy-why .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; }
+.area-mark { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: color-mix(in oklab, var(--cat, var(--text-3)) 16%, var(--surface)); color: var(--cat, var(--text-2)); }
+.area-mark .icon { width: 13px; height: 13px; }
+.area-mark.large { width: 32px; height: 32px; border-radius: 9px; }
+.area-mark.large .icon { width: 20px; height: 20px; }
+.tidy-task:has(.check input:not(:checked)) :is(.tidy-title, .tidy-meta, .select) { opacity: 0.6; }

@@ -112,8 +112,14 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
     {
         var own = "/items/" + _v.Item.Id.ToString("D");
         var action = own + "/edit" + (_window is null ? "" : "?from=" + Uri.EscapeDataString(_window));
-        page.TitleOf(_v.Item.Title).AddDialog(ItemForm.Dialog("items.edit", action, _window ?? own, Form, _areas, _v, _people, _labels, _me, _v.Today, null, crossGoesBack: _window is not null));
+        page.TitleOf(_v.Item.Title).AddDialog(ItemForm.Dialog("items.edit", action, _window ?? own, Form, _areas, _v, _people, _labels, _me, _v.Today, null, crossGoesBack: _window is not null, under: Steps(own)));
     }
+
+    // opened from "Aufräumen" (its cards have no key of their own for it): the way to the AI's steps, which leads back there
+    private LinkButton? Steps(string own) =>
+        _window?.StartsWith("/tidy?", StringComparison.Ordinal) == true && _v.Item.Rule is null && _v.Item.Holds != "checklist"
+            ? new LinkButton(own + "/steps-ai?from=" + Uri.EscapeDataString(_window), "tai.steps.link", ButtonKind.Quiet) { IconName = Ic.Spark }
+            : null;
 }
 
 /// <summary>
@@ -214,10 +220,10 @@ internal static class ItemForm
     /// </summary>
     public static bool Foreign(ItemView? v) => v is not null && !v.Item.Household && !v.Mine;
 
-    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null, bool crossGoesBack = false)
+    public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null, bool crossGoesBack = false, IComponent? under = null)
     {
         var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked, whoAsked, areaAsked);
-        return new DialogCard(titleKey, closeHref, [form], [], end, 'm') { CrossGoesBack = crossGoesBack };
+        return new DialogCard(titleKey, closeHref, under is null ? [form] : [form, under], [], end, 'm') { CrossGoesBack = crossGoesBack };
     }
 
     private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null)

@@ -6,7 +6,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - Lying around: the three keys say in words what they do.
 - The tidy window is wide on a computer: groups in two columns, air between the rows, and no more unclear word Google in a row.
-- Tidy, AI proposal: every task says what will happen and why, you set each one yourself, and you can edit it or add sub-items and come back.
+- Tidy, AI proposal: each task is a card with its full title, area and reason; you set each one or a whole group, and a tap on the title edits it (with sub-items there) and leads back.
 - To-Do is green like its icon, on light and dark, unless you chose a colour of your own.
 - Tidy: what the AI takes for done is only proposed, you tick it yourself.
 - Nothing you see: a dev version is built without testing it twice, so it arrives in minutes.
