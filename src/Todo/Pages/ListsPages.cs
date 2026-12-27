@@ -19,21 +19,20 @@ namespace Todo.Pages;
 public class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family) : Page
 {
     /// <summary>The page's name in the top bar.</summary>
-    protected virtual string TitleKey => "nav.tasks";
+    protected virtual string TitleKey => "nav.list";
 
     public const int Stretch = 100;
 
     private OneList _list = default!;
     private string _query = "";
     private Guid[] _labels = [];
-    private bool _canWrite, _canAreas, _phone;
+    private bool _canWrite, _phone;
     private IComponent? _added;
     private AiChoice? _ai;
 
     public override async ValueTask Load(PageContext c)
     {
         _canWrite = c.Allows("items.write");
-        _canAreas = c.Allows("areas.write");
         _phone = c.Request.Headers["Sec-CH-UA-Mobile"] == "?1";
         var me = c.Caller?.UserId ?? Guid.Empty;
         _query = (c.Query("q") ?? "").Trim();
@@ -63,11 +62,7 @@ public class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTi
     public override void Define(PageBody page)
     {
         var board = _list.Board;
-        // one area is a page of its own for the person: its name on top, the way back to the areas, and the key that changes it
-        var area = _query.Length == 0 && _list.Areas.Length == 1 ? Array.Find(board.Areas, a => a.Id == _list.Areas[0]) : null;
-        if (area is not null) page.TitleOf(area.Name).Place("/areas").Back("/areas");
-        else if (_list.Inbox) page.Title("list.unsorted_title").Back("/");
-        else page.Title(_query.Length > 0 ? "list.found" : TitleKey);
+        page.Title(TitleKey);
         // one bar with the search and every filter (the base's own, as in every app)
         List<(string, string)> keep = [.. _list.Parts().Where(p => p.Name is not ("q" or "important" or "person" or "area"))];
         List<FilterItem> filters = [FilterItem.Multi("area", "items.filter.area", [.. board.Areas.Where(a => !a.Resting || _list.Areas.Contains(a.Id)).Select(a => new CheckRow(a.Id.ToString("D"), null, _list.Areas.Contains(a.Id), a.Name))]).Sign(Ic.List)];
@@ -85,8 +80,7 @@ public class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTi
             : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", Wide = true }
             : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true };
         page.Add(new QuickAdd(_list.Here, Words(board), ai));
-        IComponent second = area is not null && _canAreas ? new LinkButton("/settings/areas/" + area.Id.ToString("D"), "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true } : TidyRow.Opener(_list.Here);
-        page.Add(new ActionBar(null, null, QuickAdd.Opener(), second) { Pill = true });
+        page.Add(new ActionBar(null, null, QuickAdd.Opener(), TidyRow.Opener(_list.Here)) { Pill = true });
     }
 
     internal static CaptureWords Words(BoardView b) => new([.. b.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. b.People.Select(p => new CapturePerson(p.Id, p.Name))], b.Labels);

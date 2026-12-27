@@ -68,6 +68,8 @@ body, .shell-main { overflow-anchor: none; }
   /* the list opens at today, what is overdue lies above it (no script; a browser without it starts at the top) */
   .tdb-today { scroll-initial-target: nearest; scroll-margin-top: 76px; }
   .tdb-old + .tdb-rest { min-height: calc(100dvh - 170px); }
+  /* scrolling up from today meets the youngest of what is overdue first; the oldest stands on top */
+  .tdb-old .tdb-scroll, .tdb-old .tdb-rows { display: flex; flex-direction: column-reverse; }
   /* the top bar holds search, new and the profile; "Aufräumen" stands with what is overdue */
   .shell:has(.board) a.btn[href^="/tidy?from="]:not(.board *) { display: none; }
 }
@@ -75,6 +77,8 @@ body, .shell-main { overflow-anchor: none; }
 /* a computer: the board fills the window, every column scrolls for itself, the board sideways when the columns do not fit (the next one is cut, so it shows) */
 @media (min-width: 900px) {
   .tdb-head > .btn { display: none; }
+  /* the bar with the search on the light ground of the side menu, apart from the tray of the board */
+  .shell-main:has(.board) .fbar.strip > .fb-form { background: var(--surface-2); }
   .shell:not(.topbar):has(.board) { height: 100dvh; }
   .shell:not(.topbar) > .shell-body:has(.board) { min-height: 0; }
   .shell:not(.topbar) > .shell-body > .shell-main:has(.board) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }

@@ -4,7 +4,7 @@ using Base.Web;
 namespace Todo.Components;
 
 /// <summary>
-/// Whether there is more than one person, from memory: the menu shows "Personen" only then (a place's check reads no database). The lists note what they read (<see cref="See"/>); until the first list is read after a start, it says no.
+/// Whether there is more than one person, from memory: the menu shows "Personen" only then (a place's check reads no database). The start reads it (<c>TodoHost.StartAsync</c>) and the lists note what they read (<see cref="See"/>).
 /// </summary>
 public sealed class FamilySize
 {

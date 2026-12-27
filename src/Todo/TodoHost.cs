@@ -5,6 +5,7 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using Npgsql;
 using Todo.Ai;
 using Todo.Google;
 using Todo.Reminders;
@@ -110,6 +111,9 @@ public static class TodoHost
     {
         await app.StartBaseAsync();
         await app.Services.GetRequiredService<GoogleMove>().RunAsync();      // the stopgap's connections and client move into the base's outside accounts (once; docs/GOOGLE-SYNC.md)
+        // the menu knows from the first page whether there is more than one person
+        await using (var count = app.Services.GetRequiredService<NpgsqlDataSource>().CreateCommand($"select count(*)::int from users u where {Services.Family.Person}"))
+            app.Services.GetRequiredService<Components.FamilySize>().See((int)(await count.ExecuteScalarAsync())!);
         await app.StartAsync();
     }
 }
