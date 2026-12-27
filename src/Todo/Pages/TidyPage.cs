@@ -42,6 +42,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     private TextSet _texts = default!;
     private OutsideWay? _aiMissing;                        // JulOS is linked but not its AI: the way then says so
     private bool _canAsk, _off;                            // the AI can be used; it is set up but not switched on for this person (the way then holds the key that does)
+    private TidyDraft? _draft;                             // the AI's way: what the person chose so far
     private Dictionary<Guid, TidyProposed>? _proposed;     // the AI's way: what was proposed in this run, or null
     private string? _failed;                               // the AI's way: the code of the ask that failed
 
@@ -83,7 +84,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         _list = result.Value;
         if (_way == "ai" && _canAsk && _proposed is null && _list.Items.Length > 0)
         {
-            var kept = await c.Run(propose, new TidyProposalInput(_run, false, _texts.Language));
+            var kept = await c.Run(propose, new TidyProposalInput(false, _texts.Language));
             if (kept.Ok) Take(kept.Value);
         }
         if (_way != "one" || _list.Items.Length == 0) return;
@@ -97,7 +98,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         _current = noted.Ok ? noted.Value.Items.FirstOrDefault(i => i.Id == current.Id) ?? current : current;
     }
 
-    private void Take(TidyProposal proposal) => _proposed = proposal.Items?.ToDictionary(p => p.Item);
+    private void Take(TidyProposal proposal) => (_proposed, _draft) = (proposal.Items?.ToDictionary(p => p.Item), proposal.Draft);
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -107,7 +108,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         await OfferAsync(c);
         ReadState(form);
         var act = form.Get("do");
-        if (_way == "ai" && Draft(form) is { } draft) kept.Note(_me, _run, draft);
+        if (_way == "ai" && Draft(form) is { } draft) await kept.NoteAsync(_me, draft, c.Ct);
         // "Ändern" and "Unterpunkte" of a task: its window, which leads back here
         if (form.Get("go").Split('.') is [var page, var to] && page is "edit" or "steps-ai" && Guid.TryParse(to, out var item))
             return PageResult.Redirect("/items/" + item.ToString("D") + "/" + page + "?from=" + Uri.EscapeDataString(Here("ai")));
@@ -140,7 +141,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             }
             if (_way == "ai" && _canAsk)
             {
-                var result = await c.Run(propose, new TidyProposalInput(_run, true, _texts.Language));
+                var result = await c.Run(propose, new TidyProposalInput(true, _texts.Language));
                 if (result.Ok) Take(result.Value);
                 else _failed = result.Error!.Code;
             }
@@ -216,9 +217,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     }
 
     /// <summary>What the form shows now, to show it again after the person was elsewhere; null when it is no form of the AI's way.</summary>
-    private static TidyDraft? Draft(FormData form)
+    internal static TidyDraft? Draft(FormData form)
     {
-        var choices = new Dictionary<Guid, (string, bool, bool)>();
+        var choices = new Dictionary<Guid, TidyPick>();
         var groups = new Dictionary<string, string>();
         foreach (var proposal in Proposals)
         {
@@ -228,7 +229,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             foreach (var (id, proposed) in Rows(form, block).Take(Tidy.Max))
             {
                 var own = form.Get("w-" + id.ToString("D"));
-                choices[id] = (Choosable(own) ? own : proposed, ticked.Contains(id), form.Get("o-" + id.ToString("D")) == "1");
+                choices[id] = new TidyPick(Choosable(own) ? own : proposed, ticked.Contains(id), form.Get("o-" + id.ToString("D")) == "1");
                 rows++;
             }
             if (rows > 0) groups[block] = form.Get("c-" + block) is var g && TidyInput.Whats.Contains(g) ? g : "";
@@ -324,7 +325,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     {
         TidyProposed Of(TidyItem i) => _proposed!.TryGetValue(i.Id, out var p) && !(p.What == "noday" && i.Repeats) ? p : new TidyProposed(i.Id, "unsure", "");
         var groups = _list.Items.ToLookup(i => Of(i).What);
-        var draft = kept.DraftOf(_me, _run);
+        var draft = _draft;
         List<(IComponent Box, int Size)> boxes = [];
         foreach (var what in Proposals)
         {
@@ -361,7 +362,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
     {
         var id = i.Id.ToString("D");
         var proposed = what == "unsure" ? "today" : what;
-        var (now, on, own) = draft?.Choices.TryGetValue(i.Id, out var d) == true ? d : (proposed, what is not ("done" or "unsure"), false);
+        var (now, on, own) = draft?.Choices.GetValueOrDefault(i.Id) ?? new TidyPick(proposed, what is not ("done" or "unsure"), false);
         if (now == "noday" && i.Repeats) now = proposed;
         List<Choice> choices = [new("today", "tidy.c.today"), new("monday", "tidy.c.monday")];
         if (!i.Repeats) choices.Add(new("noday", "tidy.c.noday"));
@@ -475,4 +476,19 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         < 60 => Words("tidy.since.weeks", ("n", N(days / 7))),
         _ => Words("tidy.since.months", ("n", N(days / 30))),
     };
+}
+
+/// <summary>What the person chose in the AI's way, kept as it is chosen (Tidy.js sends the form after each change): leaving or closing the window loses nothing.</summary>
+[Page("/tidy/note", "items.write", PostOnly = true, MaxBody = 131072)]
+public sealed class TidyNotePage(TidyProposals kept) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        if (TidyPage.Draft(form) is { } draft) await kept.NoteAsync(c.Caller?.UserId ?? Guid.Empty, draft, c.Ct);
+        return PageResult.Redirect("/tidy");
+    }
 }

@@ -34,6 +34,6 @@ public static class AiHost
     public static void AddAi(this WebApplicationBuilder builder)
     {
         builder.Services.TryAddSingleton<IAiClient, HubAiClient>();
-        builder.Services.AddSingleton<TidyProposals>();         // "Aufräumen": what the AI proposed, in memory only
+        builder.Services.AddSingleton<TidyProposals>();         // "Aufräumen": what the AI proposed and the person chose, one per person
     }
 }

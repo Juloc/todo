@@ -15,7 +15,7 @@ public class TidyAiTests
     private static Task<TidyKit> StartAsync(FakeAi ai, Func<BaseAppOptions, BaseAppOptions>? options = null) => TidyKit.StartAsync(options, b => b.Services.AddSingleton<IAiClient>(ai));
 
     private static Task<Result<TidyProposal>> AskAsync(TidyKit t, (Guid Id, string Token) who, Guid run, bool ask = true) =>
-        t.Kit.RunAsync(who.Token, t.Svc<ProposeTidy>(), new TidyProposalInput(run, ask, "de"));
+        t.Kit.RunAsync(who.Token, t.Svc<ProposeTidy>(), new TidyProposalInput(ask, "de"));
 
     private static string Answer(params (int N, string Do, string Why)[] items) =>
         JsonSerializer.Serialize(new { items = items.Select(i => new Dictionary<string, object> { ["n"] = i.N, ["do"] = i.Do, ["why"] = i.Why }) });
@@ -97,7 +97,7 @@ public class TidyAiTests
     }
 
     [Fact]
-    public async Task It_is_kept_per_person_and_run_without_a_second_call_and_nothing_is_written()
+    public async Task It_is_kept_per_person_without_a_second_call_and_nothing_is_changed()
     {
         var ai = new FakeAi();
         await using var t = await StartAsync(ai);
@@ -108,7 +108,7 @@ public class TidyAiTests
 
         Assert.Equal("today", (await AskAsync(t, t.Anna, run, ask: false)).Value.Items![0].What);
         Assert.Null((await AskAsync(t, t.Ben, run, ask: false)).Value.Items);
-        Assert.Null((await AskAsync(t, t.Anna, Guid.CreateVersion7(), ask: false)).Value.Items);
+        Assert.NotNull((await AskAsync(t, t.Anna, Guid.CreateVersion7(), ask: false)).Value.Items);      // also when the window is opened anew
         Assert.Single(ai.Asked);
         Assert.Equal(0L, await t.Kit.SqlAsync("select count(*) from tidy_run"));
     }
@@ -312,30 +312,23 @@ public class TidyAiTests
         Assert.DoesNotContain("data-tidy-block", html);
     }
 
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
+    /// <summary>What the person chose is there again when the window is opened anew, whatever way it was left (27 Dec: a whole review was lost by going back).</summary>
     [Fact]
-    public void A_proposal_is_forgotten_after_half_an_hour_and_their_number_is_bounded()
+    public async Task What_was_chosen_is_there_again_when_the_window_is_opened_anew()
     {
-        var clock = new Clock();
-        var kept = new TidyProposals(clock);
-        Guid user = Guid.NewGuid(), first = Guid.NewGuid();
-        kept.Keep(user, first, []);
-        for (var i = 0; i < TidyProposals.Max; i++)
-        {
-            clock.Now += TimeSpan.FromSeconds(1);
-            kept.Keep(user, Guid.NewGuid(), []);
-        }
-        Assert.Null(kept.Of(user, first));
-        var last = Guid.NewGuid();
-        kept.Keep(user, last, []);
-        clock.Now += TidyProposals.Life - TimeSpan.FromSeconds(1);
-        Assert.NotNull(kept.Of(user, last));
-        clock.Now += TimeSpan.FromSeconds(1);
-        Assert.Null(kept.Of(user, last));
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        var id = (await t.TaskAsync(null, 2)).ToString("D");
+        ai.Answers.Enqueue(Answer((1, "today", "jetzt")));
+        await AskAsync(t, t.Anna, Guid.CreateVersion7());
+        (string, string)[] chosen = [("c-ai-today", "today"), ("p-ai-today", id + ".today"), ("w-" + id, "monday"), ("o-" + id, "1")];      // its box is not ticked
+        await t.Kit.PostAsync("/tidy/note", t.Anna.Token, chosen);
+
+        var (_, draft) = await t.Kit.App.Services.GetRequiredService<TidyProposals>().OfAsync(t.Anna.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(new TidyPick("monday", false, true), draft!.Choices[Guid.Parse(id)]);
+        var html = await (await t.Kit.Client.SendAsync(t.Kit.Get("/tidy?from=%2F&way=ai", t.Anna.Token), TestContext.Current.CancellationToken)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("name=\"o-" + id + "\"", html);
+        await t.Kit.PostAsync("/tidy/note", t.Ben.Token, chosen);                 // another person has nothing to note on and changes nothing here
+        Assert.Equal(1L, await t.Kit.SqlAsync("select count(*) from tidy_draft"));
     }
 }

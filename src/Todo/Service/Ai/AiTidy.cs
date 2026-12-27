@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Base.Core;
 using Base.Data;
 using Base.Service;
@@ -8,70 +9,45 @@ using Todo.Services;
 
 namespace Todo.Ai;
 
-/// <param name="Choices">What each task's choice showed, whether its box was ticked and whether the person set it himself.</param>
+/// <param name="What">What the task's choice showed.</param>
+/// <param name="On">Whether its box was ticked.</param>
+/// <param name="Own">Whether the person set it himself.</param>
+public sealed record TidyPick(string What, bool On, bool Own);
+
+/// <param name="Choices">The choice of each task.</param>
 /// <param name="Groups">The choice of each block.</param>
-public sealed record TidyDraft(Dictionary<Guid, (string What, bool On, bool Own)> Choices, Dictionary<string, string> Groups);
+public sealed record TidyDraft(Dictionary<Guid, TidyPick> Choices, Dictionary<string, string> Groups);
 
-/// <summary>The proposals of "Aufräumen", kept in memory only, per person and run: for <see cref="Life"/>, at most <see cref="Max"/> of them (the oldest goes first). Nothing of one is written to the database or a log.</summary>
-public sealed class TidyProposals(TimeProvider time)
+/// <summary>
+/// The proposals of "Aufräumen" and what the person chose so far, one per person in <c>tidy_draft</c>: leaving the window, closing the app or a restart loses nothing (27 Dec: a whole review was gone by going back).
+/// The next ask replaces them; after <see cref="Life"/> they are no longer shown.
+/// </summary>
+public sealed class TidyProposals(NpgsqlDataSource db, TimeProvider time)
 {
-    public const int Max = 100;
-    public static readonly TimeSpan Life = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan Life = TimeSpan.FromDays(7);
 
-    private readonly Dictionary<(Guid User, Guid Run), (DateTimeOffset At, TidyProposed[] Items)> _kept = [];
-
-    private readonly Dictionary<(Guid User, Guid Run), TidyDraft> _drafts = [];
-
-    /// <summary>What the person chose so far in this run, kept beside the proposals (only while they are), so leaving the window loses nothing.</summary>
-    public void Note(Guid user, Guid run, TidyDraft draft)
+    public async ValueTask KeepAsync(Guid user, TidyProposed[] items, CancellationToken ct)
     {
-        lock (_kept)
-        {
-            Forget();
-            if (_kept.ContainsKey((user, run))) _drafts[(user, run)] = draft;
-        }
+        await using var cmd = db.CreateCommand("insert into tidy_draft (user_id, made_at, items) values ($1, $2, $3::jsonb) on conflict (user_id) do update set made_at = excluded.made_at, items = excluded.items, chosen = null");
+        cmd.Parameters.AddWithValue(user); cmd.Parameters.AddWithValue(time.GetUtcNow()); cmd.Parameters.AddWithValue(JsonSerializer.Serialize(items));
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public TidyDraft? DraftOf(Guid user, Guid run)
+    /// <summary>What the person chose so far; nothing when there is no proposal of theirs.</summary>
+    public async ValueTask NoteAsync(Guid user, TidyDraft draft, CancellationToken ct)
     {
-        lock (_kept)
-        {
-            Forget();
-            return _drafts.GetValueOrDefault((user, run));
-        }
+        await using var cmd = db.CreateCommand("update tidy_draft set chosen = $2::jsonb where user_id = $1");
+        cmd.Parameters.AddWithValue(user); cmd.Parameters.AddWithValue(JsonSerializer.Serialize(draft));
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public void Keep(Guid user, Guid run, TidyProposed[] items)
+    public async ValueTask<(TidyProposed[]? Items, TidyDraft? Draft)> OfAsync(Guid user, CancellationToken ct)
     {
-        lock (_kept)
-        {
-            Forget();
-            _kept.Remove((user, run));
-            _drafts.Remove((user, run));
-            while (_kept.Count >= Max) Drop(_kept.MinBy(x => x.Value.At).Key);
-            _kept[(user, run)] = (time.GetUtcNow(), items);
-        }
-    }
-
-    public TidyProposed[]? Of(Guid user, Guid run)
-    {
-        lock (_kept)
-        {
-            Forget();
-            return _kept.TryGetValue((user, run), out var kept) ? kept.Items : null;
-        }
-    }
-
-    private void Forget()
-    {
-        var since = time.GetUtcNow() - Life;
-        foreach (var key in _kept.Where(x => x.Value.At <= since).Select(x => x.Key).ToArray()) Drop(key);
-    }
-
-    private void Drop((Guid User, Guid Run) key)
-    {
-        _kept.Remove(key);
-        _drafts.Remove(key);
+        await using var cmd = db.CreateCommand("select items::text, chosen::text from tidy_draft where user_id = $1 and made_at > $2");
+        cmd.Parameters.AddWithValue(user); cmd.Parameters.AddWithValue(time.GetUtcNow() - Life);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return (null, null);
+        return (JsonSerializer.Deserialize<TidyProposed[]>(r.GetString(0)), r.IsDBNull(1) ? null : JsonSerializer.Deserialize<TidyDraft>(r.GetString(1)));
     }
 }
 
@@ -89,7 +65,11 @@ public sealed class ProposeTidy(NpgsqlDataSource db, IAiClient ai, TidyProposals
 
     protected override async ValueTask<Result<TidyProposal>> Run(Call<TidyProposalInput> c)
     {
-        if (!c.In.Ask) return new TidyProposal(kept.Of(c.UserId, c.In.Run));
+        if (!c.In.Ask)
+        {
+            var (items, draft) = await kept.OfAsync(c.UserId, c.Ct);
+            return new TidyProposal(items, draft);
+        }
         if (!await ai.AvailableAsync(c.UserId, c.Ct)) return AiCodes.OffError();
         var today = Days.Today(zones, c.Caller, time);
         TidyList list;
@@ -109,8 +89,8 @@ public sealed class ProposeTidy(NpgsqlDataSource db, IAiClient ai, TidyProposals
             all.AddRange(batch.Select((i, k) => read.Ok ? new TidyProposed(i.Id, read.Value[k].What, read.Value[k].Reason) : new TidyProposed(i.Id, "unsure", "")));
         }
         if (answered == 0 && failed is not null) return failed;
-        TidyProposed[] items = [.. all];
-        kept.Keep(c.UserId, c.In.Run, items);
-        return new TidyProposal(items);
+        TidyProposed[] made = [.. all];
+        await kept.KeepAsync(c.UserId, made, c.Ct);
+        return new TidyProposal(made);
     }
 }

@@ -83,7 +83,21 @@ document.addEventListener('change', (e) => {
     if (block) follow(block);
   }
   sum(form);
+  if (form.querySelector('[data-tidy-task]')) note(form);
 });
+
+// the AI's way: every change is kept on the server at once (one request at a time, the last state wins), so nothing is lost by leaving
+let busy = false;
+let next = null;
+const note = async (form) => {
+  if (busy) { next = form; return; }
+  busy = true;
+  const body = new URLSearchParams(new FormData(form));
+  try { await fetch('/tidy/note', { method: 'POST', body, redirect: 'manual', keepalive: String(body).length < 60000 }); } catch { /* the next change sends it again */ }
+  busy = false;
+  if (next) { const form2 = next; next = null; note(form2); }
+};
+addEventListener('pagehide', () => { if (next) navigator.sendBeacon('/tidy/note', new URLSearchParams(new FormData(next))); });
 
 // a title opens the edit window, leaving the window for a page: sent the plain way, not into the dialog
 document.addEventListener('click', (e) => {
@@ -95,6 +109,9 @@ document.addEventListener('click', (e) => {
   field.name = key.name;
   field.value = key.value;
   key.form.append(field);
+  // Back from the edit window leads into this window again, not to the list behind it
+  const here = new URL(key.form.action);
+  history.replaceState(history.state, '', here.pathname + here.search);
   key.form.submit();
 });
 

@@ -40,11 +40,11 @@ public sealed record TidyLine(string Title, DateOnly Day, string? Area, string[]
 /// <param name="Run">The run of the window (<see cref="Todo.Services.ApplyTidy"/>): a proposal is kept for the person and this run.</param>
 /// <param name="Ask">Ask the AI now; false only reads what is kept.</param>
 /// <param name="Language">The language of the reasons ("de" or "en").</param>
-public sealed record TidyProposalInput(Guid Run, bool Ask, string Language);
+public sealed record TidyProposalInput(bool Ask, string Language);
 
 /// <param name="What">"today", "monday", "noday", "done" or "unsure".</param>
 /// <param name="Reason">The AI's few words, or empty.</param>
 public sealed record TidyProposed(Guid Item, string What, string Reason);
 
 /// <param name="Items">Null when nothing was asked in this run, or what was asked is forgotten.</param>
-public sealed record TidyProposal(TidyProposed[]? Items);
+public sealed record TidyProposal(TidyProposed[]? Items, TidyDraft? Draft = null);
