@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- A late task: Today and Later move it at once; a new area goes to the end of the areas.
 - One list of all tasks from today on, older ones above; areas with their own colour and sign, a star for important tasks, filters, and areas that can rest.
 - One list "Aufgaben": older tasks above, today, the coming days, "Ohne Tag"; a star for what is important; one line of filters. Inbox, Upcoming and All are gone, their addresses lead into the list.
 - "Bereiche" as tiles; every area has a colour and a symbol, and the AI can propose them for all at once.
