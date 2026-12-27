@@ -290,15 +290,16 @@ internal sealed class ListChips(OneList list) : IComponent
                 Chip(ref h, list.Toggle("person", p.Id.ToString("D")), list.Persons.Contains(p.Id), new Avatar(p.Name) { Size = AvatarSize.Small }, p.Id == list.Me ? new T("list.me") : new Text(p.Name));
         var due = board.Rows.Where(r => r.Done is null && r.Due <= board.Today).Select(r => r.AreaId).ToHashSet();
         foreach (var (a, k) in board.Areas.Select((a, k) => (a, k)).Where(x => !x.a.Resting || list.Areas.Contains(x.a.Id)).OrderByDescending(x => due.Contains(x.a.Id)))
-            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), list.Areas.Contains(a.Id), new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name));
+            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), list.Areas.Contains(a.Id), new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name), "al-area");
         foreach (var l in board.Labels.Where(l => list.Labels.Contains(l.Id)))
             Chip(ref h, list.Toggle("label", l.Id.ToString("D")), true, null, new Text(l.Name));
         h.Close(Tag.Nav);
     }
 
-    private static void Chip(ref Html h, string href, bool on, IComponent? mark, IComponent words)
+    private static void Chip(ref Html h, string href, bool on, IComponent? mark, IComponent words, string? extra = null)
     {
         var link = new El(Tag.A).Set(Attr.Href, href).Class(on ? "al-chip on" : "al-chip");
+        if (extra is not null) link.Class(extra);
         if (mark is not null) link.Add(mark);
         link.Add(words);
         if (on) link.Set(Attr.AriaCurrent, "true");

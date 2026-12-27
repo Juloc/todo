@@ -16,7 +16,7 @@ public sealed record TidyQuery(Guid? One = null);
 /// <param name="Note">Only for the item <see cref="TidyQuery.One"/> names.</param>
 /// <param name="Rule">How a repeating one comes back, else null.</param>
 public sealed record TidyItem(Guid Id, string Title, DateOnly Day, int LateDays, string Block, Guid? AreaId, string? AreaName,
-    Guid? PersonId, string? PersonName, ItemLabel[] Labels, bool Repeats, bool Google, string? Note, Rule? Rule = null);
+    Guid? PersonId, string? PersonName, ItemLabel[] Labels, bool Repeats, bool Google, string? Note, Rule? Rule = null, string? AreaIcon = null);
 
 /// <param name="Monday">The day "Monday" of <see cref="TidyChoice.What"/> means now.</param>
 /// <param name="Items">Oldest first, at most <see cref="Tidy.Max"/>.</param>
@@ -68,7 +68,7 @@ public sealed class ReadTidy(Zones zones, TimeProvider time) : Service<TidyQuery
             var person = turn.Id ?? (o.Item.Household ? null : o.Owner);
             var days = today.DayNumber - due.DayNumber;
             return new TidyItem(o.Item.Id, o.Item.Title, due, days, TidyBlocks.Of(days, o.Item.Rule is not null), o.AreaId, o.Item.AreaName,
-                person, turn.Name ?? (person is null ? null : o.OwnerName), of[o.Item.Id].ToArray(), o.Item.Rule is not null, o.Item.Google, o.Note, o.Item.Rule);
+                person, turn.Name ?? (person is null ? null : o.OwnerName), of[o.Item.Id].ToArray(), o.Item.Rule is not null, o.Item.Google, o.Note, o.Item.Rule, o.Item.AreaIcon);
         }).ToArray();
         return new TidyList(today, TidyBlocks.NextMonday(today), items, late.Count > Tidy.Max || open.Items.Count > ReadToday.Cap);
     }

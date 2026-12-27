@@ -24,7 +24,8 @@ body, .shell-main { overflow-anchor: none; }
 .share-cell .meter-row { flex: 0 0 64px; }
 
 /* the mark of an area: its symbol on a tint of its category colour */
-.area-mark { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 7px; background: color-mix(in oklab, var(--cat) 20%, transparent); color: color-mix(in oklab, var(--cat) 75%, var(--text)); }
+.area-mark { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 7px; background: color-mix(in oklab, var(--cat, var(--text-3)) 20%, transparent); color: color-mix(in oklab, var(--cat, var(--text-2)) 75%, var(--text)); }
+.tidy-area .area-mark { width: 18px; height: 18px; border-radius: 5px; }
 .area-mark .icon { width: 14px; height: 14px; }
 .area-mark.large { width: 34px; height: 34px; border-radius: 11px; }
 .area-mark.large .icon { width: 20px; height: 20px; }
@@ -108,3 +109,6 @@ body, .shell-main { overflow-anchor: none; }
 .al-main, .al-main > section, .al-rows, .al-noday { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1300px) { .al-noday { position: sticky; top: 136px; max-height: calc(100vh - 152px); overflow-y: auto; } .al-noday > summary { position: sticky; top: 0; z-index: 3; } }
 .ts-acts:has([form="win-later"]) { flex-wrap: wrap; row-gap: var(--s2); }
+/* from the width with the areas beside the list they are not named twice; the two columns of tasks stand apart */
+@media (min-width: 900px) { .al-chip.al-area { display: none; } .al-grid { column-gap: 32px; } }
+@media (min-width: 1300px) { .al-noday { top: 128px; padding-inline: 2px; } .al-noday > summary { top: 0; } }

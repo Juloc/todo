@@ -1,5 +1,8 @@
 // The window "Aufräumen": the line over the key says what would change and the key says how many; the keys 1 to 4 work one by one.
 // The window is put into the page by the base's DialogHost, so everything listens on the document. Without this script the key says "Change" and works.
+// the choice of a block: the AI's way a select in its head, by age the keys under it
+const groupOf = (block) => block.querySelector('select[name^="c-"], .fold-under input:checked')?.value || '';
+
 const sum = (form) => {
   const box = form.closest('dialog');
   const line = box?.querySelector('[data-tidy-sum]');
@@ -9,11 +12,13 @@ const sum = (form) => {
   let google = 0;
   let all = 0;
   for (const block of form.querySelectorAll('[data-tidy-block]')) {
-    const choice = block.querySelector('.mini input:checked')?.value;
-    if (!choice) continue;
+    const group = groupOf(block);
     const also = (block.dataset.tidyGoogle || '').split(' ');
     for (const tick of block.querySelectorAll('.check input:checked')) {
-      if (tick.value.startsWith('r') && choice === 'noday') continue;
+      // the AI's way: the task's own choice; by age: the block's
+      const task = tick.closest('[data-tidy-task]');
+      const choice = task ? task.querySelector('select').value : group;
+      if (!choice || (tick.value.startsWith('r') && choice === 'noday')) continue;
       n[choice]++;
       all++;
       if (also.includes(tick.value.replace(/^r/, ''))) google++;
@@ -25,11 +30,44 @@ const sum = (form) => {
   key.textContent = !all ? line.dataset.none : all === 1 ? line.dataset.one : fill(line.dataset.many, all);
 };
 
+// the AI's way. A task follows its block until the person sets it himself: then a hidden "o-<id>" says so. Its box says whether it changes.
+const follow = (block) => {
+  const group = groupOf(block);
+  const name = block.dataset.tidyBlock.slice(3);
+  for (const task of block.querySelectorAll('[data-tidy-task]')) {
+    if (task.querySelector('input[name^="o-"]')) continue;
+    const tick = task.querySelector('.check input');
+    const pick = task.querySelector('select');
+    const proposed = task.dataset.tidyTask;
+    if (group === (name === 'unsure' ? '' : name)) {
+      pick.value = proposed;
+      tick.checked = name !== 'done' && name !== 'unsure';
+    } else if ([...pick.options].some((o) => o.value === group)) {
+      pick.value = group;
+      tick.checked = true;
+    } else tick.checked = false;
+  }
+};
+const own = (task, input) => {
+  const pick = task.querySelector('select');
+  if (input === pick) task.querySelector('.check input').checked = true;
+  const id = pick.name.slice(2);
+  if (!task.querySelector(`input[name="o-${id}"]`)) {
+    const mark = document.createElement('input');
+    mark.type = 'hidden';
+    mark.name = `o-${id}`;
+    mark.value = '1';
+    task.append(mark);
+  }
+};
+
 const ready = () => {
   for (const block of document.querySelectorAll('[data-tidy-block]')) {
     const form = block.closest('form');
     if (form && !form.dataset.tidyReady) {
       form.dataset.tidyReady = '1';
+      // back from elsewhere the blocks may hold a choice of the person's: the tasks not set by him show it
+      for (const b of form.querySelectorAll('[data-tidy-block^="ai-"]')) follow(b);
       sum(form);
     }
   }
@@ -37,7 +75,27 @@ const ready = () => {
 
 document.addEventListener('change', (e) => {
   const form = e.target instanceof Element ? e.target.closest('form[data-tidy-ready]') : null;
-  if (form) sum(form);
+  if (!form) return;
+  const task = e.target.closest('[data-tidy-task]');
+  if (task) own(task, e.target);
+  else if (e.target.matches('select[name^="c-ai-"]')) {
+    const block = e.target.closest('[data-tidy-block^="ai-"]');
+    if (block) follow(block);
+  }
+  sum(form);
+});
+
+// a title opens the edit window, leaving the window for a page: sent the plain way, not into the dialog
+document.addEventListener('click', (e) => {
+  const key = e.target instanceof Element ? e.target.closest('form[data-tidy-ready] button[name="go"]') : null;
+  if (!key) return;
+  e.preventDefault();
+  const field = document.createElement('input');
+  field.type = 'hidden';
+  field.name = key.name;
+  field.value = key.value;
+  key.form.append(field);
+  key.form.submit();
 });
 
 document.addEventListener('keydown', (e) => {

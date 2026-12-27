@@ -8,6 +8,10 @@ using Todo.Services;
 
 namespace Todo.Ai;
 
+/// <param name="Choices">What each task's choice showed, whether its box was ticked and whether the person set it himself.</param>
+/// <param name="Groups">The choice of each block.</param>
+public sealed record TidyDraft(Dictionary<Guid, (string What, bool On, bool Own)> Choices, Dictionary<string, string> Groups);
+
 /// <summary>The proposals of "Aufräumen", kept in memory only, per person and run: for <see cref="Life"/>, at most <see cref="Max"/> of them (the oldest goes first). Nothing of one is written to the database or a log.</summary>
 public sealed class TidyProposals(TimeProvider time)
 {
@@ -16,13 +20,35 @@ public sealed class TidyProposals(TimeProvider time)
 
     private readonly Dictionary<(Guid User, Guid Run), (DateTimeOffset At, TidyProposed[] Items)> _kept = [];
 
+    private readonly Dictionary<(Guid User, Guid Run), TidyDraft> _drafts = [];
+
+    /// <summary>What the person chose so far in this run, kept beside the proposals (only while they are), so leaving the window loses nothing.</summary>
+    public void Note(Guid user, Guid run, TidyDraft draft)
+    {
+        lock (_kept)
+        {
+            Forget();
+            if (_kept.ContainsKey((user, run))) _drafts[(user, run)] = draft;
+        }
+    }
+
+    public TidyDraft? DraftOf(Guid user, Guid run)
+    {
+        lock (_kept)
+        {
+            Forget();
+            return _drafts.GetValueOrDefault((user, run));
+        }
+    }
+
     public void Keep(Guid user, Guid run, TidyProposed[] items)
     {
         lock (_kept)
         {
             Forget();
             _kept.Remove((user, run));
-            while (_kept.Count >= Max) _kept.Remove(_kept.MinBy(x => x.Value.At).Key);
+            _drafts.Remove((user, run));
+            while (_kept.Count >= Max) Drop(_kept.MinBy(x => x.Value.At).Key);
             _kept[(user, run)] = (time.GetUtcNow(), items);
         }
     }
@@ -39,7 +65,13 @@ public sealed class TidyProposals(TimeProvider time)
     private void Forget()
     {
         var since = time.GetUtcNow() - Life;
-        foreach (var key in _kept.Where(x => x.Value.At <= since).Select(x => x.Key).ToArray()) _kept.Remove(key);
+        foreach (var key in _kept.Where(x => x.Value.At <= since).Select(x => x.Key).ToArray()) Drop(key);
+    }
+
+    private void Drop((Guid User, Guid Run) key)
+    {
+        _kept.Remove(key);
+        _drafts.Remove(key);
     }
 }
 

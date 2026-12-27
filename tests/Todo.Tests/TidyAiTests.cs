@@ -20,6 +20,14 @@ public class TidyAiTests
     private static string Answer(params (int N, string Do, string Why)[] items) =>
         JsonSerializer.Serialize(new { items = items.Select(i => new Dictionary<string, object> { ["n"] = i.N, ["do"] = i.Do, ["why"] = i.Why }) });
 
+    // the value the select of that name shows: its selected option, else its first
+    private static string Chosen(string html, string name)
+    {
+        var select = Regex.Match(html, "<select[^>]*name=\"" + name + "\"[^>]*>(.*?)</select>", RegexOptions.Singleline).Groups[1].Value;
+        var option = Regex.Match(select, "<option value=\"([^\"]*)\"[^>]* selected");
+        return (option.Success ? option : Regex.Match(select, "<option value=\"([^\"]*)\"")).Groups[1].Value;
+    }
+
     [Fact]
     public async Task The_ai_is_sent_title_day_area_labels_and_repeats_and_nothing_else()
     {
@@ -204,14 +212,14 @@ public class TidyAiTests
 
         var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
 
-        Assert.Equal(["ai-done", "ai-today", "ai-unsure"], Regex.Matches(html, "data-tidy-block=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
-        Assert.Matches("name=\"c-ai-done\" value=\"done\" checked", html);
+        Assert.Equal(["ai-today", "ai-done", "ai-unsure"], Regex.Matches(html, "data-tidy-block=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
+        Assert.Equal("done", Chosen(html, "c-ai-done"));
         // the AI only guesses what is done: proposed, never ticked beforehand; the other groups are
         Assert.DoesNotMatch("name=\"t-ai-done\"[^>]* checked", html);
         Assert.Matches("name=\"t-ai-today\"[^>]* checked", html);
-        Assert.Matches("name=\"c-ai-today\" value=\"today\" checked", html);
-        Assert.DoesNotMatch("name=\"c-ai-unsure\" value=\"(today|monday|noday|done)\" checked", html);
-        Assert.DoesNotContain("name=\"c-ai-today\" value=\"noday\"", html);
+        Assert.Equal("today", Chosen(html, "c-ai-today"));
+        Assert.Equal("", Chosen(html, "c-ai-unsure"));
+        Assert.Contains("Alle: Heute", html);
         Assert.Contains("war im Sommer", html);
         Assert.Contains("Neu vorschlagen", html);
         Assert.Equal(before, await t.PrintAsync());
@@ -228,6 +236,65 @@ public class TidyAiTests
         Assert.Equal(1, await t.ColumnAsync(chore, "version"));
         Assert.DoesNotContain("data-tidy-block=\"ai-done\"", changed);
         Assert.Single(ai.Asked);
+    }
+
+    [Fact]
+    public async Task A_tasks_own_choice_beats_the_blocks_and_leaving_leaves()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        Guid a = await t.TaskAsync(t.Anna.Id, 40, "A"), b = await t.TaskAsync(t.Anna.Id, 30, "B"), c = await t.TaskAsync(t.Anna.Id, 20, "C"), d = await t.TaskAsync(t.Anna.Id, 10, "D"), e = await t.TaskAsync(t.Anna.Id, 5, "E");
+        var foreign = await t.TaskAsync(t.Ben.Id, 9, "bens");
+        var run = Guid.CreateVersion7();
+        ai.Answers.Enqueue(Answer((1, "today", "x"), (2, "today", "x"), (3, "today", "x"), (4, "today", "x"), (5, "done", "x")));
+        await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
+        static (string, string) Row(string block, Guid id, string proposed) => ("p-ai-" + block, id.ToString("D") + "." + proposed);
+        static (string, string) Own(Guid id, string what) => ("w-" + id.ToString("D"), what);
+
+        // the block changed to Monday: A keeps its own, B is unticked, C follows, D set by hand back to what was proposed, E (done, unticked) stays
+        await PostAsync(t, Window("ai", run, 1), t.Anna.Token,
+            ("c-ai-today", "monday"), ("c-ai-done", "done"),
+            Row("today", a, "today"), Row("today", b, "today"), Row("today", c, "today"), Row("today", d, "today"), Row("done", e, "done"),
+            Row("today", foreign, "today"), Row("today", Guid.NewGuid(), "today"), ("p-ai-today", "nonsense"),
+            ("t-ai-today", a.ToString()), ("t-ai-today", c.ToString()), ("t-ai-today", d.ToString()), ("t-ai-today", foreign.ToString()),
+            Own(a, "noday"), Own(b, "done"), Own(c, "today"), Own(d, "today"), ("o-" + d.ToString("D"), "1"), Own(e, "done"), Own(foreign, "done"));
+
+        Assert.IsType<DBNull>(await t.ColumnAsync(a, "due_on"));
+        Assert.Equal(1, await t.ColumnAsync(b, "version"));
+        Assert.True(await t.DayIsAsync(c, "due_on", t.Monday));
+        Assert.True(await t.DayIsAsync(d, "due_on", t.Today));
+        Assert.Equal(1, await t.ColumnAsync(e, "version"));
+        Assert.Equal(1, await t.ColumnAsync(foreign, "version"));
+        Assert.Equal("open", await t.ColumnAsync(foreign, "state"));
+    }
+
+    [Fact]
+    public async Task Each_task_says_before_and_after_and_its_keys_lead_away_and_back_with_the_choices()
+    {
+        var ai = new FakeAi();
+        await using var t = await StartAsync(ai);
+        var pool = await t.TaskAsync(t.Anna.Id, 40, "Pool");
+        var run = Guid.CreateVersion7();
+        ai.Answers.Enqueue(Answer((1, "monday", "erst dann")));
+        var html = await PostAsync(t, Window("ai", run, 1), t.Anna.Token, ("do", "ask"));
+        var id = pool.ToString("D");
+
+        Assert.Contains("erst dann", html);
+        Assert.Matches("<option value=\"monday\" selected[^>]*>Montag<", html);
+        Assert.DoesNotContain("So lassen", html);
+        Assert.Contains($"value=\"edit.{id}\"", html);
+
+        var away = await t.Kit.PostAsync(Window("ai", run, 1), t.Anna.Token,
+            ("go", "edit." + id), ("c-ai-monday", "monday"), ("p-ai-monday", id + ".monday"), ("t-ai-monday", id), ("w-" + id, "noday"));
+        var to = away.Headers.Location?.ToString() ?? away.Headers.GetValues("X-Base-Location").Single();
+        Assert.StartsWith("/items/" + id + "/edit?from=%2Ftidy%3F", to);
+        Assert.Equal(1, await t.ColumnAsync(pool, "version"));
+
+        var edit = await PageAsync(t, to, t.Anna.Token);
+        Assert.Contains("/tidy?from=", edit);
+        Assert.Contains("/items/" + id + "/steps-ai?from=%2Ftidy%3F", edit);
+        var back = await PageAsync(t, Window("ai", run, 1), t.Anna.Token);
+        Assert.Matches("<option value=\"noday\" selected", back);
     }
 
     [Fact]
