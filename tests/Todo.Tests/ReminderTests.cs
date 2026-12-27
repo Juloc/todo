@@ -100,11 +100,18 @@ public class ReminderTests
         await round.RunAsync(new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
         Assert.Equal(1, await MessagesAsync(kit));                                           // 09:00 is before 10:00
         await round.RunAsync(new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
-        Assert.Equal(3, await MessagesAsync(kit));                                           // Water the plants and Tomorrow, due on the 9th
+        Assert.Equal(2, await MessagesAsync(kit));                                           // Water the plants and Tomorrow, due on the 9th: one message for the day
+        Assert.Equal("/", await kit.SqlAsync("select href from hub_messages order by id desc limit 1"));
+        Assert.Equal(2, Convert.ToInt32(await kit.SqlAsync("select count(*) from reminder_sent where occurrence = date '2026-12-09'")));
+        // ten more are put on this day after its message: none of them is one more
+        await kit.SqlAsync("insert into item (id, title, due_on) select gen_random_uuid(), 'More ' || n, date '2026-12-09' from generate_series(1, 10) n");
+        await round.RunAsync(new DateTimeOffset(2026, 12, 9, 10, 30, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
+        await round.RunAsync(new DateTimeOffset(2026, 12, 9, 16, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
+        Assert.Equal(2, await MessagesAsync(kit));
         await kit.SqlAsync("update person_reminder set enabled = false where user_id = $1", anna.Id);
         await kit.SqlAsync("update item set due_on = date '2026-12-10' where due_on = date '2026-12-09'");
         await round.RunAsync(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
-        Assert.Equal(3, await MessagesAsync(kit));
+        Assert.Equal(2, await MessagesAsync(kit));
         Assert.Equal(0, Convert.ToInt32(await kit.SqlAsync("select count(*) from reminder_sent where user_id = $1", ben.Id)));
     }
 

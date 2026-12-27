@@ -29,7 +29,7 @@ public sealed class ReminderRound(NpgsqlDataSource db, HubMessages messages, Zon
         var (day, minute) = ReminderRules.Local(now, zones.Default);
         foreach (var (user, sub, at) in await db.QueryAsync(PeopleSql, r => (r.GetGuid(0), r.GetString(1), r.GetInt32(2)), ct))
         {
-            try { await ForPersonAsync(user, sub, day, minute >= at, now, ct); }
+            try { await ForPersonAsync(user, sub, day, ReminderRules.TimeHasCome(minute, at), now, ct); }
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning("Reminders of a person failed ({Type}).", e.GetType().Name); }       // never the text: it can carry a name
         }
         await db.ExecAsync("delete from reminder_sent where sent_at < $1", ct, now.AddDays(-30));
@@ -45,13 +45,41 @@ public sealed class ReminderRound(NpgsqlDataSource db, HubMessages messages, Zon
         var silent = (await scope.QueryAsync("select id from item where id = any($1::uuid[]) and no_reminder", r => r.GetGuid(0), ct, ids)).ToHashSet();
         var turned = (await scope.QueryAsync("select distinct k.item_id from completion k where k.item_id = any($1::uuid[]) and k.done_at > $2 and k.done_by is distinct from $3",
             r => r.GetGuid(0), ct, ids, now - ReminderRules.TurnWindow, user)).ToHashSet();
-        foreach (var pick in ReminderRules.Pick(data.Items, view, data.Book, user, day, timeHasCome, silent, turned))
+        var picks = ReminderRules.Pick(data.Items, view, data.Book, user, day, timeHasCome, silent, turned);
+        await DayAsync(user, sub, day, [.. picks.Where(p => p.Kind == ReminderRules.Due)], now, ct);
+        foreach (var pick in picks.Where(p => p.Kind == ReminderRules.Turn))
         {
             await using var tx = await SqlTx.BeginAsync(db, ct);
             var fresh = await tx.ExecAsync("insert into reminder_sent (user_id, item_id, kind, occurrence, sent_at) values ($1, $2, $3, $4, $5) on conflict do nothing", ct, user, pick.Item.Id, pick.Kind, pick.Occurrence, now);
             if (fresh == 1) await messages.QueueAsync(tx, Of(pick, sub), ct);
             await tx.CommitAsync(ct);
         }
+    }
+
+    /// <summary>
+    /// What is due today is ONE message a day (27 Dec: ten tasks were ten messages at once, and the hub drops all but five an hour). Every item gets its row, so nothing is said twice; a day that had its message gets no second one.
+    /// </summary>
+    private async Task DayAsync(Guid user, string sub, DateOnly day, ReminderPick[] due, DateTimeOffset now, CancellationToken ct)
+    {
+        if (due.Length == 0) return;
+        await using var tx = await SqlTx.BeginAsync(db, ct);
+        await tx.QueryAsync("select 1 from users where id = $1 for update", r => 1, ct, user);           // two rounds at once: one says it
+        var had = (await tx.QueryAsync("select 1 from reminder_sent where user_id = $1 and kind = $2 and occurrence = $3 limit 1", r => 1, ct, user, ReminderRules.Due, day)).Count > 0;
+        await tx.ExecAsync("insert into reminder_sent (user_id, item_id, kind, occurrence, sent_at) select $1, x, $3, $4, $5 from unnest($2::uuid[]) x on conflict do nothing", ct, user, due.Select(p => p.Item.Id).ToArray(), ReminderRules.Due, day, now);
+        if (!had) await messages.QueueAsync(tx, due.Length == 1 ? Of(due[0], sub) : Of(due, day, sub), ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>The one message of a day with several tasks: how many, then the first titles and how many more.</summary>
+    internal HubMessage Of(ReminderPick[] due, DateOnly day, string sub)
+    {
+        string Text(string key) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.For(null).Get(key)));
+        string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        const int shown = 3;
+        var names = string.Join(", ", due.Take(shown).Select(p => Cut(Line(p.Item.Title), 60)));
+        var body = due.Length <= shown ? names : Text("rem.day.more").Replace("{list}", names, StringComparison.Ordinal).Replace("{n}", N(due.Length - shown), StringComparison.Ordinal);
+        return new HubMessage("todo." + ReminderRules.Due, Cut(Text("rem.day.title").Replace("{n}", N(due.Length), StringComparison.Ordinal), HubMessage.MaxTitle), Cut(body, HubMessage.MaxBody), HubAudience.OfPerson(sub),
+            "/", "day:" + day.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>The message of a pick, cut to the hub's limits before it is handed over (so queueing never throws): the item's title, one line of text, and the address of the item.</summary>

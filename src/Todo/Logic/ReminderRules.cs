@@ -21,7 +21,12 @@ public static class ReminderRules
     public static readonly TimeSpan TurnWindow = TimeSpan.FromHours(36);
 
     /// <summary>At most this many reminders for one person in one round (the hub has limits of its own; this keeps a faulty rule from queueing hundreds).</summary>
-    public const int MaxPerRound = 20;
+    public const int MaxPerRound = 200;
+
+    /// <summary>How long after their time a person is still reminded (the app may have been down); a task put on today later than this is no news to who is using the app.</summary>
+    public const int Window = 120;
+
+    public static bool TimeHasCome(int minute, int at) => minute >= at && minute < at + Window;
 
     /// <summary>The person's day and minute of the day in <paramref name="zone"/>.</summary>
     public static (DateOnly Day, int Minute) Local(DateTimeOffset now, TimeZoneInfo zone)
