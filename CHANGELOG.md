@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Tidy, AI proposal: one calm card per task with its own choice; a press on the title changes everything else.
 - Tidy, AI proposal: one calm card per task with its own choice; a press on the title changes everything else; the reason of the AI stands below.
 - Lying around: the three keys say in words what they do.
 - The tidy window is wide on a computer: groups in two columns, air between the rows, and no more unclear word Google in a row.
