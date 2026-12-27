@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
 - One list a day with what is done above what is open, tidy up in the top bar, the AI in the create window; an area opens as its own page with its name and without empty room.
 - A late task: Today and Later move it at once; a new area goes to the end of the areas.
 - One list of all tasks from today on, older ones above; areas with their own colour and sign, a star for important tasks, filters, and areas that can rest.
