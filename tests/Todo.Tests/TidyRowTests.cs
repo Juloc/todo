@@ -31,7 +31,7 @@ public class TidyRowTests
         Assert.Contains($"/tidy/undo?run={run:D}", list);
         Assert.DoesNotContain("Ältere", list);                                 // nothing is late any more, the row stands above today
         Assert.DoesNotContain("bei Google", list);
-        Assert.Contains("6 aufgeräumt", await PageAsync(t, "/?older=1", t.Anna.Token));
+        Assert.Contains("6 aufgeräumt", await PageAsync(t, "/", t.Anna.Token));
         Assert.DoesNotContain("aufgeräumt", await PageAsync(t, "/", t.Ben.Token));
         Assert.Contains("6 aufgeräumt", await PageAsync(t, "/tidy/state", t.Anna.Token));
 

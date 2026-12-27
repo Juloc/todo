@@ -14,7 +14,7 @@ namespace Todo.Pages;
 /// </summary>
 [Budget(Kb = 450, Calls = 4, Trips = 5)]
 [Page("/areas", "items.read")]
-public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges badges) : Page
+public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges badges, FamilySize family) : Page
 {
     private BoardView? _board;
     private bool _canWrite, _canAreas, _ai;
@@ -27,6 +27,7 @@ public sealed class AreasPage(ReadBoard read, ReadAiChoice choice, TodoBadges ba
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _board = result.Value;
         badges.Set(c.Caller?.UserId ?? Guid.Empty, _board.Counts);
+        family.See(_board.People.Length);
         _ai = _canAreas && Alike(_board.Areas) && await c.Run(choice, new None()) is { Ok: true, Value.Available: true };
     }
 

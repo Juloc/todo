@@ -344,8 +344,8 @@ public class FamilyTests
         Assert.Contains("Water the plants", ben);
         Assert.Contains("Take out the bins", anna);
         // another person's row carries their mark, one's own none
-        Assert.Contains("aria-label=\"ben\"", anna);
-        Assert.DoesNotContain("aria-label=\"ben\"", ben);
+        Assert.Contains("ben", Persons(anna));
+        Assert.DoesNotContain("ben", Persons(ben));
         _ = plants;
         // nothing is hidden: Anna may still tick it, and the completion counts for her
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
@@ -363,13 +363,13 @@ public class FamilyTests
         foreach (var (person, n) in new[] { (w.Anna.Id, 2), (w.Ben.Id, 1) })
             for (var d = 0; d < n; d++)
                 await k.SqlAsync("insert into completion (id, item_id, done_by, done_on, done_at, source) values ($1, $2, $3, current_date - 20 - $4, now() - interval '20 days', 'tap')", Guid.CreateVersion7(), bins, person, d);
-        Assert.DoesNotContain("aria-label=\"cleo\"", await PageAsync(w, "/", w.Cleo.Token));
-        Assert.Contains("aria-label=\"cleo\"", await PageAsync(w, "/", w.Anna.Token));
-        Assert.Contains("aria-label=\"cleo\"", await PageAsync(w, "/", w.Ben.Token));
+        Assert.DoesNotContain("cleo", Persons(await PageAsync(w, "/", w.Cleo.Token)));
+        Assert.Contains("cleo", Persons(await PageAsync(w, "/", w.Anna.Token)));
+        Assert.Contains("cleo", Persons(await PageAsync(w, "/", w.Ben.Token)));
         // cleo is away today: ben is next
         await k.SqlAsync("insert into person_away (id, user_id, from_on, to_on) values ($1, $2, current_date - 1, current_date + 1)", Guid.CreateVersion7(), w.Cleo.Id);
-        Assert.DoesNotContain("aria-label=\"ben\"", await PageAsync(w, "/", w.Ben.Token));
-        Assert.Contains("aria-label=\"ben\"", await PageAsync(w, "/", w.Cleo.Token));
+        Assert.DoesNotContain("ben", Persons(await PageAsync(w, "/", w.Ben.Token)));
+        Assert.Contains("ben", Persons(await PageAsync(w, "/", w.Cleo.Token)));
         // anyone may tick it, and it counts for who did it: anna ticks, so she now has three and ben (one) is still the one
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
         Assert.Equal(w.Anna.Id, await k.SqlAsync("select done_by from completion where item_id = $1 order by done_at desc limit 1", bins));
@@ -449,4 +449,8 @@ public class FamilyTests
         var people = (await RunAsync<None, PersonRow[], ListPeople>(w, w.Ben.Token, new None())).Value;
         Assert.Equal(["anna", "ben", "cleo", "dana"], people.Select(p => p.Name));
     }
+
+    /// <summary>The words of the rows' second lines: the person of a row stands there.</summary>
+    private static string[] Persons(string page) => [.. System.Text.RegularExpressions.Regex.Matches(page, "<span class=\"tick-sub\">(.*?)</a>", System.Text.RegularExpressions.RegexOptions.Singleline)
+        .SelectMany(line => System.Text.RegularExpressions.Regex.Matches(line.Groups[1].Value, "<span>([^<]*)</span>").Select(m => m.Groups[1].Value))];
 }

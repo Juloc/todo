@@ -166,7 +166,7 @@ public class UpcomingTests
         var page = await (await kit.Client.SendAsync(kit.Get("/", ben.Token))).Content.ReadAsStringAsync();
         Assert.Contains("Later with a time", page);
         Assert.Contains("17:00", page);
-        var later = page[page.IndexOf("class=\"al-later\"", StringComparison.Ordinal)..];
+        var later = page[page.LastIndexOf("<section", page.IndexOf("Later with a time", StringComparison.Ordinal), StringComparison.Ordinal)..];
         Assert.DoesNotContain(">heute<", later);
         Assert.DoesNotContain(">today<", later);
     }

@@ -30,18 +30,20 @@ public class BoardReadTests
     private static string Titles(BoardView v) => string.Join(",", v.Rows.Select(r => r.Item.Title + (r.Done is null ? "" : "*")).Order(StringComparer.Ordinal));
 
     [Fact]
-    public void The_list_is_older_today_later_without_a_day_important_first_and_nothing_twice()
+    public void The_board_is_overdue_today_tomorrow_week_later_without_a_day_important_first_and_nothing_twice()
     {
-        var today = new DateOnly(2026, 12, 27);
+        var today = new DateOnly(2026, 12, 29);
         BoardRow Row(string title, int? due, int priority = 2) =>
             new(new ItemRow(Guid.CreateVersion7(), title, true, null, null, null, null, null, null, "open", false, 0, null, null, Priority: priority), due is { } d ? today.AddDays(d) : null, 0, null, null, null, null);
-        var rows = new[] { Row("none", null), Row("later", 3), Row("today b", 0), Row("old", -9), Row("today a important", 0, 1), Row("tomorrow", 1), Row("older", -20) };
+        var rows = new[] { Row("none", null), Row("later", 3), Row("today b", 0), Row("old", -9), Row("today a important", 0, 1), Row("tomorrow", 1), Row("older", -20), Row("sunday", 5), Row("next monday", 6) };
         var s = Todo.Components.OneList.Split(rows, today);
-        Assert.Equal(["older", "old"], s.Older.Select(r => r.Item.Title));
+        Assert.Equal(["old", "older"], s.Older.Select(r => r.Item.Title));
         Assert.Equal(["today a important", "today b"], s.Today.Select(r => r.Item.Title));
-        Assert.Equal(["tomorrow", "later"], s.Later.Select(r => r.Item.Title));
+        Assert.Equal(["tomorrow"], s.Tomorrow.Select(r => r.Item.Title));
+        Assert.Equal(["later", "sunday"], s.Week.Select(r => r.Item.Title));
+        Assert.Equal(["next monday"], s.Later.Select(r => r.Item.Title));
         Assert.Equal(["none"], s.NoDay.Select(r => r.Item.Title));
-        Assert.Equal(rows.Length, s.Older.Length + s.Today.Length + s.Later.Length + s.NoDay.Length);
+        Assert.Equal(rows.Length, s.Older.Length + s.Today.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length);
     }
 
     [Fact]
@@ -112,7 +114,7 @@ public class BoardReadTests
         Assert.Equal(["awake"], today.Value.Rows.Select(r => r.Item.Title));
         Assert.Contains("asleep old", Titles(await ReadAsync(kit, token, new BoardQuery(Words: "asleep"))));
         Assert.Equal("asleep chore,asleep old,asleep today,asleep undated,awake", Titles(await ReadAsync(kit, token, new BoardQuery(Opened: [area]))));
-        Assert.Contains("asleep old", await (await kit.Client.SendAsync(kit.Get("/?older=1&area=" + area, token))).Content.ReadAsStringAsync());
+        Assert.Contains("asleep old", await (await kit.Client.SendAsync(kit.Get("/?area=" + area, token))).Content.ReadAsStringAsync());
         Assert.Equal(before, await kit.SqlAsync("select string_agg(version::text || updated_at::text, ',' order by id) from item"));
     }
 
@@ -176,7 +178,7 @@ public class BoardReadTests
             Assert.DoesNotContain(view.RowLabels, l => l.ItemId == secret);
             Assert.DoesNotContain(view.Areas, a => a.Id == area);
         }
-        foreach (var path in new[] { "/", "/?older=1&more=older&more=later&more=noday", "/?area=" + area, "/?show=inbox", "/areas" })
+        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/?show=inbox", "/areas" })
             Assert.DoesNotContain("secret", await (await kit.Client.SendAsync(kit.Get(path, ben))).Content.ReadAsStringAsync());
     }
 
@@ -249,7 +251,7 @@ public class BoardPageTests
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}/window", ben.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync($"/items/{secret}/window", ben.Token, ("do", "add"), ("title", "x"))).StatusCode);
         Assert.Contains("form=\"win-done\"", await PageAsync(kit, $"/items/{secret}/window", anna.Token));
-        foreach (var path in new[] { "/", "/?older=1", "/?show=inbox", "/?q=errand", $"/?person={anna.Id}" })
+        foreach (var path in new[] { "/", "/persons", "/?show=inbox", "/?q=errand", $"/?person={anna.Id}" })
             Assert.DoesNotContain("Private errand", await PageAsync(kit, path, ben.Token));
     }
 

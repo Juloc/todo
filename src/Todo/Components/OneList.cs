@@ -8,8 +8,9 @@ using Todo.Services;
 namespace Todo.Components;
 
 /// <summary>
-/// The one list, the same at every width: older, today, the coming days, without a day. The rows are the base's <see cref="TaskRow"/> with the area (its mark) under the title, the person when it is not the reader and the star.
-/// Nothing stands twice: every open row falls into exactly one of the four parts (<see cref="Split"/>).
+/// The board of the tasks: overdue, today, tomorrow, the rest of this week, later, without a day. From 900 px the groups stand side by side as columns that scroll for themselves, below as one list (app.css).
+/// A group without a row is left out, today always stays. The rows are the base's <see cref="TaskRow"/>: the area, the day or time and the person under the title, the star at the end.
+/// Nothing stands twice: every open row falls into exactly one group (<see cref="Split"/>).
 /// </summary>
 internal sealed class OneList : IComponent
 {
@@ -22,7 +23,6 @@ internal sealed class OneList : IComponent
     public string Query { get; init; } = "";
     public bool Important { get; init; }
     public bool Inbox { get; init; }
-    public bool OlderShown { get; init; }
     public HashSet<string> More { get; init; } = [];
     public TidyState Tidy { get; init; } = new(null, 0, 0, 0, 0);
 
@@ -65,7 +65,7 @@ internal sealed class OneList : IComponent
 
     private static bool IsInbox(BoardRow r) => r.Done is null && r.Due is null && r.AreaId is null && r.Item.Rule is null && !r.Item.Paused && r.Item.StepOf == 0;
 
-    /// <summary>The order in the list: the day, then the important ones, then as in every list.</summary>
+    /// <summary>The order in a group: the day, then the important ones, then as in every list.</summary>
     public static int Order(BoardRow a, BoardRow b)
     {
         var d = (a.Due ?? DateOnly.MaxValue).CompareTo(b.Due ?? DateOnly.MaxValue);
@@ -74,103 +74,97 @@ internal sealed class OneList : IComponent
         return d != 0 ? d : BoardRow.Compare(a, b);
     }
 
-    public sealed record Sections(BoardRow[] Older, BoardRow[] Today, BoardRow[] Done, BoardRow[] Later, BoardRow[] NoDay);
+    public sealed record Sections(BoardRow[] Older, BoardRow[] Today, BoardRow[] Done, BoardRow[] Tomorrow, BoardRow[] Week, BoardRow[] Later, BoardRow[] NoDay);
 
+    /// <summary>"This week" is what is left of the calendar week (Monday to Sunday) after tomorrow; overdue stands with the newest first.</summary>
     public static Sections Split(IEnumerable<BoardRow> rows, DateOnly today)
     {
-        List<BoardRow> older = [], now = [], done = [], later = [], none = [];
+        var sunday = today.AddDays(6 - ((int)today.DayOfWeek + 6) % 7);
+        List<BoardRow> older = [], now = [], done = [], tomorrow = [], week = [], later = [], none = [];
         foreach (var r in rows)
-            (r.Done is not null ? done : r.Due is not { } due ? none : due < today ? older : due == today ? now : later).Add(r);
-        older.Sort(Order); now.Sort(Order); later.Sort(Order); none.Sort(Order);
-        done.Reverse();      // read with the newest first: the newest stands next to what is open
-        return new([.. older], [.. now], [.. done], [.. later], [.. none]);
+            (r.Done is not null ? done : r.Due is not { } due ? none : due < today ? older : due == today ? now : due == today.AddDays(1) ? tomorrow : due <= sunday ? week : later).Add(r);
+        older.Sort((a, b) => a.Due == b.Due ? Order(a, b) : b.Due!.Value.CompareTo(a.Due!.Value));
+        now.Sort(Order); tomorrow.Sort(Order); week.Sort(Order); later.Sort(Order); none.Sort(Order);
+        return new([.. older], [.. now], [.. done], [.. tomorrow], [.. week], [.. later], [.. none]);
     }
+
+    private enum When { Old, Today, Tomorrow, Week, Later, NoDay }
 
     public void Write(ref Html h)
     {
         h.Use("c/TaskSheet.js");
+        h.Use("p/Board.js");
         var s = Split(Board.Rows.Where(Passes), Board.Today);
-        h.Open(Tag.Div); h.Class("al-grid"u8);
-        h.Open(Tag.Div); h.Class("al-main"u8);
-        if (Board.Counts.Inbox > 0 && !Filtered)
-            new El(Tag.A, new Icon(Ic.Inbox), new Say("list.unsorted", ("n", N(Board.Counts.Inbox)))).Class("al-inbox").Set(Attr.Href, "/?show=inbox").Write(ref h);
-
-        if (s.Older.Length > 0)
+        if (CanWrite && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("tdb-run").Write(ref h);
+        // a choice shows only the groups that have something in them
+        if (Filtered && s.Older.Length + s.Today.Length + s.Done.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length == 0)
         {
-            h.Open(Tag.Section); h.Class("al-older"u8); if (OlderShown || Filtered || More.Contains("older")) h.Class("al-shown"u8); h.Set(Attr.Id, "older");
-            Head(ref h, new T("list.older"), null, s.Older.Length);
-            var shown = More.Contains("older") || s.Older.Length <= TodayPage.Stretch ? s.Older : s.Older[^TodayPage.Stretch..];
-            if (shown.Length < s.Older.Length) MoreLink(ref h, "older", s.Older.Length - shown.Length);
-            Rows(ref h, shown, date: true);
-            h.Close(Tag.Section);
-            var parts = Parts(); parts.Add(("older", "1"));
-            if (!Filtered) new El(Tag.A, new Icon(Ic.Up), new Say("list.older_line", ("n", N(s.Older.Length)))).Class("al-line").Set(Attr.Href, Address(parts) + "#older").Write(ref h);
-        }
-        if (CanWrite && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("al-rows").Write(ref h);
-
-        // a choice shows only the parts that have something in it: no empty day above the one task that has none
-        if (Filtered && s.Older.Length + s.Today.Length + s.Done.Length + s.Later.Length + s.NoDay.Length == 0)
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
-        h.Open(Tag.Section); h.Class("al-today"u8); h.Set(Attr.Id, "today");
-        if (!Filtered || s.Today.Length + s.Done.Length > 0)
-        {
-            Head(ref h, new T("fmt.today"), new DayText(Board.Today, weekday: false), null);
-            // one list a day: what is done stands above what is open, as what is past stands above what comes (the owner, 27 Dec)
-            Rows(ref h, [.. s.Done, .. s.Today], date: false);
-            if (s.Today.Length == 0) new El(Tag.P, new T("list.today_empty")).Class("muted").Write(ref h);
-            if (CanWrite && !Filtered) new LinkButton("/tidy?fits=1&from=" + Uri.EscapeDataString(Here), "list.what_fits", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true, Dialog = true }.Write(ref h);
+            return;
         }
-        h.Close(Tag.Section);
-
-        h.Open(Tag.Section); h.Class("al-later"u8); h.Set(Attr.Id, "later");
-        var later = More.Contains("later") || s.Later.Length <= TodayPage.Stretch ? s.Later : s.Later[..TodayPage.Stretch];
-        foreach (var day in later.GroupBy(r => r.Due!.Value))
-        {
-            var n = day.Key.DayNumber - Board.Today.DayNumber;
-            IComponent title = n == 1 ? new T("fmt.tomorrow") : n < 7 ? new T(Weekday(day.Key)) : new DayText(day.Key, weekday: false);
-            Head(ref h, title, n == 1 ? new T(Weekday(day.Key)) : n < 7 ? new DayText(day.Key, weekday: false) : null, null);
-            Rows(ref h, [.. day], date: false);
-        }
-        if (later.Length < s.Later.Length) MoreLink(ref h, "later", s.Later.Length - later.Length);
-        h.Close(Tag.Section);
+        // the number of columns is said up front: while a long page still arrives, the first columns have their width
+        var columns = 0;
+        foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !Filtered || s.Today.Length + s.Done.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
+            if (there) columns++;
+        h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-n" + N(columns));
+        if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
+        // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
+        h.Open(Tag.Div); h.Class("tdb-rest"u8);
+        if (!Filtered || s.Today.Length + s.Done.Length > 0) Column(ref h, When.Today, new T("fmt.today"), new DayText(Board.Today, weekday: false), null, s.Today, null, s.Done);
+        if (s.Tomorrow.Length > 0) Column(ref h, When.Tomorrow, new T("fmt.tomorrow"), new T(Weekday(Board.Today.AddDays(1))), null, s.Tomorrow, null);
+        if (s.Week.Length > 0) Column(ref h, When.Week, new T("list.week"), null, null, s.Week, null);
+        if (s.Later.Length > 0) Column(ref h, When.Later, new T("list.later"), null, null, s.Later, "later");
+        if (s.NoDay.Length > 0) Column(ref h, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday");
         h.Close(Tag.Div);
-
-        if (s.NoDay.Length > 0)
-        {
-            h.Open(Tag.Details); h.Class("al-noday"u8); h.Set(Attr.Id, "noday"); if (Filtered || More.Contains("noday")) h.Flag(Attr.Open);
-            h.Open(Tag.Summary); new T("board.noday").Write(ref h); h.Open(Tag.Span); h.Class("al-n"u8); h.Text(N(s.NoDay.Length)); h.Close(Tag.Span); h.Close(Tag.Summary);
-            var none = More.Contains("noday") || s.NoDay.Length <= TodayPage.Stretch ? s.NoDay : s.NoDay[..TodayPage.Stretch];
-            Rows(ref h, none, date: false);
-            if (none.Length < s.NoDay.Length) MoreLink(ref h, "noday", s.NoDay.Length - none.Length);
-            h.Close(Tag.Details);
-        }
         h.Close(Tag.Div);
     }
 
-    private static void Head(ref Html h, IComponent title, IComponent? sub, int? count)
+    private void Column(ref Html h, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut, BoardRow[]? done = null)
     {
-        h.Open(Tag.H2); h.Class("al-head"u8);
-        title.Write(ref h);
+        var id = when switch { When.Old => "older", When.Today => "today", When.Tomorrow => "tomorrow", When.Week => "week", When.Later => "later", _ => "noday" };
+        h.Open(Tag.Section); h.Class("tdb-col"u8); if (when == When.Old) h.Class("tdb-old"u8); if (when == When.Today) h.Class("tdb-today"u8); h.Set(Attr.Id, id);
+        h.Open(Tag.Div); h.Class("tdb-head"u8);
+        h.Open(Tag.H2); title.Write(ref h); h.Close(Tag.H2);
         if (sub is not null) { h.Open(Tag.Small); sub.Write(ref h); h.Close(Tag.Small); }
         if (count is { } n) { h.Open(Tag.Small); h.Text(N(n)); h.Close(Tag.Small); }
-        h.Close(Tag.H2);
+        // a phone has no room for it in the top bar: it stands with what is overdue
+        if (when == When.Old && CanWrite) TidyRow.Opener(Here).Write(ref h);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), id);
+        var shown = cut is null || More.Contains(cut) || rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
+        Rows(ref h, shown, when);
+        if (shown.Length < rows.Length) MoreLink(ref h, cut!, rows.Length - shown.Length);
+        if (when == When.Today)
+        {
+            if (rows.Length == 0 && done is not { Length: > 0 }) new El(Tag.P, new T("list.today_empty")).Class("muted").Write(ref h);
+            if (done is { Length: > 0 })
+            {
+                h.Open(Tag.Details); h.Class("tdb-done"u8);
+                h.Open(Tag.Summary); Icon.Write(ref h, Ic.Check); new Say("list.done_n", ("n", N(done.Length))).Write(ref h); Icon.Write(ref h, Ic.Down); h.Close(Tag.Summary);
+                Rows(ref h, done, when);
+                h.Close(Tag.Details);
+            }
+            if (CanWrite && !Filtered) new LinkButton("/tidy?fits=1&from=" + Uri.EscapeDataString(Here), "list.what_fits", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true, Dialog = true }.Write(ref h);
+        }
+        h.Close(Tag.Div);
+        h.Close(Tag.Section);
     }
 
     private void MoreLink(ref Html h, string what, int left)
     {
         var parts = Parts(); parts.Add(("more", what));
-        new El(Tag.A, new Say("list.more", ("n", N(left)))).Class("al-line").Set(Attr.Href, Address(parts) + "#" + what).Write(ref h);
+        new El(Tag.A, new Say("list.more", ("n", N(left)))).Class("tdb-more").Set(Attr.Href, Address(parts) + "#" + what).Write(ref h);
     }
 
-    private void Rows(ref Html h, BoardRow[] rows, bool date)
+    private void Rows(ref Html h, BoardRow[] rows, When when)
     {
         if (rows.Length == 0) return;
-        h.Open(Tag.Ul); h.Class("al-rows"u8);
-        foreach (var r in rows) Row(ref h, r, date);
+        h.Open(Tag.Ul); h.Class("tdb-rows"u8);
+        foreach (var r in rows) Row(ref h, r, when);
         h.Close(Tag.Ul);
     }
 
-    private void Row(ref Html h, BoardRow r, bool date)
+    private void Row(ref Html h, BoardRow r, When when)
     {
         var item = r.Item;
         var done = r.Done is not null;
@@ -182,43 +176,39 @@ internal sealed class OneList : IComponent
             DoneAction = r.Done is { } c ? "/completions/" + c.Id.ToString("D") + "/remove" : null,
             DoneLabelKey = "row.untick",
             Fields = done ? [("next", Here)] : [("cid", Guid.CreateVersion7().ToString("D")), ("next", Here)],
-            Meta = Meta(h.Texts, h.Context.Zone, r, date),
+            Meta = Meta(h.Texts, h.Context.Zone, r, when),
             AnchorId = done && Board.Rows.Any(o => o.Done is null && o.Item.Id == item.Id) ? "done-" + r.Done!.Id.ToString("D") : TaskCell.Anchor(item.Id),
             SwapParts = Swaps.Board,
             Mark = mark,
             Dialog = true,
         };
-        List<IComponent> end = [];
-        if (r.ForId is { } who && who != Me)
-        {
-            var name = r.ForName ?? Array.Find(Board.People, p => p.Id == who)?.Name ?? "";
-            end.Add(new Avatar(name) { Size = AvatarSize.Small, Cat = Tone(Board.People, who), Label = name });
-        }
+        // the star's place is always there, so every row has the same columns
+        var star = new El(Tag.Div).Class("tdb-star");
         if (CanWrite && !done && item.StepOf == 0)
         {
             var on = item.Priority == 1;
-            end.Add(new El(Tag.Div, new Form("/items/" + id + "/star", new HiddenField("on", on ? "0" : "1"), new HiddenField("next", Here),
-                new Button(on ? "list.unstar" : "list.star", ButtonKind.Quiet) { IconName = "star", IconOnly = true }) { SwapParts = Swaps.Board, Layout = "line" }).Class(on ? "al-star on" : "al-star"));
+            if (on) star.Class("on");
+            star.Add(new Form("/items/" + id + "/star", new HiddenField("on", on ? "0" : "1"), new HiddenField("next", Here),
+                new Button(on ? "list.unstar" : "list.star", ButtonKind.Quiet) { IconName = "star", IconOnly = true }) { SwapParts = Swaps.Board, Layout = "line" });
         }
-        new TaskRow(cell, end.Count == 0 ? null : new El(Tag.Span, [.. end]).Class("al-end")).Write(ref h);
+        new TaskRow(cell, star).Write(ref h);
     }
 
-    private static int Tone(PersonRow[] people, Guid who)
-    {
-        ReadOnlySpan<int> tones = [1, 3, 6, 5, 0, 4, 2, 8, 7, 9];
-        var at = Array.FindIndex(people, p => p.Id == who);
-        return at < 0 ? 0 : tones[at % tones.Length];
-    }
-
-    private TickPart[] Meta(TextSet texts, TimeZoneInfo zone, BoardRow r, bool date)
+    private TickPart[] Meta(TextSet texts, TimeZoneInfo zone, BoardRow r, When when)
     {
         var item = r.Item;
         var parts = new List<TickPart>(6);
         var at = Array.FindIndex(Board.Areas, a => a.Id == r.AreaId);
         if (at >= 0) parts.Add(new(Board.Areas[at].Name, Board.Areas[at].Icon, TickPartKind.Label, Color(Board.Areas, at)));
-        if (date && r.Due is { } due) parts.Add(new(Day(texts, due), Kind: TickPartKind.Late));
-        if (r.Done is not null) return [.. parts];
-        if (item.Time is { } time) parts.Add(new(time.ToString("HH:mm", CultureInfo.InvariantCulture), Kind: TickPartKind.Accent));
+        if (r.Done is not null) { Person(); return [.. parts]; }
+        // the group says the day where it is one day; else the row says it
+        if (r.Due is { } due)
+        {
+            if (when == When.Old) parts.Add(new(Day(texts, due), Kind: TickPartKind.Late));
+            else if (when == When.Week) parts.Add(new(PlainText.Of(texts, Weekday(due))));
+            else if (when == When.Later) parts.Add(new(Day(texts, due)));
+        }
+        if (item.Time is { } time) parts.Add(new(time.ToString("H:mm", CultureInfo.InvariantCulture)));
         if (item.Minutes is { } minutes) parts.Add(new(PlainText.Of(texts, "list.minutes", ("n", N(minutes)))));
         if (item.Paused) parts.Add(new(PlainText.Of(texts, "item.paused")));
         if (item.StepOf > 0 && item.StepNo > 0)
@@ -228,9 +218,15 @@ internal sealed class OneList : IComponent
         }
         else if (item.Holds == "checklist" && item.LinesTotal > 0) parts.Add(new(PlainText.Of(texts, "board.n_of", ("n", N(item.LinesDone)), ("of", N(item.LinesTotal)))));
         else if (item.Rule is not null) parts.Add(new(item.Rotates ? PlainText.Of(texts, "today.rotates") : Bits.RuleWords(texts, item.Rule)));
+        Person();
         foreach (var label in Board.RowLabels.Where(l => l.ItemId == item.Id).Take(3)) parts.Add(new(label.Name));
         foreach (var slot in Board.Slots.Where(x => x.ItemId == item.Id).Take(1)) parts.Add(new(PlainText.Of(texts, "row.planned") + " " + Slots.PlannedAt(texts.Format, zone, slot.Span, Board.Today)));
         return [.. parts];
+
+        void Person()
+        {
+            if (r.ForId is { } who && who != Me) parts.Add(new(r.ForName ?? Array.Find(Board.People, p => p.Id == who)?.Name ?? ""));
+        }
     }
 
     private static string Day(TextSet texts, DateOnly day)
@@ -253,35 +249,3 @@ internal sealed class OneList : IComponent
     }
 }
 
-/// <summary>The filter line of a phone (a computer has the same filters in the bar with the search): all, important, the people (when there is more than one), the areas with their mark, those with something due first. Several can be on.</summary>
-internal sealed class ListChips(OneList list) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        var board = list.Board;
-        h.Open(Tag.Nav); h.Class("al-chips"u8); h.AttrT(Attr.AriaLabel, "items.filter.area");
-        Chip(ref h, "/", !list.Filtered, null, new T("list.all"));
-        foreach (var (a, k) in board.Areas.Select((a, k) => (a, k)).Where(x => list.Areas.Contains(x.a.Id)))
-            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), true, new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name));
-        Chip(ref h, list.Toggle("important", "1"), list.Important, new Icon("star"), new T("list.important"));
-        if (board.People.Length > 1)
-            foreach (var p in board.People.OrderByDescending(p => p.Id == list.Me))
-                Chip(ref h, list.Toggle("person", p.Id.ToString("D")), list.Persons.Contains(p.Id), new Avatar(p.Name) { Size = AvatarSize.Small }, p.Id == list.Me ? new T("list.me") : new Text(p.Name));
-        var due = board.Rows.Where(r => r.Done is null && r.Due <= board.Today).Select(r => r.AreaId).ToHashSet();
-        foreach (var (a, k) in board.Areas.Select((a, k) => (a, k)).Where(x => !x.a.Resting && !list.Areas.Contains(x.a.Id)).OrderByDescending(x => due.Contains(x.a.Id)))
-            Chip(ref h, list.Toggle("area", a.Id.ToString("D")), false, new AreaMark(a.Icon, OneList.Color(board.Areas, k)), new Text(a.Name), "al-area");
-        foreach (var l in board.Labels.Where(l => list.Labels.Contains(l.Id)))
-            Chip(ref h, list.Toggle("label", l.Id.ToString("D")), true, null, new Text(l.Name));
-        h.Close(Tag.Nav);
-    }
-
-    private static void Chip(ref Html h, string href, bool on, IComponent? mark, IComponent words, string? extra = null)
-    {
-        var link = new El(Tag.A).Set(Attr.Href, href).Class(on ? "al-chip on" : "al-chip");
-        if (extra is not null) link.Class(extra);
-        if (mark is not null) link.Add(mark);
-        link.Add(words);
-        if (on) link.Set(Attr.AriaCurrent, "true");
-        link.Write(ref h);
-    }
-}

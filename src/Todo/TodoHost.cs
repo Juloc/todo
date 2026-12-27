@@ -42,8 +42,10 @@ public static class TodoHost
         AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.CheckCircle),
         Places =
         [
-            new("/", "nav.tasks", "check-circle", "items.read", Also: ["/items", "/inbox", "/upcoming"]),
+            new("/", "nav.list", "check-circle", "items.read", Also: ["/items", "/inbox", "/upcoming"]),
             new("/areas", "nav.areas", "list", "items.read", Also: ["/settings/areas"]),
+            // only where there is more than one person (Build gives the check)
+            new("/persons", "nav.persons", "users", "items.read"),
             new Place("/settings", "settings.title", "sliders", "items.read", Foot: true) { NotInSettingsMenu = true },
             new("/settings/labels", "nav.labels", "bookmark", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.labels"),
             new("/settings/google", "nav.google", "cloud", "items.read", SettingsGroup: "settings.group.person", SubKey: "settings.sub.google"),
@@ -81,7 +83,9 @@ public static class TodoHost
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
-        builder.AddBase(options is null ? Options : options(Options));
+        var family = new Components.FamilySize();
+        builder.AddBase(family.Menu(options is null ? Options : options(Options)));
+        builder.Services.AddSingleton(family);
         builder.Services.AddHttpContextAccessor();      // the door of calendar asks which connected app's key passed (CreateFromCalendar: the item is delivered per app and ref)
         builder.Services.AddSingleton<Components.TodoBadges>();
         builder.Services.AddSingleton<Base.Ui.IMenuBadges>(sp => sp.GetRequiredService<Components.TodoBadges>());      // the menu's counts on every page (the four lists), from memory
