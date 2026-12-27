@@ -1,3 +1,6 @@
+class	src/Todo/Components/AreaMark.cs	(expression)
+class	src/Todo/Components/AreaMark.cs	area-mark
+class	src/Todo/Components/AreaMark.cs	large
 class	src/Todo/Components/ItemCells.cs	late-text
 class	src/Todo/Components/Parts.cs	tip-row
 class	src/Todo/Components/QuickAdd.cs	qa-data
@@ -47,6 +50,16 @@ class	src/Todo/Pages/LinePages.cs	small
 class	src/Todo/Pages/PrivacyPage.cs	btile
 class	src/Todo/Pages/PrivacyPage.cs	head-brand
 class	src/Todo/Pages/PrivacyPage.cs	page-head
+class	src/Todo/Pages/TidyPage.cs	muted
+class	src/Todo/Pages/TidyPage.cs	muted
+class	src/Todo/Pages/TidyPage.cs	tidy-area
+class	src/Todo/Pages/TidyPage.cs	tidy-group
+class	src/Todo/Pages/TidyPage.cs	tidy-group-head
+class	src/Todo/Pages/TidyPage.cs	tidy-guess
+class	src/Todo/Pages/TidyPage.cs	tidy-meta
+class	src/Todo/Pages/TidyPage.cs	tidy-task
+class	src/Todo/Pages/TidyPage.cs	tidy-title
+class	src/Todo/Pages/TidyPage.cs	tidy-why
 class	src/Todo/Pages/TodayWidget.cs	d-big
 class	src/Todo/Pages/TodayWidget.cs	d-big
 class	src/Todo/Pages/TodayWidget.cs	late
@@ -69,3 +82,33 @@ css	src/Todo/Assets/app.css	.share-cell .meter-row
 css	src/Todo/Assets/app.css	.weekday-checks
 css	src/Todo/Assets/app.css	@media (max-width: 599px)
 css	src/Todo/Assets/app.css	body, .shell-main
+css	src/Todo/Pages/Tidy.css	.area-mark
+css	src/Todo/Pages/Tidy.css	.area-mark .icon
+css	src/Todo/Pages/Tidy.css	.area-mark.large
+css	src/Todo/Pages/Tidy.css	.area-mark.large .icon
+css	src/Todo/Pages/Tidy.css	.tidy-area, .tidy-why
+css	src/Todo/Pages/Tidy.css	.tidy-group
+css	src/Todo/Pages/Tidy.css	.tidy-group-head
+css	src/Todo/Pages/Tidy.css	.tidy-group-head .field
+css	src/Todo/Pages/Tidy.css	.tidy-group-head .select
+css	src/Todo/Pages/Tidy.css	.tidy-group-head h3
+css	src/Todo/Pages/Tidy.css	.tidy-group-head h3 span
+css	src/Todo/Pages/Tidy.css	.tidy-guess
+css	src/Todo/Pages/Tidy.css	.tidy-meta
+css	src/Todo/Pages/Tidy.css	.tidy-meta > span
+css	src/Todo/Pages/Tidy.css	.tidy-task
+css	src/Todo/Pages/Tidy.css	.tidy-task .check
+css	src/Todo/Pages/Tidy.css	.tidy-task .check, .tidy-title
+css	src/Todo/Pages/Tidy.css	.tidy-task .check-rows
+css	src/Todo/Pages/Tidy.css	.tidy-task .field
+css	src/Todo/Pages/Tidy.css	.tidy-task .field, .tidy-group-head .field
+css	src/Todo/Pages/Tidy.css	.tidy-task .field-label, .tidy-group-head .field-label, .tidy-task .check span
+css	src/Todo/Pages/Tidy.css	.tidy-task .select
+css	src/Todo/Pages/Tidy.css	.tidy-task .select, .tidy-group-head .select
+css	src/Todo/Pages/Tidy.css	.tidy-task .select, .tidy-group-head .select
+css	src/Todo/Pages/Tidy.css	.tidy-task:has(.check input:not(:checked)) :is(.tidy-title, .tidy-meta, .select)
+css	src/Todo/Pages/Tidy.css	.tidy-title
+css	src/Todo/Pages/Tidy.css	.tidy-title:hover
+css	src/Todo/Pages/Tidy.css	.tidy-why
+css	src/Todo/Pages/Tidy.css	.tidy-why .icon
+css	src/Todo/Pages/Tidy.css	@media (min-width: 900px)
