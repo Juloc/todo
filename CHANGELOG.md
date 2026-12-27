@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Tidy, AI proposal: a task opens in place to change its title, area and repeat; the AI proposes better titles, lists and what comes again; the list on a computer is one bar and one list.
 - The list on a computer: one bar with the search and all filters that stays on top, one list over the whole width, one line per task.
 - The list: a press on an area, a filter or an empty place no longer opens a task.
 - Tidy, AI proposal: the proposals and your choices stay, whatever way you leave the window.
