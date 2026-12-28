@@ -1,11 +1,12 @@
 // The dialog over the page (decision 483, pattern P3): a link or button marked data-dialog (LinkButton.Dialog, MenuItem.Link(dialog: true), a selection form) opens the card of its address as a modal <dialog> over the
-// page the person is on. The address is fetched, only from this origin (DialogUrl.js), and only the card (dialog.sheet.as-page) is taken from the answer, but the "Really?" card (decision 762: it holds form#really-form and stands after the page's own card) when the answer has one. The form of the card posts as it always did (by fetch, with the
+// page the person is on; so does every ordinary link of this site to a page that is a dialog card (dialog-pages.js, decision 1090), and one whose answer has no card is followed the ordinary way. The address is fetched, only from this origin (DialogUrl.js), and only the card (dialog.sheet.as-page) is taken from the answer, but the "Really?" card (decision 762: it holds form#really-form and stands after the page's own card) when the answer has one. The form of the card posts as it always did (by fetch, with the
 // session's token it carries); on success the page underneath loads again in place (or, when it is gone because the thing it showed was deleted, the person goes where the server's redirect says) and the toast of the redirect
 // shows there; a card that comes back (a mistake in a field, the next step) replaces the content of the dialog, and closing it after that loads the page again. Without this script the address is a page of the shell (PAGE-01). A card that is already a page (the address typed or reloaded)
 // posts the same way and replaces its history entry, so Back never returns to a form that was saved (A32). Focus goes into the dialog and back to what opened it.
 // A card brings no script tags of its own: the answer names the modules of its parts (a date field, a when-row, a fold-row) in X-Base-Scripts, and styled() loads them before the card is shown (decision 1085).
 // Back closes the dialog first (Step.js, decision 1067): it has one entry of the history while it is open, and a link that leaves from inside it takes that entry's place.
-import { dialogUrl } from './DialogUrl.js';
+import { dialogUrl, isDialogPage } from './DialogUrl.js';
+import pages from './dialog-pages.js';
 import { styled, onPage, inert } from './dom.js';
 import { placesFor, sent, before } from './Return.js';   // back means back (decision 1061)
 import { leaveOr, leaves } from './LeaveGuard.js';        // an edit in the dialog asks before it is closed unsaved
@@ -15,6 +16,10 @@ const ASK = { 'X-Base': '1', 'X-Base-Dialog': '1' };
 let host = null;
 let opener = null;
 let step = null;          // the entry of the history of the dialog over the page (Step.js)
+let under = null;         // a second entry while the card shown was asked from another card (DialogCard.CrossGoesBack): Back leads to that card first
+// the cross of such a card: the way back to the card it was asked from
+const wayBack = (el) => el?.querySelector('.sheet-head a[data-dialog][href]');
+const forget = () => { under?.done(); under = null; };
 // a post of the dialog over the page was answered with a card (a secret shown once, the next step, a mistake in a field): the post may have changed what the page shows, so closing the dialog
 // afterwards (the cross, Done, Cancel, Escape) loads the page under it again, or goes where the closing link points when that page is gone
 let posted = false;
@@ -92,33 +97,48 @@ const show = (card) => {
     host.addEventListener('click', inside);
     host.addEventListener('submit', post);
     host.addEventListener('base:saving', (e) => { posted = true; saving = e.detail; });
-    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo, was = step; opener = null; posted = false; leaveTo = null; step = null; host.remove(); host = null; was?.done(); if (again) { done(to || location.href, was); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
+    host.addEventListener('close', () => { const o = opener, again = posted, to = leaveTo, was = step; forget(); opener = null; posted = false; leaveTo = null; step = null; host.remove(); host = null; was?.done(); if (again) { done(to || location.href, was); return; } if (o && o.isConnected) o.focus({ preventScroll: true }); });
     // the Back gesture of Android closes a modal dialog by this event, without a key: an unsaved form asks, as with Escape (a file field's own "cancel" bubbles here too)
-    host.addEventListener('cancel', (e) => { if (e.target !== host) return; e.preventDefault(); leaveOr(host, () => host.close()); });
+    host.addEventListener('cancel', (e) => { if (e.target !== host) return; e.preventDefault(); const way = wayBack(host); if (way) open(null, way.href); else leaveOr(host, () => host.close()); });
     // over a sheet or a side panel Escape belongs to this window alone: theirs would close too
     host.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('b-sheet[aria-modal], b-panel')) e.stopPropagation(); });
     document.body.append(host);
   }
   fill(host, card);
   if (!host.open) host.showModal();
+  const way = wayBack(host);
+  if (!way) forget();
   step ??= opened({ el: host, close });      // a card that replaces a card keeps it
+  if (way && !under) under = opened({ el: host, close: () => { under = null; const to = wayBack(host); if (to) open(null, to.href); } });
   focusIn(host);
 };
 
 const close = () => { if (host && host.open) host.close(); };
+
+// an ordinary press on an ordinary link to a dialog page: not a way back, not one of another window or tab, and, on a page itself, not one to another view of that page
+const ordinary = (a, e) => {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target || a.getAttribute('rel') === 'external' || a.getAttribute('href').startsWith('#')) return false;
+  if (a.matches('[download], [data-dialog], [data-back], [data-in-desk], .head-arrow') || a.closest('.page-back') || (a.matches('.capsule-item') && a.closest('dialog.as-page'))) return false;
+  if (!host?.contains(a) && a.closest('dialog.blocking')) return false;      // the host is one itself: its links lead on
+  const url = dialogUrl(a.href, location.href);
+  return !!url && isDialogPage(url, pages) && (!!host?.contains(a) || new URL(a.href).pathname !== location.pathname);
+};
 
 // what came of it: 'card' (a card is shown), 'to' (the post was taken: the page loads again), '' (nothing: refused without a card, or no network)
 const open = async (from, href, init) => {
   const url = dialogUrl(href, location.href);
   if (!url) { if (!init) location.assign(href); return ''; }
   if (!host) opener = from;
+  // a link nobody marked, over a page: what is no card there (a redirect too) is the ordinary way to that address
+  const lone = !host && from instanceof HTMLAnchorElement && !from.hasAttribute('data-dialog');
   try {
     const got = await send(url, init);
     if (got.card) { show(got.card); return 'card'; }
     if (got.say && host && host.open) { tell(host, got.say); return ''; }
-    if (got.to) { await done(got.to); return 'to'; }
+    if (got.to && !lone) { await done(got.to); return 'to'; }
   } catch { /* the network failed: the plain way below */ }
-  if (!init) location.assign(url);
+  // from inside the dialog the new page takes the dialog's entry, as any link of a card does
+  if (!init) { if (step?.open && from && host?.contains(from)) location.replace(url); else location.assign(url); }
   return '';
 };
 
@@ -187,6 +207,7 @@ const plainLeave = (a, e) => leaves(a, e) && !a.getAttribute('target') && !a.has
 // on the window, after every other handler of the click (LeaveGuard.js, an app's own, the desk) has had its say
 addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+  if (a && !e.defaultPrevented && ordinary(a, e)) { e.preventDefault(); open(a, a.href); return; }
   if (!a || e.defaultPrevented || !step?.open || !host?.contains(a) || !plainLeave(a, e)) return;
   e.preventDefault();
   location.replace(a.href);
@@ -255,6 +276,6 @@ document.addEventListener('submit', (e) => {
 // a dialog that is the page itself: the same post, and the saved form is replaced in the history
 onPage(() => {
   // a soft page change takes the dialog away with the old body, without a close: it is forgotten, so the next one is made new
-  if (host && !host.isConnected) { host = null; opener = null; step = null; posted = false; leaveTo = null; }
+  if (host && !host.isConnected) { host = null; opener = null; step = null; under = null; posted = false; leaveTo = null; }
   for (const page of document.querySelectorAll('dialog.sheet.as-page, dialog.sheet:has(form#really-form)')) page.addEventListener('submit', post);
 });
