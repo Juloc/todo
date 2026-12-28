@@ -125,9 +125,9 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         // and the search key opens one panel with the search and these filters
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
-        // the way out of that panel on a phone: the rest of the screen, and the cross at its corner (app.css, Board.js)
-        page.Add(new El(Tag.A).Class("tdb-shut").Set(Attr.Href, "#").Set(Attr.Tabindex, "-1").Set(Attr.AriaHidden, "true"));
-        page.Add(new El(Tag.Div, new LinkButton("#", "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }).Class("tdb-x"));
+        // the way out of that panel on a phone: the rest of the screen, and the cross at its corner (app.css). "#closed" is no place of the page: nothing is the target any more and nothing scrolls
+        page.Add(new El(Tag.A).Class("tdb-shut").Set(Attr.Href, "#closed").Set(Attr.Tabindex, "-1").Set(Attr.AriaHidden, "true"));
+        page.Add(new El(Tag.Div, new LinkButton("#closed", "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }).Class("tdb-x"));
         Body(page);
         if (CanWrite) page.Add(new TidyFiles());
         if (_added is not null) page.Add(_added);

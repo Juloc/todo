@@ -32,7 +32,7 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         if (Board is null || List is null) return;
         // a tab stands only with a status that shows it (a resting area with "Ruht", any other with "Offen", both with "Erledigt"): with another status the choice of the status counts, and "Alle" is open
         if (!Done && _area is { } one && one.Resting != Rest) { c.Redirect(OneList.Address("/areas", List.Parts().Where(p => p.Name != "t"))); return; }
-        _looks = _canAreas && !Rest && Alike(Board.Areas) && AiAvailable;
+        _looks = _canAreas && Tab is null && !Rest && Alike(Board.Areas) && AiAvailable;
     }
 
     /// <summary>At least three areas share a symbol or have no colour.</summary>
@@ -88,16 +88,15 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         if (Done) body.Add(Shown);
         else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
         else body.Add(List);
-        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]) { Kind = _area is not null ? "area" : Tab is null ? "all" : "other", Edit = Change });
+        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]));
     }
 
-    private string Change => "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
-
-    /// <summary>Changing the open area, a new area, and the AI's colours and symbols. All of them are written, whatever tab is open: another tab comes in place, and app.css shows what belongs to it.</summary>
+    /// <summary>What belongs to the open tab: changing its area, or in "Alle" a new area and the AI's colours and symbols.</summary>
     private protected override IEnumerable<IComponent> Acts()
     {
         if (!_canAreas) yield break;
-        yield return new LinkButton(Change, "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        if (_area is { } one) yield return new LinkButton("/settings/areas/" + one.Id.ToString("D"), "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        if (Tab is not null) yield break;
         yield return new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true };
         if (_looks) yield return new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark, FormId = "looks-ask" };
     }

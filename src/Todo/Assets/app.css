@@ -118,8 +118,6 @@ body, .shell-main { overflow-anchor: none; }
   .shell-head > .head-more-menu > .menu-item.fit-twin { display: flex; }
   .shell-head > .head-more-menu > .menu-item:is(.search-twin, [href="#quick-add"], [href="#filter-sheet"]) { display: none; }
   .shell:not(.in-desk) .shell-head > .top-search, .shell:not(.in-desk) .shell-head .top-acts > .top-main { display: inline-grid; }
-  /* the unread ones show on the profile, which leads to them */
-  .shell:not(.in-desk) .shell-head > .mb-bell { display: none; }
   .fbar.strip > .fb-form .fb-filters { display: none; }
   /* a chosen filter stands as a chip and can be taken off there, so one always sees what one looks at */
   .fbar.strip > .fb-form:has(.fb-chips .chip), .fbar.strip > .fb-form:has(.fb-chips .chip) .fb-chips { display: flex; }
@@ -190,7 +188,3 @@ body, .shell-main { overflow-anchor: none; }
 
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .looks-row > .field { grid-column: 2; }
-
-/* every act of "Bereiche" stands with the acts of the page (Pages/AreasPage.cs); which of them belong to the open tab is read from the tabs, so a tab that comes in place needs no script and nothing moves while the page arrives */
-.shell:not(:has(.tdb-tabs[data-kind="area"])) a:is(.btn, .menu-item)[href^="/settings/areas/"]:not([href$="/new"]),
-.shell:not(:has(.tdb-tabs[data-kind="all"])) :is(a:is(.btn, .menu-item)[href="/settings/areas/new"], button[form="looks-ask"]) { display: none; }
