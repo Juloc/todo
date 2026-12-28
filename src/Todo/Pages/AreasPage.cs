@@ -97,7 +97,7 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         if (!_canAreas) yield break;
         if (_area is { } one) yield return new LinkButton("/settings/areas/" + one.Id.ToString("D"), "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
         if (Tab is not null) yield break;
-        yield return new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true };
+        yield return new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = "folder-plus", Dialog = true };
         if (_looks) yield return new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark, FormId = "looks-ask" };
     }
 
