@@ -189,4 +189,11 @@ public class ReminderTests
         if (row is null) return (default, null);
         return (((bool)(await kit.SqlAsync("select enabled from person_reminder where user_id = $1", user))!, (short)(await kit.SqlAsync("select at_minute from person_reminder where user_id = $1", user))!), row);
     }
+
+    [Theory]
+    [InlineData("08:59:00", 61)]
+    [InlineData("08:59:59.500", 1.5)]
+    [InlineData("09:00:01", 60)]
+    public void The_next_round_is_one_second_after_the_next_full_minute(string now, double seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), ReminderWorker.Wait(DateTimeOffset.Parse("2026-12-28T" + now + "Z", System.Globalization.CultureInfo.InvariantCulture)));
 }

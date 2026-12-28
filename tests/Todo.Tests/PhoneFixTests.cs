@@ -35,11 +35,11 @@ public class PhoneFixTests
         var anna = await kit.AddPersonAsync("anna", "admin");
         var item = await ItemAsync(kit, null, "Water the plants");
 
-        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}", anna.Token));
-        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=/", anna.Token));
-        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=/items", anna.Token));
-        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=/items%3Fkind%3Dchore", anna.Token));
-        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}?from=https://evil.example", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}/window", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}/window?from=/", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}/window?from=/items", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}/window?from=/items%3Fkind%3Dchore", anna.Token));
+        Assert.Equal(["/"], await PillAsync(kit, $"/items/{item}/window?from=https://evil.example", anna.Token));
     }
 
     /// <summary>Deletes the item on its own page and returns the page the redirect leads to, with the toast.</summary>

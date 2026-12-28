@@ -52,11 +52,11 @@ public class ListViewTests
         var list = await PageAsync(kit, "/", anna.Token);
         Assert.Contains($"/items/{mine}/window?from=%2F", list);
         Assert.DoesNotContain("side-panel", list);
-        var page = await PageAsync(kit, $"/items/{mine}?from=%2Finbox", anna.Token);
+        var page = await PageAsync(kit, $"/items/{mine}/window?from=%2Finbox", anna.Token);
         Assert.Contains("Plan the surprise", page);
         Assert.Contains("href=\"/inbox\"", page);
         Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{mine}/panel", anna.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}", ben.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{secret}/window", ben.Token))).StatusCode);
     }
 
     [Fact]

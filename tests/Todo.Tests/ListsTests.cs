@@ -60,9 +60,9 @@ public class ListsTests
         var (list, lines) = await HolderAsync(k, w.Ben.Id, "checklist", "Pack the bag", "Socks", "Charger");
         var (project, steps) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand", "Prime", "Paint");
 
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{list}", w.Anna.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{lines[0]}", w.Anna.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{steps[1]}", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{list}/window", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{lines[0]}/window", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{steps[1]}/window", w.Anna.Token))).StatusCode);
         Assert.DoesNotContain("Prime", await PageAsync(w, "/", w.Anna.Token));
         Assert.DoesNotContain("Socks", await PageAsync(w, "/", w.Anna.Token));
 
@@ -92,10 +92,10 @@ public class ListsTests
         await k.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", list, w.Cleo.Id);
         await k.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", project, w.Cleo.Id);
 
-        var page = await PageAsync(w, $"/items/{list}", w.Cleo.Token);
+        var page = await PageAsync(w, $"/items/{list}/window", w.Cleo.Token);
         Assert.Contains("Socks", page);
         Assert.Contains("Charger", page);
-        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{steps[0]}", w.Cleo.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{steps[0]}/window", w.Cleo.Token))).StatusCode);
 
         Assert.Equal(HttpStatusCode.SeeOther, (await LineAsync(w, w.Cleo.Token, list, "tick", lines[0])).StatusCode);
         Assert.Equal("done", await StateAsync(k, lines[0]));
@@ -120,7 +120,7 @@ public class ListsTests
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item where id = $1 and deleted_at is null", lines[1]));        // into the bin, with Undo
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{list}/delete", w.Ben.Token, ("version", "1"))).StatusCode);         // the owner deletes: into the bin, and the children are not seen without it
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item where id = $1 and deleted_at is null", list));
-        Assert.Equal(404, (int)(await k.Client.SendAsync(k.Get($"/items/{lines[0]}", w.Ben.Token))).StatusCode);
+        Assert.Equal(404, (int)(await k.Client.SendAsync(k.Get($"/items/{lines[0]}/window", w.Ben.Token))).StatusCode);
     }
 
     [Fact]
@@ -407,12 +407,12 @@ public class ListsTests
         Assert.Contains("hint.deleted|", cookies);                                   // the same toast as an item
         Assert.Contains("/items/restore", cookies);                                   // with Undo
         Assert.IsType<DateTime>(await k.SqlAsync("select deleted_at from item where id = $1", steps[1]));      // the row stays
-        Assert.DoesNotContain("Prime", await PageAsync(w, $"/items/{project}", w.Ben.Token));
+        Assert.DoesNotContain("Prime", await PageAsync(w, $"/items/{project}/window", w.Ben.Token));
         Assert.Equal("done", await StateAsync(k, project));                           // only the done step is left
 
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/restore?id={steps[1]}", w.Cleo.Token)).StatusCode);      // not Cleo's to see
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/restore?id={steps[1]}", w.Ben.Token)).StatusCode);
-        Assert.Contains("Prime", await PageAsync(w, $"/items/{project}", w.Ben.Token));
+        Assert.Contains("Prime", await PageAsync(w, $"/items/{project}/window", w.Ben.Token));
         Assert.Equal("open", await StateAsync(k, project));
     }
 
@@ -422,7 +422,7 @@ public class ListsTests
         await using var w = await StartAsync();
         var k = w.Kit;
         var (project, steps) = await HolderAsync(k, w.Ben.Id, "project", "Paint the shed", "Sand", "Prime");
-        var page = await PageAsync(w, $"/items/{steps[1]}", w.Ben.Token);
+        var page = await PageAsync(w, $"/items/{steps[1]}/window", w.Ben.Token);
         Assert.Contains($"action=\"/items/{project}/lines\"", page);                      // not the item delete, which answers 404 for a child
         Assert.DoesNotContain($"action=\"/items/{steps[1]}/delete\"", page);
 

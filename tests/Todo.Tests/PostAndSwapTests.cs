@@ -7,20 +7,6 @@ namespace Todo.Tests;
 public class PostAndSwapTests
 {
     /// <summary>Whether the first <paramref name="marker"/> stands inside an element that carries <c>data-swap</c> (a rough count of open and close tags of divs, asides and paragraphs is not needed: the parts here are the last of their line, so it is enough that the sheet comes after none that is still open).</summary>
-    private static bool InsidePart(string html, string marker)
-    {
-        var at = html.IndexOf(marker, StringComparison.Ordinal);
-        Assert.True(at > 0, marker + " is on the page");
-        var depth = new Stack<bool>();
-        foreach (var m in System.Text.RegularExpressions.Regex.Matches(html[..at], @"<(/?)(div|aside|p|section)\b([^>]*)>"))
-        {
-            var g = ((System.Text.RegularExpressions.Match)m).Groups;
-            if (g[1].Value == "/") { if (depth.Count > 0) depth.Pop(); }
-            else depth.Push(g[3].Value.Contains("data-swap=", StringComparison.Ordinal));
-        }
-        return depth.Contains(true);
-    }
-
     [Fact]
     public void The_capture_line_names_the_title_the_day_the_time_and_the_area_that_exist()
     {
@@ -70,26 +56,4 @@ public class PostAndSwapTests
         Assert.StartsWith("/items#item-", undo.Headers.Location!.OriginalString);
     }
 
-    [Fact]
-    public async Task The_item_page_ticks_of_lines_steps_and_done_name_the_parts_and_the_parts_are_on_the_page()
-    {
-        await using var kit = await AppKit.StartAsync(background: false);
-        var anna = await kit.AddPersonAsync("anna", "admin");
-        var list = Guid.CreateVersion7();
-        var project = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into item (id, owner_id, title, holds) values ($1, $2, 'Weekly shop', 'checklist'), ($3, $2, 'Paint the shed', 'project')", list, anna.Id, project);
-        await kit.SqlAsync("insert into item (id, owner_id, parent_id, title, position) values ($1, $2, $3, 'Milk', 1), ($4, $2, $3, 'Eggs', 2), ($5, $2, $6, 'Sand', 1), ($7, $2, $6, 'Prime', 2)",
-            Guid.CreateVersion7(), anna.Id, list, Guid.CreateVersion7(), Guid.CreateVersion7(), project, Guid.CreateVersion7());
-        var lines = await (await kit.Client.SendAsync(kit.Get($"/items/{list}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("data-parts=\"item-progress item-bar item-lines\"", lines);
-        foreach (var part in new[] { "item-progress", "item-bar", "item-lines" }) Assert.Contains($"data-swap=\"{part}\"", lines);
-        Assert.True(InsidePart(lines, "Milk"), "the lines stand inside a swapped part");
-        Assert.False(InsidePart(lines, "id=\"line-form\""), "the add form stays outside the swapped parts");
-        var steps = await (await kit.Client.SendAsync(kit.Get($"/items/{project}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("data-parts=\"item-state item-due item-progress item-bar item-lines item-months item-people item-history\"", steps);
-        foreach (var part in new[] { "item-progress", "item-bar", "item-lines", "item-history" }) Assert.Contains($"data-swap=\"{part}\"", steps);
-        Assert.True(InsidePart(steps, "Prime"), "the steps stand inside a swapped part");
-        // the page's own Done (a project's next step) is a swapping form inside the bar's part
-        Assert.Contains("<b-swap", steps[steps.IndexOf("data-swap=\"item-bar\"", StringComparison.Ordinal)..]);
-    }
 }

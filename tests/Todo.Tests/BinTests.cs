@@ -29,7 +29,7 @@ public class BinTests
         Assert.IsType<DateTime>(await kit.SqlAsync("select deleted_at from item where id = $1", item));        // the row stays
         Assert.DoesNotContain("Water the plants", await PageAsync(kit, "/", anna.Token));
         Assert.DoesNotContain("Water the plants", await PageAsync(kit, "/", anna.Token));
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{item}", anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{item}/window", anna.Token))).StatusCode);
 
         var restored = await kit.PostAsync($"/items/restore?id={item}", anna.Token, ("next", "/items"));
         Assert.Equal(HttpStatusCode.SeeOther, restored.StatusCode);
@@ -48,12 +48,12 @@ public class BinTests
 
         var deleted = await kit.PostAsync($"/items/{list}/lines", anna.Token, ("do", "delete"), ("line", line.ToString()), ("next", $"/items/{list}"));
         Assert.Contains($"/items/restore?id={line}", Uri.UnescapeDataString(string.Join(";", deleted.Headers.GetValues("Set-Cookie"))));
-        var without = await PageAsync(kit, $"/items/{list}", anna.Token);
+        var without = await PageAsync(kit, $"/items/{list}/window", anna.Token);
         Assert.DoesNotContain("Sun cream", without);
         Assert.Contains("Towels", without);
 
         await kit.PostAsync($"/items/restore?id={line}", anna.Token, ("next", $"/items/{list}"));
-        Assert.Contains("Sun cream", await PageAsync(kit, $"/items/{list}", anna.Token));
+        Assert.Contains("Sun cream", await PageAsync(kit, $"/items/{list}/window", anna.Token));
         Assert.Equal("done", await kit.SqlAsync("select state from item where id = $1", line));        // its tick is kept
     }
 

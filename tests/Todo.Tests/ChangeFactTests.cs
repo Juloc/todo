@@ -54,7 +54,7 @@ public class ChangeFactTests
         Assert.Equal("Two lines here||once|-|-|-", await FactsAsync(kit, id));
         Assert.Equal(9, await kit.SqlAsync("select version from item where id = $1", id));
 
-        foreach (var (field, value) in new[] { ("title", ""), ("title", new string('x', 201)), ("day", "tomorrow"), ("time", "25:00"), ("repeat", "3-day"), ("priority", "1") })
+        foreach (var (field, value) in new[] { ("title", ""), ("title", new string('x', 201)), ("day", "tomorrow"), ("time", "25:00"), ("repeat", "0-day"), ("priority", "1") })
             Assert.Equal(ErrorKind.Invalid, (await ChangeAsync(kit, token, id, field, value)).Error!.Kind);
         Assert.Equal(9, await kit.SqlAsync("select version from item where id = $1", id));
     }

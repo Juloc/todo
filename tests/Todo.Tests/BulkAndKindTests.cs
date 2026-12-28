@@ -143,9 +143,15 @@ public class BulkAndKindTests
         await using var _ = kit;
         var mine = await ItemAsync(kit, anna.Id, "Anna's own");
 
-        // the item page's Move link carries the item page itself
-        var page = await (await kit.Client.SendAsync(kit.Get($"/items/{mine}", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains($"/items/bulk/move?id={mine}&amp;next=%2Fitems%2F{mine}", page);
+        // one press on a day of the calendar; "Heute" and "Ohne Tag" are its keys
+        var card = await (await kit.Client.SendAsync(kit.Get($"/items/bulk/move?id={mine}&next=%2F", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains("data-at-once", card);
+        Assert.Contains("value=\"today\"", card);
+        Assert.Contains("value=\"none\"", card);
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("to", "none"), ("next", "/"))).StatusCode);
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and due_on is null", mine));
+        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("to", "today"), ("day", ""), ("next", "/"))).StatusCode);
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and due_on is not null", mine));
 
         var onItem = await kit.PostAsync($"/items/bulk/move?id={mine}", anna.Token, ("id", mine.ToString()), ("day", Ahead(30)), ("next", $"/items/{mine}"));
         Assert.Equal(HttpStatusCode.SeeOther, onItem.StatusCode);

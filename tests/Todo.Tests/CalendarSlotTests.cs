@@ -167,7 +167,7 @@ public class CalendarSlotTests
             Assert.False(Shows(await Page(path, w.Anna.Token)), "Anna must not see Ben's slot on " + path);
         }
         Assert.True(Shows(await Page("/", w.Ben.Token)));
-        Assert.True(Shows(await Page($"/items/{shared}", w.Ben.Token)));
+        Assert.True(Shows(await Page($"/items/{shared}/window", w.Ben.Token)));
         Assert.True(Shows(await Page("/", w.Ben.Token)));
 
         var annaRead = await ToolReadTests.CallAsync(k, annaToken, "read_item", new { id = shared });

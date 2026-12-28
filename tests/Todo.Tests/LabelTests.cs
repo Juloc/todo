@@ -193,8 +193,8 @@ public class LabelTests
         var byShared = await PageAsync(k, $"/?label={shared}", w.Ben.Token);
         Assert.Contains("Call the plumber", byShared);
         Assert.DoesNotContain("Water the plants", byShared);
-        Assert.DoesNotContain("Annas secret", await PageAsync(k, $"/items/{item}", w.Ben.Token));
-        Assert.Contains("Annas secret", await PageAsync(k, $"/items/{item}", w.Anna.Token));
+        Assert.DoesNotContain("Annas secret", await PageAsync(k, $"/items/{item}/window", w.Ben.Token));
+        Assert.Contains("Annas secret", await PageAsync(k, $"/items/{item}/window", w.Anna.Token));
         Assert.DoesNotContain("Annas secret", await PageAsync(k, "/", w.Ben.Token));
     }
 

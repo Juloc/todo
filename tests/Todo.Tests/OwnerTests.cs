@@ -49,7 +49,7 @@ public class OwnerTests
         var item = await ItemAsync(k, w.Anna.Id);
         var done = await CompletionAsync(k, item, w.Anna.Id);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Ben.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Ben.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", w.Ben.Token))).StatusCode);
         Assert.DoesNotContain("Clean the bathroom", await (await k.Client.SendAsync(k.Get("/", w.Ben.Token))).Content.ReadAsStringAsync());
         Assert.DoesNotContain("Clean the bathroom", await (await k.Client.SendAsync(k.Get("/items", w.Ben.Token))).Content.ReadAsStringAsync());
@@ -72,7 +72,7 @@ public class OwnerTests
         var k = w.Kit;
         var bens = await ItemAsync(k, w.Ben.Id, "Feed the fish");
         var done = await CompletionAsync(k, bens, w.Ben.Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{bens}", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{bens}/window", w.Anna.Token))).StatusCode);
         Assert.DoesNotContain("Feed the fish", await (await k.Client.SendAsync(k.Get("/items", w.Anna.Token))).Content.ReadAsStringAsync());
         Assert.DoesNotContain("Feed the fish", await (await k.Client.SendAsync(k.Get("/", w.Anna.Token))).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{bens}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
@@ -86,7 +86,7 @@ public class OwnerTests
         await using var w = await StartAsync();
         var k = w.Kit;
         var item = await ItemAsync(k, null, "Water the plants");
-        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Ben.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Ben.Token))).StatusCode);
         var tick = await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()));
         Assert.Equal(HttpStatusCode.SeeOther, tick.StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select done_by from completion where item_id = $1", item));
@@ -94,7 +94,7 @@ public class OwnerTests
         // Ben makes it private: it is his, and Anna does not see it any more; she cannot make it the household's again
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Water the plants", "mine", 2))).StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}", w.Anna.Token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Anna.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, Form("Water the plants", "household", 3))).StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
     }

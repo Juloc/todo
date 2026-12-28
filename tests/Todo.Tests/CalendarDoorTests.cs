@@ -608,7 +608,7 @@ public class CalendarDoorTests
         var read = await ReadAsync(w);
         Assert.Contains("Anna's only", Titles(read.Body, "sub-anna"));
         Assert.DoesNotContain("Anna's only", Titles(read.Body, "sub-ben"));
-        var page = await w.Kit.Client.SendAsync(w.Kit.Get("/items/" + id, w.Ben.Token));
+        var page = await w.Kit.Client.SendAsync(w.Kit.Get("/items/" + id + "/window", w.Ben.Token));
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
 
         // the same ref for Ben is not Anna's item shown to Ben: refused, nothing written
