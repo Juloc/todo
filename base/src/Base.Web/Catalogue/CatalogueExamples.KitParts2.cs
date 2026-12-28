@@ -187,7 +187,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Calendar", "Releases, a day", "Everything that comes out on one day: what has no time in a tray on top, then the hours in their order, with the line of now on today.", typeof(ReleaseDay))]
+    [Example("Calendar", "Releases, a day", "Everything that comes out on one day in the small cards of the week, sorted in roughly by the time, with the mark of now on today; the days stand under each other in an Endless.", typeof(ReleaseDay))]
     private static IComponent KitReleaseDayExample()
     {
         // show

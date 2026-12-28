@@ -2,6 +2,7 @@
 
 /* the poster: to the card's edge at 2:3, a raised plate whose light edge lies OVER the picture (the pseudo element), so the material reads on the image as on every plate */
 .media-pic { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: var(--r-card); background: var(--picture-wait); color: var(--text-2); }     /* the ground a picture stands on until it is there: a calm surface of the card, never white; the box has its size from the first byte (aspect-ratio) */
+:is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.lost { display: none; }     /* MediaPicture.js: a picture that cannot be loaded gives its place to the quiet tile */
 :is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.coming { opacity: 0; }     /* MediaPicture.js: a picture that is still loading is kept unseen until it is whole ... */
 :is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.fading { animation: media-fade 0.28s var(--ease); }     /* ... and then fades in; one that is there already does not */
 b-picture { display: none; }
@@ -104,7 +105,7 @@ b-picture { display: none; }
 .media-hero h2 { font-weight: 700; letter-spacing: -0.025em; }     /* the banner title is bold in the draft (700; the kit's .h1 is a light 400 that is meant for page titles) */
 .media-hero.has-image :is(h2, p) { color: var(--on-scrim); }     /* the words only: the buttons keep their own colours */
 .media-hero > .media-bg { position: absolute; inset: 0; z-index: -2; background: var(--picture-wait-dark); }     /* dark until the picture is there: the words on it are white */
-.media-hero > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.media-hero > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .media-hero.from-cover > .media-bg { overflow: hidden; border-radius: inherit; }     /* without a wide picture its ground is the cover, large and soft */
 .media-hero.from-cover > .media-bg > img { inset: -14%; width: 128%; height: 128%; filter: blur(46px) saturate(1.5) brightness(0.78); }
 .media-hero.has-image { display: flex; align-items: center; min-height: calc(var(--media-w) * 2); }
@@ -124,7 +125,7 @@ b-picture { display: none; }
 .media-hero.has-shot:dir(rtl) { --hs-dir: to left; }
 .media-hero.tone-0 { --hs-tone: var(--cat-0); } .media-hero.tone-1 { --hs-tone: var(--cat-1); } .media-hero.tone-2 { --hs-tone: var(--cat-2); } .media-hero.tone-3 { --hs-tone: var(--cat-3); }
 .media-hero.tone-4 { --hs-tone: var(--cat-4); } .media-hero.tone-5 { --hs-tone: var(--cat-5); } .media-hero.tone-6 { --hs-tone: var(--cat-6); } .media-hero.tone-7 { --hs-tone: var(--cat-7); }
-.media-hero.has-shot > .media-bg > img { position: static; object-position: left top; }
+.media-hero.has-shot > .media-bg > img { display: block; position: static; object-position: left top; }
 @media (max-width: 899px) { .media-hero-back.wide-only { display: none; } }
 @media (max-width: 899px) { .media-hero-more.wide-only { display: none; } }
 .media-hero.has-shot > .media-bg { background: none; inset: auto var(--s4) 0; height: clamp(120px, 40vw, 190px); overflow: hidden; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-window); }

@@ -1,0 +1,57 @@
+src/Todo/Assets/app.css	.area-mark .icon
+src/Todo/Assets/app.css	.area-mark.large .icon
+src/Todo/Assets/app.css	.line-list .row, .steps-table tr
+src/Todo/Assets/app.css	.looks-row > .field
+src/Todo/Assets/app.css	.share-cell .meter-row
+src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs, .tdb-tray) .fbar.strip > .fb-form
+src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page
+src/Todo/Assets/app.css	.shell:not(.topbar) > .shell-body > .shell-main:has(.board, .tdb-tabs, .tdb-tray)
+src/Todo/Assets/app.css	.shell:not(.topbar) > .shell-body:has(.board, .tdb-tabs, .tdb-tray)
+src/Todo/Assets/app.css	.shell:not(.topbar):has(.board, .tdb-tabs, .tdb-tray)
+src/Todo/Assets/app.css	.shell:not(.topbar):has(.board, .tdb-tabs, .tdb-tray) .action-bar.float-bar
+src/Todo/Assets/app.css	.tab-panel.tdb-tabs > .tab-panel-body
+src/Todo/Assets/app.css	.tab-panel.tdb-tabs > .tabbar > .tabbar-item
+src/Todo/Assets/app.css	.tdb-days .day-rows
+src/Todo/Assets/app.css	.tdb-days .tdb-rows .task-row, .tdb-days .tdb-rows .task-row > .tick-cell, .tdb-days .tdb-rows .tick-cell
+src/Todo/Assets/app.css	.tdb-days .tick-main
+src/Todo/Assets/app.css	.tdb-days .tick-sub
+src/Todo/Assets/app.css	.tdb-days .tick-sub > .badge
+src/Todo/Assets/app.css	.tdb-days .tick-sub > .badge .icon
+src/Todo/Assets/app.css	.tdb-days > .day
+src/Todo/Assets/app.css	.tdb-days > .day:not(:has(.task-row))
+src/Todo/Assets/app.css	.tdb-frame, .tab-panel.tdb-tabs > .tab-panel-body
+src/Todo/Assets/app.css	.tdb-frame::after, .tab-panel.tdb-tabs > .tab-panel-body::after
+src/Todo/Assets/app.css	.tdb-groups .tdb-rows > .task-li:nth-child(n+6)
+src/Todo/Assets/app.css	.tdb-head .area-mark .icon
+src/Todo/Assets/app.css	.tdb-rows .task-end
+src/Todo/Assets/app.css	.tdb-rows .task-li, .tdb-rows .task-row
+src/Todo/Assets/app.css	.tdb-rows .task-row
+src/Todo/Assets/app.css	.tdb-rows .task-row > .tick-cell
+src/Todo/Assets/app.css	.tdb-rows .task-row:not(:has(.tick-sub))
+src/Todo/Assets/app.css	.tdb-rows .tick-cell:not(:has(.tick-sub))
+src/Todo/Assets/app.css	.tdb-rows .tick-main
+src/Todo/Assets/app.css	.tdb-rows .tick-sub
+src/Todo/Assets/app.css	.tdb-rows .tick-sub .badge
+src/Todo/Assets/app.css	.tdb-rows .tick-sub .badge .icon
+src/Todo/Assets/app.css	.tdb-rows .tick-sub .late-text
+src/Todo/Assets/app.css	.tdb-rows .tick-title
+src/Todo/Assets/app.css	.tdb-star .icon
+src/Todo/Assets/app.css	.tdb-star.on .icon
+src/Todo/Assets/app.css	.tdb-tabs > .tabbar
+src/Todo/Assets/app.css	.tdb-tray, .tdb-frame, .tab-panel.tdb-tabs > .tab-panel-body
+src/Todo/Assets/app.css	body, .shell-main
+src/Todo/Pages/Tidy.css	.tidy-fields .field
+src/Todo/Pages/Tidy.css	.tidy-group-head .field
+src/Todo/Pages/Tidy.css	.tidy-group-head .select
+src/Todo/Pages/Tidy.css	.tidy-mark > .icon
+src/Todo/Pages/Tidy.css	.tidy-mark button .icon
+src/Todo/Pages/Tidy.css	.tidy-mark:not(.tidy-ai) > .icon
+src/Todo/Pages/Tidy.css	.tidy-task .check
+src/Todo/Pages/Tidy.css	.tidy-task .check-rows
+src/Todo/Pages/Tidy.css	.tidy-task .field
+src/Todo/Pages/Tidy.css	.tidy-task .field, .tidy-group-head .field
+src/Todo/Pages/Tidy.css	.tidy-task > .field .field-label, .tidy-group-head .field-label, .tidy-task .check span
+src/Todo/Pages/Tidy.css	.tidy-task > .field .select
+src/Todo/Pages/Tidy.css	.tidy-task > .field .select, .tidy-group-head .select
+src/Todo/Pages/Tidy.css	.tidy-task:has(.check input:not(:checked)) :is(.tidy-title, .tidy-meta), .tidy-task:has(.check input:not(:checked)) > .field
+src/Todo/Pages/Tidy.css	.tidy-why .icon

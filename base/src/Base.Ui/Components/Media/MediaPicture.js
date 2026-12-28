@@ -1,15 +1,27 @@
 // <b-picture> stands right after a picture of a media part (a cover, a still, a banner). Until the picture is there the ground under it shows (the calm surface of the box), never white. Without this
 // script the picture simply appears. With it a picture that is still loading is kept unseen until it is whole and then fades in; one that is there already, or comes at once from the browser's own store, does not fade, and
-// nothing fades for a person who prefers less motion (the stylesheet).
+// nothing fades for a person who prefers less motion (the stylesheet). A picture that cannot be loaded goes, and its box is the quiet tile of a title without a picture: the ground and the sign of its kind.
 import { still } from './glide.js';
 const AT_ONCE_MS = 80;
+
+function lose(img) {
+  img.classList.add('lost');
+  const sign = img.closest('.media-card, .media-item')?.querySelector('.media-kindic > .icon')?.cloneNode(true);
+  if (!sign || img.parentElement.querySelector(':scope > .icon')) return;
+  sign.classList.replace('s', 'l');
+  img.before(sign);
+}
 
 class BPicture extends HTMLElement {
   #stop = null;
 
   connectedCallback() {
     const img = this.previousElementSibling;
-    if (!(img instanceof HTMLImageElement) || img.complete) return;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.complete) {
+      if (img.currentSrc && !img.naturalWidth) img.decode().catch(() => lose(img));      // no width alone is no fault: a drawing (SVG) may have none
+      return;
+    }
     const since = performance.now();
     this.#stop = new AbortController();
     img.classList.add('coming');
@@ -21,6 +33,7 @@ class BPicture extends HTMLElement {
         img.addEventListener('animationend', () => img.classList.remove('fading'), { once: true });
       }
       img.classList.remove('coming');
+      if (event.type === 'error') lose(img);
     };
     img.addEventListener('load', show, { signal: this.#stop.signal });
     img.addEventListener('error', show, { signal: this.#stop.signal });

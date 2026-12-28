@@ -430,6 +430,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         response.StatusCode = StatusCodes.Status200OK;
         response.ContentType = "text/html; charset=utf-8";
         response.Headers.CacheControl = "no-store";
+        assets.Parts.Add(whole.WrittenSpan, uses);
         PageDocument.WriteStylesHeader(response, assets, uses);        // the stylesheets of the parts in this answer: a script that shows it waits for them (decision 862)
         response.Headers["Server-Timing"] = string.Create(CultureInfo.InvariantCulture,
             $"shell;dur={Ms(t0, t1):0.0}, data;dur={Ms(t1, t2):0.0}, render;dur={Ms(t2, t3):0.0}, total;dur={Ms(t0, t3):0.0}");
@@ -880,6 +881,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
                 if (Base.Service.SecurityHeaders.FrameOrigin(origin) is { } ok && !frames.Contains(ok)) frames.Add(ok);
             if (frames.Count > 0) { ctx.Items[Base.Service.SecurityHeaders.FrameSrcKey] = frames; Base.Service.SecurityHeaders.Apply(ctx); }
         }
+        assets.Parts.Add(whole.WrittenSpan, uses);
         PageDocument.WriteHead(new Html(head, set), body.TitleKey, body.TitleText, shell?.NameFor(set.Language), set, caller, assets, uses, (shell?.Installable ?? false) && !body.FramedBySelf, shell?.Look, ctx.Items[Base.Service.SecurityHeaders.StyleNonceKey] as string,
             DeskOrigin(ctx, shell, caller), shell?.DesignedIcons ?? false, body.Scheme, shell?.KeyboardResizes ?? false, shell?.AppTouch ?? false, BackOnly(ctx, shell));
         var t3 = Stopwatch.GetTimestamp();

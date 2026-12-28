@@ -99,11 +99,7 @@ internal static class ReleaseParts
     {
         h.Open(Tag.Span); h.Class("rk-pic"u8);
         if (image is null) Icon.WriteSmall(ref h, kindIcon);
-        else
-        {
-            h.Open(Tag.Img); h.Set(Attr.Src, image); h.Set(Attr.Alt, ""); h.Set(Attr.Of("decoding"), "async");
-            if (lazy) h.Set(Attr.Of("loading"), "lazy");
-        }
+        else MediaPicture.Write(ref h, image, lazy ? MediaLoad.Lazy : MediaLoad.Eager, [], "");
         h.Close(Tag.Span);
     }
 

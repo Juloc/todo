@@ -54,7 +54,7 @@
 @font-face { font-family: "IBM Plex Sans DejaVu"; font-weight: 100 500; src: local("DejaVu Sans"), local("DejaVuSans"); size-adjust: 88.93%; ascent-override: 115.26%; descent-override: 30.92%; line-gap-override: 0%; }
 @font-face { font-family: "IBM Plex Sans DejaVu"; font-weight: 501 900; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"); size-adjust: 81.29%; ascent-override: 126.09%; descent-override: 33.83%; line-gap-override: 0%; }
 /* the layers of the look (decision 862), declared once, here, before any other rule: the base's own rules are "legacy" (what is not yet in a file of its own), a part with its own file is in "parts" and wins over it, an app's own CSS stays unlayered and wins over both (an unlayered rule beats every layer; "app" is declared for an app that wants to name it). */
-@layer legacy, parts, app;
+@layer legacy, parts, sheet, app;
 @layer legacy {
 /* the default accent is the lavender of the look (hue 286): an app that sets none looks like the start app */
 :root {
