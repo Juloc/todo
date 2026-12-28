@@ -128,11 +128,12 @@ body, .shell-main { overflow-anchor: none; }
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
 .looks-row > .field { grid-column: 2; }
 
-/* the head of "Bereiche" holds "Bereich ändern" for a tab of an area and "Neuer Bereich" for "Alle" (Pages/AreasPage.cs) */
-.shell:has(.tdb-tabs[data-kind]:not([data-kind="area"])) a.btn[href^="/settings/areas/"]:not([href$="/new"], .tdb-tabs *),
-.shell:has(.tdb-tabs[data-kind]:not([data-kind="all"])) a.btn[href="/settings/areas/new"]:not(.tdb-tabs *) { display: none; }
-/* those keys stand in the line of the page's name, at its right, and cost no line of their own (the base writes a page's keys under it) */
+/* the head of "Bereiche" holds "Bereich ändern" for a tab of an area and "Neuer Bereich" for "Alle" (Pages/AreasPage.cs). A key shows once the tabs say which one it is, and the head takes no line from its first moment on:
+   both rules look only at what is already there, so nothing moves while the page arrives */
+.shell:not(:has(.tdb-tabs[data-kind="area"])) .page-head a.btn[href^="/settings/areas/"]:not([href$="/new"]),
+.shell:not(:has(.tdb-tabs[data-kind="all"])) .page-head a.btn[href="/settings/areas/new"] { display: none; }
+/* those keys stand in the line of the page's name, at its right (the base writes a page's keys under it) */
 @media (min-width: 900px) {
-  .shell-main:has(.tdb-tabs) > .page-head { position: relative; z-index: 60; height: 0; min-height: 0; margin: 0; padding: 0; }
-  .shell-main:has(.tdb-tabs) > .page-head > .page-actions { position: absolute; right: 0; bottom: var(--s2); }
+  .shell-main > .page-head:has(a.btn[href^="/settings/areas/"]) { position: relative; z-index: 60; height: 0; min-height: 0; margin: 0; padding: 0; }
+  .shell-main > .page-head:has(a.btn[href^="/settings/areas/"]) > .page-actions { position: absolute; right: 0; bottom: var(--s2); }
 }
