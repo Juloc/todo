@@ -16,8 +16,8 @@
     const current = tabs?.querySelector('[aria-current]');
     if (tabs) {
       tabs.scrollLeft = kept.tabs;
-      // the chosen tab is seen whole, with a bit of the next one
-      const row = tabs.getBoundingClientRect(), at = current?.getBoundingClientRect();
+      // another tab was chosen: it is seen whole, beside the keys; a tick or a star leaves the row where it was
+      const row = tabs.getBoundingClientRect(), at = current?.getAttribute('href') === kept.tab ? null : current?.getBoundingClientRect();
       if (at && at.left < row.left + 88) tabs.scrollLeft -= row.left + 88 - at.left;
       else if (at && at.right > row.right - 88) tabs.scrollLeft += at.right - row.right + 88;
     }
