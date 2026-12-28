@@ -54,6 +54,10 @@
     url.searchParams.set('t', tab);
     off.href = url.pathname + url.search;
   }, true);
+  // the panel of the search and the filters on a phone closes where the list was: "#" alone would jump to the top
+  const shut = () => { const y = scrollY; location.replace('#'); scrollTo(0, y); };
+  addEventListener('click', e => { if (e.target.closest?.('.tdb-shut, .tdb-x a')) { e.preventDefault(); shut(); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && document.querySelector('.fbar .list-bar-search:target') && !document.querySelector('.fbar .dd.open')) shut(); });
   addEventListener('click', e => {
     const link = e.target.closest?.('a[href*="from="]');
     if (!link || link.closest('.tdb-tabs')) return;

@@ -86,7 +86,19 @@ body, .shell-main { overflow-anchor: none; }
 /* "More" under the short form: the whole line is the key */
 .form-more > summary { min-height: 44px; line-height: 44px; cursor: pointer; }
 
+.tdb-shut, .tdb-x { display: none; }
+
 @media (max-width: 899px) {
+  /* the search key opens one panel from the top: the search first, every filter of the view under it; the rest of the screen and the cross close it */
+  html:has(.fbar .list-bar-search:target) { overflow: hidden; }
+  body:has(.fbar .list-bar-search:target) .tdb-shut { display: block; position: fixed; inset: 0; z-index: 80; background: var(--scrim-block); }
+  body:has(.fbar .list-bar-search:target) .tdb-x { display: block; position: fixed; top: var(--s3); right: var(--s2); z-index: 82; }
+  .fbar.strip > .fb-form:has(.list-bar-search:target) { display: flex; position: fixed; inset: 0 0 auto 0; z-index: 81; max-height: 100dvh; padding: var(--s3) var(--s3) var(--s4); border-radius: 0 0 var(--r-xl) var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
+  .fbar.strip > .fb-form:has(.list-bar-search:target) > .fb-row { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); }
+  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-search { flex: none; max-width: none; min-width: 0; margin-right: 52px; }
+  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-filters { display: contents; }
+  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-filters > .fb-f { display: flex; width: auto; }
+  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-chips { display: none; }
   /* the list opens at today, what is overdue lies above it (no script; a browser without it starts at the top) */
   /* only the list opens at today: a tab of an area or a person starts at its tabs */
   .swap-part .tdb-today { scroll-initial-target: nearest; scroll-margin-top: 76px; }
@@ -105,6 +117,8 @@ body, .shell-main { overflow-anchor: none; }
   .fbar.strip > .fb-form .fb-filters { display: none; }
   /* a chosen filter stands as a chip and can be taken off there, so one always sees what one looks at */
   .fbar.strip > .fb-form:has(.fb-chips .chip), .fbar.strip > .fb-form:has(.fb-chips .chip) .fb-chips { display: flex; }
+  /* only chips: they stand alone under the top bar, the search field comes with a search or with the panel */
+  .fbar.strip > .fb-form:not(:has(.list-bar-search:is(:target, :focus-within), .list-bar-search input[value]:not([value=""]))) > .fb-row { display: none; }
   .fbar.strip > .fb-form .fb-chips .fb-at { display: contents; }
   .shell-main > .page-head:has(a.btn[href^="/settings/areas/"]) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .shell-main > .page-head:has(a.btn[href^="/settings/areas/"]) > .page-actions { display: none; }
