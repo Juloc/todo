@@ -278,7 +278,7 @@ internal static class ItemForm
             if (every.Count > 1) col.Add(new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "who", [ForWhom.RotaValue], new CheckList("rota", "form.rota", state, [.. every]), new InfoTip("rota-tip", "form.rota_hint"))));
         }
         else col.Add(new FormSelect("assignee", "form.who", state, [.. given], i?.AssigneeId?.ToString("D") ?? ""));
-        if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, ItemForm.ChosenLabels(state, v?.Labels?.Select(l => l.LabelId).ToArray() ?? [])));
+        if (labels.Length > 0) col.Add(new LabelChoice("labels", "form.labels", labels, ItemForm.ChosenLabels(state, v?.Labels?.Select(l => l.LabelId).ToArray() ?? []), state));
         if (i is null)          // a new checklist or project: its lines or steps typed at once (an existing one has its own list on its page)
         {
             col.Add(new ShownWhen(state, "kind", ["list"], new FormControl("lines", "form.lines", state, ControlKind.Multiline, maxLength: 20000, start: "").LabelHidden("form.lines_ph")));
@@ -330,27 +330,14 @@ internal sealed class MoreFold(bool open, params IComponent[] body) : IComponent
 }
 
 /// <summary>
-/// The label chooser of the item form: one check box per label the person may use (the household's and their own), each as its label badge. <c>labels_set=1</c> says the chooser was on the form, so an empty choice means "no labels"
+/// The label chooser of the item form: the base's chips to tick, one per label the person may use (the household's and their own), each in its colour. <c>labels_set=1</c> says the chooser was on the form, so an empty choice means "no labels"
 /// and an absent one "leave them" (<see cref="ItemForm.ReadLabels"/>).
 /// </summary>
-internal sealed class LabelChoice(string name, string labelKey, LabelRow[] labels, Guid[] on) : IComponent
+internal sealed class LabelChoice(string name, string labelKey, LabelRow[] labels, Guid[] on, FormState state) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("field"u8);
-        h.Open(Tag.Span); h.Class("field-label"u8); h.T(labelKey); h.Close(Tag.Span);
-        h.Open(Tag.Div); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, labelKey); h.Class("label-checks"u8);
-        foreach (var l in labels)
-        {
-            var value = l.Id.ToString("D");
-            var ticked = Array.IndexOf(on, l.Id) >= 0;
-            h.Open(Tag.Label); h.Class("check"u8);
-            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); if (ticked) h.Flag(Attr.Checked);
-            h.Open(Tag.Span); Badge.OfCategory(l.Name, l.Colour).Write(ref h); h.Close(Tag.Span);
-            h.Close(Tag.Label);
-        }
-        h.Close(Tag.Div);
+        new CheckChips(name, labelKey, [.. labels.Select(l => new CheckChip(l.Id.ToString("D"), l.Name) { Cat = l.Colour })], [.. on.Select(x => x.ToString("D"))]) { State = state }.Write(ref h);
         new HiddenField("labels_set", "1").Write(ref h);
-        h.Close(Tag.Div);
     }
 }

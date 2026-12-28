@@ -368,7 +368,7 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
             Form? gone = null;
             if (_v.Parent is { } under) gone = new Form("/items/" + under.ToString("D") + "/lines", new HiddenField("do", "delete"), new HiddenField("line", id), new HiddenField("next", _from)) { Id = DeleteId, Layout = "" };
             else if (item.Household || _v.Mine) gone = new Form("/items/bulk", new HiddenField("do", "delete"), new HiddenField("id", id), new HiddenField("next", _from)) { Id = DeleteId, Layout = "" };
-            if (gone is not null) { body.Add(gone); last = new Button("common.delete", ButtonKind.QuietDanger) { FormId = DeleteId, IconName = Ic.Trash }; }
+            if (gone is not null) { body.Add(gone); last = new Button("common.delete", ButtonKind.QuietDanger) { FormId = DeleteId, IconName = Ic.Trash, IconOnly = true }; }
         }
         var words = _canWrite && open && !step;
         var main = new List<IComponent>();
@@ -379,12 +379,13 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
         }
         var adds = _canWrite && !step;
         // the star stands beside the title and switches with one press
+        IComponent? starKey = null;
         if (words)
         {
             var on = item.Priority == 1;
             var star = new El(Tag.Div, new PostButton(_here, on ? "list.unstar" : "list.star") { Kind = ButtonKind.Quiet, IconName = "star", IconOnly = true, Fields = [("do", "star"), ("on", on ? "0" : "1")] }).Class("tdb-star");
             if (on) star.Class("on");      // the list's own star: the same thing looks the same
-            main.Add(star.Set(Attr.Data("star"), ""));
+            starKey = star;
         }
         if (!step && (adds || _v.Lines.Length > 0))
         {
@@ -396,6 +397,7 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
         {
             Acts = acts,
             LastAct = last,
+            TitleEnd = starKey,
             Title = words ? new TaskWords(_here, "value", item.Title, "win.title_field", 200) { Fields = [("do", "title")] } : null,
             Note = words ? new TaskWords(_here, "value", _v.Note, "win.note_field", 2000) { Fields = [("do", "note")] } : null,
         };

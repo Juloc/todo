@@ -10,5 +10,5 @@ document.addEventListener('submit', (e) => {
     form.append(i);
   };
   add('ticks', '1');
-  card.querySelectorAll('.cp-list input:checked').forEach((box) => add('value', box.value));
+  card.querySelectorAll('input[name="value"]:checked').forEach((box) => add('value', box.value));
 }, true);

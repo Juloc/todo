@@ -12,7 +12,6 @@ body, .shell-main { overflow-anchor: none; }
 /* which fields a form shows stands in the pages (the base's ShownWhen); here only how To-Do's own groups of fields lie */
 .form-row { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: var(--s3); align-items: start; }
 .weekday-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
-.label-checks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .form-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: end; }
 @media (max-width: 599px) { .form-trio { grid-template-columns: minmax(0, 1fr); } }
 .plan-group { gap: var(--s2); }
@@ -81,18 +80,6 @@ body, .shell-main { overflow-anchor: none; }
 .tdb-star { width: 40px; height: 44px; display: grid; place-items: center; }
 .tdb-star .icon { fill: currentColor; color: var(--text-3); opacity: .45; }
 .tdb-star.on .icon { color: var(--cat-1); opacity: 1; }
-/* TWO STOPGAPS FOR BASE (rule 48: the part should learn this, then these go). (1) The keys of a late task stand in one line at 360 px: TaskSheet.Acts needs to fit four keys itself. */
-@media (max-width: 599px) {
-  .ts-acts:has([form="win-today"], [form="win-archive"]) { column-gap: 2px; }
-  .ts-acts:has([form="win-today"], [form="win-archive"]) > .btn { padding-inline: 9px; gap: 5px; font-size: var(--text-m); }
-}
-/* (2) The star stands beside the title: TaskSheet.Title needs a place at its end. */
-.ts-main:has(> [data-star]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
-.ts-main:has(> [data-star]) > * { grid-column: 1 / -1; }
-.ts-main:has(> [data-star]) > .ts-edit:first-child { grid-column: 1; grid-row: 1; }
-.ts-main > [data-star] { grid-column: 2; grid-row: 1; align-self: start; }
-/* "Löschen" is the red icon at every width, as the base folds it on a phone, so the keys stand in one line; its word stays for a screen reader */
-.ts-acts .ts-last > .btn.fold { width: 44px; min-width: 44px; padding: 0; gap: 0; font-size: 0; }
 /* "More" under the short form: the whole line is the key */
 .form-more > summary { min-height: 44px; line-height: 44px; cursor: pointer; }
 

@@ -144,7 +144,7 @@ public class TaskWindowTests
         foreach (var pick in new[] { "day", "time", "repeat", "area", "person", "label" })
         {
             var card = await PageAsync(kit, $"/items/{id}/window?from=%2Fitems&pick={pick}", token);
-            Assert.Contains(pick is "area" or "label" ? "<b-picker" : "id=\"win-pick\"", card);
+            Assert.Contains(pick is "area" or "label" ? "<b-choose" : "id=\"win-pick\"", card);
             Assert.DoesNotContain("class=\"ts-title\"", card);
         }
         var areas = await PageAsync(kit, $"/items/{id}/window?pick=area", token);
