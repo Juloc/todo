@@ -162,12 +162,12 @@ public class CalendarSlotTests
         async Task<string> Page(string path, string cookie) => await (await k.Client.SendAsync(k.Get(path, cookie))).Content.ReadAsStringAsync();
         static bool Shows(string html) => html.Contains("im Kalender", StringComparison.OrdinalIgnoreCase) || html.Contains("in calendar", StringComparison.OrdinalIgnoreCase);
 
-        foreach (var path in new[] { "/items", "/upcoming", "/", "/inbox", $"/items/{shared}" })
+        foreach (var path in new[] { "/items", "/upcoming", "/", "/inbox", $"/items/{shared}/window", $"/items/{shared}/history" })
         {
             Assert.False(Shows(await Page(path, w.Anna.Token)), "Anna must not see Ben's slot on " + path);
         }
         Assert.True(Shows(await Page("/", w.Ben.Token)));
-        Assert.True(Shows(await Page($"/items/{shared}/window", w.Ben.Token)));
+        Assert.True(Shows(await Page($"/items/{shared}/history", w.Ben.Token)));
         Assert.True(Shows(await Page("/", w.Ben.Token)));
 
         var annaRead = await ToolReadTests.CallAsync(k, annaToken, "read_item", new { id = shared });
