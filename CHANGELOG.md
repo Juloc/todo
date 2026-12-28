@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- A task's window holds everything: repeats with two presses, the star with one, labels as coloured keys, the complete form over it
 - A task's window holds everything: "All details" opens the complete form over it and comes back after saving; history and who added it stand folded at its end; a task's address opens this window
 - "Repeats" is one sheet: the usual rhythms with one press, your own ("every 3 weeks on Mon and Thu") ready under them
 - Area and labels have a search and make a new one on the spot; in the complete form the labels are keys in their colour; the star stands beside the title
