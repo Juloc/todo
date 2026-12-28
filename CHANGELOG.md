@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Reminders come at your own time, not at the server's (they were an hour late)
 - Reminders come at your own time, not at the server's (they were an hour late).
 - Reminders: a task with a time of day reminds at that time
 - Reminders: a task with a time of day reminds you right at that time, beside the one message of the morning.
