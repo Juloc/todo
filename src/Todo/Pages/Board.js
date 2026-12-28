@@ -18,8 +18,8 @@
       tabs.scrollLeft = kept.tabs;
       // the chosen tab is seen whole, with a bit of the next one
       const row = tabs.getBoundingClientRect(), at = current?.getBoundingClientRect();
-      if (at && at.left < row.left + 40) tabs.scrollLeft -= row.left + 40 - at.left;
-      else if (at && at.right > row.right - 40) tabs.scrollLeft += at.right - row.right + 40;
+      if (at && at.left < row.left + 88) tabs.scrollLeft -= row.left + 88 - at.left;
+      else if (at && at.right > row.right - 88) tabs.scrollLeft += at.right - row.right + 88;
     }
     // another tab is another board: it starts at its own beginning
     if (current?.getAttribute('href') !== kept.tab) return;

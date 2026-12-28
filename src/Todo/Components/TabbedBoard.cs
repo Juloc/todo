@@ -37,6 +37,7 @@ internal sealed class TabbedBoard(string labelKey, TabItem[] tabs, IComponent[] 
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
         h.Close(Tag.Nav);
+        new RowEnds().Write(ref h);
         h.Open(Tag.Div); h.Class("tab-panel-body"u8); h.Class("stack"u8);
         foreach (var c in body) c.Write(ref h);
         h.Close(Tag.Div);

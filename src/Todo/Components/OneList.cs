@@ -132,7 +132,7 @@ internal sealed class OneList : IComponent
         var columns = 0;
         foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !(Filtered || InTab) || s.Today.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
             if (there) columns++;
-        h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-n" + N(columns));
+        Begin(ref h, "tdb-n" + N(columns));
         _tidyAt = s.Older.Length > 0 ? When.Old : When.NoDay;
         if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
         // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
@@ -143,6 +143,21 @@ internal sealed class OneList : IComponent
         if (s.Later.Length > 0) Column(ref h, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later");
         if (s.NoDay.Length > 0) Column(ref h, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday");
         h.Close(Tag.Div);
+        End(ref h);
+    }
+
+    // columns side by side are a row that may be wider than the window: the base's keys at its ends and its soft edge (Swipe.js), beside the heads, so no card lies under a key
+    private static void Begin(ref Html h, string kind)
+    {
+        h.Open(Tag.Div); h.Class("tdb-frame"u8);
+        h.Open(Tag.Div); h.Class("board"u8); h.Class("swipe"u8); h.Class("cols"u8); h.Class(kind);
+    }
+
+    private static void End(ref Html h)
+    {
+        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
+        h.Close(Tag.Div);
+        new RowEnds().Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -164,7 +179,7 @@ internal sealed class OneList : IComponent
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
             return;
         }
-        h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-groups"u8);
+        Begin(ref h, "tdb-groups");
         foreach (var (group, rows) in columns)
         {
             Array.Sort(rows, InColumn);
@@ -183,7 +198,7 @@ internal sealed class OneList : IComponent
             h.Close(Tag.Div);
             h.Close(Tag.Section);
         }
-        h.Close(Tag.Div);
+        End(ref h);
     }
 
     private void Column(ref Html h, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut)

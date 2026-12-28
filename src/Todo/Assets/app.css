@@ -33,6 +33,8 @@ body, .shell-main { overflow-anchor: none; }
 /* the board of the tasks (Components/OneList.cs): below 900 px one list, from 900 px columns in one tray */
 .board, .tdb-rest, .tdb-col, .tdb-scroll, .tdb-rows { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; gap: var(--s2); }
 .board, .tdb-rest { gap: var(--s3); }
+/* under one another nothing swipes sideways */
+@media (max-width: 899px) { .board.swipe { padding-inline-end: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; } }
 .tdb-rows, .tdb-run { margin: 0; padding: 0; list-style: none; }
 .tdb-run { display: grid; gap: var(--s2); }
 .tdb-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
@@ -134,10 +136,11 @@ body, .shell-main { overflow-anchor: none; }
   .shell:not(.topbar) > .shell-body > .shell-main:has(.board, .tdb-tabs, .tdb-tray) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
   .shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page > * { flex: none; }
-  .shell-main:has(.board, .tdb-tray) > .page > :has(> .board, > .tdb-tray) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
+  .shell-main:has(.board, .tdb-tray) > .page > :has(> .tdb-frame, > .tdb-tray) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
   /* what is done stands on the ground of the board and scrolls in it */
   .tdb-tray { flex: 1 1 0; min-height: 0; margin-bottom: 64px; padding: var(--s3) var(--s4); overflow-y: auto; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
-  .board { flex: 1 1 0; min-height: 0; margin-bottom: 64px; gap: var(--s4); padding: var(--s3) var(--s4); display: grid; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
+  .tdb-frame { --swipe-end-at: var(--s2); position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 64px; padding: var(--s3) var(--s4); display: flex; flex-direction: column; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); }
+  .board { flex: 1 1 0; gap: var(--s4); min-height: 0; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; margin-inline: -2px -4px; padding-inline: 2px 4px; }     /* the room of the cards' shade is not "more" */
   .tdb-rest { display: contents; }
   /* a narrow column: the title has the whole width of the card, the star stands beside the small line under it */
   .tdb-col { container: tdb-col / inline-size; }
@@ -162,7 +165,8 @@ body, .shell-main { overflow-anchor: none; }
   .shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page > .tdb-tabs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .tdb-tabs > .tabbar { flex: none; align-self: stretch; }
   .tab-panel.tdb-tabs > .tab-panel-body { flex: 1 1 0; min-height: 0; margin-bottom: 64px; display: flex; flex-direction: column; gap: var(--s2); }
-  .tdb-tabs .board, .tdb-tabs .tdb-tray { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .tdb-tabs .tdb-frame { --swipe-end-at: 0px; }
+  .tdb-tabs .tdb-frame, .tdb-tabs .tdb-tray { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
   .tdb-resting { overflow-y: auto; }
   /* the columns of one tab share the width, none wider than 640 px, from the left (the number is said up front, as above) */
   .tdb-tabs .board:not(.tdb-groups) { justify-content: start; }
