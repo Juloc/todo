@@ -218,7 +218,10 @@ public class TaskWindowTests
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
         var html = await PageAsync(kit, "/", token);
         Assert.Contains("e.g. bins out", html);
-        Assert.Contains("mf-line", html);
+        var sheet = html[html.IndexOf("id=\"quick-form\"", StringComparison.Ordinal)..];
+        sheet = sheet[..sheet.IndexOf("</form>", StringComparison.Ordinal)];
+        Assert.DoesNotContain("mf-line", sheet);                                          // nothing beside the field: that place is the AI's, which is not connected here
+        Assert.Matches(@"(?s)<button(?=[^>]*\bgo\b)(?=[^>]*\bwide\b)[^>]*>(?:(?!</button>).)*Create", sheet);     // the one big key at the foot
         foreach (var gone in new[] { "qa-icons", "mf-chips", "data-t-prio", "All fields" }) Assert.DoesNotContain(gone, html);
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/items/new", token))).StatusCode);
     }
