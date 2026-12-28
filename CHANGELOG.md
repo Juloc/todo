@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Areas and people: a tab is a plain link that loads its page
 - Areas and people: a tab is a plain link that loads its page; the address, Back and the view of a phone behave as on any site. The board's own script only keeps the place after a tick.
 - Areas: the filter Status always leads where it says, the board is a tray above the pill
 - Areas: the filter "Status" always leads where it says; from a resting area to "Open" and back it was stuck. The board is a tray that ends above the pill, with its bars.
