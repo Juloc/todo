@@ -43,7 +43,7 @@ public static class TodoHost
         AiTab = new AiAppTab("/settings/ai-todo", "aiset.tab", Ic.CheckCircle),
         Places =
         [
-            new("/", "nav.list", "check-circle", "items.read", Also: ["/items", "/inbox", "/upcoming"]),
+            new("/", "nav.list", "check-circle", "items.read", Also: ["/items", "/inbox", "/upcoming", "/done"]),
             new("/areas", "nav.areas", "list", "items.read", Also: ["/settings/areas"]),
             // only where there is more than one person (Build gives the check)
             new("/persons", "nav.persons", "users", "items.read"),

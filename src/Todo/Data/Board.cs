@@ -28,7 +28,30 @@ public sealed record BoardArea(Guid Id, string Name, string Icon, bool Household
 /// What the list shows: the person's today, the rows (open ones in order, then what was done), whether rows were cut, the areas, people and labels the person may name, the labels and
 /// calendar slots of the rows, and the numbers of the menu.
 /// </summary>
-public sealed record BoardView(DateOnly Today, BoardRow[] Rows, bool Capped, BoardArea[] Areas, PersonRow[] People, CaptureLabel[] Labels, ItemLabel[] RowLabels, Todo.Services.ItemSlot[] Slots, BoardCounts Counts);
+public sealed record BoardView(DateOnly Today, BoardRow[] Rows, bool Capped, BoardArea[] Areas, PersonRow[] People, CaptureLabel[] Labels, ItemLabel[] RowLabels, Todo.Services.ItemSlot[] Slots, BoardCounts Counts, DoneSomewhere Past);
 
 /// <summary>What is due today (the menu's number), of everything the reader sees.</summary>
 public sealed record BoardCounts(int Today);
+
+/// <summary>Where the reader can find something done: at all, and which areas and which people did something (so the way to "Erledigt" is only offered where it leads to something).</summary>
+public sealed record DoneSomewhere(bool Any, IReadOnlySet<Guid> Areas, IReadOnlySet<Guid> People);
+
+/// <summary>Where the next rows of "Erledigt" begin: after this completion (day, moment, id).</summary>
+public readonly record struct DoneCursor(DateOnly Day, DateTimeOffset At, Guid Id)
+{
+    public override string ToString() => Day.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "." + At.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + Id.ToString("N");
+
+    public static DoneCursor? Parse(string? text)
+    {
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        return text?.Split('.') is [var day, var ticks, var id]
+            && DateOnly.TryParseExact(day, "yyyyMMdd", invariant, System.Globalization.DateTimeStyles.None, out var d)
+            && long.TryParse(ticks, System.Globalization.NumberStyles.None, invariant, out var t) && t <= DateTime.MaxValue.Ticks
+            && Guid.TryParseExact(id, "N", out var g) ? new(d, new DateTimeOffset(t, TimeSpan.Zero), g) : null;
+    }
+}
+
+/// <summary>One page of "Erledigt", newest first. <see cref="Next"/>: where the next one begins, null at the end.</summary>
+public sealed record DoneView(DateOnly Today, DoneRow[] Rows, DoneCursor? Next, BoardArea[] Areas, PersonRow[] People);
+
+public sealed record DoneRow(CompletionRow Completion, Guid? AreaId);

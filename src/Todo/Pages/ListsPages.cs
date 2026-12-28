@@ -90,8 +90,8 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         var byPerson = Path == "/persons";
         List<(string, string)> keep = [.. List.Parts().Where(p => p.Name is not ("q" or "important") && (p.Name != "person" || byPerson) && (p.Name != "area" || byArea))];
         List<FilterItem> filters = [];
-        if (!byArea) filters.Add(FilterItem.Multi("area", "items.filter.area", [.. Board.Areas.Where(a => !a.Resting || Areas.Contains(a.Id)).Select(a => new CheckRow(a.Id.ToString("D"), null, Areas.Contains(a.Id), a.Name))]).Sign(Ic.List));
-        if (!byPerson && Board.People.Length > 1) filters.Add(FilterItem.Multi("person", "items.filter.person", [.. Board.People.OrderByDescending(p => p.Id == Me).Select(p => new CheckRow(p.Id.ToString("D"), null, Persons.Contains(p.Id), p.Name))]).Sign(Ic.User));
+        if (!byArea) filters.Add(AreaFilter(Board.Areas.Where(a => !a.Resting || Areas.Contains(a.Id)), Areas));
+        if (!byPerson && Board.People.Length > 1) filters.Add(PersonFilter(Board.People, Persons, Me));
         filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], Important ? "1" : "").Sign("star"));
         // below 900 px the top bar holds search, new, the bell and the profile: app.css hides the filter key and "Aufräumen" there (the base cannot leave them out of a phone's bar yet)
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
@@ -108,6 +108,12 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         // below 900 px "Aufräumen" stands in the head of what is overdue, not in the top bar (app.css)
         page.Add(new ActionBar(null, null, [QuickAdd.Opener(), TidyRow.Opener(List.Here)]) { Pill = true });
     }
+
+    internal static FilterItem AreaFilter(IEnumerable<BoardArea> areas, Guid[] chosen) =>
+        FilterItem.Multi("area", "items.filter.area", [.. areas.Select(a => new CheckRow(a.Id.ToString("D"), null, chosen.Contains(a.Id), a.Name))]).Sign(Ic.List);
+
+    internal static FilterItem PersonFilter(PersonRow[] people, Guid[] chosen, Guid me) =>
+        FilterItem.Multi("person", "items.filter.person", [.. people.OrderByDescending(p => p.Id == me).Select(p => new CheckRow(p.Id.ToString("D"), null, chosen.Contains(p.Id), p.Name))]).Sign(Ic.User);
 
     internal static CaptureWords Words(BoardView b) => new([.. b.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. b.People.Select(p => new CapturePerson(p.Id, p.Name))], b.Labels);
 }

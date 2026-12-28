@@ -104,6 +104,13 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             select distinct i.id, il.label_id from completion k join item i on i.id = k.item_id join item_label il on il.item_id = coalesce(i.parent_id, i.id) join label l on l.id = il.label_id
             where {Visible.Item} and {Visible.Label} and k.done_on = $2
             """, r => (Item: r.GetGuid(0), Label: r.GetGuid(1)), c.UserId, today);
+        // where something was ever done, for the way to "Erledigt": each asks only until the first hit
+        const string did = "completion k join item i on i.id = k.item_id left join item p on p.id = i.parent_id";
+        var past = batch.Add($"""
+            select 0, null::uuid where exists (select 1 from {did} where {Visible.Item})
+            union all select 1, a.id from area a where {Visible.Area} and exists (select 1 from {did} where {Visible.Item} and coalesce(i.area_id, p.area_id) = a.id)
+            union all select 2, u.id from users u where {Family.Person} and exists (select 1 from {did} where {Visible.Item} and k.done_by = u.id)
+            """, r => (Kind: r.GetInt32(0), Id: Id(r, 1)), c.UserId);
         await batch.RunAsync(c.Ct);
 
         var capped = top.Items.Count > Read || steps.Items.Count > Read;
@@ -136,7 +143,8 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
                 var item = new ItemRow(k.ItemId, k.ItemTitle, x.Household, k.AreaName, k.AreaIcon, k.Repeats ? new Rule("every", 1, "day", 0) : null, null, null, null, "done", false, 0, k.DoneOn, k.DueOn, Holds: k.Holds, StepOf: k.IsStep ? 1 : 0);
                 rows.Add(new BoardRow(item, k.DoneOn, 0, k, x.AreaId, k.DoneBy, k.DoneByName));
             }
-        return new BoardView(today, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], counts);
+        return new BoardView(today, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], counts,
+            new DoneSomewhere(past.Items.Any(x => x.Kind == 0), past.Items.Where(x => x.Kind == 1).Select(x => x.Id!.Value).ToHashSet(), past.Items.Where(x => x.Kind == 2).Select(x => x.Id!.Value).ToHashSet()));
     }
 
     private static Guid? Id(Npgsql.NpgsqlDataReader r, int at) => r.IsDBNull(at) ? null : r.GetGuid(at);

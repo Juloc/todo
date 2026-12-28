@@ -55,6 +55,25 @@ body, .shell-main { overflow-anchor: none; }
 .tdb-done > summary .icon:last-child { margin-left: auto; }
 .tdb-done[open] > summary .icon:last-child { rotate: 180deg; }
 /* one card everywhere: ring, title, under it area, day or time and person; the star at the end, its place always there */
+.tdb-past { justify-content: flex-start; }
+.tdb-past .icon { width: 18px; height: 18px; }
+.tdb-after { display: grid; gap: var(--s2); }
+/* "Erledigt" (Pages/DonePage.cs): a group per day; the base paints a day of a day list as a card, here only its rows are cards */
+.tdb-days { display: grid; gap: var(--s4); }
+.tdb-days > .day { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+.tdb-days > .day:not(:has(.task-row)) { display: none; }
+.tdb-days h2 { margin: 0 0 var(--s2); padding: 0 var(--s1); font-size: 1.2rem; font-weight: 700; }
+.tdb-days .day-rows { display: grid; gap: var(--s2); }
+/* with room (the width of the list, not of the window): one line per entry, the title, the area and the person in columns of their own */
+.tdb-days { container: tdb-days / inline-size; }
+@container tdb-days (min-width: 640px) {
+  .tdb-days .tdb-rows .task-row > .tick-cell, .tdb-days .tdb-rows .tick-cell { align-items: center; }
+  .tdb-days .tick-main { flex: 1; display: grid; grid-template-columns: minmax(0, min(36rem, 52%)) minmax(0, 1fr); gap: var(--s4); align-items: center; }
+  .tdb-days .tick-sub { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr); gap: var(--s4); align-items: center; margin: 0; }
+  .tdb-days .tick-sub > :not(.badge) { grid-column: 2; grid-row: 1; }
+  .tdb-days .tick-sub > .badge { grid-column: 1; grid-row: 1; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tdb-days .tick-sub > .badge .icon { vertical-align: middle; margin-right: 5px; }
+}
 .tdb-rows .task-li, .tdb-rows .task-row { margin-inline: 0; }
 .tdb-rows .task-row { position: relative; display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s1) 48px var(--s1) var(--s3); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised-small); }
 .tdb-rows .task-row > .tick-cell { flex: 1; min-width: 0; align-items: flex-start; }
@@ -112,6 +131,9 @@ body, .shell-main { overflow-anchor: none; }
   .shell-main:has(.board) > .page > :has(> .board) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
   .board { flex: 1 1 0; min-height: 0; margin-bottom: 64px; gap: var(--s4); padding: var(--s3) var(--s4); display: grid; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
   .tdb-rest { display: contents; }
+  /* "Früher erledigt" under the columns of the areas stands in the room the keys leave at the left */
+  .board:has(+ .tdb-past) { margin-bottom: 0; }
+  .board + .tdb-past { align-self: flex-start; margin-bottom: var(--s3); }
   /* a narrow column: the title has the whole width of the card, the star stands beside the small line under it */
   .tdb-col { container: tdb-col / inline-size; }
   @container tdb-col (max-width: 250px) {
