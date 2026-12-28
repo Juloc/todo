@@ -122,7 +122,7 @@ body, .shell-main { overflow-anchor: none; }
 @media (min-width: 900px) {
   .tdb-head > .btn, .tdb-phone { display: none; }
   /* the bar with the search on the light ground of the side menu, apart from the tray of the board */
-  .shell-main:has(.board, .tdb-tabs) .fbar.strip > .fb-form { background: var(--surface-2); }
+  .shell-main:has(.board, .tdb-tabs, .tdb-days) .fbar.strip > .fb-form { background: var(--surface-2); }
   .shell:not(.topbar):has(.board, .tdb-tabs) { height: 100dvh; }
   .shell:not(.topbar) > .shell-body:has(.board, .tdb-tabs) { min-height: 0; }
   .shell:not(.topbar) > .shell-body > .shell-main:has(.board, .tdb-tabs) { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
