@@ -73,7 +73,7 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
     private LabelRow[] _labels = [];
     private ItemView _v = default!;
     private Guid _me;
-    private string? _window;      // the task window that asked for the form: its way back
+    private string? _window;      // "Aufräumen", when it asked for the form: its way back
 
     public override async ValueTask Load(PageContext c)
     {
@@ -90,8 +90,7 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
         var r = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
-        var from = Back.Path(c.Query("from"), "");
-        _window = WayBack(from, _v.Item.Id);
+        _window = WayBack(Back.Path(c.Query("from"), ""));
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -101,18 +100,17 @@ public sealed class ItemEditPage(ListAreas areas, ListPeople people, ListLabels 
         if (!result.Ok) return PageResult.From(result.Error!);
         if (ItemForm.ReadLabels(form) is { } chosen && await c.Run(setLabels, new ItemLabelsInput(id, chosen)) is { Ok: false } bad) return PageResult.From(bad.Error!);
         var window = Back.Path(c.Query("from"), "");
-        return PageResult.Redirect(WayBack(window, id) ?? "/items/" + id.ToString("D"), "hint.saved");
+        return PageResult.Redirect(WayBack(window) ?? "/items/" + id.ToString("D") + "/window", "hint.saved");
     }
 
-    // where the form was opened from and leads back to: the task's window or "Aufräumen"
-    private static string? WayBack(string from, Guid item) =>
-        from.StartsWith("/items/" + item.ToString("D") + "/window?", StringComparison.Ordinal) || from.StartsWith("/tidy?", StringComparison.Ordinal) ? from : null;
+    // "Aufräumen" opened the form and gets it back (the task's window has the form itself)
+    private static string? WayBack(string from) => from.StartsWith("/tidy?", StringComparison.Ordinal) ? from : null;
 
     public override void Define(PageBody page)
     {
-        var own = "/items/" + _v.Item.Id.ToString("D");
-        var action = own + "/edit" + (_window is null ? "" : "?from=" + Uri.EscapeDataString(_window));
-        page.TitleOf(_v.Item.Title).AddDialog(ItemForm.Dialog("items.edit", action, _window ?? own, Form, _areas, _v, _people, _labels, _me, _v.Today, null, crossGoesBack: _window is not null, under: Steps(own)));
+        var own = "/items/" + _v.Item.Id.ToString("D") + "/window";
+        var action = "/items/" + _v.Item.Id.ToString("D") + "/edit" + (_window is null ? "" : "?from=" + Uri.EscapeDataString(_window));
+        page.TitleOf(_v.Item.Title).AddDialog(ItemForm.Dialog("items.edit", action, _window ?? own, Form, _areas, _v, _people, _labels, _me, _v.Today, null, crossGoesBack: _window is not null, under: Steps("/items/" + _v.Item.Id.ToString("D"))));
     }
 
     // opened from "Aufräumen" (its cards have no key of their own for it): the way to the AI's steps, which leads back there
@@ -139,8 +137,6 @@ internal static class ItemForm
     private static readonly Choice[] Kinds = [new("task", "kind.task"), new("chore", "kind.chore"), new("list", "kind.list"), new("project", "kind.project")];      // words without icons: four of them fit a phone
     private static readonly Choice[] Comes = [new("after", "form.comes.after"), new("every", "form.comes.every"), new("weekdays", "form.comes.weekdays")];
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
-    /// <summary>The five day buttons, one list for the item form and the bulk "Move" dialog.</summary>
-    internal static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>The kind an item is, as the form names it.</summary>
@@ -220,11 +216,11 @@ internal static class ItemForm
 
     public static DialogCard Dialog(string titleKey, string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null, bool crossGoesBack = false, IComponent? under = null)
     {
-        var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked, whoAsked, areaAsked);
+        var (form, end) = Parts(action, closeHref, state, areas, v, people, labels, me, today, kindAsked, dayAsked, whoAsked, areaAsked, crossGoesBack && closeHref.Contains("/window?", StringComparison.Ordinal));
         return new DialogCard(titleKey, closeHref, under is null ? [form] : [form, under], [], end, 'm') { CrossGoesBack = crossGoesBack };
     }
 
-    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null)
+    private static (IComponent Form, IComponent[] End) Parts(string action, string closeHref, FormState state, AreaRow[] areas, ItemView? v, PersonRow[] people, LabelRow[] labels, Guid me, DateOnly today, string? kindAsked, DateOnly? dayAsked = null, string? whoAsked = null, Guid? areaAsked = null, bool cancelInDialog = false)
     {
         const string id = "item-form";
         var i = v?.Item;
@@ -315,7 +311,7 @@ internal static class ItemForm
         };
         if (i is not null) fields.Add(new HiddenField("version", i.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return (new Form(action, [.. fields]) { Id = id, Layout = "stack", Guard = true },
-            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
+            [new LinkButton(closeHref, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X, Dialog = cancelInDialog }, new Button(i is null ? "form.add" : "common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
     }
 }
 

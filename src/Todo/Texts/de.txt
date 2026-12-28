@@ -739,7 +739,6 @@ win.f.label = Label
 win.all = Alle Angaben
 win.no_day = Ohne Tag
 win.no_time = Ohne Uhrzeit
-win.other_rule = Anders
 win.two_weeks = alle 2 Wochen
 win.none = Keiner
 win.no_label = Keins
@@ -888,3 +887,21 @@ win.archive = Ablegen
 areas.items.one = 1 Eintrag
 areas.items.other = {n} Einträge
 list.none = Nichts gefunden
+win.never = Nie
+win.every = Alle
+win.on_days = am
+win.new_area = Neuer Bereich …
+win.new_label = Neues Label …
+win.more = Verlauf und mehr
+win.created_by = Angelegt von {name}
+win.created = Angelegt
+win.order = Reihenfolge
+# the task's window and every date of a form say what an empty day is, and the base's picker speaks of areas here
+#! override
+datepicker.clear = Ohne Tag
+#! override
+picker.none = Ohne Bereich
+#! override
+picker.search = Suchen
+#! override
+picker.nothing = Nichts gefunden.

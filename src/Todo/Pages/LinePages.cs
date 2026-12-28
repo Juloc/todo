@@ -9,46 +9,6 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// The lines of a checklist on an item's page (docs/ARCHITECTURE.md, section 7): a row per line with its tick (a line's tick is its state) and a removal. The steps of a project are <c>StepsTable</c>'s (a step's tick is a completion of its own). Every button is a post, so it works without script.
-/// </summary>
-internal sealed class Lines(ItemView v, bool canWrite, string here) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        var action = "/items/" + v.Item.Id.ToString("D") + "/lines";
-        if (v.Lines.Length == 0)
-        {
-            h.Open(Tag.P); h.Class("muted small"u8); h.T("lines.empty.checklist"); h.Close(Tag.P);
-            return;
-        }
-        var open = v.Item.State == "open";
-        var last = v.Lines.Count(l => l.State != "done") <= 1;
-        h.Open(Tag.Ul); h.Class("list line-list"u8);          // not "lines": the base draws its line chart with that class and blows every icon up
-        for (var k = 0; k < v.Lines.Length; k++)
-        {
-            var line = v.Lines[k];
-            var done = line.State == "done";
-            h.Open(Tag.Li); h.Class("row"u8); if (done) h.Class("done"u8);
-            Bits.RowId(ref h, line.Id);
-            (string Name, string Value)[] title = [("title", line.Title)];
-            if (!canWrite)
-            {
-                h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
-                h.Close(Tag.Li);
-                continue;
-            }
-            if (done) TickButton.Write(ref h, "", true, "row.untick", action, title, [("do", "untick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, false), swapFocus: line.Id.ToString("D"));
-            else TickButton.Write(ref h, action, false, "row.tick", null, title, [("do", "tick"), ("line", line.Id.ToString("D")), ("next", here)], Swaps.WhileOpen(Swaps.ItemLines, open, last), swapFocus: line.Id.ToString("D"));
-            h.Open(Tag.Span); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(line.Title); h.Close(Tag.Span); h.Close(Tag.Span);
-            new OnlyWide(GBits.Words((ref Html w) => RowAction.Post(ref w, action + "?line=", line.Id, "", "lines.remove", Ic.Trash, RowKind.Danger, "do", "delete", here))).Write(ref h);
-            new OnlyPhone(new Menu("lines.line_menu", MenuItem.Post("lines.remove", action, Ic.Trash, true, ("do", "delete"), ("line", line.Id.ToString("D")), ("next", here)))).Write(ref h);
-            h.Close(Tag.Li);
-        }
-        h.Close(Tag.Ul);
-    }
-}
-
-/// <summary>
 /// What the buttons of an item's lines post, all to this one address (like the Google page): <c>do</c> is add (with <c>title</c>), tick or untick (a line of a checklist), delete, up or down (a step of
 /// a project), and <c>line</c> names the line. The services find a line through its PARENT's visibility, so a guessed line of another person's private item is 404 whatever the address says. It leads back
 /// to the item's page at the line. No page of its own (a get answers 405).
@@ -114,7 +74,7 @@ internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
 
     public void Write(ref Html h)
     {
-        new Toast(new What(row, today), new HintAction("/items/" + row.Id.ToString("D"), "hint.captured_view")).Write(ref h);
+        new Toast(new What(row, today), new HintAction("/items/" + row.Id.ToString("D") + "/window", "hint.captured_view")).Write(ref h);
     }
 
     private sealed class What(ItemRow row, DateOnly today) : IComponent

@@ -9,7 +9,7 @@ namespace Todo.Services;
 
 /// <summary>
 /// One fact of an item, as a small post sends it: <see cref="Field"/> is one of <see cref="Fields"/>. An empty <see cref="Value"/> empties the fact: no note, no day, no time, "once". A day is "yyyy-MM-dd", a time "HH:mm",
-/// a repeat one of <see cref="Repeats"/>.
+/// a repeat "once", "{n}-{unit}" or "{n}-week-{weekdays}" (<see cref="ChangeFact"/>); <see cref="Repeats"/> are the ones a list offers by name.
 /// </summary>
 public sealed record FactInput(Guid Id, string Field, string? Value)
 {
@@ -36,7 +36,7 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
             {
                 "day" => Days.Parse(value) is null,
                 "time" => Clock(value) is null,
-                "repeat" => Array.IndexOf(FactInput.Repeats, value) < 0,
+                "repeat" => !TryRepeat(value, out _, out _, out _),
                 _ => false,
             }) v.Fail("value", Validator.NotValid);
         return v.Error;
@@ -91,11 +91,30 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
         }
         if (value is "" or "once")
             return was.Comes == "once" ? input : input with { Comes = "once", N = null, Unit = null, Days = 0, StartsOn = null, DueOn = due };
-        var dash = value.IndexOf('-');
-        var n = int.Parse(value.AsSpan(0, dash), CultureInfo.InvariantCulture);
-        var unit = value[(dash + 1)..];
+        if (!TryRepeat(value, out var n, out var unit, out var days)) return input;
+        var start = due ?? Days.Today(zones, c.Caller, time);
+        if (days != 0)
+        {
+            if (was.Comes == "weekdays" && was.N == n && was.Days == days) return input;
+            // the rhythm starts on the first chosen weekday from today (or the later day it had): else "every 3 weeks" of a late Sunday would skip two weeks
+            var today = Days.Today(zones, c.Caller, time);
+            var first = start < today ? today : start;
+            while ((days & (1 << Recurrence.DayBit(first))) == 0) first = first.AddDays(1);
+            return input with { Comes = "weekdays", N = n, Unit = "week", Days = days, StartsOn = first, DueOn = null };
+        }
         if (was.Comes == "every" && was.N == n && was.Unit == unit) return input;
-        return input with { Comes = "every", N = n, Unit = unit, Days = 0, StartsOn = due ?? Days.Today(zones, c.Caller, time), DueOn = null };
+        return input with { Comes = "every", N = n, Unit = unit, Days = 0, StartsOn = start, DueOn = null };
+    }
+
+    /// <summary>A repeat as it is posted: "once", "{n}-{unit}" (every n days, weeks or months) or "{n}-week-{mask}" (on these weekdays, Monday = 1 … Sunday = 64).</summary>
+    internal static bool TryRepeat(string value, out int n, out string unit, out int days)
+    {
+        (n, unit, days) = (0, "", 0);
+        if (value is "once") return true;
+        var parts = value.Split('-');
+        if (parts.Length is < 2 or > 3 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n is < 1 or > 365 || parts[1] is not ("day" or "week" or "month")) return false;
+        unit = parts[1];
+        return parts.Length == 2 || (unit == "week" && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out days) && days is > 0 and < 128);
     }
 
     private static TimeOnly? Clock(string value) => TimeOnly.TryParseExact(value, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;

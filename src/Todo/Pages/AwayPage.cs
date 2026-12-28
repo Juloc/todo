@@ -104,7 +104,7 @@ public sealed class AwayPage(ListAway list, ListFamily family, ReadRotations rot
         {
             var lines = new IComponent[_rota.Rows.Length];
             for (var k = 0; k < lines.Length; k++)
-                lines[k] = new ListRow(new Avatar(_rota.Rows[k].Next), new Text(_rota.Rows[k].Title), new Components.RotationLine(_rota.Rows[k], _rota.Today)) { Href = "/items/" + _rota.Rows[k].ItemId.ToString("D") };
+                lines[k] = new ListRow(new Avatar(_rota.Rows[k].Next), new Text(_rota.Rows[k].Title), new Components.RotationLine(_rota.Rows[k], _rota.Today)) { Href = "/items/" + _rota.Rows[k].ItemId.ToString("D") + "/window?from=%2Fsettings%2Faway" };
             page.Add(new Card("rota.title", new RowList(lines)));
         }
         // the form to add is a dialog of its own, opened by the page's main action
