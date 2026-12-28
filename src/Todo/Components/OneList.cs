@@ -22,6 +22,10 @@ internal sealed class OneList : IComponent
     public Guid[] Labels { get; init; } = [];
     public string Query { get; init; } = "";
     public bool Important { get; init; }
+
+    /// <summary>The page shows what is done (<c>?show=done</c>, <see cref="DoneList"/>): the address carries it.</summary>
+    public bool ShowDone { get; init; }
+
     public HashSet<string> More { get; init; } = [];
     public TidyState Tidy { get; init; } = new(null, 0, 0, 0, 0);
 
@@ -58,6 +62,7 @@ internal sealed class OneList : IComponent
     {
         var parts = new List<(string, string)>();
         if (Tab is not null) parts.Add(("t", Tab));
+        if (ShowDone) parts.Add(("show", "done"));
         if (Query.Length > 0) parts.Add(("q", Query));
         if (Important) parts.Add(("important", "1"));
         foreach (var p in Persons) parts.Add(("person", p.ToString("D")));
@@ -90,18 +95,18 @@ internal sealed class OneList : IComponent
         return d != 0 ? d : BoardRow.Compare(a, b);
     }
 
-    public sealed record Sections(BoardRow[] Older, BoardRow[] Today, BoardRow[] Done, BoardRow[] Tomorrow, BoardRow[] Week, BoardRow[] Later, BoardRow[] NoDay);
+    public sealed record Sections(BoardRow[] Older, BoardRow[] Today, BoardRow[] Tomorrow, BoardRow[] Week, BoardRow[] Later, BoardRow[] NoDay);
 
     /// <summary>"This week" is what is left of the calendar week (Monday to Sunday) after tomorrow; overdue stands with the newest first.</summary>
     public static Sections Split(IEnumerable<BoardRow> rows, DateOnly today)
     {
         var sunday = today.AddDays(6 - ((int)today.DayOfWeek + 6) % 7);
-        List<BoardRow> older = [], now = [], done = [], tomorrow = [], week = [], later = [], none = [];
+        List<BoardRow> older = [], now = [], tomorrow = [], week = [], later = [], none = [];
         foreach (var r in rows)
-            (r.Done is not null ? done : r.Due is not { } due ? none : due < today ? older : due == today ? now : due == today.AddDays(1) ? tomorrow : due <= sunday ? week : later).Add(r);
+            (r.Due is not { } due ? none : due < today ? older : due == today ? now : due == today.AddDays(1) ? tomorrow : due <= sunday ? week : later).Add(r);
         older.Sort((a, b) => a.Due == b.Due ? Order(a, b) : b.Due!.Value.CompareTo(a.Due!.Value));
         now.Sort(Order); tomorrow.Sort(Order); week.Sort(Order); later.Sort(Order); none.Sort(Order);
-        return new([.. older], [.. now], [.. done], [.. tomorrow], [.. week], [.. later], [.. none]);
+        return new([.. older], [.. now], [.. tomorrow], [.. week], [.. later], [.. none]);
     }
 
     private enum When { Old, Today, Tomorrow, Week, Later, NoDay, Any }
@@ -117,31 +122,22 @@ internal sealed class OneList : IComponent
         var s = Split(Filter().Where(r => Only is null || Only(r)), Board.Today);
         if (CanWrite && !InTab && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("tdb-run").Write(ref h);
         // a choice shows only the groups that have something in them
-        var total = s.Older.Length + s.Today.Length + s.Done.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length;
-        var past = Past();
-        if (InTab ? total == s.Done.Length : Filtered && total == 0)
+        var total = s.Older.Length + s.Today.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length;
+        if ((InTab || Filtered) && total == 0)
         {
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
-            // nothing open: what was done today and the way to the rest still stand there
-            if (s.Done.Length > 0 || past is not null)
-            {
-                h.Open(Tag.Div); h.Class("tdb-after"u8);
-                Fold(ref h, s.Done);
-                PastLink(ref h, past);
-                h.Close(Tag.Div);
-            }
             return;
         }
         // the number of columns is said up front: while a long page still arrives, the first columns have their width
         var columns = 0;
-        foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !(Filtered || InTab) || s.Today.Length + s.Done.Length > 0 || past is not null, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
+        foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !(Filtered || InTab) || s.Today.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
             if (there) columns++;
         h.Open(Tag.Div); h.Class("board"u8); h.Class("tdb-n" + N(columns));
         _tidyAt = s.Older.Length > 0 ? When.Old : When.NoDay;
         if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
         // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
         h.Open(Tag.Div); h.Class("tdb-rest"u8);
-        if (!(Filtered || InTab) || s.Today.Length + s.Done.Length > 0 || past is not null) Column(ref h, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null, s.Done);
+        if (!(Filtered || InTab) || s.Today.Length > 0) Column(ref h, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null);
         if (s.Tomorrow.Length > 0) Column(ref h, When.Tomorrow, new T("fmt.tomorrow"), InTab ? null : new T(Weekday(Board.Today.AddDays(1))), InTab ? s.Tomorrow.Length : null, s.Tomorrow, null);
         if (s.Week.Length > 0) Column(ref h, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null);
         if (s.Later.Length > 0) Column(ref h, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later");
@@ -161,7 +157,7 @@ internal sealed class OneList : IComponent
 
     private void Columns(ref Html h)
     {
-        var open = Filter().Where(r => r.Done is null).ToArray();
+        var open = Filter().ToArray();
         var columns = Groups!.Select(g => (Group: g, Rows: open.Where(g.Has).ToArray())).Where(c => c.Rows.Length > 0).ToArray();
         if (columns.Length == 0)
         {
@@ -188,42 +184,9 @@ internal sealed class OneList : IComponent
             h.Close(Tag.Section);
         }
         h.Close(Tag.Div);
-        PastLink(ref h, Past());
     }
 
-    private void Fold(ref Html h, BoardRow[] done)
-    {
-        if (done.Length == 0) return;
-        h.Open(Tag.Details); h.Class("tdb-done"u8);
-        h.Open(Tag.Summary); Icon.Write(ref h, Ic.Check); new Say("list.done_n", ("n", N(done.Length))).Write(ref h); Icon.Write(ref h, Ic.Down); h.Close(Tag.Summary);
-        Rows(ref h, done, When.Today);
-        h.Close(Tag.Details);
-    }
-
-    /// <summary>The address of "Erledigt" as this view asks it (the tab's area or person, else the chosen ones, and the search), with the way back; null: nothing was ever done there.</summary>
-    private string? Past()
-    {
-        Guid? tab = Guid.TryParse(Tab, out var id) ? id : null;
-        var area = Path == "/areas" ? tab : null;
-        var person = Path == "/persons" ? tab : null;
-        var there = area is { } a ? Board.Past.Areas.Contains(a) : person is { } p ? Board.Past.People.Contains(p) : Board.Past.Any;
-        if (!there) return null;
-        var parts = Parts().Where(x => x.Name is "q" or "area" or "person" && (x.Name != "area" || area is null) && (x.Name != "person" || person is null)).ToList();
-        if (area is { } only) parts.Add(("area", only.ToString("D")));
-        if (person is { } who) parts.Add(("person", who.ToString("D")));
-        parts.Add(("from", Here));
-        return Address("/done", parts);
-    }
-
-    private static void PastLink(ref Html h, string? href)
-    {
-        if (href is null) return;
-        h.Open(Tag.A); h.Class("tdb-more"u8); h.Class("tdb-past"u8); h.Set(Attr.Href, href);
-        Icon.Write(ref h, Ic.Check); new T("done.earlier").Write(ref h);
-        h.Close(Tag.A);
-    }
-
-    private void Column(ref Html h, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut, BoardRow[]? done = null)
+    private void Column(ref Html h, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut)
     {
         var id = when switch { When.Old => "older", When.Today => "today", When.Tomorrow => "tomorrow", When.Week => "week", When.Later => "later", _ => "noday" };
         h.Open(Tag.Section); h.Class("tdb-col"u8); if (when == When.Old) h.Class("tdb-old"u8); if (when == When.Today) h.Class("tdb-today"u8); h.Set(Attr.Id, id);
@@ -238,13 +201,7 @@ internal sealed class OneList : IComponent
         var shown = cut is null || More.Contains(cut) || rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
         Rows(ref h, shown, when);
         if (shown.Length < rows.Length) MoreLink(ref h, cut!, rows.Length - shown.Length);
-        if (when == When.Today)
-        {
-            if (rows.Length == 0 && done is not { Length: > 0 }) new El(Tag.P, new T("list.today_empty")).Class("muted").Write(ref h);
-            if (done is not null) Fold(ref h, done);
-            PastLink(ref h, Past());
-            if (CanWrite && !InTab && !Filtered) new LinkButton("/tidy?fits=1&from=" + Uri.EscapeDataString(Here), "list.what_fits", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true, Dialog = true }.Write(ref h);
-        }
+        if (when == When.Today && rows.Length == 0) new El(Tag.P, new T("list.today_empty")).Class("muted").Write(ref h);
         h.Close(Tag.Div);
         h.Close(Tag.Section);
     }
@@ -266,24 +223,19 @@ internal sealed class OneList : IComponent
     private void Row(ref Html h, BoardRow r, When when)
     {
         var item = r.Item;
-        var done = r.Done is not null;
         var id = item.Id.ToString("D");
-        var mark = done ? null : item.Paused ? Ic.Clock : item.Holds == "project" ? Ic.Folder : CanWrite ? null : Ic.CheckCircle;
-        var meta = Meta(h.Texts, h.Context.Zone, r, when);
-        var cell = r.Done is { } c
-            ? Ticked(c, Here, CanWrite, meta, Board.Rows.Any(o => o.Done is null && o.Item.Id == item.Id) ? "done-" + c.Id.ToString("D") : TaskCell.Anchor(item.Id), Swaps.Board)
-            : new TickCell(item.Title, Window(item.Id, Here), "/items/" + id + "/done", "row.tick")
-            {
-                Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", Here)],
-                Meta = meta,
-                AnchorId = TaskCell.Anchor(item.Id),
-                SwapParts = Swaps.Board,
-                Mark = mark,
-                Dialog = true,
-            };
+        var cell = new TickCell(item.Title, Window(item.Id, Here), "/items/" + id + "/done", "row.tick")
+        {
+            Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", Here)],
+            Meta = Meta(h.Texts, h.Context.Zone, r, when),
+            AnchorId = TaskCell.Anchor(item.Id),
+            SwapParts = Swaps.Board,
+            Mark = item.Paused ? Ic.Clock : item.Holds == "project" ? Ic.Folder : CanWrite ? null : Ic.CheckCircle,
+            Dialog = true,
+        };
         // the star's place is always there, so every row has the same columns
         var star = new El(Tag.Div).Class("tdb-star");
-        if (CanWrite && !done && item.StepOf == 0)
+        if (CanWrite && item.StepOf == 0)
         {
             var on = item.Priority == 1;
             if (on) star.Class("on");
@@ -295,28 +247,12 @@ internal sealed class OneList : IComponent
 
     private static string Window(Guid item, string here) => "/items/" + item.ToString("D") + "/window?from=" + Uri.EscapeDataString(here);
 
-    /// <summary>The row of something done, the same here and on "Erledigt": a press on the filled tick takes the completion back, one on the title opens the task.</summary>
-    internal static TickCell Ticked(CompletionRow c, string here, bool canWrite, TickPart[] meta, string anchor, string[] swap) =>
-        new(c.ItemTitle, Window(c.ItemId, here), "/items/" + c.ItemId.ToString("D") + "/done", "row.tick")
-        {
-            Done = true,
-            DoneAction = "/completions/" + c.Id.ToString("D") + "/remove",
-            DoneLabelKey = "row.untick",
-            Fields = [("next", here)],
-            Meta = meta,
-            AnchorId = anchor,
-            SwapParts = swap,
-            Mark = canWrite ? null : Ic.CheckCircle,
-            Dialog = true,
-        };
-
     private TickPart[] Meta(TextSet texts, TimeZoneInfo zone, BoardRow r, When when)
     {
         var item = r.Item;
         var parts = new List<TickPart>(6);
         var at = Array.FindIndex(Board.Areas, a => a.Id == r.AreaId);
         if (at >= 0 && !HideArea && Groups is null) parts.Add(new(Board.Areas[at].Name, Board.Areas[at].Icon, TickPartKind.Label, Color(Board.Areas, at)));
-        if (r.Done is not null) { Person(); return [.. parts]; }
         // the group says the day where it is one day; else the row says it
         if (r.Due is { } due)
         {

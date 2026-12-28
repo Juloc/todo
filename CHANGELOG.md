@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
-- "Done earlier": everything you have done, by day, under today on every view; a press on the tick makes a task open again.
+- Lists show only what is open. A filter "Status" at the top switches to what you have done, by day, on every view; a press on the tick makes a task open again. On a phone the magnifier opens the search and all filters.
 - The list, areas and people as a board: the same on an iPhone, in Firefox and in a narrow window; five days side by side on a computer, "Delete" in the line with the other keys of a task, the whole "More" line can be pressed.
 - Reminders: one message in the morning for everything that is due today, instead of one for each task.
 - Tidy, AI proposal: a task opens in place to change its title, area and repeat; the AI proposes better titles, lists and what comes again; the list on a computer is one bar and one list.

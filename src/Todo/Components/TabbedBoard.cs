@@ -3,8 +3,8 @@ using Base.Ui;
 
 namespace Todo.Components;
 
-/// <summary>One tab: where it leads, its coloured sign, its words, its number.</summary>
-internal sealed record TabItem(string Href, IComponent Mark, IComponent Words, int Count, bool Current);
+/// <summary>One tab: where it leads, its coloured sign, its words, its number (null: none).</summary>
+internal sealed record TabItem(string Href, IComponent Mark, IComponent Words, int? Count, bool Current);
 
 /// <summary>
 /// The base's <c>TabPanel</c> with a row of tabs of this app's own: the base's <c>NavLink</c> cannot carry a coloured sign and a number (asked for in the base). The markup and the classes (<c>tabbar</c>, <c>tabbar-item</c>,
@@ -32,7 +32,7 @@ internal sealed class TabbedBoard(string labelKey, TabItem[] tabs, IComponent[] 
             if (t.Current) h.Set(Attr.AriaCurrent, "page");
             t.Mark.Write(ref h);
             h.Open(Tag.Span); t.Words.Write(ref h); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("tabbar-note"u8); h.Text(t.Count.ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span);
+            if (t.Count is { } n) { h.Open(Tag.Span); h.Class("tabbar-note"u8); h.Text(n.ToString(CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
             h.Close(Tag.A);
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);

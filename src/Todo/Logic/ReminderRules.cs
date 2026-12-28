@@ -48,7 +48,7 @@ public static class ReminderRules
         }
         if (timeHasCome)
             foreach (var r in today.Rows)
-                if (r.Done is null && r.LateDays == 0 && r.Due == day && !silent.Contains(r.Item.Id)) picks.Add(new ReminderPick(r.Item, Due, day));
+                if (r.LateDays == 0 && r.Due == day && !silent.Contains(r.Item.Id)) picks.Add(new ReminderPick(r.Item, Due, day));
         return picks.Count > MaxPerRound ? picks.GetRange(0, MaxPerRound) : picks;
     }
 }

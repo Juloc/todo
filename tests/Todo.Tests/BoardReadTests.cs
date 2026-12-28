@@ -27,14 +27,14 @@ public class BoardReadTests
         return id;
     }
 
-    private static string Titles(BoardView v) => string.Join(",", v.Rows.Select(r => r.Item.Title + (r.Done is null ? "" : "*")).Order(StringComparer.Ordinal));
+    private static string Titles(BoardView v) => string.Join(",", v.Rows.Select(r => r.Item.Title).Order(StringComparer.Ordinal));
 
     [Fact]
     public void The_board_is_overdue_today_tomorrow_week_later_without_a_day_important_first_and_nothing_twice()
     {
         var today = new DateOnly(2026, 12, 29);
         BoardRow Row(string title, int? due, int priority = 2) =>
-            new(new ItemRow(Guid.CreateVersion7(), title, true, null, null, null, null, null, null, "open", false, 0, null, null, Priority: priority), due is { } d ? today.AddDays(d) : null, 0, null, null, null, null);
+            new(new ItemRow(Guid.CreateVersion7(), title, true, null, null, null, null, null, null, "open", false, 0, null, null, Priority: priority), due is { } d ? today.AddDays(d) : null, 0, null, null, null);
         var rows = new[] { Row("none", null), Row("later", 3), Row("today b", 0), Row("old", -9), Row("today a important", 0, 1), Row("tomorrow", 1), Row("older", -20), Row("sunday", 5), Row("next monday", 6) };
         var s = Todo.Components.OneList.Split(rows, today);
         Assert.Equal(["old", "older"], s.Older.Select(r => r.Item.Title));
@@ -351,9 +351,9 @@ public class BoardPageTests
         var item = await ItemAsync(kit, null, "Water the plants");
         var cid = Guid.CreateVersion7();
         await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", cid.ToString()), ("next", "/"));
-        Assert.Contains($"/completions/{cid}/remove", await PageAsync(kit, "/", anna.Token));
+        Assert.Contains($"/completions/{cid}/remove", await PageAsync(kit, "/?show=done", anna.Token));
         await kit.PostAsync($"/completions/{cid}/remove", anna.Token, ("next", "/"));
-        Assert.DoesNotContain($"/completions/{cid}/remove", await PageAsync(kit, "/", anna.Token));
+        Assert.DoesNotContain($"/completions/{cid}/remove", await PageAsync(kit, "/?show=done", anna.Token));
 
         var version = (int)(await kit.SqlAsync("select version from item where id = $1", item))!;
         await kit.PostAsync($"/items/{item}/delete", anna.Token, ("version", version.ToString()), ("next", "/"));

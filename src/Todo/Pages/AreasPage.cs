@@ -13,9 +13,9 @@ namespace Todo.Pages;
 /// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own, the resting areas are behind "Ruht".
 /// A new area and the AI's symbols and colours stand in "Alle"; the key that changes an area stands in its tab.
 /// </summary>
-[Budget(Kb = 900, Calls = 7, Trips = 8)]
+[Budget(Kb = 900, Calls = 8, Trips = 9)]
 [Page("/areas", "items.read")]
-public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readRow, readTidy, badges, readAi, family, last)
+public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last)
 {
     private bool _canAreas, _looks;
     private BoardArea? _area;
@@ -54,22 +54,31 @@ public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         return Start(groups: groups, tab: Tab);
     }
 
+    private protected override DoneQuery AskDone()
+    {
+        var asked = base.AskDone();
+        Guid[]? of = _area is { } one ? [one.Id] : Tab == "none" ? [Guid.Empty] : Tab == "rest" ? [.. Board.Areas.Where(a => a.Resting).Select(a => a.Id)] : null;
+        return of is null ? asked : asked with { Areas = of };
+    }
+
     private protected override void Body(PageBody page)
     {
-        var open = List.Filter().Where(r => r.Done is null).ToArray();
+        var open = List.Filter().ToArray();
         var awake = Board.Areas.Where(a => !a.Resting).Select(a => a.Id).ToHashSet();
         var bare = open.Count(r => r.AreaId is null);
-        List<TabItem> tabs = [new("/areas", new AreaMark(Ic.List, 2), new T("list.all"), open.Count(r => r.AreaId is null || awake.Contains(r.AreaId.Value)), Tab is null)];
+        int? Open(int n) => Done ? null : n;
+        List<TabItem> tabs = [new(TabHref(null), new AreaMark(Ic.List, 2), new T("list.all"), Open(open.Count(r => r.AreaId is null || awake.Contains(r.AreaId.Value))), Tab is null)];
         for (var k = 0; k < Board.Areas.Length; k++)
         {
             var a = Board.Areas[k];
             var on = _area?.Id == a.Id;
             // a resting area stands behind "Ruht"; the one that is open is also in the row, so it shows what is chosen
-            if (!a.Resting || on) tabs.Add(new("/areas?t=" + a.Id.ToString("D"), Mark(Board.Areas, k), new Text(a.Name), open.Count(r => r.AreaId == a.Id), on));
+            if (!a.Resting || on) tabs.Add(new(TabHref(a.Id.ToString("D")), Mark(Board.Areas, k), new Text(a.Name), Open(open.Count(r => r.AreaId == a.Id)), on));
         }
-        if (bare > 0 || Tab == "none") tabs.Add(new("/areas?t=none", new AreaMark(Ic.Inbox, null), new T("areas.none"), bare, Tab == "none"));
+        // what is done without an area is found there too, whether something is open there or not
+        if (bare > 0 || Tab == "none" || Done) tabs.Add(new(TabHref("none"), new AreaMark(Ic.Inbox, null), new T("areas.none"), Open(bare), Tab == "none"));
         var resting = Board.Areas.Where(a => a.Resting).ToArray();
-        if (resting.Length > 0) tabs.Add(new("/areas?t=rest", new AreaMark("moon", null), new T("areas.rest"), resting.Length, Tab == "rest"));
+        if (resting.Length > 0) tabs.Add(new(TabHref("rest"), new AreaMark("moon", null), new T("areas.rest"), Open(resting.Length), Tab == "rest"));
 
         // the keys are written twice, for the width: from 900 px in the head (both of them, the other one hidden: app.css, Board.js, so a change of tab in place finds them), below it at the end of the surface
         var edit = "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
@@ -86,7 +95,8 @@ public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         if (Tab is null && _looks) tools.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark }) { Layout = "line" });
 
         List<IComponent> body = [];
-        if (Tab == "rest") body.Add(new Resting(resting, _canAreas));
+        if (Done) body.Add(Shown);
+        else if (Tab == "rest") body.Add(new Resting(resting, _canAreas));
         else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
         else body.Add(List);
         if (tools.Count > 0) body.Add(new El(Tag.Div, [.. tools]).Class("tdb-tools"));

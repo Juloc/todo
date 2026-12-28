@@ -31,7 +31,7 @@ public sealed class TodayWidget(ReadToday read) : Widget
 
     protected override IComponent Content(string size)
     {
-        var open = _view.Rows.Where(r => r.Done is null).ToArray();
+        var open = _view.Rows;
         // the way back after a tick asks as the desk's frame does (decision 968), so the tile keeps its size
         var (w, h) = WidgetSize.Cells(size);
         return new Tile(open, size, _canWrite, Address + WidgetSize.Query(w, h));

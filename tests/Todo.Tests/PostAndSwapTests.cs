@@ -32,7 +32,7 @@ public class PostAndSwapTests
     }
 
     [Fact]
-    public async Task A_done_row_keeps_its_area_in_the_meta_line_in_the_page_that_a_tick_swaps_in()
+    public async Task A_ticked_task_leaves_the_list_and_keeps_its_area_among_what_is_done()
     {
         await using var kit = await AppKit.StartAsync(background: false);
         var anna = await kit.AddPersonAsync("anna", "admin");
@@ -41,8 +41,9 @@ public class PostAndSwapTests
         await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on, area_id) values ($1, $2, 'Water the plants', current_date, $3)", item, anna.Id, area);
         Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync($"/items/{item}/done", anna.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"))).StatusCode);
-        // the script swaps the groups of the page the post leads back to, so the row a tick makes is this one
-        var html = await (await kit.Client.SendAsync(kit.Get("/", anna.Token))).Content.ReadAsStringAsync();
+        // the script swaps the groups of the page the post leads back to: the row is gone there, and stands among what is done
+        Assert.DoesNotContain("tick-title", await (await kit.Client.SendAsync(kit.Get("/", anna.Token))).Content.ReadAsStringAsync());
+        var html = await (await kit.Client.SendAsync(kit.Get("/?show=done", anna.Token))).Content.ReadAsStringAsync();
         var done = html[html.IndexOf("tick-title done", StringComparison.Ordinal)..];
         var sub = done[done.IndexOf("class=\"tick-sub\"", StringComparison.Ordinal)..];
         Assert.Contains("Garden", sub[..sub.IndexOf("</a>", StringComparison.Ordinal)]);

@@ -12,7 +12,7 @@ namespace Todo.Services;
 public sealed record BoardQuery(string? Words = null, Guid[]? Labels = null, Guid[]? Opened = null);
 
 /// <summary>
-/// The rows of the one list (docs/ARCHITECTURE.md, section 7): every open item the person may see (a project by its next step, with its day) and what was done today with its completion (so it can be taken back). One batch.
+/// The rows of the one list (docs/ARCHITECTURE.md, section 7): every open item the person may see (a project by its next step, with its day). One batch.
 /// The search and the label filter are asked of the database, so the cap on open items (<see cref="ReadToday.Cap"/>) cuts only among those asked for; the other filters and the stretches are the page's
 /// (<see cref="Todo.Components.OneList"/>). The person of a row is worked out as <see cref="ReadToday"/> does it (given to, or whose turn of a rotation).
 /// The menu's numbers are counted on their own, whatever the search and the labels are.
@@ -20,13 +20,12 @@ public sealed record BoardQuery(string? Words = null, Guid[]? Labels = null, Gui
 [NoTool("the list of the pages; a tool reads with read_today and list_items")]
 public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQuery, BoardView>
 {
-    private const int MaxDone = 50, Read = ReadToday.Cap;
+    private const int Read = ReadToday.Cap;
 
     public override ServiceInfo Info => new(Op.Read, "items.read");
 
     /// <param name="LabelsOf">The item whose labels the label filter asks: itself, or the project of a step.</param>
     private sealed record Open(ItemRow Item, Guid? AreaId, Guid? Owner, bool Matches, Guid LabelsOf, DateTimeOffset Made);
-    private sealed record Done(CompletionRow Completion, Guid? AreaId, bool Household, Guid? Owner, bool Matches);
 
     protected override async ValueTask<Result<BoardView>> Run(Call<BoardQuery> c)
     {
@@ -81,12 +80,6 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.holds is distinct from 'project' and i.rule_kind is not null and {ItemSql.Awake()}
             order by i.id limit $2
             """, ItemSql.Read, c.UserId, Read);
-        var done = batch.Add($"""
-            select {ItemSql.CompletionColumns}, i.holds, i.rule_kind is not null, i.parent_id is not null, a.name, a.icon, a.id, i.owner_id is null, i.owner_id, ($3::text is null or i.title ilike $3 or i.note ilike $3)
-            from completion k join item i on i.id = k.item_id left join users u on u.id = k.done_by left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
-            where {Visible.Item} and k.done_on = $2 order by k.done_at desc limit {MaxDone}
-            """, r => new Done(ItemSql.ReadCompletion(r) with { Holds = r.IsDBNull(9) ? null : r.GetString(9), Repeats = r.GetBoolean(10), IsStep = r.GetBoolean(11), AreaName = r.IsDBNull(12) ? null : r.GetString(12), AreaIcon = r.IsDBNull(13) ? null : r.GetString(13) },
-                Id(r, 14), r.GetBoolean(15), Id(r, 16), r.GetBoolean(17)), c.UserId, today, like);
         var rotas = Rotas.Add(batch, c.UserId, today);
         var areas = batch.Add($"select a.id, a.name, a.icon, a.owner_id is null, a.color::int, a.resting from area a where {Visible.Area} order by a.sort, lower(a.name), a.id",
             r => new BoardArea(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.IsDBNull(4) ? null : r.GetInt32(4), r.GetBoolean(5)), c.UserId);
@@ -99,24 +92,11 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             """, r => new ItemLabel(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetInt32(3), r.GetBoolean(4)), c.UserId);
         var slots = batch.Add("select distinct on (s.item_id) s.item_id, s.start_at, s.end_at from plan_slot s where s.user_id = $1 order by s.item_id, s.start_at",
             r => new ItemSlot(r.GetGuid(0), new SlotSpan(r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2))), c.UserId);
-        // what was done today also carries its labels when the label filter is on
-        var doneLabels = batch.Add($"""
-            select distinct i.id, il.label_id from completion k join item i on i.id = k.item_id join item_label il on il.item_id = coalesce(i.parent_id, i.id) join label l on l.id = il.label_id
-            where {Visible.Item} and {Visible.Label} and k.done_on = $2
-            """, r => (Item: r.GetGuid(0), Label: r.GetGuid(1)), c.UserId, today);
-        // where something was ever done, for the way to "Erledigt": each asks only until the first hit
-        const string did = "completion k join item i on i.id = k.item_id left join item p on p.id = i.parent_id";
-        var past = batch.Add($"""
-            select 0, null::uuid where exists (select 1 from {did} where {Visible.Item})
-            union all select 1, a.id from area a where {Visible.Area} and exists (select 1 from {did} where {Visible.Item} and coalesce(i.area_id, p.area_id) = a.id)
-            union all select 2, u.id from users u where {Family.Person} and exists (select 1 from {did} where {Visible.Item} and k.done_by = u.id)
-            """, r => (Kind: r.GetInt32(0), Id: Id(r, 1)), c.UserId);
         await batch.RunAsync(c.Ct);
 
         var capped = top.Items.Count > Read || steps.Items.Count > Read;
         var book = rotas();
         var itemLabels = rowLabels.Items.ToLookup(l => l.ItemId, l => l.LabelId);
-        var doneLabel = doneLabels.Items.ToLookup(l => l.Item, l => l.Label);
         bool Passes(IEnumerable<Guid> has) => wantLabels is null || has.Any(wantLabels.Contains);
 
         // the menu's number: what is due today (not what lies late), whatever the list shows: the database counts a task by its day; a repeating item's next day is worked out here, and a project counts by its next step (steps)
@@ -133,18 +113,10 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             var person = turn.Id ?? (o.Item.Household ? null : o.Owner);
             if (!Passes(itemLabels[o.LabelsOf])) continue;
             var late = due is { } l && l < today ? today.DayNumber - l.DayNumber : 0;
-            rows.Add(new BoardRow(o.Item, due, late, null, o.AreaId, person, turn.Name, o.Made));
+            rows.Add(new BoardRow(o.Item, due, late, o.AreaId, person, turn.Name, o.Made));
         }
         rows.Sort(BoardRow.Compare);
-        foreach (var x in done.Items)
-            {
-                var k = x.Completion;
-                if (!x.Matches || !Passes(doneLabel[k.ItemId])) continue;
-                var item = new ItemRow(k.ItemId, k.ItemTitle, x.Household, k.AreaName, k.AreaIcon, k.Repeats ? new Rule("every", 1, "day", 0) : null, null, null, null, "done", false, 0, k.DoneOn, k.DueOn, Holds: k.Holds, StepOf: k.IsStep ? 1 : 0);
-                rows.Add(new BoardRow(item, k.DoneOn, 0, k, x.AreaId, k.DoneBy, k.DoneByName));
-            }
-        return new BoardView(today, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], counts,
-            new DoneSomewhere(past.Items.Any(x => x.Kind == 0), past.Items.Where(x => x.Kind == 1).Select(x => x.Id!.Value).ToHashSet(), past.Items.Where(x => x.Kind == 2).Select(x => x.Id!.Value).ToHashSet()));
+        return new BoardView(today, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], counts);
     }
 
     private static Guid? Id(Npgsql.NpgsqlDataReader r, int at) => r.IsDBNull(at) ? null : r.GetGuid(at);

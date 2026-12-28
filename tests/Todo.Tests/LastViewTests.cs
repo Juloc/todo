@@ -30,6 +30,11 @@ public sealed class LastViewTests
         Assert.StartsWith("/persons?t=", await Get("/", anna, true, "cross-site"));
         Assert.Null(await Get("/", ben, false, "none"));
 
+        // what is done is not a view to open with: the app opens with what is open
+        await Get("/areas?t=none&show=done", anna, false, "same-origin");
+        await Get("/?show=done", anna, false, "same-origin");
+        Assert.Equal("/areas?t=none", await Get("/", anna, false, "none"));
+
         // "Liste" inside the app stays, and is then where it opens
         Assert.Null(await Get("/", anna, false, "same-origin"));
         Assert.Null(await Get("/", anna, false, "none"));

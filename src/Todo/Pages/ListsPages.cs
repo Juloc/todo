@@ -11,14 +11,16 @@ namespace Todo.Pages;
 
 /// <summary>
 /// The page of the board, the same for the list, "Bereiche" and "Personen" (docs/ARCHITECTURE.md, section 7; <see cref="OneList"/>): one bar with the search and the filters, the board, the key for a new task and "Aufräumen".
-/// The filters and the chosen tab stand in the address. A tick or a star swaps the part "board" in place.
+/// The filters and the chosen tab stand in the address. A tick or a star swaps the part "board" in place. With the filter "Status" on "Erledigt" (<c>?show=done</c>) the same page shows what is done in the same place (<see cref="DoneList"/>).
 /// </summary>
-public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : Page
+public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : Page
 {
     public const int Stretch = 100;
 
     private protected string Query = "";
-    private protected bool CanWrite, Important;
+    private protected bool CanWrite, Important, Done;
+    private DoneView? _done;
+    private DoneCursor? _after;
     private protected Guid[] Persons = [], Areas = [], Labels = [];
     private protected BoardView Board = default!;
     private protected OneList List = default!;
@@ -42,7 +44,14 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
     private protected virtual ValueTask Prepare(PageContext c, LastView last, bool phone) => ValueTask.CompletedTask;
 
     /// <summary>What stands under the bar.</summary>
-    private protected virtual void Body(PageBody page) => page.Add(new SwapPart("board", List));
+    private protected virtual void Body(PageBody page) => page.Add(new SwapPart("board", Shown));
+
+    /// <summary>The open tasks, or what is done, in the same place.</summary>
+    private protected IComponent Shown => _done is null ? List
+        : new DoneList(_done, Me, CanWrite, List.Here, List.Filtered || List.Tab is not null) { HideArea = List.HideArea, HidePerson = List.HidePerson };
+
+    /// <summary>What is done, as this view asks it: the filters and the search, and what the tab says.</summary>
+    private protected virtual DoneQuery AskDone() => new(Query.Length == 0 ? null : Query, Areas, Persons, _after, Labels, Important);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -58,6 +67,8 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         Labels = Ids(c.QueryAll("label"));
         Important = c.Query("important") == "1";
         Tab = c.Query("t") is { Length: > 0 and <= 36 } t ? t : null;
+        Done = c.Query("show") == "done";
+        _after = DoneCursor.Parse(c.Query("after"));
         More = [.. c.QueryAll("more")];
         // a resting area's tasks are read only for the tab of that area
         var result = await c.Run(read, new BoardQuery(Query.Length == 0 ? null : Query, Labels, Guid.TryParse(Tab, out var opened) ? [.. Areas, opened] : Areas));
@@ -65,10 +76,16 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         Board = result.Value;
         badges.Set(Me, Board.Counts);
         family.See(Board.People.Length);
-        if (CanWrite) Tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : Tidy;
+        if (CanWrite && !Done) Tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : Tidy;
         _ai = (await c.Run(readAi, new None())) is { Ok: true } ai ? ai.Value : null;
         await Prepare(c, last, phone);
         List = Make();
+        if (Done)
+        {
+            var done = await c.Run(readDone, AskDone());
+            if (!done.Ok) { c.Fail(done.Error!); return; }
+            _done = done.Value;
+        }
         await last.Remember(c, phone, List.Tab is null ? Path : Path + "?t=" + List.Tab, Path == "/persons" ? List.Tab : null);
         if (CanWrite) _added = await CapturedLine.Read(c, readRow);
     }
@@ -77,8 +94,12 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
     private protected OneList Start(Func<BoardRow, bool>? only = null, IReadOnlyList<OneList.Group>? groups = null, bool hideArea = false, bool hidePerson = false, string? tab = null) => new()
     {
         Board = Board, Me = Me, CanWrite = CanWrite, Persons = Persons, Areas = Areas, Labels = Labels, Query = Query, Important = Important,
-        More = More, Tidy = Tidy, Path = Path, Tab = tab, Only = only, Groups = groups, HideArea = hideArea, HidePerson = hidePerson,
+        More = More, Tidy = Tidy, ShowDone = Done, Path = Path, Tab = tab, Only = only, Groups = groups, HideArea = hideArea, HidePerson = hidePerson,
     };
+
+    /// <summary>Where a tab of "Bereiche" or "Personen" leads (null: the page alone); "Status" stays as chosen.</summary>
+    private protected string TabHref(string? tab) =>
+        OneList.Address(Path, new[] { ("t", tab), ("show", Done ? "done" : null) }.Where(p => p.Item2 is not null).Select(p => (p.Item1, p.Item2!)));
 
     internal static Guid[] Ids(string[] values) => [.. values.Select(v => Guid.TryParse(v, out var id) ? id : (Guid?)null).OfType<Guid>().Distinct().Take(50)];
 
@@ -88,11 +109,12 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         // one bar with the search and every filter the tabs do not say already (the base's own, as in every app)
         var byArea = Path == "/areas";
         var byPerson = Path == "/persons";
-        List<(string, string)> keep = [.. List.Parts().Where(p => p.Name is not ("q" or "important") && (p.Name != "person" || byPerson) && (p.Name != "area" || byArea))];
+        List<(string, string)> keep = [.. List.Parts().Where(p => p.Name is not ("q" or "important" or "show") && (p.Name != "person" || byPerson) && (p.Name != "area" || byArea))];
         List<FilterItem> filters = [];
-        if (!byArea) filters.Add(AreaFilter(Board.Areas.Where(a => !a.Resting || Areas.Contains(a.Id)), Areas));
+        if (!byArea) filters.Add(AreaFilter(Board.Areas.Where(a => Done || !a.Resting || Areas.Contains(a.Id)), Areas));
         if (!byPerson && Board.People.Length > 1) filters.Add(PersonFilter(Board.People, Persons, Me));
         filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], Important ? "1" : "").Sign("star"));
+        filters.Add(FilterItem.Select("show", "list.status", [new("", "list.open"), new("done", "done.title")], Done ? "done" : "").Sign(Ic.Check));
         // below 900 px the top bar holds search, new, the bell and the profile: app.css hides the filter key and "Aufräumen" there (the base cannot leave them out of a phone's bar yet)
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
@@ -120,9 +142,9 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
 
 /// <summary>"Liste": everything the person sees as one board by day: columns on a computer, one list on a phone that opens at today. Overdue, later and without a day are cut at <see cref="BoardPage.Stretch"/> rows with "more" (<c>?more=</c>).</summary>
 // PERF-04: up to 3 x 100 rows, each with its tick's and star's form
-[Budget(Kb = 900, Calls = 6, Trips = 7)]
+[Budget(Kb = 900, Calls = 7, Trips = 8)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadBoard read, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readRow, readTidy, badges, readAi, family, last)
+public sealed class TodayPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last)
 {
     private protected override string Path => "/";
 
@@ -162,6 +184,10 @@ public sealed class UpcomingPage() : OldListPage("", "#later");
 
 [Page("/items", "items.read")]
 public sealed class ItemsPage() : OldListPage("");
+
+/// <summary>"Erledigt" was a page of its own: its address leads to the list with that filter.</summary>
+[Page("/done", "items.read")]
+public sealed class DonePage() : OldListPage("show=done");
 
 /// <summary>The star of a row: a post, then back to the list.</summary>
 [Page("/items/{id:guid}/star", "items.write", PostOnly = true, MaxBody = 4096)]

@@ -5,7 +5,7 @@
     const board = document.querySelector('.board'), tabs = document.querySelector('.tdb-tabs > .tabbar');
     if (!board && !tabs) return;
     kept = {
-      x: board?.scrollLeft, tabs: tabs?.scrollLeft, open: !!document.querySelector('.tdb-done[open]'),
+      x: board?.scrollLeft, tabs: tabs?.scrollLeft,
       tab: tabs?.querySelector('[aria-current]')?.getAttribute('href'),
       cols: [...document.querySelectorAll('[data-col]')].map(c => [c.dataset.col, c.scrollTop]),
     };
@@ -23,7 +23,6 @@
     }
     // another tab is another board: it starts at its own beginning
     if (current?.getAttribute('href') !== kept.tab) return;
-    if (kept.open) document.querySelector('.tdb-done')?.setAttribute('open', '');
     for (const [name, top] of kept.cols) { const c = document.querySelector(`[data-col="${CSS.escape(name)}"]`); if (c) c.scrollTop = top; }
     if (board) board.scrollLeft = kept.x;
   };
@@ -46,6 +45,15 @@
     for (const input of document.querySelectorAll('#quick-form input[name=next]')) input.value = here();
   };
   for (const type of ['input', 'change', 'submit']) addEventListener(type, tell, true);
+  // a chip or a cross of a filter keeps the chosen tab too
+  addEventListener('click', e => {
+    const off = e.target.closest?.('.fbar a[href^="/"]');
+    const tab = new URLSearchParams(location.search).get('t');
+    if (!off || !tab) return;
+    const url = new URL(off.href);
+    url.searchParams.set('t', tab);
+    off.href = url.pathname + url.search;
+  }, true);
   addEventListener('click', e => {
     const link = e.target.closest?.('a[href*="from="]');
     if (!link || link.closest('.tdb-tabs')) return;
