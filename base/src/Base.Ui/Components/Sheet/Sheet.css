@@ -26,9 +26,10 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
   .sheet:not(.as-page)::before { content: ""; flex: none; width: 32px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--hair-2); }
 }
 @media (min-width: 600px) {
-  /* the width by size: s 420, m 560, l 940; never higher than the window less 48 px, and as low as its content */
-  .sheet { --sheet-w: 560px; border-radius: calc(28px * var(--r-k)); }
-  .sheet.size-s:not(.size-f) { --sheet-w: 420px; }
+  /* the width by size: s 480 (a question), else 720 (decision 829), one like a bottom sheet 560 (1031), l 940 (1075); never higher than the window less 48 px, and as low as its content */
+  .sheet { --sheet-w: 720px; border-radius: calc(28px * var(--r-k)); }
+  .sheet.like-sheet { --sheet-w: 560px; }
+  .sheet.size-s:not(.size-f) { --sheet-w: 480px; }
   .sheet.size-l { --sheet-w: 940px; }
   .sheet:not(.as-page) { width: min(var(--sheet-w), calc(100vw - 48px)); max-height: calc(100dvh - 48px); animation: window-in var(--dur-l) var(--ease-out); }
   .sheet:not(.as-page, .blocking) { inset: 50% auto auto 50%; margin: 0; translate: -50% -50%; }
