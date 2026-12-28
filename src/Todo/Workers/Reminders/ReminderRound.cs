@@ -14,21 +14,23 @@ namespace Todo.Reminders;
 /// One round of the reminders (docs/ARCHITECTURE.md, section 10; CONTRACT-04): for every person who signed in through the hub (the message names their hub <c>sub</c>) and has not switched reminders off, read the person's Today the way
 /// the page does (<see cref="ReadToday.LoadAsync"/>: the one visibility condition) and queue what <see cref="ReminderRules.Pick"/> says through the base's <see cref="HubMessages"/>. Each message is queued in the same transaction that writes its
 /// row of <c>reminder_sent</c>, and that row is the key of "once": a restart, a second round or a second instance sends nothing twice. Quiet hours and limits are the hub's. A fault of one person never stops the next.
-/// The day and the minute are those of the installation's zone (<see cref="Zones.Default"/>), the texts those of the default language (the hub has one text per message).
+/// The day and the minute are those of the person's own zone (their choice, else their device's, else the installation's: <see cref="Zones.Of"/>), the texts those of the default language (the hub has one text per message).
 /// </summary>
 public sealed class ReminderRound(NpgsqlDataSource db, HubMessages messages, Zones zones, TextCatalog texts, ILogger<ReminderRound> log)
 {
     internal static readonly string PeopleSql = $"""
-        select u.id, u.hub_sub, coalesce(r.at_minute, {ReminderRules.DefaultMinute})::int
+        select u.id, u.hub_sub, coalesce(r.at_minute, {ReminderRules.DefaultMinute})::int,
+            (select value #>> '{"{}"}' from user_settings s where s.user_id = u.id and s.key = '{Zones.Key}'),
+            (select value #>> '{"{}"}' from user_settings s where s.user_id = u.id and s.key = '{Zones.DeviceKey}')
         from users u left join person_reminder r on r.user_id = u.id
         where u.hub_sub is not null and {Family.Person} and coalesce(r.enabled, true) order by u.id
         """;
 
     public async Task RunAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var (day, minute) = ReminderRules.Local(now, zones.Default);
-        foreach (var (user, sub, at) in await db.QueryAsync(PeopleSql, r => (r.GetGuid(0), r.GetString(1), r.GetInt32(2)), ct))
+        foreach (var (user, sub, at, choice, device) in await db.QueryAsync(PeopleSql, r => (r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4)), ct))
         {
+            var (day, minute) = ReminderRules.Local(now, zones.Of(choice, device));
             try { await ForPersonAsync(user, sub, day, minute, ReminderRules.TimeHasCome(minute, at), now, ct); }
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning("Reminders of a person failed ({Type}).", e.GetType().Name); }       // never the text: it can carry a name
         }

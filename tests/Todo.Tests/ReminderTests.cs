@@ -153,6 +153,22 @@ public class ReminderTests
     }
 
     [Fact]
+    public async Task The_time_is_the_persons_own_not_the_servers()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);          // the installation has no zone of its own: UTC
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        await kit.SqlAsync("update users set hub_sub = 'sub-anna' where id = $1", anna.Id);
+        await kit.SqlAsync("insert into person_reminder (user_id, enabled, at_minute) values ($1, true, 1380)", anna.Id);
+        await kit.SqlAsync("insert into user_settings (user_id, key, value) values ($1, 'zone_device', '\"Europe/Berlin\"'::jsonb)", anna.Id);
+        await kit.SqlAsync("insert into item (id, title, due_on, due_time) values (gen_random_uuid(), 'Call', date '2026-12-08', time '14:03')");
+        var round = kit.App.Services.GetRequiredService<ReminderRound>();
+        await round.RunAsync(new DateTimeOffset(2026, 12, 8, 13, 2, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
+        Assert.Equal(0, await MessagesAsync(kit));
+        await round.RunAsync(new DateTimeOffset(2026, 12, 8, 13, 3, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);          // 14:03 in Berlin
+        Assert.Equal(1, await MessagesAsync(kit));
+    }
+
+    [Fact]
     public async Task The_choice_is_saved_for_the_person_only_and_a_wrong_time_is_refused()
     {
         await using var kit = await AppKit.StartAsync(background: false);
