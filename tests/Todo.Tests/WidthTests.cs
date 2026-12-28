@@ -42,7 +42,7 @@ public sealed class WidthTests
         var board = areas[areas.IndexOf("tdb-tabs", StringComparison.Ordinal)..];
         Assert.DoesNotContain("/settings/areas/", board[..board.IndexOf("</section>", StringComparison.Ordinal)]);
         // a tab is a plain link: nothing on the page changes it by script
-        Assert.DoesNotContain("b-tabs", areas);
+        Assert.DoesNotContain("<b-tabs", areas);
         Assert.DoesNotContain("TabPanel.js", areas);
     }
 
