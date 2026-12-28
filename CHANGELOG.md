@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Time on a clock, day on a calendar, each with one press; the search on a phone is one big field
 - The time is chosen on a clock and the day on a calendar, each with one press; the lists of "tomorrow" and of fixed times are gone
 - On a phone the search is one big field with the keyboard at once; the filters stand under the three dots
 - Reminders come at your own time, not at the server's (they were an hour late)
