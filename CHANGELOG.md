@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- On a phone the bar at the top shows every key that fits; Create is the big key of a new task, the AI the small one
 - New task: Create is the big key at the foot, the AI the small key beside the field
 - New task: "Create" is the big key at the foot, the AI the small key beside the field.
 - Time on a clock, day on a calendar, each with one press; the search on a phone is one big field
