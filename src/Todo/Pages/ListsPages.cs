@@ -129,8 +129,8 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         if (!CanWrite) return;
         // the AI stands in the create window and takes the words typed there; a person who has not switched it on is led to the switch
         IComponent? ai = _ai is not { Configured: true } a ? null
-            : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", Wide = true }
-            : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true };
+            : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", IconOnly = true }
+            : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, IconOnly = true };
         page.Add(new QuickAdd(List.Here, Words(Board), ai));
         // every act of the page stands here and nowhere else: a computer's pill, on a phone the "+" and the dots of the top bar
         page.Add(new ActionBar(null, null, [QuickAdd.Opener(), TidyRow.Opener(List.Here), .. Acts()]) { Pill = true });

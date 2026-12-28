@@ -6,7 +6,7 @@ using Todo.Services;
 namespace Todo.Components;
 
 /// <summary>
-/// The quick-add sheet (the base's <see cref="BottomSheet"/>, decision 732), opened by the page's main action <see cref="Opener"/> in the top bar, the sheet holding the plain form with one line that posts to <c>/capture</c> (PAGE-01), its send key beside it and the day and time under it.
+/// The quick-add sheet (the base's <see cref="BottomSheet"/>, decision 732), opened by the page's main action <see cref="Opener"/> in the top bar, the sheet holding the plain form with one line that posts to <c>/capture</c> (PAGE-01), the small AI key beside it, the day and time under it and the one big key "Create" at its foot.
 /// With <c>p/QuickAdd.js</c> (Todo's own) the words the line names (#area, @label, +person, !1..!3, a day, a time, a rhythm) are marked in the field, and the day and time read fill the base's <see cref="WhenPick"/>. Write it OUTSIDE any swapped part: a sheet inside one would be replaced while open.
 /// </summary>
 internal sealed class QuickAdd(string next, CaptureWords words, IComponent? ai = null) : IComponent
@@ -38,8 +38,8 @@ internal sealed class QuickAdd(string next, CaptureWords words, IComponent? ai =
                 p = words.People.Select(x => x.Name),
             }));
             // the base's marked field, one line that grows (one line makes one item, several lines, one per item, open the preview of /capture)
-            var send = new Button("qa.create", ButtonKind.Primary) { IconName = Ic.Plus, IconOnly = true };
-            new Form("/capture", new MarkedField("text", "capture.label") { Id = "qa-text", Grows = true, Send = send, PlaceholderKey = "qa.placeholder", MaxLength = 4000, Required = true }, new WhenPick { Id = "qa-when" }, ai ?? new Text(""),
+            new Form("/capture", new MarkedField("text", "capture.label") { Id = "qa-text", Grows = true, Send = ai, PlaceholderKey = "qa.placeholder", MaxLength = 4000, Required = true }, new WhenPick { Id = "qa-when" },
+                new Button("qa.create", ButtonKind.Primary) { IconName = Ic.Plus, Wide = true },
                 new HiddenField("area", ""), new HiddenField("person", ""), new HiddenField("colday", ""), new HiddenField("household", ""), new HiddenField("noday", ""), new HiddenField("notime", ""), new HiddenField("next", next)) { Id = FormId }.Write(ref h);
             h.Close(Tag.Div);
         }
