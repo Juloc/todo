@@ -114,6 +114,9 @@ public class BoardReadTests
         Assert.Equal(["awake"], today.Value.Rows.Select(r => r.Item.Title));
         Assert.Contains("asleep old", Titles(await ReadAsync(kit, token, new BoardQuery(Words: "asleep"))));
         Assert.Equal("asleep chore,asleep old,asleep today,asleep undated,awake", Titles(await ReadAsync(kit, token, new BoardQuery(Opened: [area]))));
+        Assert.Equal("asleep chore,asleep old,asleep today,asleep undated", Titles(await ReadAsync(kit, token, new BoardQuery(Resting: true))));
+        Assert.Equal("asleep old", Titles(await ReadAsync(kit, token, new BoardQuery(Words: "old", Resting: true))));
+        Assert.Empty((await ReadAsync(kit, token, new BoardQuery(Words: "awake", Resting: true))).Rows);
         Assert.Contains("asleep old", await (await kit.Client.SendAsync(kit.Get("/?area=" + area, token))).Content.ReadAsStringAsync());
         Assert.Equal(before, await kit.SqlAsync("select string_agg(version::text || updated_at::text, ',' order by id) from item"));
     }
@@ -171,15 +174,47 @@ public class BoardReadTests
         await ItemAsync(kit, "secret old", anna, due: -5);
         await ItemAsync(kit, "secret later", anna, due: 9);
         await ItemAsync(kit, "secret undated", anna);
-        foreach (var q in new BoardQuery[] { new(), new(Words: "secret"), new(Labels: [label]), new(Opened: [area]) })
+        foreach (var q in new BoardQuery[] { new(), new(Words: "secret"), new(Labels: [label]), new(Opened: [area]), new(Resting: true) })
         {
             var view = await ReadAsync(kit, ben, q);
             Assert.Empty(view.Rows);
             Assert.DoesNotContain(view.RowLabels, l => l.ItemId == secret);
             Assert.DoesNotContain(view.Areas, a => a.Id == area);
         }
-        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/areas", "/areas?t=" + area, "/areas?t=none", "/areas?t=rest" })
+        foreach (var path in new[] { "/", "/?more=older&more=later&more=noday", "/?area=" + area, "/areas", "/areas?t=" + area, "/areas?t=none", "/areas?show=rest", "/?show=rest" })
             Assert.DoesNotContain("secret", await (await kit.Client.SendAsync(kit.Get(path, ben))).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task What_rests_is_found_with_the_filter_and_a_press_wakes_the_area()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        async Task<HttpResponseMessage> Get(string path) => await kit.Client.SendAsync(kit.Get(path, token));
+        async Task<string> Html(string path) => await (await Get(path)).Content.ReadAsStringAsync();
+        await ItemAsync(kit, "awake", due: 0);
+        // without a resting area the filter does not name it, and its address leads to what is open
+        Assert.DoesNotContain("show=rest", await Html("/"));
+        Assert.Equal("/areas", (await Get("/areas?show=rest")).Headers.Location?.OriginalString);
+        var (games, empty) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await kit.SqlAsync("insert into area (id, owner_id, name, resting) values ($1, null, 'Games', true), ($2, null, 'Skiing', true)", games, empty);
+        await ItemAsync(kit, "asleep", area: games);
+
+        Assert.DoesNotContain("asleep", await Html("/areas"));
+        var html = await Html("/areas?show=rest");
+        Assert.Contains("asleep", html);
+        Assert.DoesNotContain("awake", html);
+        Assert.Contains($"action=\"/areas/{games:D}/wake\"", html);
+        Assert.Contains($"action=\"/areas/{empty:D}/wake\"", html);          // one without tasks can be woken too
+        Assert.Contains("asleep", await Html("/?show=rest"));
+        // an address of the area itself, and the old place of the resting ones, lead there
+        Assert.Equal($"/areas?t={games:D}&show=rest", (await Get("/areas?t=" + games)).Headers.Location?.OriginalString);
+        Assert.Equal("/areas?show=rest", (await Get("/areas?t=rest")).Headers.Location?.OriginalString);
+
+        var woken = await kit.PostAsync($"/areas/{games:D}/wake", token);
+        Assert.StartsWith("/areas?t=" + games, woken.Headers.Location?.OriginalString);
+        Assert.Contains("asleep", await Html("/areas"));
+        Assert.DoesNotContain("asleep", await Html("/areas?show=rest"));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
     public const int Stretch = 100;
 
     private protected string Query = "";
-    private protected bool CanWrite, Important, Done;
+    private protected bool CanWrite, Important, Done, Rest;
     private DoneView? _done;
     private DoneCursor? _after;
     private protected Guid[] Persons = [], Areas = [], Labels = [];
@@ -68,15 +68,18 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         Important = c.Query("important") == "1";
         Tab = c.Query("t") is { Length: > 0 and <= 36 } t ? t : null;
         Done = c.Query("show") == "done";
+        Rest = c.Query("show") == "rest";
         _after = DoneCursor.Parse(c.Query("after"));
         More = [.. c.QueryAll("more")];
         // a resting area's tasks are read only for the tab of that area
-        var result = await c.Run(read, new BoardQuery(Query.Length == 0 ? null : Query, Labels, Guid.TryParse(Tab, out var opened) ? [.. Areas, opened] : Areas));
+        var result = await c.Run(read, new BoardQuery(Query.Length == 0 ? null : Query, Labels, Guid.TryParse(Tab, out var opened) ? [.. Areas, opened] : Areas, Rest));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         Board = result.Value;
+        // nothing rests any more: what is open
+        if (Rest && !Board.Areas.Any(a => a.Resting)) { c.Redirect(Path); return; }
         badges.Set(Me, Board.Counts);
         family.See(Board.People.Length);
-        if (CanWrite && !Done) Tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : Tidy;
+        if (CanWrite && !Done && !Rest) Tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : Tidy;
         _ai = (await c.Run(readAi, new None())) is { Ok: true } ai ? ai.Value : null;
         await Prepare(c, last, phone);
         List = Make();
@@ -94,12 +97,12 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
     private protected OneList Start(Func<BoardRow, bool>? only = null, IReadOnlyList<OneList.Group>? groups = null, bool hideArea = false, bool hidePerson = false, string? tab = null) => new()
     {
         Board = Board, Me = Me, CanWrite = CanWrite, Persons = Persons, Areas = Areas, Labels = Labels, Query = Query, Important = Important,
-        More = More, Tidy = Tidy, ShowDone = Done, Path = Path, Tab = tab, Only = only, Groups = groups, HideArea = hideArea, HidePerson = hidePerson,
+        More = More, Tidy = Tidy, ShowDone = Done, ShowRest = Rest, Path = Path, Tab = tab, Only = only, Groups = groups, HideArea = hideArea, HidePerson = hidePerson,
     };
 
     /// <summary>Where a tab of "Bereiche" or "Personen" leads (null: the page alone); "Status" stays as chosen.</summary>
     private protected string TabHref(string? tab) =>
-        OneList.Address(Path, new[] { ("t", tab), ("show", Done ? "done" : null) }.Where(p => p.Item2 is not null).Select(p => (p.Item1, p.Item2!)));
+        OneList.Address(Path, new[] { ("t", tab), ("show", Done ? "done" : Rest ? "rest" : null) }.Where(p => p.Item2 is not null).Select(p => (p.Item1, p.Item2!)));
 
     internal static Guid[] Ids(string[] values) => [.. values.Select(v => Guid.TryParse(v, out var id) ? id : (Guid?)null).OfType<Guid>().Distinct().Take(50)];
 
@@ -111,10 +114,13 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         var byPerson = Path == "/persons";
         List<(string, string)> keep = [.. List.Parts().Where(p => p.Name is not ("q" or "important" or "show") && (p.Name != "person" || byPerson) && (p.Name != "area" || byArea))];
         List<FilterItem> filters = [];
-        if (!byArea) filters.Add(AreaFilter(Board.Areas.Where(a => Done || !a.Resting || Areas.Contains(a.Id)), Areas));
+        if (!byArea) filters.Add(AreaFilter(Board.Areas.Where(a => Done || a.Resting == Rest || Areas.Contains(a.Id)), Areas));
         if (!byPerson && Board.People.Length > 1) filters.Add(PersonFilter(Board.People, Persons, Me));
         filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], Important ? "1" : "").Sign("star"));
-        filters.Add(FilterItem.Select("show", "list.status", [new("", "list.open"), new("done", "done.title")], Done ? "done" : "").Sign(Ic.Check));
+        // what rests is found here too, once there is a resting area
+        List<Choice> status = [new("", "list.open"), new("done", "done.title")];
+        if (Board.Areas.Any(a => a.Resting)) status.Add(new("rest", "areas.rest"));
+        filters.Add(FilterItem.Select("show", "list.status", [.. status], Done ? "done" : Rest ? "rest" : "").Sign(Ic.Check));
         // below 900 px the top bar holds search, new, the bell and the profile: app.css hides the filter key and "Aufräumen" there (the base cannot leave them out of a phone's bar yet),
         // and the search key opens one panel with the search and these filters
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });

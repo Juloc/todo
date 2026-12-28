@@ -10,7 +10,7 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own, the resting areas are behind "Ruht".
+/// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own. With the filter "Status" on "Ruht" the same page holds the resting areas, each with a key that wakes it.
 /// A new area and the AI's symbols and colours stand in "Alle"; the key that changes an area stands in its tab.
 /// </summary>
 [Budget(Kb = 900, Calls = 8, Trips = 9)]
@@ -27,9 +27,11 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
     public override async ValueTask Load(PageContext c)
     {
         _canAreas = c.Allows("areas.write");
+        if (c.Query("t") == "rest") { c.Redirect("/areas?show=rest"); return; }          // where the resting areas stood until December 2026
         await base.Load(c);
-        if (Board is null) return;
-        _looks = _canAreas && Tab is null && Alike(Board.Areas) && AiAvailable;
+        if (Board is null || List is null) return;
+        if (_area is { Resting: true } && !Rest && !Done) { c.Redirect(OneList.Address("/areas", [("t", Tab!), ("show", "rest")])); return; }
+        _looks = _canAreas && Tab is null && !Rest && Alike(Board.Areas) && AiAvailable;
     }
 
     /// <summary>At least three areas share a symbol or have no colour.</summary>
@@ -42,43 +44,40 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         _area = Guid.TryParse(Tab, out var id) ? Array.Find(Board.Areas, a => a.Id == id) : null;
         if (_area is { } one) return Start(r => r.AreaId == one.Id, hideArea: true, tab: Tab);
         // an area that is gone leads to "Alle"
-        if (Tab is not (null or "none" or "rest") || Tab == "rest" && !Board.Areas.Any(a => a.Resting)) Tab = null;
+        if (Tab is not (null or "none") || Rest) Tab = null;
         if (Tab == "none") return Start(r => r.AreaId is null, hideArea: true, tab: Tab);
         List<OneList.Group> groups = [];
         for (var k = 0; k < Board.Areas.Length; k++)
         {
             var a = Board.Areas[k];
-            if (!a.Resting) groups.Add(new(a.Id.ToString("D"), Mark(Board.Areas, k), a.Name, r => r.AreaId == a.Id));
+            if (a.Resting == Rest) groups.Add(new(a.Id.ToString("D"), Mark(Board.Areas, k), a.Name, r => r.AreaId == a.Id, a.Resting ? Wake(a) : null));
         }
-        groups.Add(new("none", new AreaMark(Ic.Inbox, null), null, r => r.AreaId is null));
+        if (!Rest) groups.Add(new("none", new AreaMark(Ic.Inbox, null), null, r => r.AreaId is null));
         return Start(groups: groups, tab: Tab);
     }
 
     private protected override DoneQuery AskDone()
     {
         var asked = base.AskDone();
-        Guid[]? of = _area is { } one ? [one.Id] : Tab == "none" ? [Guid.Empty] : Tab == "rest" ? [.. Board.Areas.Where(a => a.Resting).Select(a => a.Id)] : null;
+        Guid[]? of = _area is { } one ? [one.Id] : Tab == "none" ? [Guid.Empty] : null;
         return of is null ? asked : asked with { Areas = of };
     }
 
     private protected override void Body(PageBody page)
     {
         var open = List.Filter().ToArray();
-        var awake = Board.Areas.Where(a => !a.Resting).Select(a => a.Id).ToHashSet();
         var bare = open.Count(r => r.AreaId is null);
         int? Open(int n) => Done ? null : n;
-        List<TabItem> tabs = [new(TabHref(null), new AreaMark(Ic.List, 2), new T("list.all"), Open(open.Count(r => r.AreaId is null || awake.Contains(r.AreaId.Value))), Tab is null)];
+        List<TabItem> tabs = [new(TabHref(null), new AreaMark(Ic.List, 2), new T("list.all"), Open(open.Length), Tab is null)];
         for (var k = 0; k < Board.Areas.Length; k++)
         {
             var a = Board.Areas[k];
             var on = _area?.Id == a.Id;
-            // a resting area stands behind "Ruht"; the one that is open is also in the row, so it shows what is chosen
-            if (!a.Resting || on) tabs.Add(new(TabHref(a.Id.ToString("D")), Mark(Board.Areas, k), new Text(a.Name), Open(open.Count(r => r.AreaId == a.Id)), on));
+            // a resting area stands in the row while "Status" is on "Ruht"; what is done there is found among what is done
+            if (a.Resting == Rest || Done) tabs.Add(new(TabHref(a.Id.ToString("D")), Mark(Board.Areas, k), new Text(a.Name), Open(open.Count(r => r.AreaId == a.Id)), on));
         }
         // what is done without an area is found there too, whether something is open there or not
-        if (bare > 0 || Tab == "none" || Done) tabs.Add(new(TabHref("none"), new AreaMark(Ic.Inbox, null), new T("areas.none"), Open(bare), Tab == "none"));
-        var resting = Board.Areas.Where(a => a.Resting).ToArray();
-        if (resting.Length > 0) tabs.Add(new(TabHref("rest"), new AreaMark("moon", null), new T("areas.rest"), Open(resting.Length), Tab == "rest"));
+        if (!Rest && (bare > 0 || Tab == "none" || Done)) tabs.Add(new(TabHref("none"), new AreaMark(Ic.Inbox, null), new T("areas.none"), Open(bare), Tab == "none"));
 
         // the keys are written twice, for the width: from 900 px in the head (both of them, the other one hidden: app.css, Board.js, so a change of tab in place finds them), below it at the end of the surface
         var edit = "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
@@ -95,29 +94,17 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         if (Tab is null && _looks) tools.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark }) { Layout = "line" });
 
         List<IComponent> body = [];
+        if (Rest && _area is { } asleep) body.Add(new El(Tag.Div, [new AreaMark("moon", null), new T("areas.asleep"), .. Wake(asleep) is { } key ? new[] { key } : []]).Class("tdb-asleep"));
         if (Done) body.Add(Shown);
-        else if (Tab == "rest") body.Add(new Resting(resting, _canAreas));
         else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
         else body.Add(List);
         if (tools.Count > 0) body.Add(new El(Tag.Div, [.. tools]).Class("tdb-tools"));
         page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]) { Kind = _area is not null ? "area" : Tab is null ? "all" : "other", Edit = edit });
     }
 
-    /// <summary>The resting areas: each leads to its tasks, a press wakes it.</summary>
-    private sealed class Resting(BoardArea[] areas, bool canAreas) : IComponent
-    {
-        public void Write(ref Html h)
-        {
-            h.Open(Tag.Div); h.Class("tdb-resting"u8);
-            foreach (var a in areas)
-            {
-                var words = new El(Tag.A, new AreaMark(a.Icon, a.Color), new El(Tag.Span, new Text(a.Name))).Class("cluster").Set(Attr.Href, "/areas?t=" + a.Id.ToString("D"));
-                if (canAreas) new Form("/areas/" + a.Id.ToString("D") + "/wake", words, new Button("areas.wake", ButtonKind.Tonal) { IconName = "sun" }) { Layout = "line" }.Write(ref h);
-                else words.Write(ref h);
-            }
-            h.Close(Tag.Div);
-        }
-    }
+    /// <summary>The key that wakes a resting area: in the head of its column, and in the line over its own tab.</summary>
+    private IComponent? Wake(BoardArea a) => !_canAreas ? null
+        : new El(Tag.Div, new Form("/areas/" + a.Id.ToString("D") + "/wake", new Button("areas.wake", ButtonKind.Tonal) { IconName = "sun" }) { Layout = "line" }).Class("tdb-wake");
 }
 
 /// <summary>The old place of the areas in the settings leads to "Bereiche".</summary>
@@ -330,7 +317,7 @@ public sealed class AreaWakePage(ListAreas areas, SaveArea save) : Page
         var id = c.RouteGuid("id") ?? Guid.Empty;
         if (all.Value.FirstOrDefault(a => a.Id == id) is not { } area) return PageResult.From(Base.Core.Error.NotFound());
         var result = await c.Run(save, new AreaInput(id, area.Name, area.Icon, area.Household, null, false));
-        return result.Ok ? PageResult.Redirect("/areas", "hint.saved") : PageResult.From(result.Error!);
+        return result.Ok ? PageResult.Redirect("/areas?t=" + id.ToString("D"), "hint.saved") : PageResult.From(result.Error!);
     }
 
     public override void Define(PageBody page) { }

@@ -216,7 +216,7 @@ public class TaskWindowTests
         await using var kit = await StartAsync();
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
         var html = await PageAsync(kit, "/", token);
-        Assert.Contains("New task, e.g.", html);
+        Assert.Contains("e.g. bins out", html);
         Assert.Contains("mf-line", html);
         foreach (var gone in new[] { "qa-icons", "mf-chips", "data-t-prio", "All fields" }) Assert.DoesNotContain(gone, html);
         Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/items/new", token))).StatusCode);

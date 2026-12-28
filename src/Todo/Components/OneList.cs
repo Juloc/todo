@@ -26,6 +26,9 @@ internal sealed class OneList : IComponent
     /// <summary>The page shows what is done (<c>?show=done</c>, <see cref="DoneList"/>): the address carries it.</summary>
     public bool ShowDone { get; init; }
 
+    /// <summary>"Status" stands on "Ruht": only what lies in resting areas.</summary>
+    public bool ShowRest { get; init; }
+
     public HashSet<string> More { get; init; } = [];
     public TidyState Tidy { get; init; } = new(null, 0, 0, 0, 0);
 
@@ -46,7 +49,7 @@ internal sealed class OneList : IComponent
     /// <summary>One column per group instead of the days ("Bereiche", tab "Alle"): the columns of a computer, on a phone the groups under one another with their first five.</summary>
     public IReadOnlyList<Group>? Groups { get; init; }
 
-    public sealed record Group(string Tab, IComponent Mark, string? Name, Func<BoardRow, bool> Has);
+    public sealed record Group(string Tab, IComponent Mark, string? Name, Func<BoardRow, bool> Has, IComponent? Key = null);
 
     /// <summary>A group on a phone shows this many, then "all n".</summary>
     private const int PhoneGroup = 5;
@@ -56,13 +59,14 @@ internal sealed class OneList : IComponent
     /// <summary>The rows the filters let through.</summary>
     public IEnumerable<BoardRow> Filter() => Board.Rows.Where(Passes);
 
-    public bool Filtered => Query.Length > 0 || Persons.Length > 0 || Areas.Length > 0 || Labels.Length > 0 || Important;
+    public bool Filtered => Query.Length > 0 || Persons.Length > 0 || Areas.Length > 0 || Labels.Length > 0 || Important || ShowRest;
 
     public List<(string Name, string Value)> Parts()
     {
         var parts = new List<(string, string)>();
         if (Tab is not null) parts.Add(("t", Tab));
         if (ShowDone) parts.Add(("show", "done"));
+        if (ShowRest) parts.Add(("show", "rest"));
         if (Query.Length > 0) parts.Add(("q", Query));
         if (Important) parts.Add(("important", "1"));
         foreach (var p in Persons) parts.Add(("person", p.ToString("D")));
@@ -170,16 +174,19 @@ internal sealed class OneList : IComponent
         return part == 1 && a.Due != b.Due ? b.Due!.Value.CompareTo(a.Due!.Value) : Order(a, b);
     }
 
+    private const int Few = 4;
+
     private void Columns(ref Html h)
     {
         var open = Filter().ToArray();
-        var columns = Groups!.Select(g => (Group: g, Rows: open.Where(g.Has).ToArray())).Where(c => c.Rows.Length > 0).ToArray();
+        var columns = Groups!.Select(g => (Group: g, Rows: open.Where(g.Has).ToArray())).Where(c => c.Rows.Length > 0 || c.Group.Key is not null).ToArray();
         if (columns.Length == 0)
         {
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
             return;
         }
-        Begin(ref h, "tdb-groups");
+        // a few columns share the width, many have one of their own and the next one is cut
+        Begin(ref h, columns.Length <= Few ? "tdb-groups tdb-few tdb-n" + N(columns.Length) : "tdb-groups");
         foreach (var (group, rows) in columns)
         {
             Array.Sort(rows, InColumn);
@@ -188,6 +195,7 @@ internal sealed class OneList : IComponent
             group.Mark.Write(ref h);
             h.Open(Tag.H2); if (group.Name is { } name) h.Text(name); else new T("areas.none").Write(ref h); h.Close(Tag.H2);
             h.Open(Tag.Small); h.Text(N(rows.Length)); h.Close(Tag.Small);
+            group.Key?.Write(ref h);
             h.Close(Tag.Div);
             h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), group.Tab);
             var shown = rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
@@ -210,7 +218,7 @@ internal sealed class OneList : IComponent
         if (sub is not null) { h.Open(Tag.Small); sub.Write(ref h); h.Close(Tag.Small); }
         if (count is { } n) { h.Open(Tag.Small); h.Text(N(n)); h.Close(Tag.Small); }
         // a phone has no room for it in the top bar: it stands with what is overdue
-        if (CanWrite && when == _tidyAt) TidyRow.Opener(Here).Write(ref h);
+        if (CanWrite && !ShowRest && when == _tidyAt) TidyRow.Opener(Here).Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), id);
         var shown = cut is null || More.Contains(cut) || rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];

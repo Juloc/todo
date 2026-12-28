@@ -38,8 +38,9 @@ body, .shell-main { overflow-anchor: none; }
 .tdb-rows, .tdb-run { margin: 0; padding: 0; list-style: none; }
 .tdb-run { display: grid; gap: var(--s2); }
 .tdb-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
-.tdb-resting { display: grid; gap: var(--s3); }
-.tdb-resting a { min-height: 44px; color: var(--text); text-decoration: none; font-weight: 600; }
+/* a resting area: the key that wakes it stands at the end of its column's head, or of the line over its own tab */
+.tdb-wake { flex: none; margin-inline-start: auto; }
+.tdb-asleep { display: flex; align-items: center; gap: var(--s2); min-height: 44px; color: var(--text-2); }
 .tab-panel.tdb-tabs > .tabbar > .tabbar-item { gap: var(--s2); }
 .tdb-head .area-mark { width: 28px; height: 28px; border-radius: 9px; }
 .tdb-head .area-mark .icon { width: 17px; height: 17px; }
@@ -119,6 +120,7 @@ body, .shell-main { overflow-anchor: none; }
   .fbar.strip > .fb-form .fb-filters { display: none; }
   /* a chosen filter stands as a chip and can be taken off there, so one always sees what one looks at */
   .fbar.strip > .fb-form:has(.fb-chips .chip), .fbar.strip > .fb-form:has(.fb-chips .chip) .fb-chips { display: flex; }
+  .fbar.strip > .fb-form:has(.list-bar-search:target):has(.fb-chips .chip) .fb-chips { display: none; }     /* the open panel says it already */
   /* only chips: they stand alone under the top bar, the search field comes with a search or with the panel */
   .fbar.strip > .fb-form:not(:has(.list-bar-search:is(:target, :focus-within), .list-bar-search input[value]:not([value=""]))) > .fb-row { display: none; }
   .fbar.strip > .fb-form .fb-chips .fb-at { display: contents; }
@@ -159,7 +161,7 @@ body, .shell-main { overflow-anchor: none; }
   .tdb-n5 { grid-template-columns: repeat(5, minmax(190px, 1fr)); }
   .tdb-n6 { grid-template-columns: repeat(6, minmax(190px, 1fr)); }
   /* a column per area: a fixed width, so nothing moves while the page arrives and the next one is cut */
-  .tdb-groups { grid-template-columns: none; grid-auto-columns: 290px; }
+  .tdb-groups:not(.tdb-few) { grid-template-columns: none; grid-auto-columns: 290px; }
 
   /* in the tabs the panel is the tray: it fills the window as the board does, and the board in it has no ground of its own */
   .shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page > .tdb-tabs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
@@ -167,9 +169,8 @@ body, .shell-main { overflow-anchor: none; }
   .tab-panel.tdb-tabs > .tab-panel-body { flex: 1 1 0; min-height: 0; margin-bottom: 64px; display: flex; flex-direction: column; gap: var(--s2); }
   .tdb-tabs .tdb-frame { --swipe-end-at: 0px; }
   .tdb-tabs .tdb-frame, .tdb-tabs .tdb-tray { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
-  .tdb-resting { overflow-y: auto; }
   /* the columns of one tab share the width, none wider than 640 px, from the left (the number is said up front, as above) */
-  .tdb-tabs .board:not(.tdb-groups) { justify-content: start; }
+  .tdb-tabs .board { justify-content: start; }
   .tdb-tabs .tdb-n1 { grid-template-columns: minmax(190px, 640px); }
   .tdb-tabs .tdb-n2 { grid-template-columns: repeat(2, minmax(190px, 640px)); }
   .tdb-tabs .tdb-n3 { grid-template-columns: repeat(3, minmax(190px, 640px)); }

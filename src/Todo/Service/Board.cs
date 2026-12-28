@@ -9,7 +9,8 @@ namespace Todo.Services;
 /// <param name="Words">Words in the title or the note; a search looks through everything the person may see.</param>
 /// <param name="Labels">Only rows with one of these labels.</param>
 /// <param name="Opened">Areas the person opened: a resting one among them is shown.</param>
-public sealed record BoardQuery(string? Words = null, Guid[]? Labels = null, Guid[]? Opened = null);
+/// <param name="Resting">Only what lies in resting areas (the filter "Status").</param>
+public sealed record BoardQuery(string? Words = null, Guid[]? Labels = null, Guid[]? Opened = null, bool Resting = false);
 
 /// <summary>
 /// The rows of the one list (docs/ARCHITECTURE.md, section 7): every open item the person may see (a project by its next step, with its day). One batch.
@@ -40,9 +41,9 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
         var wantLabels = c.In.Labels is { Length: > 0 } wl ? wl : null;
         // without a search a project stands by its next step; a search (and a project without an open step) shows the project itself
         var byDay = words is null;
-        var opened = c.In.Opened ?? [];
+        var opened = words is null && !c.In.Resting ? c.In.Opened ?? [] : null;
         // a resting area's items only for a search and for who opens that area (the parameter is named by each statement)
-        static string Seen(string alias, int at) => $"(${at}::uuid[] is null or {alias}.area_id = any(${at}) or {ItemSql.Awake(alias)})";
+        string Seen(string alias, int at) => $"(${at}::uuid[] is null or {alias}.area_id = any(${at}) or {ItemSql.Awake(alias)}){(c.In.Resting ? $" and not {ItemSql.Awake(alias)}" : "")}";
         var batch = c.Sql.Batch();
         var top = batch.Add($"""
             select {ItemSql.Columns}{more}, i.created_at
@@ -54,7 +55,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
               and {Seen("i", 6)}
             order by (i.rule_kind is null), i.due_on nulls last, i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { LinesTotal = r.GetInt32(ItemSql.Width + 3), LinesDone = r.GetInt32(ItemSql.Width + 4), Google = r.GetBoolean(ItemSql.Width + 5) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 6)), c.UserId, like, Read + 1, byDay, wantLabels, words is null ? opened : null);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 6)), c.UserId, like, Read + 1, byDay, wantLabels, opened);
         // a project is not ticked in a day's list: its first open step stands there under the project's title, on the project's day (today when it has none), as on Today (ReadToday)
         var steps = batch.Add($"""
             select {ItemSql.Columns}, a.id, p.owner_id, ($2::text is null or i.title ilike $2 or i.note ilike $2), p.title, p.due_on,
@@ -70,7 +71,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             order by i.id limit $3
             """, r => new Open(ItemSql.Read(r) with { Under = r.GetString(ItemSql.Width + 3), DueOn = (r.IsDBNull(ItemSql.Width + 4) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(ItemSql.Width + 4)) ?? today,
                     StepNo = r.GetInt32(ItemSql.Width + 5), StepOf = r.GetInt32(ItemSql.Width + 6), Google = r.GetBoolean(ItemSql.Width + 7) },
-                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1, words is null ? opened : null);
+                Id(r, ItemSql.Width), Id(r, ItemSql.Width + 1), r.GetBoolean(ItemSql.Width + 2), r.GetGuid(ItemSql.Width + 8), r.GetFieldValue<DateTimeOffset>(ItemSql.Width + 9)), c.UserId, like, Read + 1, opened);
         // the menu's numbers, on their own, whatever the list shows: the database counts what a row decides (Alle, and a task by its day); a repeating item's next day is worked out here, and a project stands in a day's list by its next step (steps)
         var tasks = batch.Add($"""
             select count(*)::int from item i where {Visible.Item} and i.parent_id is null and i.state = 'open' and not i.paused and i.rule_kind is null and i.holds is distinct from 'project' and i.due_on = $2 and {ItemSql.Awake()}
