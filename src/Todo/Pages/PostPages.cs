@@ -56,7 +56,7 @@ public sealed class CompletePage(Complete complete) : Page
     }
 }
 
-/// <summary>Takes a completion back into the trash (the filled tick of a done row, the removal in an item's history, the undo of a tick); leads back with the hint "Taken back" and its "Undo".</summary>
+/// <summary>Takes a completion back into the trash (the filled tick of a done row, the removal in an item's history, the undo of a tick); leads back with the hint "Open again" and its "Undo".</summary>
 [Page("/completions/{id:guid}/remove", "items.write", PostOnly = true, MaxBody = 4096)]
 public sealed class RemovePage(RemoveCompletion remove) : Page
 {

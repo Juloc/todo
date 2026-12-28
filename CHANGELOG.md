@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- The list, areas and people as a board: the same on an iPhone, in Firefox and in a narrow window; five days side by side on a computer, "Delete" in the line with the other keys of a task, the whole "More" line can be pressed.
 - Reminders: one message in the morning for everything that is due today, instead of one for each task.
 - Tidy, AI proposal: a task opens in place to change its title, area and repeat; the AI proposes better titles, lists and what comes again; the list on a computer is one bar and one list.
 - The list on a computer: one bar with the search and all filters that stays on top, one list over the whole width, one line per task.

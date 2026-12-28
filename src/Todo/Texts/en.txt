@@ -9,7 +9,7 @@ items.filter.area = Area
 items.filter.person = Person
 
 hint.done = Done.
-hint.removed = Taken back.
+hint.removed = Open again.
 hint.restored = Put back.
 hint.saved = Saved.
 hint.deleted = “{name}” deleted.
