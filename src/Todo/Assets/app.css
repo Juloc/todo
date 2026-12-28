@@ -112,12 +112,12 @@ body, .shell-main { overflow-anchor: none; }
   .shell-main:has(.board) > .page > :has(> .board) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
   .board { flex: 1 1 0; min-height: 0; margin-bottom: 64px; gap: var(--s4); padding: var(--s3) var(--s4); display: grid; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
   .tdb-rest { display: contents; }
-  .tdb-n1 { grid-template-columns: minmax(200px, 1fr); }
-  .tdb-n2 { grid-template-columns: repeat(2, minmax(200px, 1fr)); }
-  .tdb-n3 { grid-template-columns: repeat(3, minmax(200px, 1fr)); }
-  .tdb-n4 { grid-template-columns: repeat(4, minmax(200px, 1fr)); }
-  .tdb-n5 { grid-template-columns: repeat(5, minmax(200px, 1fr)); }
-  .tdb-n6 { grid-template-columns: repeat(6, minmax(200px, 1fr)); }
+  .tdb-n1 { grid-template-columns: minmax(190px, 1fr); }
+  .tdb-n2 { grid-template-columns: repeat(2, minmax(190px, 1fr)); }
+  .tdb-n3 { grid-template-columns: repeat(3, minmax(190px, 1fr)); }
+  .tdb-n4 { grid-template-columns: repeat(4, minmax(190px, 1fr)); }
+  .tdb-n5 { grid-template-columns: repeat(5, minmax(190px, 1fr)); }
+  .tdb-n6 { grid-template-columns: repeat(6, minmax(190px, 1fr)); }
   /* a column per area: a fixed width, so nothing moves while the page arrives and the next one is cut */
   .tdb-groups { grid-template-columns: none; grid-auto-columns: 290px; }
 
@@ -129,12 +129,12 @@ body, .shell-main { overflow-anchor: none; }
   .tdb-resting { overflow-y: auto; }
   /* the columns of one tab share the width, none wider than 640 px, from the left (the number is said up front, as above) */
   .tdb-tabs .board:not(.tdb-groups) { justify-content: start; }
-  .tdb-tabs .tdb-n1 { grid-template-columns: minmax(200px, 640px); }
-  .tdb-tabs .tdb-n2 { grid-template-columns: repeat(2, minmax(200px, 640px)); }
-  .tdb-tabs .tdb-n3 { grid-template-columns: repeat(3, minmax(200px, 640px)); }
-  .tdb-tabs .tdb-n4 { grid-template-columns: repeat(4, minmax(200px, 640px)); }
-  .tdb-tabs .tdb-n5 { grid-template-columns: repeat(5, minmax(200px, 640px)); }
-  .tdb-tabs .tdb-n6 { grid-template-columns: repeat(6, minmax(200px, 640px)); }
+  .tdb-tabs .tdb-n1 { grid-template-columns: minmax(190px, 640px); }
+  .tdb-tabs .tdb-n2 { grid-template-columns: repeat(2, minmax(190px, 640px)); }
+  .tdb-tabs .tdb-n3 { grid-template-columns: repeat(3, minmax(190px, 640px)); }
+  .tdb-tabs .tdb-n4 { grid-template-columns: repeat(4, minmax(190px, 640px)); }
+  .tdb-tabs .tdb-n5 { grid-template-columns: repeat(5, minmax(190px, 640px)); }
+  .tdb-tabs .tdb-n6 { grid-template-columns: repeat(6, minmax(190px, 640px)); }
   .tdb-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; }
   .tdb-head { flex: none; }
   .tdb-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 4px var(--s6) 2px; margin-inline: -2px -4px; scrollbar-width: thin; scrollbar-gutter: stable; grid-auto-rows: max-content; }
