@@ -16,11 +16,11 @@ public class ReminderTests
     private static ItemRow Item(string title, DateOnly? due, bool rotates = false, DateOnly? lastDone = null, Guid? assignee = null) =>
         new(Guid.NewGuid(), title, true, null, null, rotates ? new Rule("every", 7, "day", 0) : null, rotates ? Today.AddDays(-7) : null, rotates ? null : due, null, "open", false, 1, lastDone, lastDone, assignee, null, rotates);
 
-    private static IReadOnlyList<ReminderPick> Pick(IReadOnlyList<ItemRow> items, Guid me, bool timeHasCome, ISet<Guid>? silent = null, ISet<Guid>? turned = null, RotationBook? book = null)
+    private static IReadOnlyList<ReminderPick> Pick(IReadOnlyList<ItemRow> items, Guid me, bool timeHasCome, ISet<Guid>? silent = null, ISet<Guid>? turned = null, RotationBook? book = null, int minute = 0)
     {
         book ??= RotationBook.Empty;
         var view = TodayPlan.Plan(items, [], Today, Today, false, me, book);
-        return ReminderRules.Pick(items, view, book, me, Today, timeHasCome, silent ?? new HashSet<Guid>(), turned ?? new HashSet<Guid>());
+        return ReminderRules.Pick(items, view, book, me, Today, minute, timeHasCome, silent ?? new HashSet<Guid>(), turned ?? new HashSet<Guid>());
     }
 
     [Fact]
@@ -30,6 +30,19 @@ public class ReminderTests
         Assert.Empty(Pick(items, Anna, timeHasCome: false));
         var p = Assert.Single(Pick(items, Anna, timeHasCome: true));
         Assert.Equal((ReminderRules.Due, Today), (p.Kind, p.Occurrence));
+    }
+
+    [Fact]
+    public void An_item_with_a_time_of_its_own_is_picked_at_that_minute_and_shortly_after_whatever_the_reminder_time_is()
+    {
+        var call = Item("Call", Today) with { Time = new TimeOnly(14, 3) };
+        var items = new[] { call, Item("No time", Today), Item("Tomorrow", Today.AddDays(1)) with { Time = new TimeOnly(14, 3) } };
+        Assert.Empty(Pick(items, Anna, false, minute: 14 * 60 + 2));
+        var p = Assert.Single(Pick(items, Anna, false, minute: 14 * 60 + 3));
+        Assert.Equal((call.Id, ReminderRules.Time, Today, 14 * 60 + 3), (p.Item.Id, p.Kind, p.Occurrence, p.Minute));
+        Assert.Single(Pick(items, Anna, false, minute: 14 * 60 + 17));
+        Assert.Empty(Pick(items, Anna, false, minute: 14 * 60 + 18));                          // typed in for a time long gone: nothing
+        Assert.Empty(Pick(items, Anna, false, silent: new HashSet<Guid> { call.Id }, minute: 14 * 60 + 3));
     }
 
     [Fact]
@@ -113,6 +126,30 @@ public class ReminderTests
         await round.RunAsync(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero), TestContext.Current.CancellationToken);
         Assert.Equal(2, await MessagesAsync(kit));
         Assert.Equal(0, Convert.ToInt32(await kit.SqlAsync("select count(*) from reminder_sent where user_id = $1", ben.Id)));
+    }
+
+    [Fact]
+    public async Task A_task_with_a_time_is_one_message_at_that_time_and_one_more_when_it_is_moved_to_a_later_time()
+    {
+        await using var kit = await AppKit.StartAsync(background: false);
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        await kit.SqlAsync("update users set hub_sub = 'sub-anna' where id = $1", anna.Id);
+        await kit.SqlAsync("insert into person_reminder (user_id, enabled, at_minute) values ($1, true, 1380)", anna.Id);          // the overview of the day comes at 23:00: not in the way here
+        var zone = kit.App.Services.GetRequiredService<Base.Service.Zones>().Default;
+        DateTimeOffset At(int hour, int minute) { var t = new DateTime(2026, 12, 8, hour, minute, 0); return new DateTimeOffset(t, zone.GetUtcOffset(t)).ToUniversalTime(); }
+        var id = Guid.NewGuid();
+        await kit.SqlAsync("insert into item (id, title, due_on, due_time) values ($1, 'Call', date '2026-12-08', time '14:03')", id);
+        var round = kit.App.Services.GetRequiredService<ReminderRound>();
+        await round.RunAsync(At(14, 2), TestContext.Current.CancellationToken);
+        Assert.Equal(0, await MessagesAsync(kit));
+        await round.RunAsync(At(14, 3), TestContext.Current.CancellationToken);
+        await round.RunAsync(At(14, 4), TestContext.Current.CancellationToken);
+        Assert.Equal(1, await MessagesAsync(kit));
+        Assert.Equal("/items/" + id.ToString("D"), await kit.SqlAsync("select href from hub_messages"));
+        await kit.SqlAsync("update item set due_time = time '16:00' where id = $1", id);
+        await round.RunAsync(At(16, 0), TestContext.Current.CancellationToken);
+        await round.RunAsync(At(16, 1), TestContext.Current.CancellationToken);
+        Assert.Equal(2, await MessagesAsync(kit));
     }
 
     [Fact]

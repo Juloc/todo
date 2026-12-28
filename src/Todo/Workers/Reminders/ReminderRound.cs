@@ -29,13 +29,13 @@ public sealed class ReminderRound(NpgsqlDataSource db, HubMessages messages, Zon
         var (day, minute) = ReminderRules.Local(now, zones.Default);
         foreach (var (user, sub, at) in await db.QueryAsync(PeopleSql, r => (r.GetGuid(0), r.GetString(1), r.GetInt32(2)), ct))
         {
-            try { await ForPersonAsync(user, sub, day, ReminderRules.TimeHasCome(minute, at), now, ct); }
+            try { await ForPersonAsync(user, sub, day, minute, ReminderRules.TimeHasCome(minute, at), now, ct); }
             catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogWarning("Reminders of a person failed ({Type}).", e.GetType().Name); }       // never the text: it can carry a name
         }
         await db.ExecAsync("delete from reminder_sent where sent_at < $1", ct, now.AddDays(-30));
     }
 
-    private async Task ForPersonAsync(Guid user, string sub, DateOnly day, bool timeHasCome, DateTimeOffset now, CancellationToken ct)
+    private async Task ForPersonAsync(Guid user, string sub, DateOnly day, int minute, bool timeHasCome, DateTimeOffset now, CancellationToken ct)
     {
         await using var scope = new SqlScope(db);
         var data = await ReadToday.LoadAsync(scope, user, day, day, ct);
@@ -45,12 +45,13 @@ public sealed class ReminderRound(NpgsqlDataSource db, HubMessages messages, Zon
         var silent = (await scope.QueryAsync("select id from item where id = any($1::uuid[]) and no_reminder", r => r.GetGuid(0), ct, ids)).ToHashSet();
         var turned = (await scope.QueryAsync("select distinct k.item_id from completion k where k.item_id = any($1::uuid[]) and k.done_at > $2 and k.done_by is distinct from $3",
             r => r.GetGuid(0), ct, ids, now - ReminderRules.TurnWindow, user)).ToHashSet();
-        var picks = ReminderRules.Pick(data.Items, view, data.Book, user, day, timeHasCome, silent, turned);
+        var picks = ReminderRules.Pick(data.Items, view, data.Book, user, day, minute, timeHasCome, silent, turned);
         await DayAsync(user, sub, day, [.. picks.Where(p => p.Kind == ReminderRules.Due)], now, ct);
-        foreach (var pick in picks.Where(p => p.Kind == ReminderRules.Turn))
+        foreach (var pick in picks.Where(p => p.Kind != ReminderRules.Due))
         {
             await using var tx = await SqlTx.BeginAsync(db, ct);
-            var fresh = await tx.ExecAsync("insert into reminder_sent (user_id, item_id, kind, occurrence, sent_at) values ($1, $2, $3, $4, $5) on conflict do nothing", ct, user, pick.Item.Id, pick.Kind, pick.Occurrence, now);
+            var fresh = await tx.ExecAsync("insert into reminder_sent (user_id, item_id, kind, occurrence, minute, sent_at) values ($1, $2, $3, $4, $5, $6) on conflict do nothing", ct,
+                user, pick.Item.Id, pick.Kind, pick.Occurrence, (short)pick.Minute, now);
             if (fresh == 1) await messages.QueueAsync(tx, Of(pick, sub), ct);
             await tx.CommitAsync(ct);
         }
@@ -85,10 +86,11 @@ public sealed class ReminderRound(NpgsqlDataSource db, HubMessages messages, Zon
     /// <summary>The message of a pick, cut to the hub's limits before it is handed over (so queueing never throws): the item's title, one line of text, and the address of the item.</summary>
     internal HubMessage Of(ReminderPick pick, string sub)
     {
-        var key = pick.Kind == ReminderRules.Turn ? "rem.turn.body" : "rem.due.body";
-        var body = WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.For(null).Get(key)));
+        var key = pick.Kind switch { ReminderRules.Turn => "rem.turn.body", ReminderRules.Time => "rem.time.body", _ => "rem.due.body" };
+        var clock = pick.Item.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        var body = WebUtility.HtmlDecode(Encoding.UTF8.GetString(texts.For(null).Get(key))).Replace("{t}", clock, StringComparison.Ordinal);
         return new HubMessage("todo." + pick.Kind, Cut(Line(pick.Item.Title), HubMessage.MaxTitle), Cut(Line(body), HubMessage.MaxBody), HubAudience.OfPerson(sub),
-            "/items/" + pick.Item.Id.ToString("D"), pick.Kind + ":" + pick.Item.Id.ToString("N") + ":" + pick.Occurrence.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+            "/items/" + pick.Item.Id.ToString("D"), pick.Kind + ":" + pick.Item.Id.ToString("N") + ":" + pick.Occurrence.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + (pick.Minute < 0 ? "" : ":" + pick.Minute.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     private static string Line(string text)
