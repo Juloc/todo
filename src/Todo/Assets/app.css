@@ -81,25 +81,13 @@ body, .shell-main { overflow-anchor: none; }
 .tdb-star { width: 40px; height: 44px; display: grid; place-items: center; }
 .tdb-star .icon { fill: currentColor; color: var(--text-3); opacity: .45; }
 .tdb-star.on .icon { color: var(--cat-1); opacity: 1; }
-.ts-acts:has([form="win-later"]) { flex-wrap: wrap; row-gap: var(--s2); column-gap: 0; }
+.ts-acts:has([form="win-today"], [form="win-archive"]) { flex-wrap: wrap; row-gap: var(--s2); column-gap: 0; }
 /* "Löschen" is the red icon at every width, as the base folds it on a phone, so the keys stand in one line; its word stays for a screen reader */
 .ts-acts .ts-last > .btn.fold { width: 44px; min-width: 44px; padding: 0; gap: 0; font-size: 0; }
 /* "More" under the short form: the whole line is the key */
 .form-more > summary { min-height: 44px; line-height: 44px; cursor: pointer; }
 
-.tdb-shut, .tdb-x { display: none; }
-
 @media (max-width: 899px) {
-  /* the search key opens one panel from the top: the search first, every filter of the view under it; the rest of the screen and the cross close it */
-  html:has(.fbar .list-bar-search:target) { overflow: hidden; }
-  body:has(.fbar .list-bar-search:target) .tdb-shut { display: block; position: fixed; inset: 0; z-index: 80; background: var(--scrim-block); }
-  body:has(.fbar .list-bar-search:target) .tdb-x { display: block; position: fixed; top: var(--s3); right: var(--s2); z-index: 82; }
-  .fbar.strip > .fb-form:has(.list-bar-search:target) { display: flex; position: fixed; inset: 0 0 auto 0; z-index: 81; max-height: 100dvh; padding: var(--s3) var(--s3) var(--s4); border-radius: 0 0 var(--r-xl) var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
-  .fbar.strip > .fb-form:has(.list-bar-search:target) > .fb-row { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); }
-  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-search { flex: none; max-width: none; min-width: 0; margin-right: 52px; }
-  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-filters { display: contents; }
-  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-filters > .fb-f { display: flex; width: auto; }
-  .fbar.strip > .fb-form:has(.list-bar-search:target) .fb-chips { display: none; }
   /* the list opens at today, what is overdue lies above it (no script; a browser without it starts at the top) */
   /* only the list opens at today: a tab of an area or a person starts at its tabs */
   .swap-part .tdb-today { scroll-initial-target: nearest; scroll-margin-top: 76px; }
@@ -111,20 +99,6 @@ body, .shell-main { overflow-anchor: none; }
   .tdb-groups .tdb-rows > .task-li:nth-child(n+6) { display: none; }
   .tdb-groups { gap: var(--s4); }
 
-  /* the top bar of a narrow window holds search, new, the dots with every other act of the page, the bell and the profile; the filters stand in the panel of the search */
-  .shell-head .top-filter, .shell-head a[href="#filter-sheet"] { display: none; }
-  .shell-head .top-acts > .top-act:not(.top-main) { display: none; }
-  .shell-head > .head-more { display: inline-grid; }
-  .shell-head > .head-more-menu > .menu-item.fit-twin { display: flex; }
-  .shell-head > .head-more-menu > .menu-item:is(.search-twin, [href="#quick-add"], [href="#filter-sheet"]) { display: none; }
-  .shell:not(.in-desk) .shell-head > .top-search, .shell:not(.in-desk) .shell-head .top-acts > .top-main { display: inline-grid; }
-  .fbar.strip > .fb-form .fb-filters { display: none; }
-  /* a chosen filter stands as a chip and can be taken off there, so one always sees what one looks at */
-  .fbar.strip > .fb-form:has(.fb-chips .chip), .fbar.strip > .fb-form:has(.fb-chips .chip) .fb-chips { display: flex; }
-  .fbar.strip > .fb-form:has(.list-bar-search:target):has(.fb-chips .chip) .fb-chips { display: none; }     /* the open panel says it already */
-  /* only chips: they stand alone under the top bar, the search field comes with a search or with the panel */
-  .fbar.strip > .fb-form:not(:has(.list-bar-search:is(:target, :focus-within), .list-bar-search input[value]:not([value=""]))) > .fb-row { display: none; }
-  .fbar.strip > .fb-form .fb-chips .fb-at { display: contents; }
 }
 
 /* a computer: the board fills the window, every column scrolls for itself, the board sideways when the columns do not fit (the next one is cut, so it shows) */

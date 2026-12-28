@@ -11,7 +11,7 @@ namespace Todo.Pages;
 
 /// <summary>
 /// One task as a window over its list (<c>/items/{id}/window?from=</c>, opened by the row; without script the page itself): the acts Erledigt (or "Wieder offen"), Verschieben and Löschen above, the title and the note as fields that
-/// save themselves (<see cref="ChangeFact"/>), the steps with a field for one more, the facts, each a key to its choice (<c>&amp;pick=</c>: one card at the window's own address, one press chooses), and "Alle Angaben" for the item's own page. An act leads back to the list it came from; everything else is answered with a card again.
+/// save themselves (<see cref="ChangeFact"/>), the steps with a field for one more, the facts, each a key to its choice (<c>&amp;pick=</c>: one card at the window's own address, one press chooses; the day on the base's calendar, the time on its clock), and "Alle Angaben" for the item's own page. An act leads back to the list it came from; everything else is answered with a card again.
 /// </summary>
 // PERF-04: the item, the people and, for a choice of area or label, that list
 [Budget(Calls = 4, Trips = 5)]
@@ -26,12 +26,11 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
     private bool _canWrite;
     private bool _added;          // a step was just added: the cursor stands in the field again
     private Error? _problem;      // a change that was refused: the card says why
-    private string _pick = "";    // the choice the card shows (day, date, time, clock, repeat, area, person, label); "": the window
+    private string _pick = "";    // the choice the card shows (day, time, repeat, area, person, label); "": the window
     private AreaRow[] _areas = [];
     private LabelRow[] _labels = [];
     private TextSet _texts = default!;
-    private static readonly string[] Picks = ["day", "date", "time", "clock", "repeat", "area", "person", "label"];
-    private static readonly string[] Times = ["07:00", "08:00", "09:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00"];
+    private static readonly string[] Picks = ["day", "time", "repeat", "area", "person", "label"];
     private string _from = "/";
     private string _here = "";
 
@@ -101,18 +100,18 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
         return PageResult.Render(wrong is null ? 200 : wrong.Kind == ErrorKind.Conflict ? 409 : 422);
     }
 
-    /// <summary>One choice taken: only a value the card offered counts (the date and the time fields are checked by the service).</summary>
+    /// <summary>One choice taken: only a value the card offered counts (the day and the time are checked by the service; "none" is the key that takes them away).</summary>
     private async ValueTask<Error?> SetAsync(PageContext c, FormData form)
     {
         if (_pick.Length == 0) return Error.Invalid("invalid", "There is no such choice here.");
         var id = _v.Item.Id;
-        var value = _pick is "date" or "clock" ? form.Get("value") : CheckList.ReadOne(form, "value", Rows());
+        var value = _pick is "day" or "time" ? form.Get("none") == "1" ? "" : form.Get("value") : CheckList.ReadOne(form, "value", Rows());
         if (value is null) return new Error(ErrorKind.Invalid, "invalid", "That was not offered.", new Dictionary<string, string> { ["value"] = Validator.NotValid });
         Guid? chosen = Guid.TryParse(value, out var g) ? g : null;
         switch (_pick)
         {
-            case "day" or "date": return (await c.Run(change, new FactInput(id, "day", value))).Error;
-            case "time" or "clock": return (await c.Run(change, new FactInput(id, "time", value))).Error;
+            case "day": return (await c.Run(change, new FactInput(id, "day", value))).Error;
+            case "time": return (await c.Run(change, new FactInput(id, "time", value))).Error;
             case "repeat": return value == "keep" ? null : (await c.Run(change, new FactInput(id, "repeat", value))).Error;
             case "area": return Taken(await c.Run(setArea, new BulkInput([id], chosen)));
             case "person": return Taken(await c.Run(assign, new BulkInput([id], chosen)));
@@ -134,33 +133,6 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
         var rows = new List<CheckRow>();
         switch (_pick)
         {
-            case "day":
-            {
-                var today = _v.Today;
-                var current = _v.Due ?? i.DueOn;
-                var marked = false;
-                void Day(DateOnly d, string key)
-                {
-                    var on = !marked && d == current;
-                    marked |= on;
-                    rows.Add(new(Days.Text(d), key, on));
-                }
-                Day(today, "fmt.today");
-                Day(today.AddDays(1), "fmt.tomorrow");
-                for (var n = 2; n <= 6; n++) Day(today.AddDays(n), "fmt.weekday_long." + (((int)today.AddDays(n).DayOfWeek + 6) % 7 + 1).ToString(CultureInfo.InvariantCulture));
-                Day(today.AddDays(7), "win.in_week");
-                Day(today.AddMonths(1), "win.in_month");
-                if (i.Rule is null) rows.Add(new("", "win.no_day", current is null));
-                break;
-            }
-            case "time":
-            {
-                var now = i.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
-                if (now.Length > 0 && Array.IndexOf(Times, now) < 0) rows.Add(new(now, null, true, now));
-                rows.Add(new("", "win.no_time", now.Length == 0));
-                foreach (var t in Times) rows.Add(new(t, null, t == now, t));
-                break;
-            }
             case "repeat":
             {
                 var now = i.Rule is null ? "once" : i.Rule.Kind == "every" ? i.Rule.N.ToString(CultureInfo.InvariantCulture) + "-" + i.Rule.Unit : "keep";
@@ -186,31 +158,33 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
         return [.. rows];
     }
 
-    /// <summary>The card of one choice, at the window's own address; its cross leads back to the window.</summary>
+    /// <summary>The card of one choice, at the window's own address; its cross (and Back) leads back to the window.</summary>
     private void Choice(PageBody page)
     {
-        var key = _pick switch { "day" or "date" => "items.col.due", "time" or "clock" => "items.col.time", "repeat" => "win.f.repeat", "area" => "items.col.area", "person" => "items.col.whose", _ => "win.f.label" };
+        var key = _pick switch { "day" => "items.col.due", "time" => "items.col.time", "repeat" => "win.f.repeat", "area" => "items.col.area", "person" => "items.col.whose", _ => "win.f.label" };
         var action = _here + "&pick=" + _pick;
         var body = new List<IComponent>();
+        List<IComponent> start = [], end = [];
         if (_problem is { } problem) body.Add(new Problem(problem));
-        if (_pick is "date" or "clock")
+        if (_pick == "day")
         {
-            var date = _pick == "date";
-            var now = date ? (_v.Due ?? _v.Item.DueOn) is { } d ? Days.Text(d) : "" : _v.Item.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
-            body.Add(new Form(action, new HiddenField("do", "set"), new FormControl("value", date ? "form.day.pick" : key, Form, date ? ControlKind.Date : ControlKind.Time, start: now),
-                new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check }) { Id = "win-pick", Layout = "stack" });
+            // one press on a day sends the form
+            body.Add(new Form(action, new HiddenField("do", "set"), new CalendarPick("value", _v.Due ?? _v.Item.DueOn, "items.col.due")) { Id = "win-pick", Layout = "" });
+            if (_v.Item.Rule is null) start.Add(Without("win.no_day"));
+        }
+        else if (_pick == "time")
+        {
+            body.Add(new Form(action, new HiddenField("do", "set"), new ClockPick("value", _v.Item.Time) { Id = "win-time", Open = true }) { Id = "win-pick", Layout = "" });
+            start.Add(Without("win.no_time"));
+            end.Add(new Button("clock.done", ButtonKind.Primary) { FormId = "win-pick" });
         }
         else body.Add(new Form(action, new HiddenField("do", "set"), new CheckList("value", key, FormState.Empty, Rows()) { AtOnce = true }) { Id = "win-pick", Layout = "" });
-        var other = _pick switch
-        {
-            "day" => new LinkButton(_here + "&pick=date", "win.other_date", ButtonKind.Quiet) { IconName = Ic.Calendar, Dialog = true },
-            "time" => new LinkButton(_here + "&pick=clock", "win.other_time", ButtonKind.Quiet) { IconName = Ic.Clock, Dialog = true },
-            "repeat" => new LinkButton("/items/" + _v.Item.Id.ToString("D") + "/edit?from=" + Uri.EscapeDataString(_here), "win.other_rule", ButtonKind.Quiet) { IconName = Ic.Sliders, Dialog = true },
-            _ => null,
-        };
-        if (other is not null) body.Add(new El(Tag.P, other));
-        page.Title(key).Place(_from.Split('?', '#')[0]).AddDialog(new DialogCard(key, _here, [.. body], [], [], 'm') { AsSheet = true, CrossGoesBack = true });
+        if (_pick == "repeat")
+            body.Add(new El(Tag.P, new LinkButton("/items/" + _v.Item.Id.ToString("D") + "/edit?from=" + Uri.EscapeDataString(_here), "win.other_rule", ButtonKind.Quiet) { IconName = Ic.Sliders, Dialog = true }));
+        page.Title(key).Place(_from.Split('?', '#')[0]).AddDialog(new DialogCard(key, _here, [.. body], [.. start], [.. end], 'm') { AsSheet = true, CrossGoesBack = true });
         page.TitleOf(_v.Item.Title);
+
+        static Button Without(string key) => new(key, ButtonKind.Quiet) { FormId = "win-pick", Name = "none", Value = "1" };
     }
 
     public override void Define(PageBody page)
@@ -240,11 +214,11 @@ public sealed class WindowPage(ReadItem read, ListPeople people, ListAreas areas
                 body.Add(new Form("/completions/" + done.Id.ToString("D") + "/remove", new HiddenField("next", back)) { Id = DoneId, Layout = "" });
                 acts.Add(new Button("win.reopen", ButtonKind.Primary) { FormId = DoneId, IconName = Ic.Check });
             }
-            // what one does with a task that lies late: today, later (a week), put away
+            // what one does with a task that lies late: today, another day, put away
             if (open && !step && _v.LateDays > 0)
             {
                 if (item.Rule is null) Move("win-today", _v.Today, "win.today", "sun");
-                Move("win-later", _v.Today.AddDays(7), "win.later", Ic.Clock);
+                acts.Add(new LinkButton(_here + "&pick=day", "bulk.move", ButtonKind.Quiet) { IconName = Ic.Calendar, Dialog = true });
                 if (item.Household || _v.Mine)
                 {
                     body.Add(new Form("/items/" + id + "/archive", new HiddenField("next", back)) { Id = "win-archive", Layout = "" });

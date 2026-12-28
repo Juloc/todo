@@ -141,8 +141,6 @@ internal static class ItemForm
     private static readonly Choice[] Priorities = [new("1", "form.priority.first"), new("2", "form.priority.normal"), new("3", "form.priority.last")];
     /// <summary>The five day buttons, one list for the item form and the bulk "Move" dialog.</summary>
     internal static readonly Choice[] DayChoices = [new("today", "form.day.today"), new("tomorrow", "form.day.tomorrow"), new("weekend", "form.day.weekend"), new("nextweek", "form.day.nextweek"), new("date", "form.day.pick")];
-    /// <summary>The form's day buttons: an item without a day says so, else the first button looks chosen. Five fit on a phone, so the Monday stays with "Move" (and with the date here).</summary>
-    private static readonly Choice[] FormDays = [new("none", "form.day.none"), .. DayChoices.Where(c => c.Value != "nextweek")];
     private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
 
     /// <summary>The kind an item is, as the form names it.</summary>
@@ -257,8 +255,6 @@ internal static class ItemForm
         if (mayHave > 1) whoChoices.Add(new Choice(privateItem ? ForWhom.MineRotaValue : ForWhom.RotaValue, "form.who.rota"));
 
         // one calm column (F22), the short form (docs/PLAN-daily-use.md, slice B 5): kind, title, for a chore "how often" at once (F34), the day, time, area, for whom, labels; "More" holds the rest
-        var dayFirst = i is null && dayAsked is { } asked ? asked : i?.Kind == "chore" ? i.StartsOn : i?.DueOn;
-        var dayChoice = DayChoice.Of(dayFirst, today);
         var dueText = (i is null ? dayAsked : i.DueOn) is { } dd ? Days.Text(dd) : "";
         var startsText = (i is null ? dayAsked : i.StartsOn) is { } sd ? Days.Text(sd) : "";
         FormControl Title() => new FormControl("title", "form.title", state, maxLength: 200, start: i?.Title ?? "").Required().Hints("off");
@@ -270,13 +266,12 @@ internal static class ItemForm
                     new FormControl("n", "form.n", state, ControlKind.Number, start: (i?.Rule?.N ?? 7).ToString(System.Globalization.CultureInfo.InvariantCulture)).Range("1", "365"),
                     new ShownWhen(state, "comes", ["weekdays"], new FormSelect("unit", "form.unit", state, Units, i?.Rule?.Unit ?? "day")) { Not = true }).Class("form-row"),
                 new ShownWhen(state, "comes", ["weekdays"], new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field"))),
-            new ShownWhen(state, "kind", ["chore"], new FormSegmented("dayq", "form.day", state, FormDays, dayChoice.Length > 0 ? dayChoice : "none")) { Not = true },
-            // the day stands beside the time, so picking "date" moves nothing and the form of a chore fits a computer's window
+            // the day, then the time beside it
             new FieldPair(
-                new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? ""),
                 new El(Tag.Div,
-                    new ShownWhen(state, "kind", ["chore"], new ShownWhen(state, "dayq", ["date"], new FormControl("due", "form.day.date", state, ControlKind.Date, start: dueText))) { Not = true },
-                    new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText)))),
+                    new ShownWhen(state, "kind", ["chore"], new FormControl("due", "form.day", state, ControlKind.Date, start: dueText)) { Not = true },
+                    new ShownWhen(state, "kind", ["chore"], new FormControl("starts", "form.starts", state, ControlKind.Date, start: startsText))),
+                new FormControl("time", "form.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "").Dial()),
         };
         if (!foreign)
         {

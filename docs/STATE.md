@@ -2,6 +2,10 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
+## Now (2026-12-28, branch `feat/clock`, not pushed)
+
+- **Clock and calendar** for "Fällig", "Uhrzeit" and "Verschieben" in the task's window, the clock in "Alle Angaben" and "Neue Aufgabe"; the phone's search is one big field, the panel and the app's own top bar CSS are gone. On the base of its `feat/clock` (not tagged): tag it and sync again before a release. **Open:** the bulk "Move" dialog still offers its day keys; on a phone a chosen filter is not seen as a chip.
+
 ## Now (2026-12-28, branch `feat/board`, not pushed)
 
 - **List, areas and people as a board**, checked at 390 to 2560 px. **Open in the base:** `print.css` arrives after the first paint, Chrome then applies the late optional font after all and a line wraps anew (a jump of one line on a slow first visit); the base's filter bar cannot leave its key out of a phone's top bar, so `app.css` hides it.

@@ -121,13 +121,8 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         List<Choice> status = [new("", "list.open"), new("done", "done.title")];
         if (Board.Areas.Any(a => a.Resting)) status.Add(new("rest", "areas.rest"));
         filters.Add(FilterItem.Select("show", "list.status", [.. status], Done ? "done" : Rest ? "rest" : "").Sign(Ic.Check));
-        // below 900 px the top bar holds search, new, the bell and the profile: app.css hides the filter key and "Aufräumen" there (the base cannot leave them out of a phone's bar yet),
-        // and the search key opens one panel with the search and these filters
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
-        // the way out of that panel on a phone: the rest of the screen, and the cross at its corner (app.css). "#closed" is no place of the page: nothing is the target any more and nothing scrolls
-        page.Add(new El(Tag.A).Class("tdb-shut").Set(Attr.Href, "#closed").Set(Attr.Tabindex, "-1").Set(Attr.AriaHidden, "true"));
-        page.Add(new El(Tag.Div, new LinkButton("#closed", "common.close", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true }).Class("tdb-x"));
         Body(page);
         if (CanWrite) page.Add(new TidyFiles());
         if (_added is not null) page.Add(_added);

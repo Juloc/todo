@@ -83,7 +83,6 @@ public class TaskWindowTests
     /// <summary>The keys of a late task do what they say: the test sends exactly the form the window holds, so a key that leads to the wrong address turns red.</summary>
     [Theory]
     [InlineData("win-today", 0)]
-    [InlineData("win-later", 7)]
     public async Task A_late_task_goes_to_the_day_its_key_names(string key, int days)
     {
         await using var kit = await StartAsync();
@@ -137,7 +136,7 @@ public class TaskWindowTests
         var second = Guid.CreateVersion7();
         await kit.SqlAsync("insert into label (id, owner_id, name, colour) values ($1, null, 'call', 1), ($2, null, 'quick', 2)", label, second);
 
-        foreach (var pick in new[] { "day", "date", "time", "clock", "repeat", "area", "person", "label" })
+        foreach (var pick in new[] { "day", "time", "repeat", "area", "person", "label" })
         {
             var card = await PageAsync(kit, $"/items/{id}/window?from=%2Fitems&pick={pick}", token);
             Assert.Contains("id=\"win-pick\"", card);
@@ -150,12 +149,14 @@ public class TaskWindowTests
         var answer = await SetAsync(kit, token, id, "day", Day(1));
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Contains("class=\"ts-title\"", await answer.Content.ReadAsStringAsync());      // the window again
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "date", Day(20))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "day", Day(20))).StatusCode);
         Assert.Equal(20, await ColumnAsync(kit, id, "due_on - current_date"));
         Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "time", "09:00")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "clock", "11:15")).StatusCode);
-        Assert.Contains("11:15", await PageAsync(kit, $"/items/{id}/window?pick=time", token));
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "time", "")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "time", "11:15")).StatusCode);
+        // the clock holds the time, the calendar the day; the key "without" takes it away
+        Assert.Contains("name=\"value\" type=\"time\" value=\"11:15\"", await PageAsync(kit, $"/items/{id}/window?pick=time", token));
+        Assert.Matches("name=\"value\" type=\"date\"[^>]* value=\"" + Day(20), await PageAsync(kit, $"/items/{id}/window?pick=day", token));
+        Assert.Equal(HttpStatusCode.OK, (await kit.PostAsync($"/items/{id}/window?from=%2Fitems&pick=time", token, ("do", "set"), ("value", "11:15"), ("none", "1"))).StatusCode);
         Assert.IsType<DBNull>(await ColumnAsync(kit, id, "due_time"));
         Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "area", area.ToString())).StatusCode);
         Assert.Equal(area, await ColumnAsync(kit, id, "area_id"));
@@ -178,7 +179,7 @@ public class TaskWindowTests
         Assert.DoesNotContain("No day", await PageAsync(kit, $"/items/{id}/window?pick=day", token));       // a repeating item has a day
 
         // forged values are refused and say so
-        foreach (var (pick, value) in new[] { ("area", own.ToString()), ("area", "nonsense"), ("person", Guid.NewGuid().ToString()), ("label", Guid.NewGuid().ToString()), ("repeat", "5-day"), ("day", "2031-01-01"), ("date", "soon") })
+        foreach (var (pick, value) in new[] { ("area", own.ToString()), ("area", "nonsense"), ("person", Guid.NewGuid().ToString()), ("label", Guid.NewGuid().ToString()), ("repeat", "5-day"), ("day", "soon") })
         {
             var refused = await SetAsync(kit, token, id, pick, value);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
