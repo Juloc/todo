@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Areas: a new area, changing an area and the AI's colours and symbols stand with the other acts of the page, in the pill of a computer and under the dots of a phone. The board reaches the lower edge of the window.
 - Tasks stand in columns side by side, areas and tabs move with arrows or the wheel, resting tasks are in the status filter
 - Areas: a row of tabs or columns that is wider than the window has a round key at each end and follows the mouse wheel; no bar at the foot. Resting areas are found with the filter "Status" and look like every other area, with a key that wakes them.
 - Lists show only what is open. A filter "Status" at the top switches to what you have done, by day, on every view; a press on the tick makes a task open again. On a phone the magnifier opens the search and all filters.

@@ -11,7 +11,7 @@ namespace Todo.Pages;
 
 /// <summary>
 /// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own. With the filter "Status" on "Ruht" the same page holds the resting areas, each with a key that wakes it.
-/// A new area and the AI's symbols and colours stand in "Alle"; the key that changes an area stands in its tab.
+/// A new area and the AI's symbols and colours belong to "Alle", changing an area to its tab: all of them stand with the acts of the page.
 /// </summary>
 [Budget(Kb = 900, Calls = 8, Trips = 9)]
 [Page("/areas", "items.read")]
@@ -31,7 +31,7 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         await base.Load(c);
         if (Board is null || List is null) return;
         if (_area is { Resting: true } && !Rest && !Done) { c.Redirect(OneList.Address("/areas", [("t", Tab!), ("show", "rest")])); return; }
-        _looks = _canAreas && Tab is null && !Rest && Alike(Board.Areas) && AiAvailable;
+        _looks = _canAreas && !Rest && Alike(Board.Areas) && AiAvailable;
     }
 
     /// <summary>At least three areas share a symbol or have no colour.</summary>
@@ -79,27 +79,26 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         // what is done without an area is found there too, whether something is open there or not
         if (!Rest && (bare > 0 || Tab == "none" || Done)) tabs.Add(new(TabHref("none"), new AreaMark(Ic.Inbox, null), new T("areas.none"), Open(bare), Tab == "none"));
 
-        // the keys are written twice, for the width: from 900 px in the head (both of them, the other one hidden: app.css, Board.js, so a change of tab in place finds them), below it at the end of the surface
-        var edit = "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
-        LinkButton Edit() => new(edit, "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
-        LinkButton New() => new("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true };
-        List<IComponent> tools = [];
-        if (_canAreas)
-        {
-            page.Action(Edit());
-            page.Action(New());
-            if (_area is not null) tools.Add(new OnlyPhone(Edit()));
-            if (Tab is null) tools.Add(new OnlyPhone(New()));
-        }
-        if (Tab is null && _looks) tools.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark }) { Layout = "line" });
+        // the form of "Farben und Icons vorschlagen": its key stands with the other acts (Acts)
+        if (_looks) page.Add(new Form("/areas/looks", new HiddenField("step", "ask")) { Id = "looks-ask" });
 
         List<IComponent> body = [];
         if (Rest && _area is { } asleep) body.Add(new El(Tag.Div, [new AreaMark("moon", null), new T("areas.asleep"), .. Wake(asleep) is { } key ? new[] { key } : []]).Class("tdb-asleep"));
         if (Done) body.Add(Shown);
         else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
         else body.Add(List);
-        if (tools.Count > 0) body.Add(new El(Tag.Div, [.. tools]).Class("tdb-tools"));
-        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]) { Kind = _area is not null ? "area" : Tab is null ? "all" : "other", Edit = edit });
+        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]) { Kind = _area is not null ? "area" : Tab is null ? "all" : "other", Edit = Change });
+    }
+
+    private string Change => "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
+
+    /// <summary>Changing the open area, a new area, and the AI's colours and symbols. All of them are written, whatever tab is open: another tab comes in place, and app.css shows what belongs to it.</summary>
+    private protected override IEnumerable<IComponent> Acts()
+    {
+        if (!_canAreas) yield break;
+        yield return new LinkButton(Change, "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        yield return new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true };
+        if (_looks) yield return new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark, FormId = "looks-ask" };
     }
 
     /// <summary>The key that wakes a resting area: in the head of its column, and in the line over its own tab.</summary>

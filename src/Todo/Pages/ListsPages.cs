@@ -137,9 +137,12 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
             : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", Wide = true }
             : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true };
         page.Add(new QuickAdd(List.Here, Words(Board), ai));
-        // below 900 px "Aufräumen" stands in the head of what is overdue, not in the top bar (app.css)
-        page.Add(new ActionBar(null, null, [QuickAdd.Opener(), TidyRow.Opener(List.Here)]) { Pill = true });
+        // every act of the page stands here and nowhere else: a computer's pill, on a phone the "+" and the dots of the top bar
+        page.Add(new ActionBar(null, null, [QuickAdd.Opener(), TidyRow.Opener(List.Here), .. Acts()]) { Pill = true });
     }
+
+    /// <summary>What else can be done on this page, after the new task and "Aufräumen".</summary>
+    private protected virtual IEnumerable<IComponent> Acts() => [];
 
     internal static FilterItem AreaFilter(IEnumerable<BoardArea> areas, Guid[] chosen) =>
         FilterItem.Multi("area", "items.filter.area", [.. areas.Select(a => new CheckRow(a.Id.ToString("D"), null, chosen.Contains(a.Id), a.Name))]).Sign(Ic.List);

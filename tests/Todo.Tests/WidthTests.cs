@@ -35,9 +35,12 @@ public sealed class WidthTests
             Assert.Equal(computer, await Page(path, false, IPhone));
             Assert.Contains("href=\"/tidy?", computer);
         }
-        // the keys of the areas are written for both widths, the width chooses
+        // what can be done stands with the acts of the page (a computer's pill, a phone's dots), never in its head or in the board
         var areas = await Page("/areas", false, null);
-        Assert.Contains("only-phone", areas);
+        Assert.Contains("href=\"/settings/areas/new\"", areas);
+        Assert.DoesNotContain("page-actions", areas);
+        var board = areas[areas.IndexOf("tdb-tabs", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("/settings/areas/", board[..board.IndexOf("</section>", StringComparison.Ordinal)].Replace("data-edit=\"/settings/areas/", "", StringComparison.Ordinal));
     }
 
     [Fact]

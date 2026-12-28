@@ -115,9 +115,6 @@ internal sealed class OneList : IComponent
 
     private enum When { Old, Today, Tomorrow, Week, Later, NoDay, Any }
 
-    // the group whose head holds "Aufräumen" on a phone: what is overdue, else what has no day
-    private When _tidyAt;
-
     public void Write(ref Html h)
     {
         h.Use("c/TaskSheet.js");
@@ -137,7 +134,6 @@ internal sealed class OneList : IComponent
         foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !(Filtered || InTab) || s.Today.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
             if (there) columns++;
         Begin(ref h, "tdb-n" + N(columns));
-        _tidyAt = s.Older.Length > 0 ? When.Old : When.NoDay;
         if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
         // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
         h.Open(Tag.Div); h.Class("tdb-rest"u8);
@@ -217,8 +213,6 @@ internal sealed class OneList : IComponent
         h.Open(Tag.H2); title.Write(ref h); h.Close(Tag.H2);
         if (sub is not null) { h.Open(Tag.Small); sub.Write(ref h); h.Close(Tag.Small); }
         if (count is { } n) { h.Open(Tag.Small); h.Text(N(n)); h.Close(Tag.Small); }
-        // a phone has no room for it in the top bar: it stands with what is overdue
-        if (CanWrite && !ShowRest && when == _tidyAt) TidyRow.Opener(Here).Write(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), id);
         var shown = cut is null || More.Contains(cut) || rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
