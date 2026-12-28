@@ -1,6 +1,5 @@
 src/Todo/Assets/app.css	.area-mark .icon
 src/Todo/Assets/app.css	.area-mark.large .icon
-src/Todo/Assets/app.css	.line-list .row, .steps-table tr
 src/Todo/Assets/app.css	.looks-row > .field
 src/Todo/Assets/app.css	.share-cell .meter-row
 src/Todo/Assets/app.css	.shell-main:has(.board, .tdb-tabs, .tdb-tray) .fbar.strip > .fb-form

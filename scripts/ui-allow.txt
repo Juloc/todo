@@ -24,7 +24,6 @@ class	src/Todo/Components/OneList.cs	tdb-scroll
 class	src/Todo/Components/OneList.cs	tdb-star
 class	src/Todo/Components/OneList.cs	tdb-today
 class	src/Todo/Components/Parts.cs	tip-row
-class	src/Todo/Components/QuickAdd.cs	qa-data
 class	src/Todo/Components/TabbedBoard.cs	swipe
 class	src/Todo/Components/TabbedBoard.cs	tab-panel
 class	src/Todo/Components/TabbedBoard.cs	tab-panel-body
@@ -55,22 +54,10 @@ class	src/Todo/Pages/GooglePage.cs	field-hint
 class	src/Todo/Pages/GoogleParts.cs	danger
 class	src/Todo/Pages/GoogleParts.cs	notice
 class	src/Todo/Pages/GoogleParts.cs	notice-text
-class	src/Todo/Pages/ItemFormPages.cs	check
-class	src/Todo/Pages/ItemFormPages.cs	field
-class	src/Todo/Pages/ItemFormPages.cs	field
-class	src/Todo/Pages/ItemFormPages.cs	field-label
-class	src/Todo/Pages/ItemFormPages.cs	field-label
-class	src/Todo/Pages/ItemFormPages.cs	form-more
-class	src/Todo/Pages/ItemFormPages.cs	form-row
-class	src/Todo/Pages/ItemFormPages.cs	form-trio
-class	src/Todo/Pages/ItemFormPages.cs	plan-group
-class	src/Todo/Pages/ItemFormPages.cs	plan-switches
-class	src/Todo/Pages/ItemFormPages.cs	weekday-checks
 class	src/Todo/Pages/ItemPage.cs	steps-table
 class	src/Todo/Pages/LinePages.cs	done
 class	src/Todo/Pages/LinePages.cs	g
 class	src/Todo/Pages/LinePages.cs	g
-class	src/Todo/Pages/LinePages.cs	line-list
 class	src/Todo/Pages/LinePages.cs	list
 class	src/Todo/Pages/LinePages.cs	muted
 class	src/Todo/Pages/LinePages.cs	rn
@@ -115,13 +102,8 @@ css	src/Todo/Assets/app.css	.board, .tdb-rest
 css	src/Todo/Assets/app.css	.board, .tdb-rest, .tdb-col, .tdb-scroll, .tdb-rows, .tdb-done
 css	src/Todo/Assets/app.css	.cell-icon
 css	src/Todo/Assets/app.css	.form-row
-css	src/Todo/Assets/app.css	.form-trio
-css	src/Todo/Assets/app.css	.form-trio
-css	src/Todo/Assets/app.css	.line-list .row, .steps-table tr
 css	src/Todo/Assets/app.css	.looks-row
 css	src/Todo/Assets/app.css	.looks-row > .field
-css	src/Todo/Assets/app.css	.plan-group
-css	src/Todo/Assets/app.css	.plan-switches
 css	src/Todo/Assets/app.css	.share-cell
 css	src/Todo/Assets/app.css	.share-cell .meter-row
 css	src/Todo/Assets/app.css	.shell-main > .page-head:has(a.btn[href^="/settings/areas/"])
