@@ -56,7 +56,8 @@ html:has(.sheet.blocking[open]) { overflow: hidden; }
 .sheet-body:not(.pf-body, :has(b-choose.pf-form), :has(> b-filter > .filter-sections)) { overflow-y: auto; overscroll-behavior: contain; }
 .sheet:not(.as-page) > .sheet-body:has(+ .sheet-end) { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }     /* no foot: the body is the lower edge */
 /* the same column inside a card, a folded card, a column of two and a stack; a form that holds the fields is no block of its own, its children stand in the column */
-.sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack):not([hidden]) { display: flex; flex-direction: column; gap: var(--sheet-gap); min-width: 0; }
+.sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack) { flex-direction: column; gap: var(--sheet-gap); min-width: 0; }
+.sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack):not([hidden], [data-if], [data-unless]) { display: flex; }     /* a ShownWhen decides itself whether it is seen (it is a .stack, so a column when it is) */
 :is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack, .filter-form)) > form:is(.stack, .form):not([hidden]) { display: contents; }
 :is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > * { flex-shrink: 0; margin-block: 0; }
 :is(.sheet-body, .sheet-body :is(.card, .fold-body, .fold-quiet-body, .fr-b, .sheet-col, .stack)) > form:is(.stack, .form) > * { flex-shrink: 0; margin-block: 0; }
