@@ -74,6 +74,7 @@ internal sealed class CapturedLine(ItemRow row, DateOnly today) : IComponent
 
     public void Write(ref Html h)
     {
+        h.Use("p/TaskForm.js");       // takes "?added=" out of the address, so a reload does not say it again
         new Toast(new What(row, today), new HintAction("/items/" + row.Id.ToString("D") + "/window", "hint.captured_view")).Write(ref h);
     }
 

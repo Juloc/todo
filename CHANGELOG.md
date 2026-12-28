@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- New and edit are one window: title, kind (task, checklist, project), due, time, repeat, area, for whom and labels as rows that open in place, then steps, note and "More"; one key to create or save
+- "Chore" is no kind any more: repeating is a property of a task; what was stored stays
+- Typing "bins tomorrow 18:00" still reads day and time when you create; what you choose by hand wins
+- The history of a task is its own window behind "⋯", with put away and delete beside it
 - A task's window holds everything: repeats with two presses, the star with one, labels as coloured keys, the complete form over it
 - A task's window holds everything: "All details" opens the complete form over it and comes back after saving; history and who added it stand folded at its end; a task's address opens this window
 - "Repeats" is one sheet: the usual rhythms with one press, your own ("every 3 weeks on Mon and Thu") ready under them

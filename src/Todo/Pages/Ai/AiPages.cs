@@ -68,6 +68,7 @@ public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
     private OutsideWay? _missing;
     private bool _available = true, _configured, _posted;
     private ItemSuggestion? _s;
+    private string _sent = "";
 
     public override async ValueTask Load(PageContext c)
     {
@@ -82,7 +83,7 @@ public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
         if (form.Get("step") == "take")
         {
             // what the person kept or changed is what is saved, through the same service as the form of a new item
-            var made = await c.Run(save, ItemForm.Read(form, null, 0));
+            var made = await c.Run(save, Take(form));
             if (made.Ok) return PageResult.Redirect("/items/" + made.Value.ToString("D"), "hint.saved");
             // the form shows again with what was posted (a wrong field is named); only the areas to choose from are read again
             var areas = await c.Run(listAreas, new None());
@@ -94,10 +95,22 @@ public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
             if (await AiBits.SwitchOnAsync(c, settings) is { } error) return PageResult.From(error);
             return PageResult.Render();                       // the sentence comes next
         }
-        var result = await c.Run(propose, new SentenceInput(form.Get("text")));
+        // the window of a new task sends its title here
+        var result = await c.Run(propose, new SentenceInput(_sent = form.Get("text") is { Length: > 0 } text ? text : form.Get("title")));
         if (!result.Ok) return AiBits.Failed(result.Error!);
         _s = result.Value;
         return PageResult.Render();
+    }
+
+    /// <summary>The proposal as the person kept or changed it.</summary>
+    private static ItemInput Take(FormData form)
+    {
+        static int? Int(string s) => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+        var comes = form.Get("comes") is "after" or "every" or "weekdays" ? form.Get("comes") : "once";
+        var days = 0;
+        for (var d = 0; d < 7; d++) if (form.Get("d" + (d + 1)) == "1") days |= 1 << d;
+        return new ItemInput(null, 0, form.Get("title"), "", form.Get("whose") != "mine", Guid.TryParse(form.Get("area"), out var area) ? area : null,
+            comes, comes == "once" ? null : Int(form.Get("n")), comes == "once" ? null : form.Get("unit"), comes == "weekdays" ? days : 0, null, comes == "once" ? Days.Parse(form.Get("due")) : null, Int(form.Get("minutes")));
     }
 
     public override void Define(PageBody page)
@@ -107,9 +120,9 @@ public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
         if (_s is null)
         {
             page.Add(new Card("tai.card", new Form("/ai/new",
-                new FormControl("text", "tai.sentence", Form, maxLength: 400).Required().Autofocus().Hints("off").Placeholder("tai.sentence_hint"),
+                new FormControl("text", "tai.sentence", Form, maxLength: 400, start: _sent).Required().Autofocus().Hints("off").Placeholder("tai.sentence_hint"),
                 new HiddenField("step", "ask"),
-                new Button("tai.propose", ButtonKind.Primary) { IconName = Ic.Spark }) { Id = QuickAdd.FormId }));      // the create window's form sends here too: with its name the words and the message of a failure come back
+                new Button("tai.propose", ButtonKind.Primary) { IconName = Ic.Spark }) { Id = TaskForm.FormId }));      // the new task's window sends here too: with its name the message of a failure comes back
             return;
         }
         var p = _s.Proposal;

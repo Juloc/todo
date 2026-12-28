@@ -127,13 +127,8 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         if (CanWrite) page.Add(new TidyFiles());
         if (_added is not null) page.Add(_added);
         if (!CanWrite) return;
-        // the AI stands in the create window and takes the words typed there; a person who has not switched it on is led to the switch
-        IComponent? ai = _ai is not { Configured: true } a ? null
-            : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", IconOnly = true }
-            : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, IconOnly = true };
-        page.Add(new QuickAdd(List.Here, Words(Board), ai));
         // every act of the page stands here and nowhere else: a computer's pill, on a phone the "+" and the dots of the top bar
-        page.Add(new ActionBar(null, null, [QuickAdd.Opener(), TidyRow.Opener(List.Here), .. Acts()]) { Pill = true });
+        page.Add(new ActionBar(null, null, [new LinkButton("/items/new?from=" + Uri.EscapeDataString(List.Here), "board.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }, TidyRow.Opener(List.Here), .. Acts()]) { Pill = true });
     }
 
     /// <summary>What else can be done on this page, after the new task and "Aufräumen".</summary>
@@ -145,7 +140,7 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
     internal static FilterItem PersonFilter(PersonRow[] people, Guid[] chosen, Guid me) =>
         FilterItem.Multi("person", "items.filter.person", [.. people.OrderByDescending(p => p.Id == me).Select(p => new CheckRow(p.Id.ToString("D"), null, chosen.Contains(p.Id), p.Name))]).Sign(Ic.User);
 
-    internal static CaptureWords Words(BoardView b) => new([.. b.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. b.People.Select(p => new CapturePerson(p.Id, p.Name))], b.Labels);
+
 }
 
 /// <summary>"Liste": everything the person sees as one board by day: columns on a computer, one list on a phone that opens at today. Overdue, later and without a day are cut at <see cref="BoardPage.Stretch"/> rows with "more" (<c>?more=</c>).</summary>

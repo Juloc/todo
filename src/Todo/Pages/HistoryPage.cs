@@ -1,47 +1,45 @@
-using System.Globalization;
 using Base.Ui;
+using Todo.Components;
 using Todo.Data;
 using Todo.Logic;
-using Todo.Pages;
+using Todo.Services;
 
-namespace Todo.Components;
+namespace Todo.Pages;
 
 /// <summary>
-/// The end of the task's window, folded: who made it and when, a chore's twelve months and the way to enter a completion afterwards, who takes turns or shares it, the planned slot, the completions (each to take back), a project's order
-/// of steps and the AI's helps. Every part stands in a tray, never on the bare ground.
+/// The history of a task, its own window behind "⋯" (docs/DECISIONS.md, 2026-12-28): who added it and when, the planned slot, the twelve months, who takes turns or shares it, and the last times as one list, each to take back.
+/// The cross leads back to the task's window.
 /// </summary>
-internal sealed class TaskMore(ItemView v, bool canWrite, string here, bool ai, bool aiOff, bool open) : IComponent
+[Page("/items/{id:guid}/history", "items.read")]
+public sealed class HistoryPage(ReadItem read) : Page
 {
-    public void Write(ref Html h)
+    private ItemView _v = default!;
+    private bool _canWrite;
+    private string _from = "/";
+
+    public override async ValueTask Load(PageContext c)
     {
-        var item = v.Item;
-        var id = item.Id.ToString("D");
-        var writes = canWrite && v.Parent is null;
-        var openItem = item.State == "open";
-        var parts = new List<IComponent> { new Card(null, new About(v)) };
-        if (item.Kind == "chore" && v.Months is { } months) parts.Add(new Card("panel.months", new MonthSquares(months)));
-        if (v.Rota.Length > 0 || v.Shared.Length > 0) parts.Add(new Card(item.Kind == "chore" && v.Rota.Length > 0 ? "item.who_did" : "item.people", new PeopleRows(v)));
-        parts.Add(new Card("item.history", new History(v, writes, here)));
-        if (writes && openItem && item.Holds == "project" && v.Lines.Length > 1) parts.Add(new Card("win.order", new Order(v, here)));
-        if (writes && openItem)
-        {
-            var keys = new List<IComponent>();
-            if (item.Kind == "chore") keys.Add(new LinkButton("/items/" + id + "/later", "item.done_earlier", ButtonKind.Tonal) { IconName = Ic.Clock, Dialog = true });
-            // the press asks at once, the card that opens shows the proposal; not switched on yet, the card says what is sent and has the key that switches it on
-            if ((ai || aiOff) && item.Rule is null && item.Holds != "checklist") keys.Add(Ask("/steps-ai", "tai.steps.link"));
-            if ((ai || aiOff) && (item.AreaName is null || item.Minutes is null)) keys.Add(Ask("/fill-ai", "tai.fill.link"));
-            if (keys.Count > 0) parts.Add(new El(Tag.Div, [.. keys]).Class("cluster"));
-        }
-        new FoldCard("win.more", [new El(Tag.Div, [.. parts]).Class("stack")]) { Quiet = true, Open = open }.Write(ref h);
+        _canWrite = c.Allows("items.write");
+        _from = Back.Path(c.Query("from"), "/");
+        var r = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
+        if (!r.Ok) { c.Fail(r.Error!); return; }
+        _v = r.Value;
     }
 
-    private IComponent Ask(string path, string label)
+    public override void Define(PageBody page)
     {
-        var at = "/items/" + v.Item.Id.ToString("D") + path;
-        return aiOff ? new LinkButton(at, label, ButtonKind.Tonal) { IconName = Ic.Spark, Dialog = true } : new PostButton(at, label) { IconName = Ic.Spark, Fields = [("step", "ask")] };
+        var id = _v.Item.Id.ToString("D");
+        var window = "/items/" + id + "/window?from=" + Uri.EscapeDataString(_from);
+        var here = "/items/" + id + "/history?from=" + Uri.EscapeDataString(_from);
+        List<IComponent> body = [new About(_v)];
+        if (_v.Item.Rule is not null && _v.Months is { } months) body.Add(new Card("panel.months", new MonthSquares(months)));
+        if (_v.Rota.Length > 0 || _v.Shared.Length > 0) body.Add(new Card(_v.Rota.Length > 0 ? "item.who_did" : "item.people", new PeopleRows(_v)));
+        body.Add(new History(_v, _canWrite && _v.Parent is null, here));
+        page.Title("item.history").Place(_from.Split('?', '#')[0]).AddDialog(new DialogCard("item.history", window, [.. body], [], [], 'm') { CrossGoesBack = true });
+        page.TitleOf(_v.Item.Title);
     }
 
-    /// <summary>Who made it and when, and the slot calendar planned for the reader.</summary>
+    /// <summary>Who added it and when, and the slot calendar planned for the reader.</summary>
     private sealed class About(ItemView v) : IComponent
     {
         public void Write(ref Html h)
@@ -60,21 +58,6 @@ internal sealed class TaskMore(ItemView v, bool canWrite, string here, bool ai, 
                 h.Close(Tag.P);
             }
         }
-    }
-
-    /// <summary>A project's steps with the keys that move them up and down.</summary>
-    private sealed class Order(ItemView v, string here) : IComponent
-    {
-        public void Write(ref Html h) => new RowList(v.Lines.Select((line, k) =>
-        {
-            List<IComponent> keys = [];
-            if (k > 0) keys.Add(Move(line.Id, "up", "lines.up", Ic.Up));
-            if (k < v.Lines.Length - 1) keys.Add(Move(line.Id, "down", "lines.down", Ic.Down));
-            return new Base.Ui.ListRow(null, new Text(line.Title), null, [.. keys]);
-        })).Write(ref h);
-
-        private PostButton Move(Guid line, string act, string label, string icon) =>
-            new(here, label) { Kind = ButtonKind.Quiet, IconName = icon, IconOnly = true, Fields = [("do", act), ("line", line.ToString("D"))] };
     }
 
     /// <summary>

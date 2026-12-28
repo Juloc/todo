@@ -2,6 +2,10 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
+## Now (2026-12-28, branch `feat/one-window`, not merged)
+
+- **One window for a new and a changed task** (docs/DECISIONS.md, 2026-12-28), on base v2.0.1-dev.158. **Open:** the owner looks before the merge; what the kit lacks is listed in the decision.
+
 ## Now (2026-12-28, branch `feat/window-round`, not pushed)
 
 - **The task's window round** (docs/DECISIONS.md, 2026-12-28): complete form in the window, one repeat sheet, area and label picker, star, bulk move on the calendar, the item page gone, reminders on the minute. **Open:** the two stopgaps in `app.css` and the two wishes for base.

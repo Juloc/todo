@@ -115,7 +115,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         if (_way == "ai" && Draft(form) is { } draft) await kept.NoteAsync(_me, draft, c.Ct);
         // "Ändern" and "Unterpunkte" of a task: its window, which leads back here
         if (form.Get("go").Split('.') is [var page, var to] && page is "edit" or "steps-ai" && Guid.TryParse(to, out var item))
-            return PageResult.Redirect("/items/" + item.ToString("D") + "/" + page + "?from=" + Uri.EscapeDataString(Here("ai")));
+            return PageResult.Redirect("/items/" + item.ToString("D") + "/" + (page == "edit" ? "window" : page) + "?from=" + Uri.EscapeDataString(Here("ai")));
         if (int.TryParse(c.Query("undo"), NumberStyles.None, CultureInfo.InvariantCulture, out var back))
         {
             var result = await c.Run(undo, new TidyUndoInput(_run, back));

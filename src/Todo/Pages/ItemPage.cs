@@ -7,7 +7,7 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// An item's own address (old links, reminders, other apps): it opens the task's window over the list it came from (<c>?from=</c>, else the one list). What the page once showed stands at the end of that window (<see cref="Components.TaskMore"/>).
+/// An item's own address (old links, reminders, other apps): it opens the task's window over the list it came from (<c>?from=</c>, else the one list). Reminders link here.
 /// </summary>
 [Page("/items/{id:guid}", "items.read")]
 public sealed class ItemPage : Page

@@ -9,20 +9,15 @@
 /items/00000000-0000-7000-8000-000000000117
 # the family: a shared private item (its form with the sharing), a rotating chore (the turns), a household task given to a person, the away page
 /items/00000000-0000-7000-8000-000000000121
-/items/00000000-0000-7000-8000-000000000121/edit
 /items/00000000-0000-7000-8000-000000000122
-/items/00000000-0000-7000-8000-000000000122/edit
 /items/00000000-0000-7000-8000-000000000123
 /settings/away
 /settings/away/new
 # milestone 3: a checklist, a project (its steps with the arrows), their forms
 /items/00000000-0000-7000-8000-000000000131
-/items/00000000-0000-7000-8000-000000000131/edit
 /items/00000000-0000-7000-8000-000000000132
-/items/00000000-0000-7000-8000-000000000132/edit
 # milestone 4: an item with the planning fields (its page and its form), the calendar settings and the import page of an administrator
 /items/00000000-0000-7000-8000-000000000141
-/items/00000000-0000-7000-8000-000000000141/edit
 /settings/calendar
 /settings/calendar/import
 /settings/calendar/import?stage=00000000-0000-7000-8000-000000000151
@@ -34,13 +29,8 @@
 /?by=area
 /items/00000000-0000-7000-8000-000000000111/window
 /items/00000000-0000-7000-8000-000000000111/window?pick=day
-/items/00000000-0000-7000-8000-000000000111/window?pick=date
-/items/00000000-0000-7000-8000-000000000111/window?pick=time
-/items/00000000-0000-7000-8000-000000000111/window?pick=clock
+/items/00000000-0000-7000-8000-000000000111/history
 /items/00000000-0000-7000-8000-000000000111/window?pick=repeat
-/items/00000000-0000-7000-8000-000000000111/window?pick=area
-/items/00000000-0000-7000-8000-000000000111/window?pick=person
-/items/00000000-0000-7000-8000-000000000111/window?pick=label
 /items/00000000-0000-7000-8000-000000000131/window
 /items/00000000-0000-7000-8000-000000000132/window
 /settings
@@ -75,8 +65,7 @@
 /items/00000000-0000-7000-8000-000000000111/steps-ai
 /items/00000000-0000-7000-8000-000000000111/fill-ai
 /settings/ai-todo
-# todo v2 (owner's mockups, 2026-12-09): the form per kind, the bulk questions, the people table of the family
-/items/new?kind=chore
+# the window per kind, the bulk questions, the people table of the family
 /items/new?kind=list
 /items/new?kind=project
 /items/bulk/move?id=00000000-0000-7000-8000-000000000111

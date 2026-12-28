@@ -1,29 +1,31 @@
-// Todo's own domain logic on the base's bottom sheet: the words the line names are marked in the field, the day and time read fill the base's picker, and the sheet opened by a column's "+" says that column in its title. The sheet, its opening, Escape and the focus are the base's (BottomSheet.js).
-// The field is the base's marked field; without this script it is that form, and the server reads the line (Logic/Capture.cs). This script reads NOTHING the server does not read again on post:
-// it only mirrors the token rules of Capture.Parse to colour the words, so a difference between the two is a wrong colour, never a wrong item.
-// a capture leaves ?added=<id> in the address for the line under the field; a reload must not show it again
+// Todo's own small additions to the window of a task (Components/TaskForm.cs). Without it the window is its plain form and the server reads the line (Logic/Capture.cs).
+// Everything is asked of the document, because the window is laid over a list after this file was read.
+//  1. a new task: the words the title names (#area, @label, +person, !1..!3, a day, a time, a rhythm) are marked, and the day and time read stand in their rows (only shown: the server reads the line itself);
+//  2. Enter in the title saves, Enter in a step's field opens the next one, the star turns in place;
+//  3. a row says what was chosen in it (the kit's own live rows do not read a calendar, a clock or an own rhythm), and a press on "Uhrzeit" shows the clock at once;
+//  4. a day chosen on the open calendar waits for "Speichern" instead of sending the form.
+
+// a capture leaves ?added=<id> in the address for the line under the list; a reload must not show it again
 if (new URL(location.href).searchParams.has('added')) {
   const url = new URL(location.href);
   url.searchParams.delete('added');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 
-const sheet = document.getElementById('quick-add');
-const data = sheet?.querySelector('.qa-data');
-const when = sheet?.querySelector('b-whenpick');
-const input = sheet?.querySelector('.mf-input');
-const form = input?.form;
-const title = sheet?.querySelector('.sheet-title');
-function attach(input) {
-  let vocab = { a: [], l: [], p: [] };
-  try { vocab = { a: [], l: [], p: [], ...JSON.parse(data?.dataset.words || '{}') }; } catch { /* no words: only the marks that need none */ }
+const inTask = (e) => (e.target instanceof Element ? e.target.closest('[id^="task-form"]') : null);
+const language = () => document.documentElement.lang || 'en';
 
-  const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
-  // the short names that stand for a day on their own ("do", "so", "sun" only with a dot), and the names of a repeat's weekdays after "jeden" and after "every"
-  const SHORT = [['mo', 'mo.', 'mon', 'mon.'], ['di', 'di.', 'tue', 'tue.', 'tues'], ['mi', 'mi.', 'wed', 'wed.'], ['do.', 'thu', 'thu.', 'thur', 'thurs'], ['fr', 'fr.', 'fri', 'fri.'], ['sa', 'sa.', 'sat', 'sat.'], ['so.', 'sun.']];
+// ---------- the words of a line ----------
+// the weekdays; the short names stand for a day on their own ("do", "so", "sun" only with a dot)
+const WD = [['monday', 'montag'], ['tuesday', 'dienstag'], ['wednesday', 'mittwoch'], ['thursday', 'donnerstag'], ['friday', 'freitag'], ['saturday', 'samstag'], ['sunday', 'sonntag']];
+const SHORT = [['mo', 'mo.', 'mon', 'mon.'], ['di', 'di.', 'tue', 'tue.', 'tues'], ['mi', 'mi.', 'wed', 'wed.'], ['do.', 'thu', 'thu.', 'thur', 'thurs'], ['fr', 'fr.', 'fri', 'fri.'], ['sa', 'sa.', 'sat', 'sat.'], ['so.', 'sun.']];
+const low = (s) => s.toLowerCase();
+
+function reader(words) {
+  const vocab = { a: [], l: [], p: [], ...words };
+
   const WD_DE = [['montag', 'mo'], ['dienstag', 'di'], ['mittwoch', 'mi'], ['donnerstag', 'do'], ['freitag', 'fr'], ['samstag', 'sa'], ['sonntag', 'so']];
   const WD_EN = [['monday', 'mon'], ['tuesday', 'tue', 'tues'], ['wednesday', 'wed'], ['thursday', 'thu', 'thur', 'thurs'], ['friday', 'fri'], ['saturday', 'sat'], ['sunday', 'sun']];
-  const low = (s) => s.toLowerCase();
   const bare = (s) => low(s).replace(/,+$/, '');
   const weekdayOf = (w, german) => (german ? WD_DE : WD_EN).findIndex((n) => n.includes(bare(w)));
   const monthDay = (w) => { const m = /^(\d{1,2})(\.|st|nd|rd|th)$/.exec(bare(w)); return m && +m[1] >= 1 && +m[1] <= 31 ? +m[1] : null; };
@@ -191,22 +193,15 @@ function attach(input) {
     return marks;
   }
 
-  // the base's marked field asks which words to mark (its mirror paints them); the picker follows the same reading
-  input.addEventListener('marks', (e) => {
-    const { w, marks } = read(e.detail.text);
-    for (const m of marks) for (let k = 0; k < m.n; k++) e.detail.marks.push({ from: w[m.from + k].from, length: w[m.from + k].to - w[m.from + k].from });
-    suggest(w, marks, e.detail.text);
-  });
+  return read;
+}
 
-  // Enter sends (Shift+Enter is a new line); the field is never sent empty. A phone's keyboard has no Shift+Enter: there Enter is a new line, so several items can be typed, and the key at the foot sends
-  const touch = matchMedia('(pointer: coarse)');
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch.matches) { e.preventDefault(); if (input.value.trim()) input.form.requestSubmit(); }
-  });
+function wordsIn(form) {
+  try { return JSON.parse(form.querySelector('[data-words]')?.dataset.words || '{}'); } catch { return {}; }
+}
 
-  // the day and the time the line says go into the picker under the field, as a suggestion: what was chosen by hand stays. With several lines the picker is away, each line is read for itself
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  function dayIs(word) {
+function dayIs(word) {
     const x = low(word), today = new Date();
     today.setHours(0, 0, 0, 0);
     const on = (n) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n);
@@ -220,7 +215,7 @@ function attach(input) {
     const d = new Date(today.getFullYear(), +dm[2] - 1, +dm[1]);
     return iso(d >= today ? d : new Date(today.getFullYear() + 1, +dm[2] - 1, +dm[1]));
   }
-  function timeIs(words) {
+function timeIs(words) {
     const x = low(words);
     if (/morgens|morning/.test(x)) return '08:00';
     if (/mittags|noon/.test(x)) return '12:00';
@@ -232,71 +227,118 @@ function attach(input) {
     if (m[3] === 'am' && hour === 12) hour = 0;
     return `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
   }
-  function suggest(w, marks, text) {
-    if (!when) return;
-    const several = text.split('\n').filter((l) => l.trim()).length > 1;
-    when.hidden = several;
-    const day = marks.find((m) => m.kind === 'day'), time = marks.find((m) => m.kind === 'time');
-    const read = (m) => w.slice(m.from + (m.lead || 0), m.from + m.n).map((x) => x.t).join(' ');
-    when.suggest?.({
-      day: several ? '' : (day ? dayIs(read(day)) : '') || form.elements.colday.value,
-      time: !several && time ? timeIs(read(time)) : '',
-    });
-    seen = shownNow();
-  }
 
-  // a day or time cleared by hand wins over the words too: the empty field alone says "nothing chosen" to the server, so it is told (noday, notime). A field that was never filled is not cleared.
-  const shownNow = () => ({ day: when?.querySelector('.wp-day input')?.value || '', time: when?.querySelector('.wp-time input')?.value || '' });
-  let seen = shownNow();
-  when?.addEventListener('whenpick', (e) => {
-    for (const field of ['day', 'time']) {
-      const flag = form.elements['no' + field];
-      if (e.detail[field]) flag.value = '';
-      else if (seen[field]) flag.value = '1';
-    }
-    seen = shownNow();
-  });
-
-  // the "+" of a column opens this sheet with its day, area or person set; the pill's "New task" opens it with none. Without this script the "+" is a link to the form of a new item.
-  document.addEventListener('click', (e) => {
-    const box = e.target instanceof Element ? e.target.closest('[data-qa-add]') : null;
-    const open = e.target instanceof Element ? e.target.closest('a[href="#quick-add"]') : null;
-    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (!box && !open)) return;
-    if (box) {
-      const link = document.querySelector('a[href="#quick-add"]');
-      if (!link) return;
-      e.preventDefault();
-      e.stopPropagation();
-      preset(box.dataset, true);
-      link.click();
-    } else if (e.isTrusted) preset({});
-  }, true);
-  // a column's "+" starts afresh; the pill only forgets the column: the day and time chosen by hand belong to the text that is still there
-  function preset(column, fromColumn) {
-    columnOf(column);
-    if (fromColumn || !input.value.trim()) {
-      form.elements.noday.value = form.elements.notime.value = '';
-      when?.reset?.();
-    }
-    input.dispatchEvent(new Event('input'));
-  }
-  const plainTitle = title?.textContent || '';
-  function columnOf(column) {
-    if (title) title.textContent = column.qaName ? plainTitle + ' · ' + column.qaName : plainTitle;
-    form.elements.colday.value = column.qaAdd || '';
-    form.elements.area.value = column.qaArea || '';
-    form.elements.person.value = column.qaPerson || '';
-    form.elements.household.value = column.qaHousehold || '';
-  }
-  // the sheet that closes forgets its column, so opening it again in any way (the pill, the keyboard, Back) starts without one; what was typed and chosen by hand stays
-  addEventListener('hashchange', () => {
-    const e = form.elements;
-    if (location.hash === '#quick-add' || !(e.colday.value || e.area.value || e.person.value || e.household.value || title?.textContent !== plainTitle)) return;
-    columnOf({});
-    input.dispatchEvent(new Event('input'));
-  });
-
-  customElements.whenDefined('b-whenpick').then(() => input.dispatchEvent(new Event('input')));
-  input.dispatchEvent(new Event('input'));      // the first marks (the field may have painted before this listened)
+// ---------- the rows ----------
+const rowOf = (form, name) => form.querySelector(`[name="${name}"]`)?.closest('.fr');
+function show(row, words, empty = '') {
+  const value = row?.querySelector('.fr-v');
+  if (!value) return;
+  value.classList.toggle('none', !words);
+  value.textContent = words || empty;
 }
-if (sheet && input && form) attach(input);
+const dayWords = (isoDay) => (isoDay ? new Intl.DateTimeFormat(language(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(isoDay + 'T00:00:00Z')).replace(/^(\p{L}+)\./u, '$1').replace(/\.$/, '') : '');
+const emptyWords = (form) => form.querySelector('[data-none]')?.dataset.none || '';
+
+document.addEventListener('marks', (e) => {
+  const form = inTask(e);
+  if (!form || !form.querySelector('[data-words]') || e.target.name !== 'title') return;
+  const read = reader(wordsIn(form));
+  const { w, marks } = read(e.detail.text);
+  for (const m of marks) for (let k = 0; k < m.n; k++) e.detail.marks.push({ from: w[m.from + k].from, length: w[m.from + k].to - w[m.from + k].from });
+  if (e.detail.text.split('\n').filter((l) => l.trim()).length > 1) return;
+  const said = (kind) => {
+    const m = marks.find((x) => x.kind === kind);
+    return m ? w.slice(m.from + (m.lead || 0), m.from + m.n).map((x) => x.t).join(' ') : '';
+  };
+  // shown only where nothing was chosen by hand
+  const day = said('day'), time = said('time');
+  if (!form.elements.due.value) show(rowOf(form, 'due'), day ? dayWords(dayIs(day)) : '', emptyWords(form));
+  if (!form.elements.time.value) show(rowOf(form, 'time'), time ? timeIs(time) : '', emptyWords(form));
+});
+
+function rhythm(form) {
+  const row = rowOf(form, 'repeat');
+  const chosen = form.querySelector('input[name="repeat"]:checked');
+  if (!row || !chosen) return;
+  const title = chosen.closest('label')?.querySelector('.choice-title')?.textContent || '';
+  if (chosen.value === 'once') return show(row, '', emptyWords(form));
+  if (chosen.value !== 'own') return show(row, title);
+  const every = form.querySelector('input[name="n"]')?.value || '';
+  const unit = form.querySelector('select[name="unit"]');
+  const days = [...form.querySelectorAll('input[name="wd"]:checked')].map((b) => b.closest('label').textContent.trim());
+  const words = [form.querySelector('label[for="f-n"]')?.textContent, every, unit?.selectedOptions[0]?.textContent];
+  if (unit?.value === 'week' && days.length) words.push(row.querySelector('[role="group"]')?.getAttribute('aria-label'), days.join(' '));
+  show(row, words.filter(Boolean).join(' '));
+}
+
+document.addEventListener('change', (e) => {
+  const form = inTask(e);
+  if (!form) return;
+  if (e.target.name === 'due') show(rowOf(form, 'due'), dayWords(e.target.value), emptyWords(form));
+  else if (e.target.name === 'time') show(rowOf(form, 'time'), e.target.value, emptyWords(form));
+  else if (['repeat', 'n', 'unit', 'wd'].includes(e.target.name)) rhythm(form);
+}, true);
+
+// the clock shows at once when its row opens (toggle does not bubble)
+document.addEventListener('toggle', (e) => {
+  const row = e.target;
+  if (row instanceof HTMLDetailsElement && row.open && row.closest('[id^="task-form"]') && row.querySelector('input[name="time"]')) row.querySelector('.ck-button')?.click();
+}, true);
+
+document.addEventListener('click', (e) => {
+  const calendar = e.target instanceof Element ? e.target.closest('[id^="task-form"] b-date[data-at-once]') : null;
+  if (calendar) calendar.removeAttribute('data-at-once');
+}, true);
+
+// a new task starts in its title also with a finger (the window otherwise keeps a phone's keyboard away): when the window takes the focus for itself, hand it on once
+const started = new WeakSet();
+document.addEventListener('focusin', (e) => {
+  const dialog = e.target instanceof HTMLDialogElement ? e.target : null;
+  const title = dialog?.querySelector('[id^="task-form"] [data-words] textarea[name="title"]');
+  if (!title || started.has(title)) return;
+  started.add(title);
+  title.focus({ preventScroll: true });
+});
+
+// ---------- Enter ----------
+// the next step's field: a copy of the one just filled, under the next free number
+function nextStep(steps, field) {
+  const inputs = [...steps.querySelectorAll('input')];
+  const after = field.nextElementSibling?.querySelector('input');
+  if (after && !after.value.trim()) return after.focus();
+  const prefix = steps.dataset.steps;
+  const number = Math.max(...inputs.map((i) => +i.name.slice(prefix.length))) + 1;
+  const copy = field.cloneNode(true);
+  const input = copy.querySelector('input');
+  input.name = prefix + number;
+  input.id = 'f-' + prefix + number;
+  input.value = '';
+  copy.querySelector('label')?.setAttribute('for', input.id);
+  field.after(copy);
+  input.focus();
+}
+
+// ---------- the star turns without a post ----------
+document.addEventListener('click', (e) => {
+  const key = e.target instanceof Element ? e.target.closest('[id^="task-form"] button[name="flip"]') : null;
+  if (!key) return;
+  e.preventDefault();
+  const box = key.closest('.tdb-star');
+  const on = box.classList.toggle('on');
+  box.querySelector('input[name="star"]').value = on ? '1' : '0';
+  key.setAttribute('aria-pressed', String(on));
+});
+
+const touch = matchMedia('(pointer: coarse)');
+document.addEventListener('keydown', (e) => {
+  const form = inTask(e);
+  if (!form || e.key !== 'Enter' || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+  const steps = e.target.closest?.('[data-steps]');
+  if (steps) {
+    e.preventDefault();
+    if (e.target.value.trim()) nextStep(steps, e.target.closest('.field'));
+  } else if (e.target.name === 'title' && !touch.matches) {
+    e.preventDefault();
+    if (e.target.value.trim()) form.requestSubmit(document.querySelector('button[form^="task-form"][type="submit"]'));
+  }
+});

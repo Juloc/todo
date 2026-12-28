@@ -268,3 +268,15 @@ Small decisions, one sentence each with its reason (C-11).
 - 2026-12-28: **The item's own page is gone; its address opens the task's window.** Everything it showed stands at the end of the window, folded (history with removal, who added it, a chore's months, rotation and sharing, planned slot, a project's order, "done earlier", the AI's helps). "All details" is the complete form at the window's own address (`?pick=all`), so saving comes back to the window.
 - 2026-12-28: **A repeat is "every n units", with weekdays for weeks** (`ChangeFact.TryRepeat`). A rhythm on weekdays chosen in the sheet starts on the first chosen day from today, so a late task does not skip two weeks.
 - 2026-12-28: **Two stopgaps in `app.css` until base can** (rule 48 of the owner: no app styling of a base part): the four keys of a late task in one line at 360 px (`TaskSheet.Acts`), and the star beside the title (`TaskSheet.Title` needs a place at its end). Also wanted from base: `CategoryPicker` without its "choose" key for a single choice, and a new entry made inside the picker.
+
+## One window for a new and a changed task (owner, 2026-12-28)
+
+"Neue Aufgabe" and "Bearbeiten" are one window (`Components/TaskForm.cs`, `Pages/TaskPages.cs`, `Service/SaveTask.cs`): title with ring and star, kind, the facts as the base's fold rows, steps, note, "Mehr" and one key. It replaces the quick-add sheet, the complete form, the task window with its facts tray, the card per fact, and "History and more".
+
+- **One post address each** (`/items/new`, `/items/{id}/window`), one reading (`TaskForm.Read`) and one save in one transaction (`SaveTask`), with a new area or label in it.
+- **Kinds are Task, Checklist, Project.** Repeating is a property. A stored chore is a task with its rhythm; no data changed.
+- **A new title is read** (area, label, person, day, time, rhythm, size, priority). A field still as the window opened lets the words speak; one changed by hand wins. Several lines show the capture preview first. A new task is private unless the person says otherwise, as the quick-add sheet did.
+- **Keys of a step save the window first**, then do their one thing; the step fields are plain fields (`s0`, `s1`, …), Enter opens the next. A step alone has no arrows and no cross.
+- **The history is its own window** behind "⋯" (`/items/{id}/history`).
+- **Old addresses** (`/items/{id}`, `/edit`, `/window?pick=`, `/items/new?kind=chore`) lead into the window.
+- **The app's small script** (`Pages/TaskForm.js`) marks the words, keeps a row's value up to date and takes `data-at-once` off the open calendar, so a day waits for "Speichern". It goes when the kit has `CalendarPick.AtOnce = false`, a live fold row for hidden date and time fields, and `MarkedField.Autofocus`.

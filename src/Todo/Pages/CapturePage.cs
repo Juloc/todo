@@ -10,12 +10,12 @@ using Todo.Services;
 namespace Todo.Pages;
 
 /// <summary>
-/// What the quick-add sheet posts (<c>/capture</c>). One line makes the item at once and leads back to <c>next</c> with a hint (an empty line asks for words). Several lines (one per item, empty lines skipped, at most 20) answer with the preview
+/// Several lines typed into the window of a new task (one per item, empty lines skipped, at most 20) answer with the preview
 /// as a page step, which works without script: a field with the lines, then "Das wird angelegt" with one row per line (title and the parts that were understood) and a cross per row (a post that drops the line and shows the preview again);
 /// "N hinzufügen" saves all lines in one transaction (<see cref="CaptureLines"/>: one that cannot be made saves none, and the preview marks its row). Cancel leads back to <c>next</c>.
 /// </summary>
 [Page("/capture", "items.write", PostOnly = true, MaxBody = 16384)]
-public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePreviewLines preview) : Page
+public sealed class CapturePage(CaptureLines add, CapturePreviewLines preview) : Page
 {
     private string _text = "";
     private string _next = "/";
@@ -30,7 +30,7 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         _next = Back.Path(form.Get("next"));
-        // the column whose "+" was pressed: every line gets it, and the preview keeps it
+        // what the window of the new task chose: every line gets it, and the preview keeps it
         _area = Guid.TryParse(form.Get("area"), out var area) ? area : null;
         _person = Guid.TryParse(form.Get("person"), out var person) ? person : null;
         _columnDay = Days.Parse(form.Get("colday"));
@@ -40,20 +40,8 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
         if (drop > 0) lines = [.. lines.Where((_, i) => i != drop - 1)];
         var adding = form.Get("do") == "add" && drop == 0;
         if (lines.Length == 0) return PageResult.Redirect(_next, "hint.capture_empty");
-        if (lines.Length == 1 && drop == 0 && !adding)
-        {
-            // one line only takes what was chosen beside the field; several lines are read each for itself
-            if (!WhenPick.TryRead(form, out var day, out var at, out _)) return PageResult.Fail(Error.Invalid("invalid", "That is no day or time."));
-            var one = await c.Run(capture, new CaptureInput(lines[0], day, at, _area, _person, _columnDay, _household, form.Get("noday") == "1", form.Get("notime") == "1"));
-            if (one.Ok)
-            {
-                var to = _next;
-                return PageResult.Redirect(to + (to.Contains('?') ? "&" : "?") + "added=" + one.Value.ToString("D"));
-            }
-            return one.Error!.Fields is { Count: > 0 } ? PageResult.Redirect(_next, "hint.capture_empty") : PageResult.From(one.Error!);
-        }
         _text = string.Join('\n', lines);
-        var input = new CaptureLinesInput(_text, _area, _person, _columnDay, _household);
+        var input = Input();
         if (input.Check() is { } wrong) return PageResult.Again(wrong);
         if (adding)
         {
@@ -68,24 +56,28 @@ public sealed class CapturePage(CaptureItem capture, CaptureLines add, CapturePr
         return PageResult.Render();
     }
 
-    public override void Define(PageBody page)
+    private CaptureLinesInput Input() => new(_text, _area, _person, _columnDay, _household);
+
+    public override void Define(PageBody page) => Preview(page, Form, Input(), _rows, _next, _failed);
+
+    /// <summary>The preview as a window: the lines in one field, "Das wird angelegt" and "N hinzufügen". The new task's window shows it for several lines.</summary>
+    internal static void Preview(PageBody page, FormState state, CaptureLinesInput input, CapturePreview? preview, string next, bool failed)
     {
         const string id = "capture-lines";
-        var rows = _rows?.Rows ?? [];
+        var rows = preview?.Rows ?? [];
         var count = rows.Length.ToString(CultureInfo.InvariantCulture);
         var fields = new List<IComponent>
         {
-            new FormControl("text", "capture.lines_field", Form, ControlKind.Multiline, 4000, _text),
-            new HiddenField("next", _next),
-            new HiddenField("area", _area?.ToString("D") ?? ""), new HiddenField("person", _person?.ToString("D") ?? ""),
-            new HiddenField("colday", _columnDay is { } d ? Days.Text(d) : ""), new HiddenField("household", _household ? "1" : ""),
+            new FormControl("text", "capture.lines_field", state, ControlKind.Multiline, 4000, input.Text),
+            new HiddenField("next", next),
+            new HiddenField("area", input.Area?.ToString("D") ?? ""), new HiddenField("person", input.Person?.ToString("D") ?? ""),
+            new HiddenField("colday", input.ColumnDay is { } d ? Days.Text(d) : ""), new HiddenField("household", input.Household ? "1" : ""),
         };
-        if (_rows is not null) fields.Add(new PreviewList(_rows, _failed));
-        page.Title("capture.lines_title").AddDialog(new DialogCard("capture.lines_title", _next,
+        if (preview is not null) fields.Add(new PreviewList(preview, failed));
+        page.Title("capture.lines_title").AddDialog(new DialogCard("capture.lines_title", next,
             [new Form("/capture", [.. fields]) { Id = id, Layout = "stack" }],
             [],
-            [new LinkButton(_next, "common.cancel", ButtonKind.Neutral) { IconName = Ic.X },
-             rows.Length > 0
+            [rows.Length > 0
                  ? new Button("capture.add_n", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus, Name = "do", Value = "add", Words = [("n", count)] }
                  : new Button("common.next", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }], 'm'));
     }

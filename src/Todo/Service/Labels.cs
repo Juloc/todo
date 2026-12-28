@@ -94,22 +94,28 @@ public sealed class SaveLabel : ToolWrite<LabelInput, Guid>
         if (c.In.Id is not { } id)
         {
             object? owner = c.In.Household ? null : c.UserId;
-            if (await TakenAsync(c, owner, name, null)) return Taken();
-            var made = Ids.New();
-            await c.Tx.ExecAsync("insert into label (id, owner_id, name, colour) values ($1, $2, $3, $4)", c.Ct, made, owner, name, (short)c.In.Colour);
-            return made;
+            return await MakeAsync(c.Tx, owner, name, c.In.Colour, c.Ct);
         }
         var found = await c.Tx.QueryAsync($"select l.owner_id from label l where {Visible.Label} and l.id = $2 for update", r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), c.Ct, c.UserId, id);
         if (found.Count == 0) return Error.NotFound();
-        if (await TakenAsync(c, found[0], name, id)) return Taken();
+        if (await TakenAsync(c.Tx, found[0], name, id, c.Ct)) return Taken();
         await c.Tx.ExecAsync("update label set name = $2, colour = $3 where id = $1", c.Ct, id, name, (short)c.In.Colour);
         return id;
     }
 
-    private static async ValueTask<bool> TakenAsync(Call<LabelInput> c, object? owner, string name, Guid? except) =>
-        (await c.Tx.QueryAsync("""
+    /// <summary>A new label (also the task's window): a name is unique per owner.</summary>
+    internal static async ValueTask<Result<Guid>> MakeAsync(SqlTx tx, object? owner, string name, int colour, CancellationToken ct)
+    {
+        if (await TakenAsync(tx, owner, name, null, ct)) return Taken();
+        var made = Ids.New();
+        await tx.ExecAsync("insert into label (id, owner_id, name, colour) values ($1, $2, $3, $4)", ct, made, owner, name, (short)colour);
+        return made;
+    }
+
+    private static async ValueTask<bool> TakenAsync(SqlTx tx, object? owner, string name, Guid? except, CancellationToken ct) =>
+        (await tx.QueryAsync("""
             select 1 from label where coalesce(owner_id, '00000000-0000-0000-0000-000000000000') = coalesce($1::uuid, '00000000-0000-0000-0000-000000000000') and lower(name) = lower($2) and id <> coalesce($3::uuid, '00000000-0000-0000-0000-000000000000')
-            """, r => r.GetInt32(0), c.Ct, owner, name, except)).Count > 0;
+            """, r => r.GetInt32(0), ct, owner, name, except)).Count > 0;
 
     private static Error Taken() => new(ErrorKind.Invalid, "invalid", "That name is taken.", new Dictionary<string, string> { ["name"] = "taken" });
 }
