@@ -34,5 +34,12 @@ public sealed class LastViewTests
         Assert.Null(await Get("/", anna, false, "same-origin"));
         Assert.Null(await Get("/", anna, false, "none"));
         Assert.StartsWith("/persons?t=", await Get("/", anna, true, "none"));
+
+        // an iPhone sends no Sec-CH-UA-Mobile: the word "Mobi" of its User-Agent says it
+        var iphone = kit.Get("/", anna);
+        iphone.Headers.Add("Sec-Fetch-Site", "none");
+        iphone.Headers.Add("Sec-Fetch-Dest", "document");
+        iphone.Headers.Add("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1");
+        Assert.StartsWith("/persons?t=", (await kit.Client.SendAsync(iphone)).Headers.Location?.OriginalString);
     }
 }

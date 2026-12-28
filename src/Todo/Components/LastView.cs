@@ -15,6 +15,10 @@ public sealed class LastView(ReadPersonSettings read, SaveSettings save)
 
     private IReadOnlyDictionary<string, string>? _stored;
 
+    /// <summary>Whether this is a phone, for the last view only: iPhones and Firefox send no <c>Sec-CH-UA-Mobile</c>, so the word "Mobi" of the User-Agent is the second sign. What a page shows never asks this.</summary>
+    public static bool IsPhone(PageContext c) =>
+        c.Request.Headers["Sec-CH-UA-Mobile"] == "?1" || c.Request.Headers.UserAgent.ToString().Contains("Mobi", StringComparison.Ordinal);
+
     private static string Key(bool phone) => phone ? Phone : Computer;
 
     private static string PersonKey(bool phone) => phone ? PersonPhone : PersonComputer;

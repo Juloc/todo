@@ -71,16 +71,18 @@ public sealed class AreasPage(ReadBoard read, ReadItemRow readRow, ReadTidyState
         var resting = Board.Areas.Where(a => a.Resting).ToArray();
         if (resting.Length > 0) tabs.Add(new("/areas?t=rest", new AreaMark("moon", null), new T("areas.rest"), resting.Length, Tab == "rest"));
 
-        // a computer: the keys stand in the head, both written and the other one hidden (app.css, Board.js), so a change of tab in place finds them. A phone: at the end of the surface
+        // the keys are written twice, for the width: from 900 px in the head (both of them, the other one hidden: app.css, Board.js, so a change of tab in place finds them), below it at the end of the surface
         var edit = "/settings/areas/" + (_area?.Id ?? Guid.Empty).ToString("D");
-        List<IComponent> keys = [];
+        LinkButton Edit() => new(edit, "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true };
+        LinkButton New() => new("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true };
+        List<IComponent> tools = [];
         if (_canAreas)
         {
-            if (!IsPhone || _area is not null) keys.Add(new LinkButton(edit, "areas.edit", ButtonKind.Tonal) { IconName = Ic.Edit, Dialog = true });
-            if (!IsPhone || Tab is null) keys.Add(new LinkButton("/settings/areas/new", "areas.new", ButtonKind.Tonal) { IconName = Ic.Plus, Dialog = true });
+            page.Action(Edit());
+            page.Action(New());
+            if (_area is not null) tools.Add(new OnlyPhone(Edit()));
+            if (Tab is null) tools.Add(new OnlyPhone(New()));
         }
-        if (!IsPhone) foreach (var key in keys) page.Action(key);
-        List<IComponent> tools = IsPhone ? keys : [];
         if (Tab is null && _looks) tools.Add(new Form("/areas/looks", new HiddenField("step", "ask"), new Button("looks.ask", ButtonKind.Tonal) { IconName = Ic.Spark }) { Layout = "line" });
 
         List<IComponent> body = [];

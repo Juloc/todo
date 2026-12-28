@@ -76,12 +76,23 @@ body, .shell-main { overflow-anchor: none; }
   /* only the list opens at today: a tab of an area or a person starts at its tabs */
   .swap-part .tdb-today { scroll-initial-target: nearest; scroll-margin-top: 76px; }
   .swap-part .tdb-old + .tdb-rest { min-height: calc(100dvh - 170px); }
-  /* scrolling up from today meets the youngest of what is overdue first; the oldest stands on top */
-  .tdb-old .tdb-scroll, .tdb-old .tdb-rows { display: flex; flex-direction: column-reverse; }
+  /* only the list is turned round: scrolling up from today meets the youngest of what is overdue first, the oldest stands on top. A tab keeps the youngest on top */
+  .swap-part .tdb-old .tdb-scroll, .swap-part .tdb-old .tdb-rows { display: flex; flex-direction: column-reverse; }
   /* turned round, every row that arrives would push the others: it is shown once it is whole (what follows it is there) */
-  .tdb-old:not(:has(+ .tdb-rest)) { visibility: hidden; }
+  .swap-part .tdb-old:not(:has(+ .tdb-rest)) { visibility: hidden; }
   .tdb-groups .tdb-rows > .task-li:nth-child(n+6) { display: none; }
   .tdb-groups { gap: var(--s4); }
+
+  /* the top bar of a narrow window holds search, new, the bell and the profile, whatever the device says of itself: no filter key, no "Aufräumen" (it stands with what is overdue), and no "⋮" for what left the bar (nothing is in it then).
+     The keys of the areas stand at the end of the surface. The base's bar counts the hidden keys as if they stood there, so the search and the main key are kept whatever it decided */
+  .shell-head .top-filter, .shell-head a[href="#filter-sheet"], .shell-head a[href^="/tidy?"], .shell-head:has(a[href^="/tidy?"]) > .head-more.rest-fit { display: none; }
+  .shell:not(.in-desk) .shell-head:has(a[href^="/tidy?"]) > .top-search, .shell:not(.in-desk) .shell-head:has(a[href^="/tidy?"]) .top-acts > .top-main { display: inline-grid; }
+  .fbar.strip > .fb-form .fb-filters { display: none; }
+  /* a choice made in a wide window stays in sight and can be taken off in a narrow one */
+  .fbar.strip > .fb-form:has(.fb-chips .chip), .fbar.strip > .fb-form:has(.fb-chips .chip) .fb-chips { display: flex; }
+  .fbar.strip > .fb-form .fb-chips .fb-at { display: contents; }
+  .shell-main > .page-head:has(a.btn[href^="/settings/areas/"]) { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .shell-main > .page-head:has(a.btn[href^="/settings/areas/"]) > .page-actions { display: none; }
 }
 
 /* a computer: the board fills the window, every column scrolls for itself, the board sideways when the columns do not fit (the next one is cut, so it shows) */

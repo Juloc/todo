@@ -26,7 +26,6 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
     private protected string? Tab;
     private protected TidyState Tidy = new(null, 0, 0, 0, 0);
     private protected HashSet<string> More = [];
-    private bool _phone;
     private IComponent? _added;
     private AiChoice? _ai;
 
@@ -42,16 +41,15 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
     /// <summary>What a page reads of the person before it makes its board.</summary>
     private protected virtual ValueTask Prepare(PageContext c, LastView last, bool phone) => ValueTask.CompletedTask;
 
-    private protected bool IsPhone => _phone;
-
     /// <summary>What stands under the bar.</summary>
     private protected virtual void Body(PageBody page) => page.Add(new SwapPart("board", List));
 
     public override async ValueTask Load(PageContext c)
     {
         CanWrite = c.Allows("items.write");
-        _phone = c.Request.Headers["Sec-CH-UA-Mobile"] == "?1";
-        if (await last.Reopen(c, _phone) is { } where) { c.Redirect(where); return; }
+        // only which last view is remembered asks the device; what a page shows depends on its width (app.css)
+        var phone = LastView.IsPhone(c);
+        if (await last.Reopen(c, phone) is { } where) { c.Redirect(where); return; }
         Me = c.Caller?.UserId ?? Guid.Empty;
         Query = (c.Query("q") ?? "").Trim();
         if (Query.Length > 100) Query = Query[..100];
@@ -69,9 +67,9 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         family.See(Board.People.Length);
         if (CanWrite) Tidy = (await c.Run(readTidy, new None())) is { Ok: true } state ? state.Value : Tidy;
         _ai = (await c.Run(readAi, new None())) is { Ok: true } ai ? ai.Value : null;
-        await Prepare(c, last, _phone);
+        await Prepare(c, last, phone);
         List = Make();
-        await last.Remember(c, _phone, List.Tab is null ? Path : Path + "?t=" + List.Tab, Path == "/persons" ? List.Tab : null);
+        await last.Remember(c, phone, List.Tab is null ? Path : Path + "?t=" + List.Tab, Path == "/persons" ? List.Tab : null);
         if (CanWrite) _added = await CapturedLine.Read(c, readRow);
     }
 
@@ -95,8 +93,8 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
         if (!byArea) filters.Add(FilterItem.Multi("area", "items.filter.area", [.. Board.Areas.Where(a => !a.Resting || Areas.Contains(a.Id)).Select(a => new CheckRow(a.Id.ToString("D"), null, Areas.Contains(a.Id), a.Name))]).Sign(Ic.List));
         if (!byPerson && Board.People.Length > 1) filters.Add(FilterItem.Multi("person", "items.filter.person", [.. Board.People.OrderByDescending(p => p.Id == Me).Select(p => new CheckRow(p.Id.ToString("D"), null, Persons.Contains(p.Id), p.Name))]).Sign(Ic.User));
         filters.Add(FilterItem.Select("important", "list.weight", [new("", "list.all"), new("1", "list.important")], Important ? "1" : "").Sign("star"));
-        // until the base's bar can leave its filter key out of a phone's top bar (asked for there): a phone that says it is one gets the search only
-        page.Add(new FilterBar("board.search", Path, _phone ? [] : [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
+        // below 900 px the top bar holds search, new, the bell and the profile: app.css hides the filter key and "Aufräumen" there (the base cannot leave them out of a phone's bar yet)
+        page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
         Body(page);
         if (CanWrite) page.Add(new TidyFiles());
@@ -107,8 +105,8 @@ public abstract class BoardPage(ReadBoard read, ReadItemRow readRow, ReadTidySta
             : a.Available ? new Button("tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, FormAction = "/ai/new", Wide = true }
             : new LinkButton("/ai/new", "tai.entry", ButtonKind.Tonal) { IconName = Ic.Spark, Wide = true };
         page.Add(new QuickAdd(List.Here, Words(Board), ai));
-        // a phone's top bar holds search, new, the bell and the profile: "Aufräumen" stands in the list there
-        page.Add(new ActionBar(null, null, _phone ? [QuickAdd.Opener()] : [QuickAdd.Opener(), TidyRow.Opener(List.Here)]) { Pill = true });
+        // below 900 px "Aufräumen" stands in the head of what is overdue, not in the top bar (app.css)
+        page.Add(new ActionBar(null, null, [QuickAdd.Opener(), TidyRow.Opener(List.Here)]) { Pill = true });
     }
 
     internal static CaptureWords Words(BoardView b) => new([.. b.Areas.Select(a => new CaptureArea(a.Id, a.Name, a.Household))], [.. b.People.Select(p => new CapturePerson(p.Id, p.Name))], b.Labels);

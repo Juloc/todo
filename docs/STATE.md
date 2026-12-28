@@ -2,6 +2,10 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
+## Now (2026-12-28, branch `feat/board`, not pushed)
+
+- **List, areas and people as a board**, checked at 390 to 2560 px. **Open in the base:** `print.css` arrives after the first paint, Chrome then applies the late optional font after all and a line wraps anew (a jump of one line on a slow first visit); the base's filter bar cannot leave its key out of a phone's top bar, so `app.css` hides it.
+
 ## Now (2026-12-24, branch `feat/like-draft`, not merged)
 
 - **To-Do as the approved draft**: services and lists, then the task window, the choices, the sheet "Neue Aufgabe" and the lists. On the base of `feat/board-fill` (not tagged): tag it and sync again before a release.
