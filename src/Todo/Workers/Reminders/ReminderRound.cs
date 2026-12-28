@@ -114,16 +114,19 @@ internal sealed class ReminderWorker(ReminderRound round, TimeProvider time, ILo
 {
     public static readonly TimeSpan Tick = TimeSpan.FromMinutes(1);
 
+    /// <summary>How long from <paramref name="now"/> to the next round: one second after the next full minute, so a message of 09:00 goes at 09:00, not up to a minute late.</summary>
+    internal static TimeSpan Wait(DateTimeOffset now) => Tick - TimeSpan.FromTicks(now.Ticks % Tick.Ticks) + TimeSpan.FromSeconds(1);
+
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
-        using var timer = new PeriodicTimer(Tick);
         try
         {
             do
             {
                 try { await round.RunAsync(time.GetUtcNow(), stop); }
                 catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("A round of reminders failed ({Type}).", e.GetType().Name); }
-            } while (await timer.WaitForNextTickAsync(stop));
+                await Task.Delay(Wait(time.GetUtcNow()), time, stop);
+            } while (!stop.IsCancellationRequested);
         }
         catch (OperationCanceledException) { /* shutting down */ }
     }
