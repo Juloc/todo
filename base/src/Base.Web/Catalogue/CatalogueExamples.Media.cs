@@ -46,13 +46,13 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Media card in a calendar", "Corners = true: the key of the cover and the heart in its lower corners, always there. Slim = true: the compact form for a day of a week, with When beside a small cover.", typeof(MediaCard))]
+    [Example("Media", "Media card in a calendar", "Corners = true: the key of the cover and the heart in its lower corners, always there. Slim = true: the compact form for a day of a week, with When beside a small cover. Started = true: a title begun, with ProgressText.", typeof(MediaCard))]
     private static IComponent MediaCalendarCardExample()
     {
         // show
         MediaCard Card(string title, MediaAvailability state, bool slim) => new(title, "/base/catalog") { Slim = slim, Corners = !slim, When = "17:30", Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "S2 \u00b7 E5", Availability = state, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", true) };
         return new El(Tag.Div,
-            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, false), Card("Paper Lanterns", MediaAvailability.Upcoming, false)) { Title = "Today" },
+            new MediaRow(Card("The Long Harbour", MediaAvailability.Have, false), new MediaCard("Night Ferry", "/base/catalog") { Started = true, Progress = 62, ProgressText = "12 min", CoverHref = "/base/catalog" }) { Title = "Today" },
             new MediaRow(Card("The Long Harbour", MediaAvailability.Have, true), Card("Paper Lanterns", MediaAvailability.Upcoming, true)) { Title = "A day of the week", Wrap = true }).Class("stack");
         // end
     }
@@ -320,7 +320,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new SyncLine(SyncMood.InStep, new Text("Both are at the same place"), new Text("2 hours ago")),
+            new SyncLine(SyncMood.InStep, new Text("Both are at the same place"), new Text("2 hours ago")) { Slim = true },
             new OwnTiles(
                 new OwnTile(Ic.Check, "catalog.title", new OwnValue("14", "of 25", (14, 25)), new Form("/base/catalog", new FormStepper("n", "catalog.title", FormState.Empty, 0, 25, 14) { After = "of 25" })),
                 new OwnTile(Ic.Star, "catalog.media.details", new OwnValue("8", "of 10"), new Form("/base/catalog", new PressRow("score", "catalog.title", "8", [("7", "7"), ("8", "8"), ("9", "9")]) { Narrow = true }))),
@@ -381,7 +381,7 @@ internal static partial class CatalogueExamples
         return new HeroCarousel("catalog-hero",
             new MediaHero("The Long Harbour", "A ferry line, one winter and the people who keep it running.") { Image = "/icon.svg", Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" }, Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) },
             new MediaHero("Paper Lanterns", "Two sisters carry the lights of a festival along a coast that is slowly leaving them.") { Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" } },
-            new MediaHero("Signal Fires", "A small game about keeping a chain of beacons alight through one long night.") { Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) }) { Seconds = 8 };
+            new MediaHero("Signal Fires", "A small game about keeping a chain of beacons alight through one long night.") { Secondary = new LinkButton("/base/catalog", "catalog.media.details", ButtonKind.Neutral) }) { Seconds = 8, Thin = true };
         // end
     }
 

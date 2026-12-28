@@ -2,16 +2,19 @@
    it was part of Media.css on dev. */
 .media-tools .menu-wrap > summary:is(.btn, .icon-only):not(.top-act) { position: relative; width: 100%; height: auto; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }     /* the menu key: the same circle as the key of the cover (--tool, Media.css), the hit area larger by the pseudo element */
 .media-tools .menu-wrap > summary::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
-.hero-controls > a.btn:not(.top-act) { display: none; position: absolute; top: 50%; translate: 0 -50%; width: 40px; height: 40px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; --btn-ink: var(--on-glass); --btn-edge: var(--raised-glass); background: var(--glass-face); backdrop-filter: var(--glass-back); }     /* a round key of the raised glass (tokens.css) */
-.hero-controls > a.btn:not(.top-act):hover { background: var(--glass-face-on); }
-.hero-controls > a.btn:not(.top-act):active { --btn-edge: var(--glass-down); }
+.hero-controls > a.btn:not(.top-act) { display: none; position: absolute; top: 50%; translate: 0 -50%; width: 40px; height: 40px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; }
+:where(.hero-carousel:not(.thin)) .hero-controls > a.btn:not(.top-act) { --btn-ink: var(--on-glass); --btn-edge: var(--raised-glass); background: var(--glass-face); backdrop-filter: var(--glass-back); }     /* a round key of the raised glass (tokens.css) */
+.hero-carousel.thin > .hero-controls > a.btn:not(.top-act) { width: 36px; height: 36px; }     /* .thin: the white key of the look, as the pause key */
+:where(.hero-carousel:not(.thin)) .hero-controls > a.btn:not(.top-act):hover { background: var(--glass-face-on); }
+:where(.hero-carousel:not(.thin)) .hero-controls > a.btn:not(.top-act):active { --btn-edge: var(--glass-down); }
 .hero-controls > a.btn:not(.top-act) .icon { width: 18px; height: 18px; }
 .hero-controls > a.btn:first-child { inset-inline-start: var(--s3); }
 .hero-controls > a.btn:last-child { inset-inline-end: var(--s3); }
-.hero-pill > .btn.hero-pause:not(.top-act) { position: relative; width: 30px; height: 30px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; --own: var(--on-glass); --btn-ink: var(--on-glass-key); --btn-edge: var(--raised-small); }     /* a white key on the plate of glass (the kit's round key rule is as specific, so this one has one class more) */
+.hero-pill > .btn.hero-pause:not(.top-act) { position: relative; width: var(--hero-pause); height: var(--hero-pause); min-height: 0; min-width: 0; padding: 0; border-radius: 50%; }
+:where(.hero-carousel:not(.thin)) .hero-pill > .btn.hero-pause:not(.top-act) { --own: var(--on-glass); --btn-ink: var(--on-glass-key); --btn-edge: var(--raised-small); }     /* a white key on the plate of glass (the kit's round key rule is as specific, so this one has one class more) */
 .hero-pill > .btn.hero-pause::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
 .hero-pill > .btn.hero-pause:not(.top-act) .icon { width: 14px; height: 14px; }
-.hero-pill > .btn.hero-pause:not(.top-act):hover { --own: var(--accent); --btn-ink: var(--on-accent); }
+:is(.hero-pill > .btn.hero-pause, .hero-carousel.thin > .hero-controls > a.btn):not(.top-act):hover { --own: var(--accent); --btn-ink: var(--on-accent); background: var(--own); }
 @media (min-width: 900px) { .hero-controls > a.btn:not(.top-act) { display: grid; place-items: center; } }
 .media-row-tools > .btn.media-arrow:not(.top-act) { width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }     /* quiet, a thin line, no raised plate */
 @media (hover: hover) { .media-row-tools > .btn.media-arrow:not(.top-act):hover { background: var(--over-icon); } }
@@ -21,9 +24,6 @@
   .media-bar .media-bar-tools :is(.media-bar-filter, .media-bar-view > summary, .media-bar-sort > summary):not(.top-act) { position: relative; width: var(--bar-key); height: var(--bar-key); min-width: 0; min-height: 0; padding: 0; gap: 0; justify-content: center; border-radius: 50%; }
   .media-bar .media-bar-tools :is(.media-bar-filter, .media-bar-view > summary) .icon { width: 20px; height: 20px; }
   .media-bar .media-bar-tools .media-bar-sort > summary:not(.top-act) { width: auto; padding-inline: var(--s2); border-radius: var(--r-full); }
-}
-@media (max-width: 599px) {
-  .hero-pill > .btn.hero-pause:not(.top-act) { width: 26px; height: 26px; }
 }
 .media-hero.has-image .media-actions .btn.ghost:not(:hover) { --btn-ink: var(--on-scrim); }     /* a quiet key is words on the picture: white as the others */
 .media-hero > .media-hero-back a.btn.ghost { --own: var(--surface); --btn-ink: var(--text); --btn-edge: var(--raised); gap: var(--s1); height: calc(var(--s5) + var(--s1)); min-height: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-full); font-size: var(--text-s); font-weight: 500; }     /* the white 3D key of the look, no glass (owner, 22 Dec) */

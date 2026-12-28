@@ -12,14 +12,14 @@
 .episode-tile.seen > .episode-pic > .media-pic > :is(img, .icon) { opacity: 0.55; }     /* seen is quiet: a dimmed picture and a small tick */
 .episode-tile.seen .episode-text strong { color: var(--text-2); }
 /* the sign for seen, read or heard, the same everywhere: a raised disc in the accent with the relief tick (a green disc says "is there"). On a picture it stands exactly as far from the lower edge as from the side */
-.seen-sign { flex: none; display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; --own: var(--accent); background: var(--own); color: var(--on-accent-mark); box-shadow: var(--raised); }
+.seen-sign { flex: none; display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; --own: var(--seen-mark, var(--accent)); background: var(--own); color: var(--on-seen-mark, var(--on-accent-mark)); box-shadow: var(--raised); }
 .seen-sign > .icon { width: 1rem; height: 1rem; }
 .seen-sign.small { width: 1.125rem; height: 1.125rem; box-shadow: var(--raised-small); }
 .seen-sign.small > .icon { width: 0.75rem; height: 0.75rem; }
 button.seen-sign { padding: 0; border: 0; cursor: pointer; transition: opacity 0.15s, background 0.2s var(--ease), color 0.2s var(--ease); }
 button.seen-sign::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 button.seen-sign.open { --own: var(--btn-fill); color: var(--text-3); }
-button.seen-sign:hover { --own: var(--accent); color: var(--on-accent-mark); }
+button.seen-sign:hover { --own: var(--seen-mark, var(--accent)); color: var(--on-seen-mark, var(--on-accent-mark)); }
 button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .episode-tick { position: absolute; z-index: 1; bottom: var(--s2); inset-inline-end: var(--s2); }
 /* the sign of the key the tile is (play, read), in the lower corner at the start as on every media card; it answers the pointer */
@@ -53,7 +53,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .episode-more { display: none; }
 @container (min-width: 820px) { .episode-grid.pic-side .episode-play { inset: 50% auto auto 50%; translate: -50% -50%; } }
 /* a row that is seen says so before its words, with the sign the picture of a tile has */
-.episode-grid.pic-side .episode-tile.seen .episode-facts::before { content: "\2713" / ""; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-end: 6px; border-radius: 50%; background: var(--accent); color: var(--on-accent-mark); font: 700 11px/1 var(--font); }
+.episode-grid.pic-side .episode-tile.seen .episode-facts::before { content: "\2713" / ""; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-end: 6px; border-radius: 50%; background: var(--seen-mark, var(--accent)); color: var(--on-seen-mark, var(--on-accent-mark)); font: 700 11px/1 var(--font); }
 /* a tile's name and its facts are one line each: tiles beside each other stay level */
 .episode-grid.pic-top .episode-name { align-items: center; }
 .episode-grid.pic-top .episode-text > strong, .episode-grid.pic-top .episode-name > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; -webkit-line-clamp: none; }
@@ -147,6 +147,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 }
 /* the head over a long list: the season at the left, the view at the right, in view while the list scrolls under it */
 .episode-head { position: sticky; top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); z-index: 12; display: flex; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block: var(--s2); background: var(--episode-ground, var(--bg)); }
+.episode-head:not(:has(> .episode-choice)) { justify-content: flex-end; }     /* the switch alone stands where it always stands */
 .episode-choice { display: grid; gap: var(--s2); flex: 1 1 0; min-width: 0; }
 .episode-head > .capsule { flex: none; width: auto; min-width: 0; margin: 0; }
 .episode-head > .media-sizer { display: none; }
