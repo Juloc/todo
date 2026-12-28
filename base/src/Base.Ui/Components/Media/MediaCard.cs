@@ -265,16 +265,17 @@ public sealed class MediaCard(string title, string href) : IComponent
     }
 
     /// <summary>The heart toggle (a post form with one button): shared with <see cref="MediaItem"/>.</summary>
-    internal static void WriteHeartForm(ref Html h, MediaHeart heart, string title)
+    internal static void WriteHeartForm(ref Html h, MediaHeart heart, string title, bool word = false)
     {
         h.Use("c/MediaHeart.css");
         Form.Begin(ref h, heart.Action, "media-heart");
         foreach (var f in heart.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, f.Name); h.Set(Attr.Value, f.Value); }
         h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, MediaHeart.Field); h.Set(Attr.Value, heart.On ? "false" : "true");
-        h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: true, wide: false); h.Class("sm"u8); h.Set(Attr.Type, "submit");
+        h.Open(Tag.Button); if (word) ButtonLook.Classes(ref h, ButtonKind.Tonal, iconOnly: false, wide: false); else { ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: true, wide: false); h.Class("sm"u8); } h.Set(Attr.Type, "submit");
         var key = heart.On ? "media.unlike" : "media.like";
         h.AttrT(Attr.AriaLabel, key, ("title", title)); h.AttrT(Attr.Title, key, ("title", title)); h.Set(Attr.AriaPressed, heart.On ? "true" : "false");
         Icon.WriteSmall(ref h, Ic.HeartLine, "heart-off"); Icon.WriteSmall(ref h, "heart", "heart-on");        // a full heart is a favourite, a line is not one yet: aria-pressed shows one of them, so a script changes that word only
+        if (word) h.T("media.favourite");
         h.Close(Tag.Button);
         h.Close(Tag.Form);
     }
