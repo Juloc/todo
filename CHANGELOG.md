@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Tasks stand in columns side by side, areas and tabs move with arrows or the wheel, resting tasks are in the status filter
 - Areas: a row of tabs or columns that is wider than the window has a round key at each end and follows the mouse wheel; no bar at the foot. Resting areas are found with the filter "Status" and look like every other area, with a key that wakes them.
 - Lists show only what is open. A filter "Status" at the top switches to what you have done, by day, on every view; a press on the tick makes a task open again. On a phone the magnifier opens the search and all filters.
 - The list, areas and people as a board: the same on an iPhone, in Firefox and in a narrow window; five days side by side on a computer, "Delete" in the line with the other keys of a task, the whole "More" line can be pressed.
