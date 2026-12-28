@@ -60,7 +60,7 @@ body, .shell-main { overflow-anchor: none; }
 .tdb-rows .task-row > .tick-cell { flex: 1; min-width: 0; align-items: flex-start; }
 .tdb-rows .tick-cell:not(:has(.tick-sub)) { align-items: center; }
 .tdb-rows .tick-main { text-decoration: none; color: var(--text); }
-.tdb-rows .tick-title { font-weight: 600; }
+.tdb-rows .tick-title { font-weight: 600; overflow-wrap: break-word; hyphens: auto; }
 .tdb-rows .tick-sub .badge { --own: transparent; background: none; border: 0; box-shadow: none; padding: 0; color: var(--text-2); font-weight: 400; gap: 5px; }
 .tdb-rows .tick-sub .badge .icon { box-sizing: content-box; width: 12px; height: 12px; padding: 3px; border-radius: 6px; background: color-mix(in oklab, var(--cat) 20%, transparent); color: color-mix(in oklab, var(--cat) 75%, var(--text)); }
 .tdb-rows .tick-sub .late-text { font-weight: 600; }
@@ -112,6 +112,16 @@ body, .shell-main { overflow-anchor: none; }
   .shell-main:has(.board) > .page > :has(> .board) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
   .board { flex: 1 1 0; min-height: 0; margin-bottom: 64px; gap: var(--s4); padding: var(--s3) var(--s4); display: grid; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
   .tdb-rest { display: contents; }
+  /* a narrow column: the title has the whole width of the card, the star stands beside the small line under it */
+  .tdb-col { container: tdb-col / inline-size; }
+  @container tdb-col (max-width: 250px) {
+    .tdb-rows .task-row { padding: var(--s1) var(--s2); gap: var(--s1); }
+    .tdb-rows .tick-sub { padding-right: 34px; }
+    .tdb-rows .tick-sub .badge { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+    .tdb-rows .tick-sub .badge .icon { display: inline-block; margin-right: 5px; vertical-align: top; }
+    .tdb-rows .task-end { top: auto; bottom: 0; right: 0; }
+    .tdb-rows .task-row:not(:has(.tick-sub)) { padding-right: 36px; }
+  }
   .tdb-n1 { grid-template-columns: minmax(190px, 1fr); }
   .tdb-n2 { grid-template-columns: repeat(2, minmax(190px, 1fr)); }
   .tdb-n3 { grid-template-columns: repeat(3, minmax(190px, 1fr)); }

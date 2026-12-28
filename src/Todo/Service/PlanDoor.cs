@@ -322,9 +322,9 @@ public sealed class ReportProgress(Zones zones, TimeProvider time) : Service<Pro
     /// <c>undone</c>: takes back the completion calendar's <c>done</c> wrote for this person and occurrence (source <c>calendar</c>), only while it is the newest completion of the item; a newer one (a tick of the page, another day done)
     /// makes it 409 <c>item.changed</c>. A tick of the page, or of another person, is never removed: with none of calendar's own for this person and occurrence the answer is <c>changed: false</c>.
     /// </summary>
-    private static async ValueTask<Result<ProgressAnswer>> Undone(Call<ProgressInput> c, Guid person)
+    private async ValueTask<Result<ProgressAnswer>> Undone(Call<ProgressInput> c, Guid person)
     {
-        var item = await Items.LockAsync(c.Tx, person, c.In.Id, DateOnly.FromDateTime(DateTime.UtcNow), false, c.Ct);
+        var item = await Items.LockAsync(c.Tx, person, c.In.Id, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime), false, c.Ct);
         if (item is null) return Error.NotFound();
         var row = item.Value.Row;
         var chore = row.Rule is not null && row.StartsOn is not null;

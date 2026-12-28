@@ -42,7 +42,7 @@
   const tell = () => {
     const tab = new URLSearchParams(location.search).get('t') ?? '';
     for (const input of document.querySelectorAll('.fbar input[type=hidden][name=t]')) input.value = tab;
-    for (const form of document.querySelectorAll('.fbar form')) if (tab && !form.querySelector('input[name=t]')) form.insertAdjacentHTML('afterbegin', `<input type="hidden" name="t" value="${encodeURIComponent(tab)}">`);
+    for (const form of document.querySelectorAll('.fbar form')) if (tab && !form.querySelector('input[name=t]')) { const f = document.createElement('input'); f.type = 'hidden'; f.name = 't'; f.value = tab; form.prepend(f); }
     for (const input of document.querySelectorAll('#quick-form input[name=next]')) input.value = here();
   };
   for (const type of ['input', 'change', 'submit']) addEventListener(type, tell, true);
