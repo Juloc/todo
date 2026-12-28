@@ -88,6 +88,25 @@ public sealed class MoveItems(Zones zones, TimeProvider time) : ToolWrite<BulkIn
     }
 }
 
+/// <summary>"Ohne Tag" of a selection: the open tasks among them lose their day and time. A repeating item has a day and is left alone.</summary>
+[NoTool("the tools have update_item")]
+public sealed class ClearDayOfItems : ToolWrite<BulkInput, BulkResult>
+{
+    public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
+
+    protected override Error? Validate(BulkInput input) => input.Check();
+
+    protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
+    {
+        var ids = c.In.Ids.Distinct().ToArray();
+        var changed = await c.Tx.ExecAsync($"""
+            update item i set due_on = null, due_time = null, version = i.version + 1, updated_at = now()
+            where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.rule_kind is null and i.id = any($2)
+            """, c.Ct, c.UserId, ids);
+        return new BulkResult(changed, ids.Length - changed);
+    }
+}
+
 /// <summary>Puts the chosen items into an area (or into none). A private item that is only shared with the person is skipped (only its owner files it, as in the item's form). The area must be one the person may use, and an item of the household only sits in a household area, as in the item's form.</summary>
 [Tool]
 public sealed class SetAreaOfItems : ToolWrite<BulkInput, BulkResult>

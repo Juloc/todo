@@ -70,7 +70,7 @@ public sealed class BulkEntryPage(CompleteItems complete, DeleteItems delete) : 
 /// The post names the ids again, in its hidden fields and in the form's address, so an answer that shows the dialog again (a field error) loads the same ids. Another person's private item is never touched (every service names the visibility, DATA-03).
 /// </summary>
 [Page("/items/bulk/{act}", "items.write")]
-public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move, SetAreaOfItems area, AssignItems assign, Zones zones, TimeProvider time) : Page
+public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move, ClearDayOfItems noDay, SetAreaOfItems area, AssignItems assign, Zones zones, TimeProvider time) : Page
 {
     private string _act = "";
     private Guid[] _ids = [];
@@ -96,8 +96,13 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
         switch (act)
         {
             case "move":
-                // the same day buttons as the item form; a button wins over the date field, "Datum" leaves it to the field
-                var chosen = DayChoice.Resolve(form.Get("dayq"), Days.Today(zones, c.Caller!, time)) ?? Days.Parse(form.Get("day"));
+                // a press on a day of the calendar, or one of its two keys: "Heute" and "Ohne Tag"
+                if (form.Get("to") == "none")
+                {
+                    var cleared = await c.Run(noDay, new BulkInput(ids));
+                    return cleared.Ok ? PageResult.Redirect(back, "hint.moved", [("n", cleared.Value.Changed)]) : PageResult.From(cleared.Error!);
+                }
+                var chosen = form.Get("to") == "today" ? Days.Today(zones, c.Caller!, time) : Days.Parse(form.Get("day"));
                 if (chosen is not { } day) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Choose a day.", new Dictionary<string, string> { ["day"] = Validator.Required }));
                 var moved = await c.Run(move, new BulkInput(ids, null, day));
                 return moved.Ok ? PageResult.Redirect(back, "hint.moved", [("n", moved.Value.Changed)]) : PageResult.From(moved.Error!);
@@ -122,9 +127,7 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
         switch (_act)
         {
             case "move":
-                fields.Insert(0, new El(Tag.Div,
-                    new FormSegmented("dayq", "form.day", Form, ItemForm.DayChoices, "today"),
-                    new ShownWhen(Form, "dayq", ["date"], new FormControl("day", "form.day.pick", Form, ControlKind.Date, start: ""))).Class("stack"));
+                fields.Add(new CalendarPick("day", null, "bulk.day"));
                 break;
             case "area":
                 var areaChoices = new List<Choice> { new("", "form.no_area") };
@@ -139,8 +142,19 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
             default: break;
         }
         var title = "bulk." + _act + "_title";
+        List<IComponent> start = [], end = [];
+        if (_act == "move")
+        {
+            start.Add(new Button("win.no_day", ButtonKind.Quiet) { FormId = id, Name = "to", Value = "none" });
+            end.Add(new Button("win.today", ButtonKind.Primary) { FormId = id, Name = "to", Value = "today", IconName = "sun" });
+        }
+        else
+        {
+            start.Add(new LinkButton(_next, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X });
+            end.Add(new Button(save, kind) { FormId = id, IconName = icon });
+        }
         page.Title(title).AddDialog(new DialogCard(title, _next,
-            [_ids.Length == 1 ? new Text("") : new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(_next), [.. fields]) { Id = id, Layout = "stack" }],
-            [], [new LinkButton(_next, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(save, kind) { FormId = id, IconName = icon }], 's'));
+            [_ids.Length == 1 ? new Text("") : new Card(null, new Say("bulk.count", ("n", count))), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(_next), [.. fields]) { Id = id, Layout = "stack" }],
+            [.. start], [.. end], 's'));
     }
 }
