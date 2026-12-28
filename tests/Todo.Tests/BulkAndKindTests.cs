@@ -3,8 +3,7 @@ using System.Net;
 namespace Todo.Tests;
 
 /// <summary>
-/// The kind switcher of the form and the bulk acts of the list, against a real PostgreSQL and through the pages: the chosen kind makes the right item (a checklist with its lines, a project with its steps in order, a chore with
-/// its rhythm), and a bulk act never touches an item the person does not see (a guessed id of another person's private item changes nothing).
+/// The planning fields of the window and the bulk acts of the list, against a real PostgreSQL and through the pages: what is planned stays, and a bulk act never touches an item the person does not see (a guessed id of another person's private item changes nothing).
 /// </summary>
 public class BulkAndKindTests
 {
@@ -23,37 +22,6 @@ public class BulkAndKindTests
 
     // a day the move accepts (from yesterday up to two years ahead), counted from the real today the app uses
     private static string Ahead(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd");
-
-    [Fact]
-    public async Task The_kind_switcher_makes_a_checklist_a_project_and_a_chore()
-    {
-        var (kit, anna, _) = await StartAsync();
-        await using var _ = kit;
-
-        var list = await kit.PostAsync("/items/new", anna.Token, ("kind", "list"), ("title", "Weekly shop"), ("whose", "household"), ("lines", "Milk\nBread\n\nEggs"));
-        Assert.True((int)list.StatusCode is 200 or 302 or 303, list.StatusCode.ToString());
-        var project = await kit.PostAsync("/items/new", anna.Token, ("kind", "project"), ("title", "Paint the shed"), ("whose", "household"), ("steps", "Sand\nPrime\nPaint"));
-        Assert.True((int)project.StatusCode is 200 or 302 or 303, project.StatusCode.ToString());
-        var chore = await kit.PostAsync("/items/new", anna.Token, ("kind", "chore"), ("title", "Water plants"), ("whose", "household"), ("comes", "every"), ("n", "3"), ("unit", "day"));
-        Assert.True((int)chore.StatusCode is 200 or 302 or 303, chore.StatusCode.ToString());
-
-        Assert.Equal("checklist", await kit.SqlAsync("select holds from item where title = 'Weekly shop' and parent_id is null"));
-        Assert.Equal(3L, await kit.SqlAsync("select count(*) from item k join item p on p.id = k.parent_id where p.title = 'Weekly shop'"));
-        Assert.Equal("project", await kit.SqlAsync("select holds from item where title = 'Paint the shed' and parent_id is null"));
-        Assert.Equal("Sand", await kit.SqlAsync("select k.title from item k join item p on p.id = k.parent_id where p.title = 'Paint the shed' order by k.position limit 1"));
-        Assert.Equal("every", await kit.SqlAsync("select rule_kind from item where title = 'Water plants'"));
-        Assert.Equal(DBNull.Value, await kit.SqlAsync("select holds from item where title = 'Water plants'"));
-    }
-
-    [Fact]
-    public async Task A_task_made_by_the_switcher_has_no_rhythm_and_no_lines()
-    {
-        var (kit, anna, _) = await StartAsync();
-        await using var _ = kit;
-        await kit.PostAsync("/items/new", anna.Token, ("kind", "task"), ("title", "Call the plumber"), ("whose", "household"), ("lines", "ignored"), ("comes", "every"), ("n", "3"), ("unit", "day"));
-        Assert.Equal(DBNull.Value, await kit.SqlAsync("select rule_kind from item where title = 'Call the plumber'"));
-        Assert.Equal(0L, await kit.SqlAsync("select count(*) from item where parent_id is not null"));
-    }
 
     [Fact]
     public async Task A_bulk_act_never_touches_an_item_the_person_does_not_see()
@@ -114,24 +82,20 @@ public class BulkAndKindTests
     }
 
     [Fact]
-    public async Task The_planning_fields_of_the_dialog_are_saved_and_an_edit_changes_them()
+    public async Task The_planning_fields_under_More_are_saved_and_a_change_takes_them_away()
     {
         var (kit, anna, _) = await StartAsync();
         await using var _ = kit;
-        var made = await kit.PostAsync("/items/new", anna.Token, ("kind", "task"), ("title", "Prune roses"), ("whose", "household"), ("minutes", "90"), ("priority", "1"), ("min_part", "30"), ("splittable", "1"), ("not_before", "2030-05-01"), ("no_reminder", "1"));
+        var made = await TaskWindowTests.NewAsync(kit, anna.Token, ("title", "Prune roses"), ("who", "household"), ("minutes", "90"), ("star", "1"), ("min_part", "30"), ("splittable", "1"), ("not_before", "2030-05-01"), ("no_reminder", "1"));
         Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
         const string row = "select priority::text || '/' || coalesce(min_part_minutes::text, '-') || '/' || splittable::text || '/' || coalesce(not_before::text, '-') || '/' || no_reminder::text from item where title = 'Prune roses'";
         Assert.Equal("1/30/true/2030-05-01/true", await kit.SqlAsync(row));
         var id = (Guid)(await kit.SqlAsync("select id from item where title = 'Prune roses'"))!;
 
-        // the edit dialog shows the values (in "Mehr", which starts open because they are set), and a save that sends them back keeps them
-        var html = await (await kit.Client.SendAsync(kit.Get($"/items/{id}/edit", anna.Token))).Content.ReadAsStringAsync();
-        Assert.Contains("name=\"min_part\"", html);
+        var html = await (await kit.Client.SendAsync(kit.Get($"/items/{id}/window", anna.Token))).Content.ReadAsStringAsync();
         Assert.Contains("value=\"2030-05-01\"", html);
-        Assert.Contains("class=\"form-more\" open", html);
 
-        // an edit that changes them: priority last, no piece size, not cut, no date, reminders on
-        var edit = await kit.PostAsync($"/items/{id}/edit", anna.Token, ("title", "Prune roses"), ("whose", "household"), ("minutes", "90"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("priority", "3"));
+        var edit = await TaskWindowTests.SaveAsync(kit, anna.Token, id, ("title", "Prune roses"), ("who", "household"), ("minutes", "90"), ("repeat", "once"), ("priority", "3"));
         Assert.Equal(HttpStatusCode.SeeOther, edit.StatusCode);
         Assert.Equal("3/-/false/-/false", await kit.SqlAsync(row));
     }
@@ -176,7 +140,7 @@ public class BulkAndKindTests
         var (kit, anna, _) = await StartAsync();
         await using var _ = kit;
 
-        var capture = await kit.PostAsync("/capture", anna.Token, ("text", "Take out the bins tomorrow 18:00"), ("next", "/"));
+        var capture = await TaskWindowTests.NewAsync(kit, anna.Token, ("title", "Take out the bins tomorrow 18:00"));
         Assert.Equal(HttpStatusCode.SeeOther, capture.StatusCode);
         var to = capture.Headers.Location!.OriginalString;
         Assert.StartsWith("/?added=", to);

@@ -2,21 +2,21 @@ using System.Net;
 
 namespace Todo.Tests;
 
-/// <summary>The task window through its page: the acts, the words that save themselves, the steps, the facts.</summary>
+/// <summary>The one window of a task, new and changed, through its page: each kind, each fact, refusals that keep what was typed, the steps, old addresses and the words of a new title.</summary>
 public class TaskWindowTests
 {
-    private static async Task<string> PageAsync(AppKit kit, string path, string token)
+    /// <summary>A new task as the window posts it: the fields at their start unless said otherwise.</summary>
+    internal static Task<HttpResponseMessage> NewAsync(AppKit kit, string token, params (string Name, string Value)[] fields)
     {
-        var response = await kit.Client.SendAsync(kit.Get(path, token));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadAsStringAsync();
+        (string Name, string Value)[] start = [("who", "mine"), ("who0", "mine"), ("repeat", "once"), ("priority", "2")];
+        return kit.PostAsync("/items/new?from=%2F", token, [.. start.Where(s => fields.All(f => f.Name != s.Name)), .. fields]);
     }
 
-    private static async Task<Guid> ItemAsync(AppKit kit, Guid? owner, string title, int? due = 0)
+    /// <summary>A save of the window of an item, with the version it holds unless one is given.</summary>
+    internal static async Task<HttpResponseMessage> SaveAsync(AppKit kit, string token, Guid id, params (string Name, string Value)[] fields)
     {
-        var id = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, $3, current_date + $4::int)", id, owner, title, due);
-        return id;
+        (string Name, string Value)[] version = fields.Any(f => f.Name == "version") ? [] : [("version", (await kit.SqlAsync("select version from item where id = $1", id))?.ToString() ?? "1")];
+        return await kit.PostAsync($"/items/{id}/window?from=%2F", token, [.. fields, .. version]);
     }
 
     private static async Task<AppKit> StartAsync()
@@ -26,206 +26,240 @@ public class TaskWindowTests
         return kit;
     }
 
-    [Fact]
-    public async Task The_window_has_its_keys_above_its_words_as_fields_and_the_history_at_its_end()
+    private static Task<AppKit> ReadingMembersAsync() =>
+        AppKit.StartAsync(background: false, options: o => o with { Roles = [o.Roles[0], new("member", new Base.Core.Localized("Member", "Mitglied"), ["items.read"])] });
+
+    private static async Task<string> PageAsync(AppKit kit, string path, string token)
     {
-        await using var kit = await StartAsync();
-        var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var id = await ItemAsync(kit, null, "Water the plants", due: -3);
-        var html = await PageAsync(kit, $"/items/{id}/window?from=%2Fitems", token);
-        Assert.Contains("like-sheet", html);
-        Assert.Contains("form=\"win-done\"", html);
-        Assert.Contains("form=\"win-delete\"", html);
-        Assert.Contains("class=\"ts-title\"", html);
-        Assert.Contains("class=\"ts-note\"", html);
-        Assert.Contains("Add a step", html);
-        Assert.Contains("late-text", html);
-        Assert.Contains("All details", html);
-        Assert.DoesNotContain("sheet-foot", html);
-        Assert.DoesNotContain("days late", html);
-        Assert.Contains("&amp;pick=all", html);                               // "All details": the complete form over the window
-        Assert.Contains("History and more", html);
-        Assert.Contains("Added", html);
-        foreach (var no in new[] { "Move</", "&amp;pick=day\" data-dialog=\"\" class=\"btn" }) Assert.DoesNotContain(no, html);
-        var old = await kit.Client.SendAsync(kit.Get($"/items/{id}?from=%2Fitems", token));
-        Assert.Equal($"/items/{id}/window?from=%2Fitems", old.Headers.Location!.OriginalString);
+        var response = await kit.Client.SendAsync(kit.Get(path, token));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
     }
 
-    [Fact]
-    public async Task Title_and_note_save_themselves_and_the_first_step_keeps_the_cursor()
+    private static async Task<object?> Column(AppKit kit, string column, string title) => await kit.SqlAsync($"select {column} from item where title = $1", title);
+
+    private static async Task<Guid> ItemAsync(AppKit kit, Guid? owner, string title)
     {
-        await using var kit = await StartAsync();
-        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
-        var (_, ben) = await kit.AddPersonAsync("ben", "member");
-        var id = await ItemAsync(kit, anna, "Plain");
-        var window = $"/items/{id}/window?from=%2Fitems";
-
-        var saved = await kit.PostAsync(window, token, ("do", "title"), ("value", "Renamed"));
-        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
-        Assert.Equal(window, saved.Headers.Location!.OriginalString);
-        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync(window, token, ("do", "note"), ("value", "Two\r\nlines"))).StatusCode);
-        Assert.Equal("Renamed|Two\nlines", await kit.SqlAsync("select title || '|' || replace(note, chr(13), '') from item where id = $1", id));
-        var refused = await kit.PostAsync(window, token, ("do", "title"), ("value", ""));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
-        Assert.Contains("notice", await refused.Content.ReadAsStringAsync());
-
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.PostAsync(window, ben, ("do", "title"), ("value", "Mine"))).StatusCode);
-
-        var added = await kit.PostAsync(window, token, ("do", "add"), ("title", "First"));
-        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
-        var html = await added.Content.ReadAsStringAsync();
-        Assert.Contains("First", html);
-        Assert.Contains("autofocus", html);
-        Assert.Equal("checklist", await kit.SqlAsync("select holds from item where id = $1", id));
-        Assert.DoesNotContain("autofocus", await PageAsync(kit, window, token));
-
-        // the delete works after the changes above raised the version, and offers Undo
-        var gone = await kit.PostAsync("/items/bulk", token, ("do", "delete"), ("id", id.ToString()), ("next", "/items"));
-        Assert.Equal(HttpStatusCode.SeeOther, gone.StatusCode);
-        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and deleted_at is not null", id));
+        var id = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into item (id, owner_id, title, due_on) values ($1, $2, $3, current_date)", id, owner, title);
+        return id;
     }
-
-    /// <summary>The keys of a late task do what they say: the test sends exactly the form the window holds, so a key that leads to the wrong address turns red.</summary>
-    [Theory]
-    [InlineData("win-today", 0)]
-    public async Task A_late_task_goes_to_the_day_its_key_names(string key, int days)
-    {
-        await using var kit = await StartAsync();
-        var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var id = await ItemAsync(kit, null, "Old", due: -40);
-        var html = await PageAsync(kit, $"/items/{id}/window?from=%2F", token);
-        var form = System.Text.RegularExpressions.Regex.Match(html, "<form[^>]*id=\"?" + key + "[\" >].*?</form>", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
-        var action = System.Text.RegularExpressions.Regex.Match(form, "action=\"?([^\" >]+)").Groups[1].Value;
-        var fields = System.Text.RegularExpressions.Regex.Matches(form, "name=\"?([a-z]+)\"? value=\"?([^\" >]*)").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).ToArray();
-        Assert.Equal(HttpStatusCode.SeeOther, (await kit.PostAsync(action, token, fields)).StatusCode);
-        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and due_on between current_date + $2 - 1 and current_date + $2 + 1", id, days));
-    }
-
-    [Fact]
-    public async Task A_done_task_shows_plain_words_and_opens_again_and_a_reader_has_no_keys()
-    {
-        await using var kit = await AppKit.StartAsync(background: false, options: o => o with { Roles = [o.Roles[0], new("member", new Base.Core.Localized("Member", "Mitglied"), ["items.read"])] });
-        var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var (_, reader) = await kit.AddPersonAsync("ben", "member");
-        var id = await ItemAsync(kit, null, "Bins");
-        var cid = Guid.CreateVersion7();
-        await kit.PostAsync($"/items/{id}/done", token, ("cid", cid.ToString()), ("next", "/"));
-        var done = await PageAsync(kit, $"/items/{id}/window", token);
-        Assert.Contains($"/completions/{cid}/remove", done);
-        Assert.DoesNotContain("class=\"ts-title\"", done);
-        var read = await PageAsync(kit, $"/items/{id}/window", reader);
-        foreach (var no in new[] { "form=\"win-done\"", "form=\"win-delete\"", "class=\"ts-title\"", "ts-new", "&amp;pick=", "/edit?from=" }) Assert.DoesNotContain(no, read);
-        Assert.Equal(HttpStatusCode.Forbidden, (await kit.PostAsync($"/items/{id}/window", reader, ("do", "title"), ("value", "x"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await kit.PostAsync($"/items/{id}/window?pick=day", reader, ("do", "set"), ("value", ""))).StatusCode);
-    }
-
-    private static Task<HttpResponseMessage> SetAsync(AppKit kit, string token, Guid id, string pick, string value) =>
-        kit.PostAsync($"/items/{id}/window?from=%2Fitems&pick={pick}", token, ("do", "set"), ("value", value));
-
-    private static async Task<object?> ColumnAsync(AppKit kit, Guid id, string column) => await kit.SqlAsync($"select {column} from item where id = $1", id);
 
     private static string Day(int from) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(from).ToString("yyyy-MM-dd");
 
     [Fact]
-    public async Task Each_choice_shows_its_card_and_one_press_changes_the_fact()
+    public async Task Each_kind_is_made_with_its_facts_and_its_steps()
+    {
+        await using var kit = await StartAsync();
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        var label = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into label (id, owner_id, name, colour) values ($1, null, 'call', 1)", label);
+
+        var made = await NewAsync(kit, token, ("title", "Plain"), ("kind", "task"), ("due", Day(3)), ("time", "09:15"), ("star", "0"), ("flip", "1"), ("note", "a note"), ("labels", label.ToString()),
+            ("minutes", "30"), ("min_part", "10"), ("splittable", "1"), ("not_before", Day(1)), ("no_reminder", "1"), ("who", "household"));
+        Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
+        Assert.StartsWith("/?added=", made.Headers.Location!.OriginalString);
+        Assert.Equal(1L, await kit.SqlAsync($"select count(*) from item where title = 'Plain' and due_on = '{Day(3)}' and due_time = '09:15' and priority = 1 and note = 'a note' and minutes = 30 and min_part_minutes = 10 and splittable and not_before = '{Day(1)}' and no_reminder and owner_id is null"));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item_label l join item i on i.id = l.item_id where i.title = 'Plain'"));
+
+        Assert.Equal(HttpStatusCode.SeeOther, (await NewAsync(kit, token, ("title", "Pack"), ("kind", "list"), ("s0", "Socks"), ("s1", "  "), ("s2", "Shirt"))).StatusCode);
+        Assert.Equal("checklist|2", await kit.SqlAsync("select holds || '|' || (select count(*) from item k where k.parent_id = i.id) from item i where title = 'Pack'"));
+        Assert.Equal(HttpStatusCode.SeeOther, (await NewAsync(kit, token, ("title", "Shed"), ("kind", "project"), ("s0", "First"), ("s1", "Second"), ("s2", "Third"))).StatusCode);
+        Assert.Equal("First,Second,Third", await kit.SqlAsync("select string_agg(k.title, ',' order by k.position) from item k join item p on p.id = k.parent_id where p.title = 'Shed' and p.holds = 'project'"));
+        // a task with a step typed behind its quiet line is a checklist
+        Assert.Equal(HttpStatusCode.SeeOther, (await NewAsync(kit, token, ("title", "Errand"), ("kind", "task"), ("t0", "Stamp"))).StatusCode);
+        Assert.Equal("checklist", await Column(kit, "holds", "Errand"));
+        Assert.Equal(anna, await Column(kit, "owner_id", "Errand"));
+    }
+
+    [Theory]
+    [InlineData("1-week", "every|1|week|0")]
+    [InlineData("12-month", "every|12|month|0")]
+    public async Task A_rhythm_is_one_choice(string repeat, string want)
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        Assert.Equal(HttpStatusCode.SeeOther, (await NewAsync(kit, token, ("title", "Mow"), ("repeat", repeat))).StatusCode);
+        Assert.Equal(want, await kit.SqlAsync("select rule_kind || '|' || rule_n || '|' || rule_unit || '|' || rule_days from item where title = 'Mow'"));
+    }
+
+    [Fact]
+    public async Task An_own_rhythm_takes_weekdays_or_counts_from_the_last_time_and_a_save_as_it_is_keeps_its_first_day()
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        await NewAsync(kit, token, ("title", "Bins"), ("repeat", "own"), ("n", "3"), ("unit", "week"), ("wd", "1"), ("wd", "4"));
+        Assert.Equal("weekdays 3 9", await kit.SqlAsync("select rule_kind || ' ' || rule_n || ' ' || rule_days from item where title = 'Bins'"));
+        await NewAsync(kit, token, ("title", "Bath"), ("repeat", "own"), ("n", "7"), ("unit", "day"), ("from", "after"));
+        Assert.Equal("after", await Column(kit, "rule_kind", "Bath"));
+
+        var id = (Guid)(await Column(kit, "id", "Bath"))!;
+        await kit.SqlAsync("update item set starts_on = current_date - 100 where id = $1", id);
+        var shown = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-100).ToString("yyyy-MM-dd");
+        var saved = await SaveAsync(kit, token, id, ("title", "Bath"), ("repeat", "own"), ("n", "7"), ("unit", "day"), ("from", "after"), ("due", shown), ("was", shown), ("who", "mine"));
+        Assert.Equal(HttpStatusCode.SeeOther, saved.StatusCode);
+        Assert.Equal(shown, await kit.SqlAsync("select starts_on::text from item where id = $1", id));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await SaveAsync(kit, token, id, ("title", "Bath"), ("repeat", "own"), ("n", "0"), ("unit", "week"), ("who", "mine"))).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Bins tomorrow 18:00", null, "", 1, "18:00:00")]
+    [InlineData("Bins tomorrow 18:00", 4, "", 4, "18:00:00")]          // a day chosen by hand wins
+    [InlineData("Bins tomorrow 18:00", null, "07:30", 1, "07:30:00")]      // a time too
+    public async Task The_words_of_a_new_title_are_read_and_what_was_chosen_wins(string text, int? day, string time, int wantDay, string wantTime)
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        await NewAsync(kit, token, ("title", text), ("due", day is { } d ? Day(d) : ""), ("time", time));
+        Assert.Equal("Bins", await kit.SqlAsync("select title from item"));
+        Assert.Equal(Day(wantDay), await kit.SqlAsync("select due_on::text from item"));
+        Assert.Equal(wantTime, await kit.SqlAsync("select due_time::text from item"));
+    }
+
+    [Fact]
+    public async Task A_new_title_names_area_person_and_rhythm_and_a_column_fills_only_what_the_words_leave_out()
     {
         await using var kit = await StartAsync();
         var (anna, token) = await kit.AddPersonAsync("anna", "admin");
         var (ben, _) = await kit.AddPersonAsync("ben", "member");
-        var id = await ItemAsync(kit, null, "Shared chore of all");
         var area = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
         var own = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Secretroom')", own, anna);
-        var label = Guid.CreateVersion7();
-        var second = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into label (id, owner_id, name, colour) values ($1, null, 'call', 1), ($2, null, 'quick', 2)", label, second);
-
-        foreach (var pick in new[] { "day", "time", "repeat", "area", "person", "label" })
-        {
-            var card = await PageAsync(kit, $"/items/{id}/window?from=%2Fitems&pick={pick}", token);
-            Assert.Contains(pick is "area" or "label" ? "<b-choose" : "id=\"win-pick\"", card);
-            Assert.DoesNotContain("class=\"ts-title\"", card);
-        }
-        var areas = await PageAsync(kit, $"/items/{id}/window?pick=area", token);
-        Assert.Contains("Garden", areas);
-        Assert.DoesNotContain("Secretroom", areas);       // a household item takes a household area only
-
-        var answer = await SetAsync(kit, token, id, "day", Day(1));
-        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-        Assert.Contains("class=\"ts-title\"", await answer.Content.ReadAsStringAsync());      // the window again
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "day", Day(20))).StatusCode);
-        Assert.Equal(20, await ColumnAsync(kit, id, "due_on - current_date"));
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "time", "09:00")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "time", "11:15")).StatusCode);
-        // the clock holds the time, the calendar the day; the key "without" takes it away
-        Assert.Contains("name=\"value\" type=\"time\" value=\"11:15\"", await PageAsync(kit, $"/items/{id}/window?pick=time", token));
-        Assert.Matches("name=\"value\" type=\"date\"[^>]* value=\"" + Day(20), await PageAsync(kit, $"/items/{id}/window?pick=day", token));
-        Assert.Equal(HttpStatusCode.OK, (await kit.PostAsync($"/items/{id}/window?from=%2Fitems&pick=time", token, ("do", "set"), ("value", "11:15"), ("none", "1"))).StatusCode);
-        Assert.IsType<DBNull>(await ColumnAsync(kit, id, "due_time"));
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "area", area.ToString())).StatusCode);
-        Assert.Equal(area, await ColumnAsync(kit, id, "area_id"));
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "person", ben.ToString())).StatusCode);
-        Assert.Equal(ben, await ColumnAsync(kit, id, "assignee_id"));
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "person", "")).StatusCode);
-        Assert.IsType<DBNull>(await ColumnAsync(kit, id, "assignee_id"));
-
-        // "Fertig" sends the ticks as a whole
-        await kit.PostAsync($"/items/{id}/window?pick=label", token, ("do", "set"), ("value", label.ToString()), ("value", second.ToString()));
-        Assert.Equal(2L, await kit.SqlAsync("select count(*) from item_label where item_id = $1", id));
-        await kit.PostAsync($"/items/{id}/window?pick=label", token, ("do", "set"));
-        Assert.Equal(0L, await kit.SqlAsync("select count(*) from item_label where item_id = $1", id));
-
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "repeat", "12-month")).StatusCode);
-        Assert.Equal((short)12, await ColumnAsync(kit, id, "rule_n"));
-        Assert.DoesNotContain("name=\"none\"", await PageAsync(kit, $"/items/{id}/window?pick=day", token));       // a repeating item has a day
-
-        // forged values are refused and say so
-        foreach (var (pick, value) in new[] { ("area", own.ToString()), ("area", "nonsense"), ("person", Guid.NewGuid().ToString()), ("label", Guid.NewGuid().ToString()), ("repeat", "0-day"), ("day", "soon") })
-        {
-            var refused = await SetAsync(kit, token, id, pick, value);
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
-            Assert.Contains("notice", await refused.Content.ReadAsStringAsync());
-        }
-        Assert.Equal(area, await ColumnAsync(kit, id, "area_id"));
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Own')", own, anna);
+        await NewAsync(kit, token, ("title", "Rake #Garden +ben every week"));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where title = 'Rake' and area_id = $1 and assignee_id = $2 and owner_id is null and rule_kind = 'every'", area, ben));
+        await NewAsync(kit, token, ("title", "Mow"), ("who", ben.ToString()), ("who0", ben.ToString()), ("area", area.ToString()), ("area0", area.ToString()), ("due", "2026-12-30"), ("day0", "2026-12-30"));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where title = 'Mow' and assignee_id = $1 and area_id = $2 and due_on = '2026-12-30' and owner_id is null", ben, area));
+        await NewAsync(kit, token, ("title", "Weed 2026-12-31"), ("due", "2026-12-30"), ("day0", "2026-12-30"));
+        Assert.Equal("2026-12-31", await kit.SqlAsync("select due_on::text from item where title = 'Weed'"));
+        // the household's column: a private area named in the words stays in the title
+        await NewAsync(kit, token, ("title", "Ours #Own"), ("who", "household"), ("who0", "household"));
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where title = 'Ours #Own' and owner_id is null and assignee_id is null and area_id is null"));
     }
 
     [Fact]
-    public async Task An_own_and_a_shared_item_are_changed_by_whom_may_and_another_persons_is_not_found()
-    {
-        await using var kit = await StartAsync();
-        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
-        var (ben, benToken) = await kit.AddPersonAsync("ben", "member");
-        var id = await ItemAsync(kit, anna, "Errand");
-        var area = Guid.CreateVersion7();
-        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Own')", area, anna);
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, token, id, "area", area.ToString())).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{id}/window?pick=person", benToken))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SetAsync(kit, benToken, id, "day", Day(1))).StatusCode);
-
-        await kit.SqlAsync("insert into item_share (item_id, user_id) values ($1, $2)", id, ben);
-        var window = await PageAsync(kit, $"/items/{id}/window", benToken);
-        Assert.DoesNotContain("&amp;pick=area", window);       // only the owner files a private item
-        Assert.Contains("&amp;pick=day", window);
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, benToken, id, "day", Day(2))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await SetAsync(kit, benToken, id, "area", "")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(kit, benToken, id, "person", ben.ToString())).StatusCode);
-        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item where id = $1 and owner_id = $2 and area_id = $3 and assignee_id = $4", id, anna, area, ben));
-    }
-
-    [Fact]
-    public async Task The_new_task_sheet_is_one_line_with_its_key_and_nothing_more()
+    public async Task Several_lines_in_the_title_show_the_preview_first()
     {
         await using var kit = await StartAsync();
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var html = await PageAsync(kit, "/", token);
-        Assert.Contains("e.g. bins out", html);
-        var sheet = html[html.IndexOf("id=\"quick-form\"", StringComparison.Ordinal)..];
-        sheet = sheet[..sheet.IndexOf("</form>", StringComparison.Ordinal)];
-        Assert.DoesNotContain("mf-line", sheet);                                          // nothing beside the field: that place is the AI's, which is not connected here
-        Assert.Matches(@"(?s)<button(?=[^>]*\bgo\b)(?=[^>]*\bwide\b)[^>]*>(?:(?!</button>).)*Create", sheet);     // the one big key at the foot
-        foreach (var gone in new[] { "qa-icons", "mf-chips", "data-t-prio", "All fields" }) Assert.DoesNotContain(gone, html);
-        Assert.Equal(HttpStatusCode.OK, (await kit.Client.SendAsync(kit.Get("/items/new", token))).StatusCode);
+        var answer = await NewAsync(kit, token, ("title", "One\nTwo tomorrow"));
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Contains("action=\"/capture\"", await answer.Content.ReadAsStringAsync());
+        Assert.Equal(0L, await kit.SqlAsync("select count(*) from item"));
+    }
+
+    [Fact]
+    public async Task A_refused_save_names_its_field_and_keeps_what_was_typed()
+    {
+        await using var kit = await StartAsync();
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        var secret = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Secretroom')", secret, anna);
+        var refused = await NewAsync(kit, token, ("title", ""), ("kind", "list"), ("s0", "kept step"), ("note", "kept note"), ("minutes", "999"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var html = await refused.Content.ReadAsStringAsync();
+        foreach (var kept in new[] { "kept step", "kept note", "999", "field-error" }) Assert.Contains(kept, html);
+        // a household task takes a household area, a project does not repeat
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await NewAsync(kit, token, ("title", "x"), ("who", "household"), ("area", secret.ToString()))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await NewAsync(kit, token, ("title", "x"), ("kind", "project"), ("repeat", "1-week"))).StatusCode);
+        Assert.Equal(0L, await kit.SqlAsync("select count(*) from item"));
+
+        var id = await ItemAsync(kit, null, "Bins");
+        var stale = await kit.PostAsync($"/items/{id}/window?from=%2F", token, ("title", "Typed words"), ("who", "household"), ("repeat", "once"), ("version", "99"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);      // the window again, with a notice
+        Assert.Contains("Typed words", await stale.Content.ReadAsStringAsync());
+        Assert.Equal("Bins", await kit.SqlAsync("select title from item where id = $1", id));
+    }
+
+    [Fact]
+    public async Task A_new_area_and_label_are_made_with_the_task_and_only_with_the_right()
+    {
+        await using var kit = await AppKit.StartAsync(background: false, options: o => o with { Roles = [o.Roles[0], new("member", new Base.Core.Localized("Member", "Mitglied"), ["items.read", "items.write"])] });
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var (_, member) = await kit.AddPersonAsync("ben", "member");
+        Assert.Equal(HttpStatusCode.SeeOther, (await NewAsync(kit, token, ("title", "Saw"), ("newarea", "Shed"), ("newlabel", "ladder"))).StatusCode);
+        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item i join area a on a.id = i.area_id join item_label l on l.item_id = i.id where i.title = 'Saw' and a.name = 'Shed'"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await NewAsync(kit, member, ("title", "Nail"), ("newarea", "Attic"))).StatusCode);
+        Assert.Equal(0L, await kit.SqlAsync("select count(*) from area where name = 'Attic'"));
+    }
+
+    [Fact]
+    public async Task The_window_saves_every_fact_and_shows_a_stored_chore_as_a_task_with_its_rhythm()
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var (ben, _) = await kit.AddPersonAsync("ben", "member");
+        var area = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name) values ($1, null, 'Garden')", area);
+        var id = await ItemAsync(kit, null, "Old");
+        Assert.Equal(HttpStatusCode.SeeOther, (await SaveAsync(kit, token, id, ("title", "New words"), ("note", "n"), ("flip", "1"), ("kind", "task"), ("due", Day(5)), ("time", "11:00"),
+            ("repeat", "once"), ("who", ben.ToString()), ("area", area.ToString()), ("minutes", "20"), ("priority", "3"))).StatusCode);
+        Assert.Equal(1L, await kit.SqlAsync($"select count(*) from item where title = 'New words' and note = 'n' and priority = 1 and due_on = '{Day(5)}' and due_time = '11:00' and assignee_id = '{ben}' and area_id = '{area}' and minutes = 20 and owner_id is null"));
+
+        await kit.SqlAsync("update item set rule_kind = 'after', rule_n = 7, rule_unit = 'day', starts_on = current_date - 9, due_on = null where id = $1", id);
+        var html = await PageAsync(kit, $"/items/{id}/window", token);
+        Assert.DoesNotContain("Chore", html);
+        Assert.Matches("value=\"own\"[^>]* checked", html);
+        Assert.Matches("value=\"task\"[^>]* checked", html);
+    }
+
+    [Fact]
+    public async Task The_keys_of_a_step_save_the_window_first_and_one_line_alone_has_no_keys()
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        await NewAsync(kit, token, ("title", "Shed"), ("kind", "project"), ("s0", "First"), ("s1", "Second"));
+        var id = (Guid)(await Column(kit, "id", "Shed"))!;
+        var first = (Guid)(await Column(kit, "id", "First"))!;
+        var second = (Guid)(await Column(kit, "id", "Second"))!;
+        Task<HttpResponseMessage> Act(string act) => SaveAsync(kit, token, id, ("title", "Shed " + act[..2]), ("kind", "project"), ("repeat", "once"), ("who", "mine"), ("act", act));
+
+        Assert.Equal(HttpStatusCode.OK, (await Act("step:" + first)).StatusCode);
+        Assert.Equal("done", await kit.SqlAsync("select state from item where id = $1", first));
+        Assert.Equal("Shed st", await kit.SqlAsync("select title from item where id = $1", id));
+        Assert.Equal(HttpStatusCode.OK, (await Act("unstep:" + first)).StatusCode);
+        Assert.Equal("open", await kit.SqlAsync("select state from item where id = $1", first));
+        Assert.Equal(HttpStatusCode.OK, (await Act("up:" + second)).StatusCode);
+        Assert.Equal("Second,First", await kit.SqlAsync("select string_agg(title, ',' order by position) from item where parent_id = $1", id));
+        Assert.Equal(HttpStatusCode.OK, (await Act("drop:" + first)).StatusCode);
+        var html = await PageAsync(kit, $"/items/{id}/window", token);
+        Assert.DoesNotContain("value=\"drop:", html);
+        Assert.Contains("value=\"step:", html);
+        Assert.Equal(HttpStatusCode.NotFound, (await Act("drop:" + Guid.CreateVersion7())).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_done_task_opens_again_and_a_reader_and_another_person_have_no_way_to_change()
+    {
+        await using var kit = await ReadingMembersAsync();
+        var (anna, token) = await kit.AddPersonAsync("anna", "admin");
+        var (_, reader) = await kit.AddPersonAsync("ben", "member");
+        var id = await ItemAsync(kit, null, "Bins");
+        var cid = Guid.CreateVersion7();
+        await kit.PostAsync($"/items/{id}/done", token, ("cid", cid.ToString()), ("next", "/"));
+        Assert.Contains($"/completions/{cid}/remove", await PageAsync(kit, $"/items/{id}/window", token));
+        var read = await PageAsync(kit, $"/items/{id}/window", reader);
+        foreach (var no in new[] { "task-form", "win-done", "win-delete", "name=\"act\"" }) Assert.DoesNotContain(no, read);
+        Assert.Equal(HttpStatusCode.Forbidden, (await kit.PostAsync($"/items/{id}/window", reader, ("title", "x"))).StatusCode);
+
+        var own = await ItemAsync(kit, anna, "Private");
+        Assert.Equal(HttpStatusCode.NotFound, (await kit.Client.SendAsync(kit.Get($"/items/{own}/window", reader))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Old_addresses_lead_into_the_one_window_and_the_history_is_its_own()
+    {
+        await using var kit = await StartAsync();
+        var (_, token) = await kit.AddPersonAsync("anna", "admin");
+        var id = await ItemAsync(kit, null, "Bins");
+        async Task<string> To(string path) => (await kit.Client.SendAsync(kit.Get(path, token))).Headers.Location!.OriginalString;
+        Assert.Equal($"/items/{id}/window?from=%2Fitems", await To($"/items/{id}?from=%2Fitems"));      // the reminder's link too
+        Assert.Equal($"/items/{id}/window?pick=all&from=%2Fitems", await To($"/items/{id}/edit?from=%2Fitems"));
+        foreach (var pick in new[] { "day", "time", "repeat", "area", "person", "label", "all" })
+            Assert.Contains("task-form", await PageAsync(kit, $"/items/{id}/window?pick={pick}", token));
+        Assert.Contains("task-form", await PageAsync(kit, "/items/new?kind=chore", token));
+        Assert.Contains($"/items/{id}/history", await PageAsync(kit, $"/items/{id}/window", token));
+        Assert.Contains("Added", await PageAsync(kit, $"/items/{id}/history", token));
     }
 
     [Fact]
@@ -233,50 +267,9 @@ public class TaskWindowTests
     {
         await using var kit = await StartAsync();
         var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var empty = await PageAsync(kit, "/", token);
-        Assert.Contains("Nothing on for today", empty);
+        Assert.Contains("Nothing on for today", await PageAsync(kit, "/", token));
         var found = await PageAsync(kit, "/?q=needle", token);
         Assert.Contains("<title>Search", found);
         Assert.Contains("Nothing found", found);
-    }
-
-    [Fact]
-    public async Task The_full_form_stands_in_the_window_and_saving_comes_back_to_it()
-    {
-        await using var kit = await StartAsync();
-        var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var id = await ItemAsync(kit, null, "Bins");
-        var all = $"/items/{id}/window?from=%2Fitems&pick=all";
-        var form = await PageAsync(kit, all, token);
-        Assert.Contains("id=\"item-form\"", form);
-        Assert.Contains("value=\"Bins\"", form);
-        var saved = await kit.PostAsync(all, token, ("title", "Bins out"), ("kind", "task"), ("version", "1"), ("who", "household"));
-        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        Assert.Contains("class=\"ts-title\"", await saved.Content.ReadAsStringAsync());
-        Assert.Equal("Bins out", await ColumnAsync(kit, id, "title"));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await kit.PostAsync(all, token, ("title", ""), ("kind", "task"), ("version", "2"), ("who", "household"))).StatusCode);
-    }
-
-    [Fact]
-    public async Task The_own_rhythm_a_new_area_and_the_star_are_each_one_post()
-    {
-        await using var kit = await StartAsync();
-        var (_, token) = await kit.AddPersonAsync("anna", "admin");
-        var id = await ItemAsync(kit, null, "Mow");
-        var repeat = $"/items/{id}/window?pick=repeat";
-        Assert.Contains("id=\"win-own\"", await PageAsync(kit, repeat, token));
-        Assert.Equal(HttpStatusCode.OK, (await kit.PostAsync(repeat, token, ("do", "set"), ("own", "1"), ("n", "3"), ("unit", "week"), ("wd", "1"), ("wd", "4"))).StatusCode);
-        Assert.Equal("weekdays 3 9", await kit.SqlAsync("select rule_kind || ' ' || rule_n || ' ' || rule_days from item where id = $1", id));
-        // the first of the chosen days from today, not three weeks on
-        Assert.InRange(Convert.ToInt32(await ColumnAsync(kit, id, "starts_on - current_date")), -1, 4);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await kit.PostAsync(repeat, token, ("do", "set"), ("own", "1"), ("n", "0"), ("unit", "week"))).StatusCode);
-
-        Assert.Equal(HttpStatusCode.OK, (await kit.PostAsync($"/items/{id}/window?pick=area", token, ("do", "new"), ("name", "Shed"))).StatusCode);
-        Assert.Equal("Shed", await kit.SqlAsync("select a.name from item i join area a on a.id = i.area_id where i.id = $1", id));
-        Assert.Equal(HttpStatusCode.OK, (await kit.PostAsync($"/items/{id}/window?pick=label", token, ("do", "new"), ("name", "ladder"), ("ticks", "1"))).StatusCode);
-        Assert.Equal(1L, await kit.SqlAsync("select count(*) from item_label where item_id = $1", id));
-
-        Assert.Equal(HttpStatusCode.OK, (await kit.PostAsync($"/items/{id}/window", token, ("do", "star"), ("on", "1"))).StatusCode);
-        Assert.Equal((short)1, await ColumnAsync(kit, id, "priority"));
     }
 }

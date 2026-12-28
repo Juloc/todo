@@ -46,12 +46,12 @@ public class LabelTests
         var k = w.Kit;
         var bens = await LabelAsync(k, w.Ben.Id, "Bens only");
         var title = "Label check";
-        var refused = await k.PostAsync("/items/new", w.Anna.Token, ("kind", "task"), ("title", title), ("whose", "household"), ("labels_set", "1"), ("labels", bens.ToString()));
+        var refused = await TaskWindowTests.NewAsync(k, w.Anna.Token, ("title", title), ("who", "household"), ("labels", bens.ToString()));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item where title = $1", title));
 
         // saving again without the refused label makes exactly one item
-        var again = await k.PostAsync("/items/new", w.Anna.Token, ("kind", "task"), ("title", title), ("whose", "household"), ("labels_set", "1"));
+        var again = await TaskWindowTests.NewAsync(k, w.Anna.Token, ("title", title), ("who", "household"));
         Assert.Equal(HttpStatusCode.SeeOther, again.StatusCode);
         Assert.Equal(1L, await CountAsync(k, "select count(*) from item where title = $1", title));
     }
@@ -214,15 +214,15 @@ public class LabelTests
         var a = await LabelAsync(k, null, "Errands");
         var b = await LabelAsync(k, null, "Phone");
         await k.SqlAsync("insert into item_label (item_id, label_id) values ($1, $2)", item, a);
-        Assert.True(Ticked(await PageAsync(k, $"/items/{item}/edit", w.Anna.Token), a));
+        Assert.True(Ticked(await PageAsync(k, $"/items/{item}/window", w.Anna.Token), a));
         // an empty title: the page answers with the error and shows B ticked, A not
-        var bad = await k.PostAsync($"/items/{item}/edit", w.Anna.Token, ("title", ""), ("whose", "household"), ("comes", "after"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("labels_set", "1"), ("labels", b.ToString()));
+        var bad = await TaskWindowTests.SaveAsync(k, w.Anna.Token, item, ("title", ""), ("who", "household"), ("labels", b.ToString()));
         Assert.NotEqual(HttpStatusCode.SeeOther, bad.StatusCode);
         var html = await bad.Content.ReadAsStringAsync();
         Assert.True(Ticked(html, b));
         Assert.False(Ticked(html, a));
         // the chooser was on the form and nothing is ticked: no box is checked
-        var none = await (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, ("title", ""), ("whose", "household"), ("comes", "after"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("labels_set", "1"))).Content.ReadAsStringAsync();
+        var none = await (await TaskWindowTests.SaveAsync(k, w.Anna.Token, item, ("title", ""), ("who", "household"))).Content.ReadAsStringAsync();
         Assert.False(Ticked(none, a));
         Assert.False(Ticked(none, b));
     }
@@ -239,24 +239,24 @@ public class LabelTests
     }
 
     [Fact]
-    public async Task The_capture_line_sets_labels_a_person_and_the_priority_and_never_a_label_of_another_person()
+    public async Task The_words_of_a_new_title_set_labels_a_person_and_the_priority_and_never_a_label_of_another_person()
     {
         await using var w = await StartAsync();
         var k = w.Kit;
         var errands = await LabelAsync(k, null, "Errands");
         var phone = await LabelAsync(k, w.Ben.Id, "Phone");
         var annas = await LabelAsync(k, w.Anna.Id, "Annas secret");
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Call the plumber @errands @phone @annas secret !1"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Call the plumber @errands @phone @annas secret !1"))).StatusCode);
         var item = (Guid)(await k.SqlAsync("select id from item where title like 'Call the plumber%'"))!;
         Assert.Equal("Call the plumber @annas secret", await k.SqlAsync("select title from item where id = $1", item));
         Assert.Equal((short)1, await k.SqlAsync("select priority from item where id = $1", item));
         Assert.Equal(2L, await CountAsync(k, "select count(*) from item_label where item_id = $1 and label_id in ($2, $3)", item, errands, phone));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_label where label_id = $1", annas));
         // the old @person with no such label, and + person: a household item given to that person
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Mow the lawn +anna !3"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Mow the lawn +anna !3"))).StatusCode);
         Assert.Equal(w.Anna.Id, await k.SqlAsync("select assignee_id from item where title = 'Mow the lawn'"));
         Assert.Equal((short)3, await k.SqlAsync("select priority from item where title = 'Mow the lawn'"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Sweep @anna"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Sweep @anna"))).StatusCode);
         Assert.Equal(w.Anna.Id, await k.SqlAsync("select assignee_id from item where title = 'Sweep'"));
     }
 

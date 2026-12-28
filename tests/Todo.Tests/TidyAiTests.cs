@@ -287,7 +287,7 @@ public class TidyAiTests
         var away = await t.Kit.PostAsync(Window("ai", run, 1), t.Anna.Token,
             ("go", "edit." + id), ("c-ai-monday", "monday"), ("p-ai-monday", id + ".monday"), ("t-ai-monday", id), ("w-" + id, "noday"));
         var to = away.Headers.Location?.ToString() ?? away.Headers.GetValues("X-Base-Location").Single();
-        Assert.StartsWith("/items/" + id + "/edit?from=%2Ftidy%3F", to);
+        Assert.StartsWith("/items/" + id + "/window?from=%2Ftidy%3F", to);
         Assert.Equal(1, await t.ColumnAsync(pool, "version"));
 
         var edit = await PageAsync(t, to, t.Anna.Token);

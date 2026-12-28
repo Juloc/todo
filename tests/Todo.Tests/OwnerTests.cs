@@ -39,7 +39,7 @@ public class OwnerTests
     private static (string, string)[] Tick(Guid cid, string? on = null) => on is null ? [("cid", cid.ToString()), ("next", "/")] : [("cid", cid.ToString()), ("on", on), ("next", "/")];
 
     private static (string, string)[] Form(string title, string whose = "mine", int version = 1, Guid? area = null) =>
-        [("title", title), ("whose", whose), ("comes", "after"), ("n", "7"), ("unit", "day"), ("area", area?.ToString() ?? ""), ("version", version.ToString())];
+        [("title", title), ("who", whose), ("repeat", "own"), ("n", "7"), ("unit", "day"), ("from", "after"), ("area", area?.ToString() ?? ""), ("version", version.ToString())];
 
     [Fact]
     public async Task Another_person_reaches_nothing_of_a_private_item_on_every_read_and_write()
@@ -50,13 +50,12 @@ public class OwnerTests
         var done = await CompletionAsync(k, item, w.Anna.Id);
 
         Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Ben.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", w.Ben.Token))).StatusCode);
         Assert.DoesNotContain("Clean the bathroom", await (await k.Client.SendAsync(k.Get("/", w.Ben.Token))).Content.ReadAsStringAsync());
         Assert.DoesNotContain("Clean the bathroom", await (await k.Client.SendAsync(k.Get("/items", w.Ben.Token))).Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7(), DateTime.UtcNow.AddDays(-3).ToString("yyyy-MM-dd")))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Mine now"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Mine now"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/completions/{done}/remove", w.Ben.Token, ("next", "/"))).StatusCode);
 
@@ -92,10 +91,10 @@ public class OwnerTests
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select done_by from completion where item_id = $1", item));
 
         // Ben makes it private: it is his, and Anna does not see it any more; she cannot make it the household's again
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Water the plants", "mine", 2))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Water the plants", "mine", 2))).StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
         Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Anna.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, Form("Water the plants", "household", 3))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/window", w.Anna.Token, Form("Water the plants", "household", 3))).StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
     }
 
@@ -119,10 +118,10 @@ public class OwnerTests
         await using var w = await StartAsync();
         var k = w.Kit;
         var annas = await ItemAsync(k, w.Anna.Id, "Call the tax office");
-        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{annas}/edit", w.Ben.Token, Form("Call the tax office", "household", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{annas}/window", w.Ben.Token, Form("Call the tax office", "household", 1))).StatusCode);
         Assert.Equal(w.Anna.Id, await k.SqlAsync("select owner_id from item where id = $1", annas));
         // its owner may
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{annas}/edit", w.Anna.Token, Form("Call the tax office", "household", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{annas}/window", w.Anna.Token, Form("Call the tax office", "household", 1))).StatusCode);
         Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", annas));
     }
 
@@ -175,7 +174,7 @@ public class OwnerTests
         var k = w.Kit;
         var item = await ItemAsync(k, null);
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/done", w.Ben.Token, Tick(Guid.CreateVersion7()))).StatusCode);   // version 2 now
-        Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/items/{item}/edit", w.Anna.Token, Form("Clean the bath", "household", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{item}/window", w.Anna.Token, Form("Clean the bath", "household", 1))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "1"))).StatusCode);
         Assert.Equal("Clean the bathroom", await k.SqlAsync("select title from item where id = $1", item));
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Anna.Token, ("version", "2"))).StatusCode);

@@ -228,19 +228,17 @@ public class ListsTests
     {
         await using var w = await StartAsync();
         var k = w.Kit;
-        (string, string)[] Form(string holds, string comes = "once", int version = 1) =>
-            [("title", "Trip"), ("whose", "mine"), ("comes", comes), ("n", "7"), ("unit", "day"), ("area", ""), ("version", version.ToString()), ("holds", holds)];
-        var made = await k.PostAsync("/items/new", w.Ben.Token, Form("project").Where(f => f.Item1 != "version").ToArray());
+        (string, string)[] Form(string kind, string repeat = "once") => [("title", "Trip"), ("who", "mine"), ("repeat", repeat), ("kind", kind)];
+        var made = await TaskWindowTests.NewAsync(k, w.Ben.Token, Form("project"));
         Assert.Equal(HttpStatusCode.SeeOther, made.StatusCode);
         var id = (Guid)(await k.SqlAsync("select id from item where title = 'Trip'"))!;
         Assert.Equal("project", await k.SqlAsync("select holds from item where id = $1", id));
-        // a chore is no project, but may hold a checklist
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{id}/edit", w.Ben.Token, Form("project", "after"))).StatusCode);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{id}/edit", w.Ben.Token, Form("checklist", "after"))).StatusCode);
+        // a project does not repeat; a repeating task may be a checklist
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await TaskWindowTests.SaveAsync(k, w.Ben.Token, id, Form("project", "1-week"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.SaveAsync(k, w.Ben.Token, id, Form("list", "1-week"))).StatusCode);
         Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", id));
         await LineAsync(w, w.Ben.Token, id, "add", title: "Passport");
-        var version = (int)(await k.SqlAsync("select version from item where id = $1", id))!;
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await k.PostAsync($"/items/{id}/edit", w.Ben.Token, Form("none", "after", version))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await TaskWindowTests.SaveAsync(k, w.Ben.Token, id, Form("task", "1-week"))).StatusCode);
         Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", id));
     }
 
@@ -287,7 +285,7 @@ public class ListsTests
     }
 
     [Fact]
-    public async Task Quick_capture_makes_the_item_its_line_names()
+    public async Task A_new_title_makes_the_item_its_words_name()
     {
         await using var w = await StartAsync();
         var k = w.Kit;
@@ -296,36 +294,36 @@ public class ListsTests
         var mine = Guid.CreateVersion7();
         await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Garden')", mine, w.Ben.Id);
 
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Call the plumber #home @Cleo 2027-01-15"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Call the plumber #home @Cleo 2027-01-15"))).StatusCode);
         Assert.Equal("Call the plumber", await k.SqlAsync("select title from item where title like 'Call%'"));
         Assert.Equal(home, await k.SqlAsync("select area_id from item where title like 'Call%'"));
         Assert.Equal(w.Cleo.Id, await k.SqlAsync("select assignee_id from item where title like 'Call%'"));
         Assert.Equal(DBNull.Value, await k.SqlAsync("select owner_id from item where title like 'Call%'"));          // given to a person: the household's
         Assert.Equal(new DateOnly(2027, 1, 15), DateOnly.FromDateTime((DateTime)(await k.SqlAsync("select due_on::timestamp from item where title like 'Call%'"))!));
 
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Water the plants #GARDEN #nowhere"), ("next", "/items"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Water the plants #GARDEN #nowhere"))).StatusCode);
         Assert.Equal(mine, await k.SqlAsync("select area_id from item where title = 'Water the plants #nowhere'"));
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where title = 'Water the plants #nowhere'"));          // without @ it is private
 
         // a time and a repeat: a chore with that rule and that time; a time alone is a task due today at that time
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Bins #garden jeden Mo und Do um 18:30"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Bins #garden jeden Mo und Do um 18:30"))).StatusCode);
         Assert.Equal("weekdays", await k.SqlAsync("select rule_kind from item where title = 'Bins'"));
         Assert.Equal((short)9, await k.SqlAsync("select rule_days from item where title = 'Bins'"));
         Assert.Equal(new TimeOnly(18, 30), (TimeOnly)(await k.SqlAsync("select due_time from item where title = 'Bins'"))!);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Pay rent alle 3 Tage"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Pay rent alle 3 Tage"))).StatusCode);
         Assert.Equal("every", await k.SqlAsync("select rule_kind from item where title = 'Pay rent'"));
         Assert.Equal((short)3, await k.SqlAsync("select rule_n from item where title = 'Pay rent'"));
         Assert.Equal(DBNull.Value, await k.SqlAsync("select due_time from item where title = 'Pay rent'"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "Call mum 6pm"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "Call mum 6pm"))).StatusCode);
         Assert.Equal(DBNull.Value, await k.SqlAsync("select rule_kind from item where title = 'Call mum'"));
         Assert.Equal(new TimeOnly(18, 0), (TimeOnly)(await k.SqlAsync("select due_time from item where title = 'Call mum'"))!);
         Assert.NotEqual(DBNull.Value, await k.SqlAsync("select due_on from item where title = 'Call mum'"));
 
         var before = await CountAsync(k, "select count(*) from item");
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Ben.Token, ("text", "  #home "), ("next", "/"))).StatusCode);          // no title: nothing is made
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await TaskWindowTests.NewAsync(k, w.Ben.Token, ("title", "  #home "))).StatusCode);          // no title: nothing is made
         Assert.Equal(before, await CountAsync(k, "select count(*) from item"));
         // another person's private area is no area to name
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync("/capture", w.Cleo.Token, ("text", "Mow #garden"), ("next", "/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.NewAsync(k, w.Cleo.Token, ("title", "Mow #garden"))).StatusCode);
         Assert.Equal(DBNull.Value, await k.SqlAsync("select area_id from item where title = 'Mow #garden'"));
     }
 
@@ -335,8 +333,7 @@ public class ListsTests
         await using var w = await StartAsync();
         var k = w.Kit;
         var (list, lines) = await HolderAsync(k, w.Ben.Id, "checklist", "Pack the bag", "Socks");
-        (string, string)[] Form() => [("title", "Renamed"), ("whose", "mine"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("holds", "project")];
-        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{lines[0]}/edit", w.Ben.Token, Form())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await TaskWindowTests.SaveAsync(k, w.Ben.Token, lines[0], ("title", "Renamed"), ("who", "mine"), ("kind", "project"), ("version", "1"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{lines[0]}/delete", w.Ben.Token, ("version", "1"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{lines[0]}/done", w.Ben.Token, ("cid", Guid.CreateVersion7().ToString()), ("next", "/"))).StatusCode);
         Assert.Equal("Socks", await k.SqlAsync("select title from item where id = $1", lines[0]));
@@ -351,8 +348,7 @@ public class ListsTests
         var k = w.Kit;
         var (list, lines) = await HolderAsync(k, w.Ben.Id, "checklist", "Imported", "Sub");
         await k.SqlAsync("update item set holds = null where id = $1", list);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{list}/edit", w.Ben.Token,
-            [("title", "Imported"), ("whose", "mine"), ("comes", "once"), ("n", "7"), ("unit", "day"), ("area", ""), ("version", "1"), ("holds", "none")])).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await TaskWindowTests.SaveAsync(k, w.Ben.Token, list, ("title", "Imported"), ("who", "mine"), ("kind", "task"), ("version", "1"))).StatusCode);
         Assert.Equal("checklist", await k.SqlAsync("select holds from item where id = $1", list));
 
         var chore = Guid.CreateVersion7();

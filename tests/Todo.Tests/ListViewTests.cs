@@ -81,10 +81,10 @@ public class ListViewTests
         Assert.DoesNotContain("<dialog class=\"sheet\"", list);
         var fresh = await PageAsync(kit, "/items/new", anna.Token);
         Assert.Contains("<dialog class=\"sheet", fresh);
-        Assert.Contains("action=\"/items/new\"", fresh);
+        Assert.Contains("action=\"/items/new?from=%2F\"", fresh);
 
-        Assert.Contains($"action=\"/items/{secret}/edit\"", await PageAsync(kit, $"/items/{secret}/edit", anna.Token));
-        var other = await kit.Client.SendAsync(kit.Get($"/items/{secret}/edit", ben.Token));   // not his: not found, no form (DATA-03)
+        Assert.Contains($"action=\"/items/{secret}/window?from=%2F\"", await PageAsync(kit, $"/items/{secret}/window", anna.Token));
+        var other = await kit.Client.SendAsync(kit.Get($"/items/{secret}/window", ben.Token));   // not his: not found, no form (DATA-03)
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
     }
 }

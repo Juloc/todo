@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Todo.Tests;
 
-/// <summary>Several lines in the quick-add sheet (docs/PLAN-best-in-class.md, wave 1.2) against a real PostgreSQL: the preview is a page step that saves nothing, "add" saves every line in one transaction, and one line that cannot be made saves none.</summary>
+/// <summary>Several lines in the title of a new task (docs/PLAN-best-in-class.md, wave 1.2) against a real PostgreSQL: the preview is a page step that saves nothing, "add" saves every line in one transaction, and one line that cannot be made saves none.</summary>
 public class CaptureLinesTests
 {
     private static async Task<(AppKit Kit, (Guid Id, string Token) Anna, (Guid Id, string Token) Ben)> StartAsync()
@@ -40,17 +40,6 @@ public class CaptureLinesTests
         Assert.Equal(3L, await CountAsync(k, "select count(*) from item"));
         Assert.Equal((short)30, await k.SqlAsync("select minutes from item where title = 'Wash windows'"));
         Assert.NotNull(await k.SqlAsync("select due_time from item where title = 'Call mum'"));
-    }
-
-    [Fact]
-    public async Task One_line_still_saves_at_once()
-    {
-        var (k, anna, _) = await StartAsync();
-        await using var _k = k;
-        var one = await k.PostAsync("/capture", anna.Token, ("text", "Pay rent 2h\n"), ("next", "/"));
-        Assert.Equal(HttpStatusCode.SeeOther, one.StatusCode);
-        Assert.Contains("added=", one.Headers.Location!.OriginalString);
-        Assert.Equal((short)120, await k.SqlAsync("select minutes from item where title = 'Pay rent'"));
     }
 
     [Fact]

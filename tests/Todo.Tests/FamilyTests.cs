@@ -45,7 +45,9 @@ public class FamilyTests
     /// <summary>The item form as the page posts it: title, whose, the rhythm, the version, and the "Who" fields (shared with, given to, takes turns).</summary>
     private static (string, string)[] Form(string title, string whose = "mine", int version = 1, Guid[]? share = null, Guid? assignee = null, Guid[]? rota = null, string comes = "after")
     {
-        var fields = new List<(string, string)> { ("title", title), ("whose", whose), ("comes", comes), ("n", "7"), ("unit", "day"), ("area", ""), ("version", version.ToString()), ("assignee", assignee?.ToString() ?? "") };
+        // the window has one "Für": the household, me, a person, or in turns
+        var who = assignee is { } a ? (whose == "mine" ? "mine:" : "") + a.ToString("D") : rota is not null ? (whose == "mine" ? "mine-rota" : "rota") : whose;
+        var fields = new List<(string, string)> { ("title", title), ("who", who), ("repeat", comes == "once" ? "once" : "own"), ("n", "7"), ("unit", "day"), ("from", "after"), ("area", ""), ("version", version.ToString()), ("assignee", assignee?.ToString() ?? "") };
         if (share is not null) fields.Add(("shared", "1"));       // the list was on the form: an empty list means nobody
         foreach (var s in share ?? []) fields.Add(("share", s.ToString()));
         foreach (var r in rota ?? []) fields.Add(("rota", r.ToString()));
@@ -76,7 +78,7 @@ public class FamilyTests
         var item = await ItemAsync(w.Kit, w.Anna.Id, "Given and shared", chore: false);
         await ShareAsync(w.Kit, item, w.Ben.Id);
         await w.Kit.SqlAsync("update item set assignee_id = $2 where id = $1", item, w.Ben.Id);
-        var page = await PageAsync(w, $"/items/{item}/window", w.Anna.Token);
+        var page = await PageAsync(w, $"/items/{item}/history", w.Anna.Token);
         Assert.Contains("Zugeteilt an · geteilt", page);
         Assert.DoesNotContain(">geteilt<", page);
     }
@@ -98,20 +100,19 @@ public class FamilyTests
         await ShareAsync(k, item, w.Cleo.Id);
 
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Cleo.Token))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", w.Cleo.Token))).StatusCode);
         Assert.Contains("Clean the bathroom", await PageAsync(w, "/", w.Cleo.Token));
         Assert.Contains("Clean the bathroom", await PageAsync(w, "/", w.Cleo.Token));
 
         var cid = Guid.CreateVersion7();
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/done", w.Cleo.Token, Tick(cid))).StatusCode);
         Assert.Equal(w.Cleo.Id, await k.SqlAsync("select done_by from completion where id = $1", cid));
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Cleo.Token, Form("Clean the bath", "mine", 2))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Cleo.Token, Form("Clean the bath", "mine", 2))).StatusCode);
         Assert.Equal("Clean the bath", await k.SqlAsync("select title from item where id = $1", item));
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));          // an edit by the sharee never takes the item over
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/completions/{cid}/remove", w.Cleo.Token, ("next", "/"))).StatusCode);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from completion where item_id = $1", item));
         // the shared person's own form cannot change the sharing or the area: a forged share field is ignored
-        await k.PostAsync($"/items/{item}/edit", w.Cleo.Token, Form("Clean the bath", "mine", 4, share: [w.Anna.Id]));
+        await k.PostAsync($"/items/{item}/window", w.Cleo.Token, Form("Clean the bath", "mine", 4, share: [w.Anna.Id]));
         Assert.Equal(1L, await CountAsync(k, "select count(*) from item_share where item_id = $1", item));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share where item_id = $1 and user_id = $2", item, w.Anna.Id));
     }
@@ -130,12 +131,11 @@ public class FamilyTests
         foreach (var token in new[] { w.Anna.Token, stranger.Token })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/window", token))).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/edit", token))).StatusCode);
             Assert.DoesNotContain("Clean the bathroom", await PageAsync(w, "/", token));
             Assert.DoesNotContain("Clean the bathroom", await PageAsync(w, "/", token));
             Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", token, Tick(Guid.CreateVersion7()))).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", token, Form("Mine now", "mine", 1, share: [w.Anna.Id], assignee: w.Anna.Id))).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", token, Form("Mine now", "household", 1))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/window", token, Form("Mine now", "mine", 1, share: [w.Anna.Id], assignee: w.Anna.Id))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/window", token, Form("Mine now", "household", 1))).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/delete", token, ("version", "1"))).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/completions/{done}/remove", token, ("next", "/"))).StatusCode);
         }
@@ -157,14 +157,14 @@ public class FamilyTests
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Cleo.Token))).StatusCode);
 
         // Ben (the owner) takes Cleo off but still names her as assignee: refused, nothing saved; then takes her off and names nobody; Anna stays
-        var refused = await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [w.Anna.Id], assignee: w.Cleo.Id));
+        var refused = await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [w.Anna.Id], assignee: w.Cleo.Id));
         Assert.NotEqual(HttpStatusCode.SeeOther, refused.StatusCode);
         Assert.Equal(1L, await CountAsync(k, "select count(*) from item_share where user_id = $1", w.Cleo.Id));
-        var unshare = await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [w.Anna.Id]));
+        var unshare = await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [w.Anna.Id]));
         Assert.Equal(HttpStatusCode.SeeOther, unshare.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Cleo.Token))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/done", w.Cleo.Token, Tick(Guid.CreateVersion7()))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/edit", w.Cleo.Token, Form("Taken", "mine", 3))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/window", w.Cleo.Token, Form("Taken", "mine", 3))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await k.PostAsync($"/items/{item}/delete", w.Cleo.Token, ("version", "3"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Anna.Token))).StatusCode);
         Assert.IsType<DBNull>(await k.SqlAsync("select assignee_id from item where id = $1", item));                   // she was the assignee: no more
@@ -182,7 +182,7 @@ public class FamilyTests
         var delete = await k.PostAsync($"/items/{item}/delete", w.Cleo.Token, ("version", "1"));
         Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);                            // refused with 403, not "not found": the person sees the item, it is not theirs to delete
         Assert.Equal(1L, await CountAsync(k, "select count(*) from item where id = $1", item));
-        var household = await k.PostAsync($"/items/{item}/edit", w.Cleo.Token, Form("Clean the bathroom", "household", 1));
+        var household = await k.PostAsync($"/items/{item}/window", w.Cleo.Token, Form("Clean the bathroom", "household", 1));
         Assert.Equal(HttpStatusCode.Forbidden, household.StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
         // the page of a shared item offers no deletion to the shared person, and does to the owner
@@ -190,7 +190,7 @@ public class FamilyTests
         Assert.Contains("form=\"win-delete\"", await PageAsync(w, $"/items/{item}/window", w.Ben.Token));
 
         // the owner may: make it the household's (the shares go), and then delete it
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "household", 1, share: [w.Cleo.Id]))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "household", 1, share: [w.Cleo.Id]))).StatusCode);
         Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", item));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share where item_id = $1", item));
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/delete", w.Ben.Token, ("version", (await k.SqlAsync("select version from item where id = $1", item))!.ToString()!))).StatusCode);
@@ -208,15 +208,15 @@ public class FamilyTests
         await k.SqlAsync("insert into area (id, owner_id, name) values ($1, $2, 'Ben only')", area, w.Ben.Id);
         await k.SqlAsync("update item set area_id = $2 where id = $1", item, area);
         // the dialog of a shared person leaves out "whose", the area and the sharing
-        var posted = Form("Scrub the bathroom", "mine", 1).Where(f => f.Item1 is not ("whose" or "area")).ToArray();
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Cleo.Token, posted)).StatusCode);
+        var posted = Form("Scrub the bathroom", "mine", 1).Where(f => f.Item1 is not ("who" or "area")).ToArray();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Cleo.Token, posted)).StatusCode);
         Assert.Equal("Scrub the bathroom", await k.SqlAsync("select title from item where id = $1", item));
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", item));
         Assert.Equal(area, await k.SqlAsync("select area_id from item where id = $1", item));
         // the same absent field from the owner keeps a household item the household's
         var household = await ItemAsync(k, null, "Water the plants");
-        var again = Form("Water the plants well", "household", 1).Where(f => f.Item1 is not ("whose" or "area")).ToArray();
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{household}/edit", w.Ben.Token, again)).StatusCode);
+        var again = Form("Water the plants well", "household", 1).Where(f => f.Item1 is not ("who" or "area")).ToArray();
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{household}/window", w.Ben.Token, again)).StatusCode);
         Assert.IsType<DBNull>(await k.SqlAsync("select owner_id from item where id = $1", household));
     }
 
@@ -272,22 +272,22 @@ public class FamilyTests
         await using var w = await StartAsync();
         var k = w.Kit;
         var item = await ItemAsync(k, w.Ben.Id);
-        var refused = await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "mine", 1, assignee: w.Cleo.Id));     // not shared with Cleo
+        var refused = await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "mine", 1, assignee: w.Cleo.Id));     // not shared with Cleo
         Assert.NotEqual(HttpStatusCode.SeeOther, refused.StatusCode);
         Assert.IsType<DBNull>(await k.SqlAsync("select assignee_id from item where id = $1", item));
         Assert.Equal(1, await k.SqlAsync("select version from item where id = $1", item));                                                     // nothing was saved at all
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "mine", 1, assignee: Guid.NewGuid()))).StatusCode);   // nobody
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "mine", 1, assignee: Guid.NewGuid()))).StatusCode);   // nobody
         var blocked = await k.AddPersonAsync("erin", "member");
         await k.SqlAsync("update users set state = 'blocked' where id = $1", blocked.Id);
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [blocked.Id]))).StatusCode);   // not a person any more
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [blocked.Id]))).StatusCode);   // not a person any more
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share"));
 
         // shared with Cleo, given to Cleo: fine; to its owner: fine
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/edit", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [w.Cleo.Id], assignee: w.Cleo.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{item}/window", w.Ben.Token, Form("Clean the bathroom", "mine", 1, share: [w.Cleo.Id], assignee: w.Cleo.Id))).StatusCode);
         Assert.Equal(w.Cleo.Id, await k.SqlAsync("select assignee_id from item where id = $1", item));
         // a household item may be given to any person
         var bins = await ItemAsync(k, null, "Take out the bins");
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Anna.Token, Form("Take out the bins", "household", 1, assignee: w.Cleo.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/window", w.Anna.Token, Form("Take out the bins", "household", 1, assignee: w.Cleo.Id))).StatusCode);
         Assert.Equal(w.Cleo.Id, await k.SqlAsync("select assignee_id from item where id = $1", bins));
     }
 
@@ -297,20 +297,19 @@ public class FamilyTests
         await using var w = await StartAsync();
         var k = w.Kit;
         var bins = await ItemAsync(k, null, "Take out the bins");
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Anna.Token, Form("Take out the bins", "household", 1, rota: [w.Ben.Id]))).StatusCode);                          // one person
-        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Anna.Token, Form("Take out the bins", "household", 1, assignee: w.Anna.Id, rota: [w.Ben.Id, w.Cleo.Id]))).StatusCode); // both
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/window", w.Anna.Token, Form("Take out the bins", "household", 1, rota: [w.Ben.Id]))).StatusCode);                          // one person
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_rotation"));
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Anna.Token, Form("Take out the bins", "household", 1, rota: [w.Cleo.Id, w.Ben.Id, w.Anna.Id]))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/window", w.Anna.Token, Form("Take out the bins", "household", 1, rota: [w.Cleo.Id, w.Ben.Id, w.Anna.Id]))).StatusCode);
         // the order is the order posted: cleo, ben, anna
         Assert.Equal(3L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1", bins));
         Assert.Equal(0, await k.SqlAsync("select sort from item_rotation where item_id = $1 and user_id = $2", bins, w.Cleo.Id));
         Assert.Equal(2, await k.SqlAsync("select sort from item_rotation where item_id = $1 and user_id = $2", bins, w.Anna.Id));
         // a task cannot rotate: the field is dropped, and a chore made a task stops rotating
         var tax = await ItemAsync(k, null, "Call the tax office", chore: false);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{tax}/edit", w.Anna.Token, Form("Call the tax office", "household", 1, rota: [w.Ben.Id, w.Cleo.Id], comes: "once"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{tax}/window", w.Anna.Token, Form("Call the tax office", "household", 1, rota: [w.Ben.Id, w.Cleo.Id], comes: "once"))).StatusCode);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1", tax));
         var version = (await k.SqlAsync("select version from item where id = $1", bins))!.ToString()!;
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Anna.Token, Form("Take out the bins", "household", int.Parse(version), comes: "once"))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/window", w.Anna.Token, Form("Take out the bins", "household", int.Parse(version), comes: "once"))).StatusCode);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1", bins));
     }
 
@@ -321,12 +320,12 @@ public class FamilyTests
         var k = w.Kit;
         var bins = await ItemAsync(k, null, "Take out the bins");
         await k.SqlAsync("insert into item_rotation (item_id, user_id, sort) values ($1, $2, 0), ($1, $3, 1)", bins, w.Ben.Id, w.Cleo.Id);
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Ben.Token, Form("Take out the bins", "mine", 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/window", w.Ben.Token, Form("Take out the bins", "mine", 1))).StatusCode);
         Assert.Equal(w.Ben.Id, await k.SqlAsync("select owner_id from item where id = $1", bins));
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_rotation where item_id = $1", bins));
         await ShareAsync(k, bins, w.Cleo.Id);
         var version = (await k.SqlAsync("select version from item where id = $1", bins))!.ToString()!;
-        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/edit", w.Ben.Token, Form("Take out the bins", "household", int.Parse(version)))).StatusCode);
+        Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/window", w.Ben.Token, Form("Take out the bins", "household", int.Parse(version)))).StatusCode);
         Assert.Equal(0L, await CountAsync(k, "select count(*) from item_share where item_id = $1", bins));
     }
 
@@ -373,9 +372,8 @@ public class FamilyTests
         // anyone may tick it, and it counts for who did it: anna ticks, so she now has three and ben (one) is still the one
         Assert.Equal(HttpStatusCode.SeeOther, (await k.PostAsync($"/items/{bins}/done", w.Anna.Token, Tick(Guid.CreateVersion7()))).StatusCode);
         Assert.Equal(w.Anna.Id, await k.SqlAsync("select done_by from completion where item_id = $1 order by done_at desc limit 1", bins));
-        // the item page names the turns
-        var page = await PageAsync(w, $"/items/{bins}/window", w.Anna.Token);
-        Assert.Contains("Reihum", page);
+        // the history names the turns
+        var page = await PageAsync(w, $"/items/{bins}/history", w.Anna.Token);
         Assert.Contains("Wer es gemacht hat", page);
     }
 

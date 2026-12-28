@@ -74,7 +74,7 @@ public class AiTests
         if (state == "off") await k.App.Services.GetRequiredService<HubKeyStore>().SaveAiAsync("https://ai.example.com", null, "test-key", Ct);
         if (state == "on") await UseAiAsync(w, w.Anna.Id);
 
-        var today = await BodyAsync(await k.Client.SendAsync(k.Get("/", w.Anna.Token)));
+        var today = await BodyAsync(await k.Client.SendAsync(k.Get("/items/new", w.Anna.Token)));
         var page = await BodyAsync(await k.Client.SendAsync(k.Get($"/items/{item}/window", w.Anna.Token)));
         foreach (var (html, at) in new[] { (today, "/ai/new"), (page, "/steps-ai"), (page, "/fill-ai") }) Assert.Equal(state != "no hub", html.Contains(at));
         foreach (var at in new[] { "/ai/new", $"/items/{item}/steps-ai", $"/items/{item}/fill-ai" })

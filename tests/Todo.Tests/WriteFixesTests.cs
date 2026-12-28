@@ -94,7 +94,7 @@ public class WriteFixesTests
         await kit.SqlAsync("insert into item (id, owner_id, title, due_on, state) values ($1, $2, 'Was a task', current_date, 'done')", done, anna.Id);
         await CompletionAsync(kit, done, anna.Id);
         var version = (int)(await kit.SqlAsync("select version from item where id = $1", done))!;
-        var edit = await kit.PostAsync($"/items/{done}/edit", anna.Token, ("title", "Was a task"), ("whose", "mine"), ("comes", "every"), ("n", "3"), ("unit", "day"), ("area", ""), ("version", version.ToString()), ("priority", "2"));
+        var edit = await TaskWindowTests.SaveAsync(kit, anna.Token, done, ("title", "Was a task"), ("who", "mine"), ("repeat", "own"), ("n", "3"), ("unit", "day"), ("version", version.ToString()), ("priority", "2"));
         Assert.Equal(HttpStatusCode.SeeOther, edit.StatusCode);
         Assert.NotNull(await kit.SqlAsync("select rule_kind from item where id = $1", done));
         Assert.Equal("open", await kit.SqlAsync("select state from item where id = $1", done));
