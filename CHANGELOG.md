@@ -4,6 +4,11 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- A task's window holds everything: "All details" opens the complete form over it and comes back after saving; history and who added it stand folded at its end; a task's address opens this window
+- "Repeats" is one sheet: the usual rhythms with one press, your own ("every 3 weeks on Mon and Thu") ready under them
+- Area and labels have a search and make a new one on the spot; the star stands beside the title
+- Moving several tasks opens the calendar at once, with "Today" and "No day"
+- Reminders arrive at their minute, not up to a minute later
 - On a phone the bar at the top shows every key that fits; Create is the big key of a new task, the AI the small one
 - New task: Create is the big key at the foot, the AI the small key beside the field
 - New task: "Create" is the big key at the foot, the AI the small key beside the field.

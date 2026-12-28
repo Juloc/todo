@@ -2,9 +2,13 @@
 
 Short hand-over page. The older state is in [history/STATE-until-2026-12-11.md](history/STATE-until-2026-12-11.md).
 
+## Now (2026-12-28, branch `feat/window-round`, not pushed)
+
+- **The task's window round** (docs/DECISIONS.md, 2026-12-28): complete form in the window, one repeat sheet, area and label picker, star, bulk move on the calendar, the item page gone, reminders on the minute. **Open:** the two stopgaps in `app.css` and the two wishes for base.
+
 ## Now (2026-12-28, branch `feat/clock`, not pushed)
 
-- **Clock and calendar** for "Fällig", "Uhrzeit" and "Verschieben" in the task's window, the clock in "Alle Angaben" and "Neue Aufgabe"; the phone's search is one big field, the panel and the app's own top bar CSS are gone. On the base of its `feat/clock` (not tagged): tag it and sync again before a release. **Open:** the bulk "Move" dialog still offers its day keys; on a phone a chosen filter is not seen as a chip.
+- **Clock and calendar** for "Fällig", "Uhrzeit" and "Verschieben" in the task's window, the clock in "Alle Angaben" and "Neue Aufgabe"; the phone's search is one big field, the panel and the app's own top bar CSS are gone. On the base of its `feat/clock` (not tagged): tag it and sync again before a release. **Open:** on a phone a chosen filter is not seen as a chip.
 
 ## Now (2026-12-28, branch `feat/board`, not pushed)
 
