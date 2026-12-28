@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Areas: the filter "Status" always leads where it says; from a resting area to "Open" and back it was stuck. The board is a tray that ends above the pill, with its bars.
 - Areas: every act stands in the pill or under the dots, the board reaches the lower edge
 - Areas: a new area, changing an area and the AI's colours and symbols stand with the other acts of the page, in the pill of a computer and under the dots of a phone. The board reaches the lower edge of the window.
 - Tasks stand in columns side by side, areas and tabs move with arrows or the wheel, resting tasks are in the status filter

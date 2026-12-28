@@ -30,7 +30,8 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         if (c.Query("t") == "rest") { c.Redirect("/areas?show=rest"); return; }          // where the resting areas stood until December 2026
         await base.Load(c);
         if (Board is null || List is null) return;
-        if (_area is { Resting: true } && !Rest && !Done) { c.Redirect(OneList.Address("/areas", [("t", Tab!), ("show", "rest")])); return; }
+        // a tab stands only with a status that shows it (a resting area with "Ruht", any other with "Offen", both with "Erledigt"): with another status the choice of the status counts, and "Alle" is open
+        if (!Done && _area is { } one && one.Resting != Rest) { c.Redirect(OneList.Address("/areas", List.Parts().Where(p => p.Name != "t"))); return; }
         _looks = _canAreas && !Rest && Alike(Board.Areas) && AiAvailable;
     }
 

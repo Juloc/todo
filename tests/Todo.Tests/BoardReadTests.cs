@@ -207,14 +207,35 @@ public class BoardReadTests
         Assert.Contains($"action=\"/areas/{games:D}/wake\"", html);
         Assert.Contains($"action=\"/areas/{empty:D}/wake\"", html);          // one without tasks can be woken too
         Assert.Contains("asleep", await Html("/?show=rest"));
-        // an address of the area itself, and the old place of the resting ones, lead there
-        Assert.Equal($"/areas?t={games:D}&show=rest", (await Get("/areas?t=" + games)).Headers.Location?.OriginalString);
+        // "Offen" does not show a resting area: its bare address leads to what is open, the old place of the resting ones to them
+        Assert.Equal("/areas", (await Get("/areas?t=" + games)).Headers.Location?.OriginalString);
         Assert.Equal("/areas?show=rest", (await Get("/areas?t=rest")).Headers.Location?.OriginalString);
 
         var woken = await kit.PostAsync($"/areas/{games:D}/wake", token);
         Assert.StartsWith("/areas?t=" + games, woken.Headers.Location?.OriginalString);
         Assert.Contains("asleep", await Html("/areas"));
         Assert.DoesNotContain("asleep", await Html("/areas?show=rest"));
+    }
+
+    [Fact]
+    public async Task Another_status_leads_out_of_a_tab_it_does_not_show()
+    {
+        await using var kit = await AppKit.StartAsync();
+        var anna = await kit.AddPersonAsync("anna", "admin");
+        Guid awake = Guid.CreateVersion7(), asleep = Guid.CreateVersion7();
+        await kit.SqlAsync("insert into area (id, owner_id, name, icon, resting, sort) values ($1, null, 'Kitchen', 'home', false, 0), ($2, null, 'Old game', 'home', true, 1)", awake, asleep);
+
+        async Task<string> At(Guid area, string status)
+        {
+            var answer = await kit.Client.SendAsync(kit.Get($"/areas?t={area:D}{status}", anna.Token));
+            return (int)answer.StatusCode == 200 ? "stays" : answer.Headers.Location!.OriginalString;
+        }
+
+        // "Offen" after a resting area was open, with the filter's empty value and with the filter taken off
+        Assert.Equal("/areas", await At(asleep, "&show="));
+        Assert.Equal("/areas", await At(asleep, ""));
+        Assert.Equal("/areas?show=rest&important=1", await At(awake, "&show=rest&important=1"));
+        foreach (var (area, status) in new[] { (asleep, "&show=rest"), (awake, ""), (awake, "&show=done"), (asleep, "&show=done") }) Assert.Equal("stays", await At(area, status));
     }
 
     [Fact]

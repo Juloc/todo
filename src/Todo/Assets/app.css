@@ -141,9 +141,13 @@ body, .shell-main { overflow-anchor: none; }
   .shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page > * { flex: none; }
   .shell-main:has(.board, .tdb-tray) > .page > :has(> .tdb-frame, > .tdb-tray) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
   /* what is done stands on the ground of the board and scrolls in it */
-  /* the ground reaches the lower edge of the window and the rows run on under the pill, as on every page; the room at the end lets the last row come out above it */
-  .tdb-tray { flex: 1 1 0; min-height: 0; padding: var(--s3) var(--s4) 96px; overflow-y: auto; border-radius: var(--r-xl, 24px) var(--r-xl, 24px) 0 0; background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
-  .tdb-frame { --swipe-end-at: var(--s2); position: relative; flex: 1 1 0; min-height: 0; padding: var(--s3) var(--s4) 0; display: flex; flex-direction: column; border-radius: var(--r-xl, 24px) var(--r-xl, 24px) 0 0; background: var(--tray-fill); box-shadow: var(--set-in); }
+  /* the ground is a tray set into the page: it ends above the pill, which stands close to the lower edge of the window. The rows run to its rim and vanish under it, the bars of the columns end there too */
+  .shell:not(.topbar):has(.board, .tdb-tabs, .tdb-tray) .action-bar.float-bar { bottom: 12px; }
+  .tdb-tray, .tdb-frame, .tab-panel.tdb-tabs > .tab-panel-body { margin-bottom: 84px; }
+  .tdb-frame, .tab-panel.tdb-tabs > .tab-panel-body { overflow: clip; }
+  .tdb-frame::after, .tab-panel.tdb-tabs > .tab-panel-body::after { content: ""; position: absolute; inset: auto 0 0; height: 30px; pointer-events: none; z-index: 3; border-radius: 0 0 var(--r-xl, 24px) var(--r-xl, 24px); background: linear-gradient(to top, var(--tray-fill) 4px, transparent); }
+  .tdb-tray { flex: 1 1 0; min-height: 0; padding: var(--s3) var(--s4); overflow-y: auto; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); scrollbar-width: thin; }
+  .tdb-frame { --swipe-end-at: var(--s2); position: relative; flex: 1 1 0; min-height: 0; padding: var(--s3) var(--s4) 0; display: flex; flex-direction: column; border-radius: var(--r-xl, 24px); background: var(--tray-fill); box-shadow: var(--set-in); }
   .board { flex: 1 1 0; gap: var(--s4); min-height: 0; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; margin-inline: -2px -4px; padding-inline: 2px 4px; }     /* the room of the cards' shade is not "more" */
   .tdb-rest { display: contents; }
   /* a narrow column: the title has the whole width of the card, the star stands beside the small line under it */
@@ -168,7 +172,7 @@ body, .shell-main { overflow-anchor: none; }
   /* in the tabs the panel is the tray: it fills the window as the board does, and the board in it has no ground of its own */
   .shell-main:has(.board, .tdb-tabs, .tdb-tray) > .page > .tdb-tabs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .tdb-tabs > .tabbar { flex: none; align-self: stretch; }
-  .tab-panel.tdb-tabs > .tab-panel-body { flex: 1 1 0; min-height: 0; padding-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; display: flex; flex-direction: column; gap: var(--s2); }
+  .tab-panel.tdb-tabs > .tab-panel-body { position: relative; flex: 1 1 0; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; gap: var(--s2); }
   .tdb-tabs .tdb-frame { --swipe-end-at: 0px; }
   .tdb-tabs .tdb-frame, .tdb-tabs .tdb-tray { margin: 0; padding: 0; background: none; box-shadow: none; border-radius: 0; }
   /* the columns of one tab share the width, none wider than 640 px, from the left (the number is said up front, as above) */
@@ -181,7 +185,7 @@ body, .shell-main { overflow-anchor: none; }
   .tdb-tabs .tdb-n6 { grid-template-columns: repeat(6, minmax(190px, 640px)); }
   .tdb-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); min-height: 0; }
   .tdb-head { flex: none; }
-  .tdb-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 4px 96px 2px; margin-inline: -2px -4px; scrollbar-width: thin; scrollbar-gutter: stable; grid-auto-rows: max-content; }
+  .tdb-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 4px 28px 2px; margin-inline: -2px -4px; scrollbar-width: thin; scrollbar-gutter: stable; grid-auto-rows: max-content; }
 }
 
 .looks-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: center; }
