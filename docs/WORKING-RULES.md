@@ -31,11 +31,11 @@ Built on the shared base of the app family. base version: **2.0.0-dev.3** (the c
 | `src/Todo/Logic/` | The pure rules (`Recurrence`, `ItemStats`, `TodayPlan`), the one visibility condition (`Visible`: who sees an item, used by every read and write), the person's day (`Days`). |
 | `src/Todo/Service/` | One class per operation (area, operation, permission): `Reads.cs` (Today, the list, one item, areas), `Writes.cs` (save, delete, complete, remove, restore, areas). |
 | `src/Todo/Pages/` | One class per page (`ItemsPage.cs`, with `ItemsPage.css` or `.js` beside it when it needs them). |
-| `src/Todo/Components/` | `DayStrip`, `WeekSquares`, `TickRows`: stopgaps until the base has them (CODE-07); their styles in `Assets/app.css`. |
+| `src/Todo/Components/` | Parts of this app's own markup, built from the base's parts; no styles of their own. |
 | `src/Todo/Logic/Ai/`, `Service/Ai/`, `Workers/Ai/`, `Integrations/Ai/`, `Pages/Ai/` | Milestone 5, the AI (ARCHITECTURE 13): `AiPrompts`, `AiAnswers` (strict reading) and `WeekCandidates` (pure); `IAiClient` is the seam over the base's `HubAi`; services propose (`ProposeItem`, `ProposeSteps`, `ProposeFill`) and take over what the person confirmed (`TakeOverSteps`, `ApplyFill`, `ActOnWeekCard`); `WeekCardRound` makes the weekly card once per person and Monday. |
 | `src/Todo/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/Todo/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`). |
-| `src/Todo/Assets/` | `app.css`: the accent and what is special to this app. |
+| `src/Todo/Assets/` | `app.css`: the accent only; the look is the base's. |
 | `tests/Todo.Tests/` | `PageBudgetTests` (calls, trips and size of every page), `OwnerTests` (who sees what, against PostgreSQL), the pure tests of the rule, the numbers and Today. |
 | `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
 | `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |

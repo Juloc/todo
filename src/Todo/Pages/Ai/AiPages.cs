@@ -137,10 +137,10 @@ public sealed class AiItemPage(ReadAiChoice choice, ReadAiState aiState, SaveSet
             new FormSegmented("whose", "form.whose", Form, Whose, household ? "household" : "mine"),
             new FormSelect("area", "form.area", Form, AiBits.AreaChoices(areas), p.AreaId?.ToString("D") ?? ""),
             new FormSegmented("comes", "form.comes", Form, Comes, p.Comes),
-            new ShownWhen(Form, "comes", ["once"], new El(Tag.Div,
+            new ShownWhen(Form, "comes", ["once"], new FieldPair(
                 new FormControl("n", "form.n", Form, ControlKind.Number, start: AiBits.Num(p.N)).Range("1", "365"),
-                new ShownWhen(Form, "comes", ["weekdays"], new FormSelect("unit", "form.unit", Form, Units, p.Unit)) { Not = true }).Class("form-row")) { Not = true },
-            new ShownWhen(Form, "comes", ["weekdays"], new El(Tag.Div, [new El(Tag.P, new T("form.weekdays")).Class("field-label"), new El(Tag.Div, weekdays).Class("weekday-checks")]).Class("field")),
+                new ShownWhen(Form, "comes", ["weekdays"], new FormSelect("unit", "form.unit", Form, Units, p.Unit)) { Not = true }) { NarrowFirst = true }) { Not = true },
+            new ShownWhen(Form, "comes", ["weekdays"], new CheckWrap("form.weekdays", weekdays)),
             new ShownWhen(Form, "comes", ["once"], new FormControl("due", "form.due", Form, ControlKind.Date, start: p.DueOn is { } due ? Days.Text(due) : "")),
             new FormControl("minutes", "form.minutes", Form, ControlKind.Number, start: p.Minutes is { } m ? AiBits.Num(m) : "").Range("1", "600"),
             new HiddenField("step", "take"),

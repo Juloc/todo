@@ -176,8 +176,7 @@ internal static class TaskForm
         var title = new MarkedField("title", "form.title", Seeded(state, m)) { Grows = true, Send = ai, PlaceholderKey = i is null ? "qa.placeholder" : "form.title", MaxLength = i is null ? TaskInput.LineMax : 200, Required = true };
         // the same star as in the list, without a plate; the script turns it, without script its press saves it turned
         var starred = state.Entered ? state.Value("star", "0") == "1" : i?.Priority == 1;
-        var star = new El(Tag.Div, new Button("list.important", ButtonKind.Quiet) { IconName = "star", IconOnly = true, Name = "flip", Value = "1", NoValidate = true }, new HiddenField("star", starred ? "1" : "0")).Class("tdb-star");
-        if (starred) star.Class("on");
+        var star = new StarToggle(starred, new Button("list.important", ButtonKind.Quiet) { IconName = "star", IconOnly = true, Name = "flip", Value = "1", NoValidate = true }, new HiddenField("star", starred ? "1" : "0"));
         List<IComponent> parts = [];
         if (ring is not null) parts.Add(ring);
         parts.Add(Grow(title));

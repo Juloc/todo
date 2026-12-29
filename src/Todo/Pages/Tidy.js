@@ -14,7 +14,7 @@ const marks = (task) => {
     const mark = task.querySelector(`[data-mark="${name}"]`);
     mark.hidden = !text;
     mark.querySelector(':scope > span').textContent = text;
-    mark.classList.toggle('tidy-ai', value === mark.dataset.ai);
+    mark.classList.toggle('by-ai', value === mark.dataset.ai);
   };
   const was = field('t0').value;
   const title = field('t').value.trim() || was;

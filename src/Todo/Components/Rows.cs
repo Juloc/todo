@@ -32,7 +32,7 @@ internal static class TaskCell
     /// <summary>The row's id on the page, <c>item-&lt;id&gt;</c>, where a tick leads back to.</summary>
     public static string Anchor(Guid id) => "item-" + id.ToString("D");
 
-    /// <summary>A row that cannot be ticked (no write right, a line already done): a plain icon in the room of the ring and the title at the edge of the other rows (<see cref="Todo.Pages.NameCell"/>).</summary>
+    /// <summary>A row that cannot be ticked (no write right, a line already done): a plain icon in the room of the ring and the title at the edge of the other rows (<see cref="NameCell"/>).</summary>
     public static void Static(ref Html h, string icon, string title, string href, bool done, string? anchor = null) =>
-        Todo.Pages.NameCell.Write(ref h, new Icon(icon), done ? new Muted(new Text(title)) { Inline = true } : new Text(title), href, anchor: anchor);
+        new NameCell(new Icon(icon), done ? new Muted(new Text(title)) { Inline = true } : new Text(title), href) { Id = anchor }.Write(ref h);
 }

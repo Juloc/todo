@@ -38,7 +38,7 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
     /// <summary>At least three areas share a symbol or have no colour.</summary>
     internal static bool Alike(BoardArea[] areas) => areas.GroupBy(a => a.Icon).Any(g => g.Count() >= 3) || areas.Count(a => a.Color is null) >= 3;
 
-    private static IComponent Mark(BoardArea[] areas, int at) => new AreaMark(areas[at].Icon, OneList.Color(areas, at));
+    private static CatMark Mark(BoardArea[] areas, int at) => new(areas[at].Icon, OneList.Color(areas, at));
 
     private protected override OneList Make()
     {
@@ -51,9 +51,9 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         for (var k = 0; k < Board.Areas.Length; k++)
         {
             var a = Board.Areas[k];
-            if (a.Resting == Rest) groups.Add(new(a.Id.ToString("D"), Mark(Board.Areas, k), a.Name, r => r.AreaId == a.Id, a.Resting ? Wake(a) : null));
+            if (a.Resting == Rest) groups.Add(new(a.Id.ToString("D"), a.Icon, OneList.Color(Board.Areas, k), a.Name, r => r.AreaId == a.Id, a.Resting ? Wake(a) : null));
         }
-        if (!Rest) groups.Add(new("none", new AreaMark(Ic.Inbox, null), null, r => r.AreaId is null));
+        if (!Rest) groups.Add(new("none", Ic.Inbox, null, null, r => r.AreaId is null));
         return Start(groups: groups, tab: Tab);
     }
 
@@ -69,26 +69,26 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
         var open = List.Filter().ToArray();
         var bare = open.Count(r => r.AreaId is null);
         int? Open(int n) => Done ? null : n;
-        List<TabItem> tabs = [new(TabHref(null), new AreaMark(Ic.List, 2), new T("list.all"), Open(open.Length), Tab is null)];
+        List<NavLink> tabs = [new(TabHref(null), "list.all", Tab is null) { Mark = new CatMark(Ic.List, 2), Count = Open(open.Length) }];
         for (var k = 0; k < Board.Areas.Length; k++)
         {
             var a = Board.Areas[k];
             var on = _area?.Id == a.Id;
             // a resting area stands in the row while "Status" is on "Ruht"; what is done there is found among what is done
-            if (a.Resting == Rest || Done) tabs.Add(new(TabHref(a.Id.ToString("D")), Mark(Board.Areas, k), new Text(a.Name), Open(open.Count(r => r.AreaId == a.Id)), on));
+            if (a.Resting == Rest || Done) tabs.Add(new(TabHref(a.Id.ToString("D")), "", on) { Mark = Mark(Board.Areas, k), Text = a.Name, Count = Open(open.Count(r => r.AreaId == a.Id)) });
         }
         // what is done without an area is found there too, whether something is open there or not
-        if (!Rest && (bare > 0 || Tab == "none" || Done)) tabs.Add(new(TabHref("none"), new AreaMark(Ic.Inbox, null), new T("areas.none"), Open(bare), Tab == "none"));
+        if (!Rest && (bare > 0 || Tab == "none" || Done)) tabs.Add(new(TabHref("none"), "areas.none", Tab == "none") { Mark = new CatMark(Ic.Inbox), Count = Open(bare) });
 
         // the form of "Farben und Icons vorschlagen": its key stands with the other acts (Acts)
         if (_looks) page.Add(new Form("/areas/looks", new HiddenField("step", "ask")) { Id = "looks-ask" });
 
         List<IComponent> body = [];
-        if (Rest && _area is { } asleep) body.Add(new El(Tag.Div, [new AreaMark("moon", null), new T("areas.asleep"), .. Wake(asleep) is { } key ? new[] { key } : []]).Class("tdb-asleep"));
+        if (Rest && _area is { } asleep) body.Add(new NoteLine(new CatMark("moon"), new T("areas.asleep"), Wake(asleep)));
         if (Done) body.Add(Shown);
         else if (Board.Areas.Length == 0 && open.Length == 0) body.Add(new EmptyState(Ic.Inbox, "areas.empty.title", "areas.empty.text"));
         else body.Add(List);
-        page.Add(new TabbedBoard("nav.areas", [.. tabs], [.. body]));
+        page.Add(new TabPanel(new Tabs("nav.areas", [.. tabs]), [.. body]) { Name = "board", Fill = true });
     }
 
     /// <summary>What belongs to the open tab: changing its area, or in "Alle" a new area and the AI's colours and symbols.</summary>
@@ -103,7 +103,7 @@ public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow rea
 
     /// <summary>The key that wakes a resting area: in the head of its column, and in the line over its own tab.</summary>
     private IComponent? Wake(BoardArea a) => !_canAreas ? null
-        : new El(Tag.Div, new Form("/areas/" + a.Id.ToString("D") + "/wake", new Button("areas.wake", ButtonKind.Tonal) { IconName = "sun" }) { Layout = "line" }).Class("tdb-wake");
+        : new EndBox(new Form("/areas/" + a.Id.ToString("D") + "/wake", new Button("areas.wake", ButtonKind.Tonal) { IconName = "sun" }) { Layout = "line" });
 }
 
 /// <summary>The old place of the areas in the settings leads to "Bereiche".</summary>
@@ -169,39 +169,13 @@ public sealed class AreaLooksPage(ProposeLooks propose, SaveAreaLooks save, List
         {
             var n = OneList.N(k);
             var look = _looks[k];
-            rows.Add(new El(Tag.Div, new AreaMark(look.Icon, look.Color, Large: true), new El(Tag.Strong, new Text(_areas[k].Name)), new HiddenField("id" + n, look.Id.ToString("D")),
-                new FormSelect("i" + n, "areas.icon", Form, icons, look.Icon), new FormSelect("c" + n, "areas.colour", Form, colours, look.Color is { } col ? OneList.N(col) : "")).Class("looks-row"));
+            rows.Add(new MarkedFields(new CatMark(look.Icon, look.Color) { Size = CatMarkSize.Large }, new Text(_areas[k].Name), new HiddenField("id" + n, look.Id.ToString("D")),
+                new FormSelect("i" + n, "areas.icon", Form, icons, look.Icon), new FormSelect("c" + n, "areas.colour", Form, colours, look.Color is { } col ? OneList.N(col) : "")));
             if (_areas[k].Resting) rows.Add(new HiddenField("r" + n, "1"));
             else if (_sleepers.Contains(look.Id)) rows.Add(new FormCheck("r" + n, "looks.rest", Form, false));
         }
         rows.Add(new El(Tag.Div, new LinkButton("/areas", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("looks.take", ButtonKind.Primary) { IconName = Ic.Check }).Class("cluster"));
         page.Add(new Card(null, new Form("/areas/looks", [.. rows]) { Layout = "stack" }));
-    }
-}
-
-/// <summary>
-/// An icon and a name in a table cell, the ONE place of <c>.cell-icon</c> (areas, labels, the rows of a list that cannot be ticked): the icon stands in the room of a tick ring, so every name starts at the same edge. With <c>href</c> the name is a link
-/// (<c>dialog</c>: over the page), <c>sub</c> stands under it.
-/// </summary>
-internal static class NameCell
-{
-    public static void Write(ref Html h, IComponent? icon, IComponent name, string? href = null, bool dialog = false, IComponent? sub = null, string? anchor = null)
-    {
-        h.Open(Tag.Div); h.Class("cell-icon"u8);
-        if (anchor is not null) h.Set(Attr.Id, anchor);
-        icon?.Write(ref h);
-        h.Open(Tag.Div);
-        if (href is not null)
-        {
-            h.Open(Tag.A); h.Set(Attr.Href, href);
-            if (dialog) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
-            name.Write(ref h);
-            h.Close(Tag.A);
-        }
-        else name.Write(ref h);
-        sub?.Write(ref h);
-        h.Close(Tag.Div);
-        h.Close(Tag.Div);
     }
 }
 

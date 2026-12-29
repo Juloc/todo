@@ -54,15 +54,15 @@ public sealed class PersonsPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         var open = List.Filter().ToLookup(r => r.ForId ?? Guid.Empty);
         ReadOnlySpan<int> tones = [1, 3, 6, 5, 4, 2, 8, 7, 9];
         int? Open(Guid who) => Done ? null : open[who].Count();
-        List<TabItem> tabs = [new(TabHref(Me.ToString("D")), new AreaMark(Ic.User, 0), new T("list.me"), Open(Me), _who == Me)];
+        List<NavLink> tabs = [new(TabHref(Me.ToString("D")), "list.me", _who == Me) { Mark = new CatMark(Ic.User, 0), Count = Open(Me) }];
         var other = 0;
         foreach (var p in Board.People)
         {
             if (p.Id == Me) continue;
-            tabs.Add(new(TabHref(p.Id.ToString("D")), new AreaMark(Ic.User, tones[other++ % tones.Length]), new Text(p.Name), Open(p.Id), _who == p.Id));
+            tabs.Add(new(TabHref(p.Id.ToString("D")), "", _who == p.Id) { Mark = new CatMark(Ic.User, tones[other++ % tones.Length]), Text = p.Name, Count = Open(p.Id) });
         }
         // nobody has done nothing: that tab stands among what is done only while it is the open one
-        if (!Done || _who is null) tabs.Add(new(TabHref(Nobody), new AreaMark(Ic.Users, null), new T("list.nobody"), Open(Guid.Empty), _who is null));
-        page.Add(new TabbedBoard("nav.persons", [.. tabs], [Shown]));
+        if (!Done || _who is null) tabs.Add(new(TabHref(Nobody), "list.nobody", _who is null) { Mark = new CatMark(Ic.Users), Count = Open(Guid.Empty) });
+        page.Add(new TabPanel(new Tabs("nav.persons", [.. tabs]), Shown) { Name = "board", Fill = true });
     }
 }
