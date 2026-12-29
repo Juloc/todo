@@ -1,6 +1,4 @@
-/* TaskRow.Card: a task as a card of its own, outside a well: ring, title, under it the quiet facts (a label with its icon on a tint of its colour), something small at the end. TaskCards is the list of such cards.
-   A page with such rows ticks in place: the browser must not move the page to keep "an anchor" in view (the swap restores the place). */
-body:has(.task-li.as-card), .shell-main:has(.task-li.as-card) { overflow-anchor: none; }
+/* TaskRow.Card: a task as a card of its own, outside a well: ring, title, under it the quiet facts (a label with its icon on a tint of its colour), something small at the end. TaskCards is the list of such cards. */
 .task-cards { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .task-li.as-card { margin-inline: 0; }
 .row.task-row.as-card { margin-inline: 0; position: relative; display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s1) 48px var(--s1) var(--s3); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised-small); }

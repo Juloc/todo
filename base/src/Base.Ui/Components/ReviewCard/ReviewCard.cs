@@ -86,8 +86,7 @@ public sealed class ReviewCard(IComponent tick, string title, IComponent choice)
 
     private static IComponent Fact(ReviewFact f)
     {
-        var words = new El(Tag.Span, f.Words);
-        var span = f.Lead is null ? new El(Tag.Span, words) : new El(Tag.Span, f.Lead, words);
+        var span = f.Lead is null ? new El(Tag.Span, f.Words) : new El(Tag.Span, f.Lead, new El(Tag.Span, f.Words));
         if (f.Replaced) span.Class("rv-replaced"); else if (f.Reason) span.Class("rv-why");
         return span;
     }
