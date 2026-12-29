@@ -17,7 +17,7 @@ public sealed class ReviewGroup(IComponent title, int count, IComponent choice, 
         h.Open(Tag.H3); title.Write(ref h); h.Open(Tag.Span); h.Class("muted"u8); h.Text(count.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); h.Close(Tag.H3);
         choice.Write(ref h);
         h.Close(Tag.Div);
-        if (Note is not null) { h.Open(Tag.P); h.Class("rv-note"u8); h.Class("muted"u8); Note.Write(ref h); h.Close(Tag.P); }
+        if (Note is not null) { h.Open(Tag.P); h.Class("rv-note"u8); Note.Write(ref h); h.Close(Tag.P); }
         foreach (var c in cards) c.Write(ref h);
         h.Close(Tag.Div);
     }
