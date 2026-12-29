@@ -39,7 +39,7 @@ public sealed class WidthTests
         var areas = await Page("/areas", false, null);
         Assert.Contains("href=\"/settings/areas/new\"", areas);
         Assert.DoesNotContain("page-actions", areas);
-        var board = areas[areas.IndexOf("tdb-tabs", StringComparison.Ordinal)..];
+        var board = areas[areas.IndexOf("tab-panel fill", StringComparison.Ordinal)..];
         Assert.DoesNotContain("/settings/areas/", board[..board.IndexOf("</section>", StringComparison.Ordinal)]);
         // a tab is a plain link: nothing on the page changes it by script
         Assert.DoesNotContain("<b-tabs", areas);
@@ -61,12 +61,13 @@ public sealed class WidthTests
         {
             var page = await (await kit.Client.SendAsync(kit.Get(path, anna.Token))).Content.ReadAsStringAsync();
             Assert.True(page.IndexOf(">Yesterday<", StringComparison.Ordinal) < page.IndexOf(">Long ago<", StringComparison.Ordinal), path);
-            // a tab is no part the style turns round (app.css: ".swap-part .tdb-old")
+            // a tab is no part the style turns round (the base's ColumnBoard: ".swap-part .cb-past")
             Assert.DoesNotContain("class=\"swap-part\"", page);
         }
 
-        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Todo", "Assets", "app.css"));
-        foreach (var rule in css.Split('\n').Where(line => line.Contains("column-reverse", StringComparison.Ordinal)))
-            Assert.StartsWith(".swap-part ", rule.TrimStart());
+        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "base", "src", "Base.Ui", "Components", "ColumnBoard", "ColumnBoard.css"));
+        var turned = css.Split('\n').Where(line => line.Contains("column-reverse", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(turned);
+        foreach (var rule in turned) Assert.StartsWith(".swap-part ", rule.TrimStart());
     }
 }

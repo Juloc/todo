@@ -323,7 +323,7 @@ document.addEventListener('click', (e) => {
   const key = e.target instanceof Element ? e.target.closest('[id^="task-form"] button[name="flip"]') : null;
   if (!key) return;
   e.preventDefault();
-  const box = key.closest('.tdb-star');
+  const box = key.closest('.star-key');
   const on = box.classList.toggle('on');
   box.querySelector('input[name="star"]').value = on ? '1' : '0';
   key.setAttribute('aria-pressed', String(on));

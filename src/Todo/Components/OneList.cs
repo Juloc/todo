@@ -8,7 +8,7 @@ using Todo.Services;
 namespace Todo.Components;
 
 /// <summary>
-/// The board of the tasks: overdue, today, tomorrow, the rest of this week, later, without a day. From 900 px the groups stand side by side as columns that scroll for themselves, below as one list (app.css).
+/// The board of the tasks: overdue, today, tomorrow, the rest of this week, later, without a day. From 900 px the groups stand side by side as columns that scroll for themselves, below as one list (the base's <see cref="ColumnBoard"/>).
 /// A group without a row is left out, today always stays. The rows are the base's <see cref="TaskRow"/>: the area, the day or time and the person under the title, the star at the end.
 /// Nothing stands twice: every open row falls into exactly one group (<see cref="Split"/>). The same board stands in the tabs of "Bereiche" and "Personen" (<see cref="Only"/>), and "Alle" of the areas shows a column per area (<see cref="Groups"/>).
 /// </summary>
@@ -49,7 +49,7 @@ internal sealed class OneList : IComponent
     /// <summary>One column per group instead of the days ("Bereiche", tab "Alle"): the columns of a computer, on a phone the groups under one another with their first five.</summary>
     public IReadOnlyList<Group>? Groups { get; init; }
 
-    public sealed record Group(string Tab, IComponent Mark, string? Name, Func<BoardRow, bool> Has, IComponent? Key = null);
+    public sealed record Group(string Tab, string? Icon, int? Color, string? Name, Func<BoardRow, bool> Has, IComponent? Key = null);
 
     /// <summary>A group on a phone shows this many, then "all n".</summary>
     private const int PhoneGroup = 5;
@@ -121,44 +121,21 @@ internal sealed class OneList : IComponent
         h.Use("p/Board.js");
         if (Groups is not null) { Columns(ref h); return; }
         var s = Split(Filter().Where(r => Only is null || Only(r)), Board.Today);
-        if (CanWrite && !InTab && !Filtered && Tidy.Run is not null) new El(Tag.Ul, new TidyRow(Tidy, Here)).Class("tdb-run").Write(ref h);
-        // a choice shows only the groups that have something in them
+                // a choice shows only the groups that have something in them
         var total = s.Older.Length + s.Today.Length + s.Tomorrow.Length + s.Week.Length + s.Later.Length + s.NoDay.Length;
         if ((InTab || Filtered) && total == 0)
         {
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
             return;
         }
-        // the number of columns is said up front: while a long page still arrives, the first columns have their width
-        var columns = 0;
-        foreach (var there in (ReadOnlySpan<bool>)[s.Older.Length > 0, !(Filtered || InTab) || s.Today.Length > 0, s.Tomorrow.Length > 0, s.Week.Length > 0, s.Later.Length > 0, s.NoDay.Length > 0])
-            if (there) columns++;
-        Begin(ref h, "tdb-n" + N(columns));
-        if (s.Older.Length > 0) Column(ref h, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older");
-        // a phone opens at today (app.css): what follows it is at least a screen high, so today can stand at the top
-        h.Open(Tag.Div); h.Class("tdb-rest"u8);
-        if (!(Filtered || InTab) || s.Today.Length > 0) Column(ref h, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null);
-        if (s.Tomorrow.Length > 0) Column(ref h, When.Tomorrow, new T("fmt.tomorrow"), InTab ? null : new T(Weekday(Board.Today.AddDays(1))), InTab ? s.Tomorrow.Length : null, s.Tomorrow, null);
-        if (s.Week.Length > 0) Column(ref h, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null);
-        if (s.Later.Length > 0) Column(ref h, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later");
-        if (s.NoDay.Length > 0) Column(ref h, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday");
-        h.Close(Tag.Div);
-        End(ref h);
-    }
-
-    // columns side by side are a row that may be wider than the window: the base's keys at its ends and its soft edge (Swipe.js), beside the heads, so no card lies under a key
-    private static void Begin(ref Html h, string kind)
-    {
-        h.Open(Tag.Div); h.Class("tdb-frame"u8);
-        h.Open(Tag.Div); h.Class("board"u8); h.Class("swipe"u8); h.Class("cols"u8); h.Class(kind);
-    }
-
-    private static void End(ref Html h)
-    {
-        h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
-        h.Close(Tag.Div);
-        new RowEnds().Write(ref h);
-        h.Close(Tag.Div);
+        List<BoardColumn> columns = [];
+        if (s.Older.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Old, new T("list.overdue"), null, s.Older.Length, s.Older, "older"));
+        if (!(Filtered || InTab) || s.Today.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Today, new T("fmt.today"), InTab ? null : new DayText(Board.Today, weekday: false), InTab ? s.Today.Length : null, s.Today, null));
+        if (s.Tomorrow.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Tomorrow, new T("fmt.tomorrow"), InTab ? null : new T(Weekday(Board.Today.AddDays(1))), InTab ? s.Tomorrow.Length : null, s.Tomorrow, null));
+        if (s.Week.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null));
+        if (s.Later.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later"));
+        if (s.NoDay.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday"));
+        new ColumnBoard([.. columns]) { Above = CanWrite && !InTab && !Filtered && Tidy.Run is not null ? new TidyRow(Tidy, Here) : null }.Write(ref h);
     }
 
     private int InColumn(BoardRow a, BoardRow b)
@@ -170,96 +147,76 @@ internal sealed class OneList : IComponent
         return part == 1 && a.Due != b.Due ? b.Due!.Value.CompareTo(a.Due!.Value) : Order(a, b);
     }
 
-    private const int Few = 4;
-
     private void Columns(ref Html h)
     {
         var open = Filter().ToArray();
-        var columns = Groups!.Select(g => (Group: g, Rows: open.Where(g.Has).ToArray())).Where(c => c.Rows.Length > 0 || c.Group.Key is not null).ToArray();
-        if (columns.Length == 0)
+        var groups = Groups!.Select(g => (Group: g, Rows: open.Where(g.Has).ToArray())).Where(c => c.Rows.Length > 0 || c.Group.Key is not null).ToArray();
+        if (groups.Length == 0)
         {
             new EmptyState(Ic.CheckCircle, Query.Length > 0 ? "list.none" : "list.empty_here") { Compact = true }.Write(ref h);
             return;
         }
-        // a few columns share the width, many have one of their own and the next one is cut
-        Begin(ref h, columns.Length <= Few ? "tdb-groups tdb-few tdb-n" + N(columns.Length) : "tdb-groups");
-        foreach (var (group, rows) in columns)
+        var columns = new BoardColumn[groups.Length];
+        for (var i = 0; i < groups.Length; i++)
         {
+            var (group, rows) = groups[i];
             Array.Sort(rows, InColumn);
-            h.Open(Tag.Section); h.Class("tdb-col"u8); h.Set(Attr.Id, "g-" + group.Tab);
-            h.Open(Tag.Div); h.Class("tdb-head"u8);
-            group.Mark.Write(ref h);
-            h.Open(Tag.H2); if (group.Name is { } name) h.Text(name); else new T("areas.none").Write(ref h); h.Close(Tag.H2);
-            h.Open(Tag.Small); h.Text(N(rows.Length)); h.Close(Tag.Small);
-            group.Key?.Write(ref h);
-            h.Close(Tag.Div);
-            h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), group.Tab);
             var shown = rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
-            Rows(ref h, shown, When.Any);
             var all = Address(Path, Parts().Where(p => p.Name != "t").Prepend(("t", group.Tab)));
-            if (rows.Length > PhoneGroup)
-                new El(Tag.A, new Say("list.all_n", ("n", N(rows.Length)))).Class(rows.Length > shown.Length ? "tdb-more" : "tdb-more tdb-phone").Set(Attr.Href, all).Write(ref h);
-            h.Close(Tag.Div);
-            h.Close(Tag.Section);
+            columns[i] = new BoardColumn(group.Tab, group.Name is { } name ? new Text(name) : new T("areas.none"), Cards(h.Texts, h.Context.Zone, shown, When.Any))
+            {
+                Lead = new CatMark(group.Icon, group.Color) { Size = CatMarkSize.Medium },
+                Count = rows.Length,
+                End = group.Key,
+                More = rows.Length > PhoneGroup ? (new Say("list.all_n", ("n", N(rows.Length))), all) : null,
+                MorePhoneOnly = rows.Length <= shown.Length,
+            };
         }
-        End(ref h);
+        new ColumnBoard(columns) { Groups = true }.Write(ref h);
     }
 
-    private void Column(ref Html h, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut)
+    private BoardColumn Column(TextSet texts, TimeZoneInfo zone, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut)
     {
         var id = when switch { When.Old => "older", When.Today => "today", When.Tomorrow => "tomorrow", When.Week => "week", When.Later => "later", _ => "noday" };
-        h.Open(Tag.Section); h.Class("tdb-col"u8); if (when == When.Old) h.Class("tdb-old"u8); if (when == When.Today) h.Class("tdb-today"u8); h.Set(Attr.Id, id);
-        h.Open(Tag.Div); h.Class("tdb-head"u8);
-        h.Open(Tag.H2); title.Write(ref h); h.Close(Tag.H2);
-        if (sub is not null) { h.Open(Tag.Small); sub.Write(ref h); h.Close(Tag.Small); }
-        if (count is { } n) { h.Open(Tag.Small); h.Text(N(n)); h.Close(Tag.Small); }
-        h.Close(Tag.Div);
-        h.Open(Tag.Div); h.Class("tdb-scroll"u8); h.Set(Attr.Data("col"), id);
         var shown = cut is null || More.Contains(cut) || rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
-        Rows(ref h, shown, when);
-        if (shown.Length < rows.Length) MoreLink(ref h, cut!, rows.Length - shown.Length);
-        if (when == When.Today && rows.Length == 0) new El(Tag.P, new T("list.today_empty")).Class("muted").Write(ref h);
-        h.Close(Tag.Div);
-        h.Close(Tag.Section);
+        return new BoardColumn(id, title, Cards(texts, zone, shown, when))
+        {
+            Sub = sub,
+            Count = count,
+            Time = when == When.Old ? BoardTime.Past : when == When.Today ? BoardTime.Now : BoardTime.Any,
+            More = shown.Length < rows.Length ? MoreLink(cut!, rows.Length - shown.Length) : null,
+            Empty = when == When.Today && rows.Length == 0 ? new El(Tag.P, new T("list.today_empty")).Class("muted") : null,
+        };
     }
 
-    private void MoreLink(ref Html h, string what, int left)
+    private (IComponent, string) MoreLink(string what, int left)
     {
         var parts = Parts(); parts.Add(("more", what));
-        new El(Tag.A, new Say("list.more", ("n", N(left)))).Class("tdb-more").Set(Attr.Href, Address(Path, parts) + "#" + what).Write(ref h);
+        return (new Say("list.more", ("n", N(left))), Address(Path, parts) + "#" + what);
     }
 
-    private void Rows(ref Html h, BoardRow[] rows, When when)
-    {
-        if (rows.Length == 0) return;
-        h.Open(Tag.Ul); h.Class("tdb-rows"u8);
-        foreach (var r in rows) Row(ref h, r, when);
-        h.Close(Tag.Ul);
-    }
+    private IComponent[] Cards(TextSet texts, TimeZoneInfo zone, BoardRow[] rows, When when) => [.. rows.Select(r => Row(texts, zone, r, when))];
 
-    private void Row(ref Html h, BoardRow r, When when)
+    private TaskRow Row(TextSet texts, TimeZoneInfo zone, BoardRow r, When when)
     {
         var item = r.Item;
         var id = item.Id.ToString("D");
         var cell = new TickCell(item.Title, Window(item.Id, Here), "/items/" + id + "/done", "row.tick")
         {
             Fields = [("cid", Guid.CreateVersion7().ToString("D")), ("next", Here)],
-            Meta = Meta(h.Texts, h.Context.Zone, r, when),
+            Meta = Meta(texts, zone, r, when),
             AnchorId = TaskCell.Anchor(item.Id),
             SwapParts = Swaps.Board,
             Mark = item.Paused ? Ic.Clock : item.Holds == "project" ? Ic.Folder : CanWrite ? null : Ic.CheckCircle,
             Dialog = true,
         };
         // the star's place is always there, so every row has the same columns
-        var star = new El(Tag.Div).Class("tdb-star");
-        if (CanWrite && item.StepOf == 0)
-        {
-            var on = item.Priority == 1;
-            if (on) star.Class("on");
-            star.Add(new Form("/items/" + id + "/star", new HiddenField("on", on ? "0" : "1"), new HiddenField("next", Here),
-                new Button(on ? "list.unstar" : "list.star", ButtonKind.Quiet) { IconName = "star", IconOnly = true }) { SwapParts = Swaps.Board, Layout = "line" });
-        }
-        new TaskRow(cell, star).Write(ref h);
+        var on = CanWrite && item.StepOf == 0 && item.Priority == 1;
+        var star = CanWrite && item.StepOf == 0
+            ? new StarToggle(on, new Form("/items/" + id + "/star", new HiddenField("on", on ? "0" : "1"), new HiddenField("next", Here),
+                new Button(on ? "list.unstar" : "list.star", ButtonKind.Quiet) { IconName = "star", IconOnly = true }) { SwapParts = Swaps.Board, Layout = "line" })
+            : new StarToggle(false);
+        return new TaskRow(cell, star) { Card = true };
     }
 
     private static string Window(Guid item, string here) => "/items/" + item.ToString("D") + "/window?from=" + Uri.EscapeDataString(here);
