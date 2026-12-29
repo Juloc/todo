@@ -424,7 +424,7 @@ public sealed class Tabs(string labelKey, params NavLink[] items) : IComponent
         h.Open(Tag.Nav); h.Class("tabbar"u8); h.Class(Wrap ? "wraps"u8 : "swipe"u8); if (Small) h.Class("s"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
-            h.Open(Tag.A); h.Class("tabbar-item"u8); if (i.Mark is not null) h.Class("marked"u8); h.Set(Attr.Href, i.Href);
+            h.Open(Tag.A); h.Class("tabbar-item"u8); h.Set(Attr.Href, i.Href);
             if (i.Current) h.Set(Attr.AriaCurrent, "page");
             if (i.Mark is { } mark) { h.Use("c/TabFill.css"); mark.Write(ref h); }
             else if (i.IconName is not null) Icon.Write(ref h, i.IconName);

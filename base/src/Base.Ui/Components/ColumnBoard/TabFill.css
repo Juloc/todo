@@ -1,6 +1,6 @@
 /* TabPanel.Fill: from 900 px the panel is the tray of the page: it fills the window, and a board or a list of days in it has no ground of its own */
 /* a tab with a mark before its words (NavLink.Mark) */
-.tab-panel > .tabbar > .tabbar-item.marked { gap: var(--s2); }
+.tab-panel > .tabbar > .tabbar-item:has(> .cat-mark) { gap: var(--s2); }
 @media (min-width: 900px) {
   .shell-main:has(.cboard, .tab-panel.fill, .task-tray) > .page > .tab-panel.fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .tab-panel.fill > .tabbar { flex: none; align-self: stretch; }
