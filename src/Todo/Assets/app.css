@@ -1,3 +1,3 @@
 /* The app's own styles. The whole look comes from the base (tokens.css, kit.css and its parts); here stands only the app's colour: ONE variable (COLOR-01), the same as AccentColor in TodoHost.cs. */
 /* the green of the app's own icon, on light and dark (the owner's choice of 2026-12-27; before that graphite) */
-:root { --accent-color: #3bca8c; }
+:root { --accent-color: #3bca8c; --scroll-anchor: none; }     /* a tick in place swaps the rows: the browser must not move the page to keep "an anchor" in view (the swap restores the place) */
