@@ -98,8 +98,8 @@ internal static class ReleaseParts
     public static void Picture(ref Html h, string? image, string kindIcon, bool lazy)
     {
         h.Open(Tag.Span); h.Class("rk-pic"u8);
-        if (image is null) Icon.WriteSmall(ref h, kindIcon);
-        else MediaPicture.Write(ref h, image, lazy ? MediaLoad.Lazy : MediaLoad.Eager, [], "");
+        if (image is null) MediaPicture.Sign(ref h, kindIcon);
+        else MediaPicture.Write(ref h, image, lazy ? MediaLoad.Lazy : MediaLoad.Eager, [], "", kindIcon);
         h.Close(Tag.Span);
     }
 

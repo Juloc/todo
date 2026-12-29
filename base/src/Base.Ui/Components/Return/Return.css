@@ -12,7 +12,7 @@
   .shell:not(.topbar, .in-desk) .page-head > .page-back { display: none; }
   /* a page that kept its name for the phone's bar (PageBody.HeadUnseen) says it here again: the arrow's row is there anyway, and every page shows its name on a computer (the owner, 22 Dec); with a calendar's bar the arrow is in that bar and the name stays away */
   .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body > .shell-head:has(> .head-arrow) > .shell-title.bar-only.bar-only { display: block; }
-  .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body:has(> .shell-head > .head-arrow ~ .shell-title.bar-only, > .shell-head > .shell-title.bar-only ~ .head-arrow) > .shell-main.shell-main > .page.page:not(:has(> .calbar)) { padding-top: 0; }
+  .shell:not(.topbar, .in-desk, .head-tabs, .with-split-title) > .shell-body:has(> .shell-head > .head-arrow ~ .shell-title.bar-only, > .shell-head > .shell-title.bar-only ~ .head-arrow) > .shell-main.shell-main > .page.page.page:not(:has(> .calbar)) { padding-top: 0; }     /* .page three times: the room above the first card (TopBar.css) is for a page without this row, also where the keys are docked */
   /* a long list whose search stays in sight (.search-stays) opens far down at today: the arrow stays with it, at the same place as in the head row, and the search leaves it that room at every height */
   :root:not(.desk-back) .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head { padding-left: 50px; }
   .shell:not(.topbar, .in-desk):has(> .shell-body > .shell-main > .page.search-stays .list-bar) > .shell-body > .shell-head > .head-arrow { position: fixed; z-index: 16; top: 32px; margin: 0 0 0 -50px; }
