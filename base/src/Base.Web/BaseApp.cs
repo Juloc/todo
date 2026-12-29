@@ -384,8 +384,11 @@ public static class BaseApp
         var connectFailed = 0;
         var wasmUnder = appOptions.WasmUnder.Select(path => new PathString(path)).ToArray();
         var joinCookies = services.GetRequiredService<HubJoinCookies>();
+        // which build answers (decision 1146): a page that stays open compares it with its own (kit.js, SoftNav.js) and loads the next link plainly after an update
+        var build = BuildMark.Of(services.GetRequiredService<AppInfo>(), services.GetRequiredService<Assets>().BuildId);
         app.Use((ctx, next) =>
         {
+            BuildMark.Write(ctx, build);
             if (platformFrames is not null) ctx.Items[Base.Service.SecurityHeaders.PlatformFrameKey] = platformFrames;
             if (appOptions.AllowWasm || wasmUnder.Any(path => ctx.Request.Path.StartsWithSegments(path))) ctx.Items[Base.Service.SecurityHeaders.WasmKey] = true;
             if (appOptions.Microphone) ctx.Items[Base.Service.SecurityHeaders.MicrophoneKey] = true;
