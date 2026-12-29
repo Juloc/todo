@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- The board, the days and the tidy cards are parts of the base now and look the same; a turned phone keeps the phone view, an open page notices a new version
 - Language, light or dark, colour, density and time zone come from JulOS; each may still be set here
 - One window for a new task and for editing: day, time, repeat, area, person and labels in equal rows, history and delete behind the three points
 - New and edit are one window: title, kind (task, checklist, project), due, time, repeat, area, for whom and labels as rows that open in place, then steps, note and "More"; one key to create or save
