@@ -97,6 +97,8 @@ public static class BaseApp
         services.AddSingleton<NpgsqlDataSource>(sp => sp.GetRequiredService<DataSources>().Write);
         services.AddSingleton(sp => new Migrator(sp.GetRequiredService<DataSources>().Write, [AccountsModule.Migrations, BaseApp.Migrations, .. options.Migrations], options.MigrationTable, options.Schema, options.BeforeMigrations));
         services.TryAddSingleton(TimeProvider.System);   // time from one place (CODE-05); a test registers its own clock before these calls
+        services.AddSingleton<ChatRuns>();          // the answers that run (decision 1143): in memory, per person, bounded
+        services.AddSingleton<Catalogue.ChatDemo>();          // the made-up chat of the catalogue
         services.AddSingleton(new TokenScopes(options.TokenScopes));
         services.AddBaseAccounts(options.Name, SecretBox.ResolveKey(cfg["BASE_SECRET_KEY"], dataFolder), cfg["BASE_SETUP_CODE"], options.Roles, options.Registration, options.ImportValidFor, options.SecondFactor);
         options.Registration?.Check(options.Roles);
