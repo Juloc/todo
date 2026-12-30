@@ -1,12 +1,28 @@
-# Todo: working rules
+# To-Do: rules of this repository
 
-Built on the shared base of the app family. base version: **2.0.1-dev.186** (the copy in `base/`).
+What the household has to do: chores that come back, tasks, checklists and projects, household or private, with history, Google Tasks sync, To-Do blocks for Calendar and AI help. Built on the shared framework.
 
-**Before any work in this repository read `docs/WORKING-RULES.md` (the full rules and the map) and `docs/STATE.md`. Look rules up by number in `base/RULES-INDEX.md` when it exists, else `grep -n 'RULE-ID' base/RULES.md`; never read RULES.md, GUIDE.md or DECISIONS.md whole.**
+`base/` is a copy and is never edited here; a fault or a missing part is mended in the base repository. How an app is built: [base/START.md](base/START.md). What runs and what is open: [docs/STATE.md](docs/STATE.md).
 
-- Nothing private in the repository (SEC-06); never type a real password, test accounts are throwaway values on localhost.
-- `base/` is a copy and is never edited here (CODE-07); changes go through the base repository and `scripts/sync-base.sh`.
-- No new packages, no build step in the browser, no variables in the Compose file (CODE-02, CODE-06, OPS-02).
-- Verify by running (TEST-02) and say what was not checked.
-- Before every push run `base/tools/check.sh` (TEST-03); push when its last line is `check: green`.
-- Work goes to `dev` without asking; a release (`dev` into `main`, tag, GitHub Release) needs the owner's yes.
+## Special here
+
+- Who sees an item is written once, in `src/Todo/Logic/Visible.cs`; every read and write uses it, also for lines, history, labels and reminders. A private item is seen only by its person and the people they share it with, not by an administrator and not by the AI of another person.
+- A completion is never deleted silently; all numbers come from the history. Deleting puts an item in the bin.
+- Every change checks the version of the item. An undo of the AI is refused when a person changed something since.
+- Google Tasks: only the person's own private items of a linked area travel. Read [docs/GOOGLE-SYNC.md](docs/GOOGLE-SYNC.md) section 2 before touching the sync.
+- The doors for Calendar (`Service/PlanDoor.cs`) work only for people who switched them on; one date has one owner ([docs/DATES-WITH-CALENDAR.md](docs/DATES-WITH-CALENDAR.md)).
+- The colour is one variable in `Assets/app.css`, the same as in `TodoHost.cs`; the app has no styles of its own.
+- Nothing private in the repository, also not in tests and pictures.
+
+## Where things are
+
+`src/Todo/`: `TodoHost.cs` (what the app is), `Data/` (records), `Logic/` (pure rules such as `Capture`, `Recurrence`, `Visible`), `Service/` (one class per operation, the only door to the data), `Pages/`, `Components/`, `Workers/`, `Integrations/`, `Texts/` (de, en), `Migrations/` (numbered, only added).
+
+[ARCHITECTURE](docs/ARCHITECTURE.md) (read by section), [SCOPE](docs/SCOPE.md), [DECISIONS](docs/DECISIONS.md), [DEVELOPMENT](docs/DEVELOPMENT.md), [DEPLOY](docs/DEPLOY.md), [LESSONS](docs/LESSONS.md), plans in [STATE](docs/STATE.md).
+
+## Run and check
+
+- Run: `docker compose up -d --build`; without Docker see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- Test what you changed: `devq nice -n 10 dotnet test --project tests/Todo.Tests/Todo.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set. All checks run on GitHub on every push to `dev`.
+- Keep `scripts/walkthrough-seed.sql` and `scripts/walkthrough-pages.txt` in step, so every list is walked with rows in it.
+- Quick to the dev server, tests run beside it on GitHub; only what touches data, database, sign-in or rights, and a release, waits for green.
