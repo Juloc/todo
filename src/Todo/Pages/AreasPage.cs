@@ -13,9 +13,9 @@ namespace Todo.Pages;
 /// "Bereiche": the areas as tabs over the board. "Alle" has a column per area, a tab of one area the columns of the days. The tasks without an area have a tab of their own. With the filter "Status" on "Ruht" the same page holds the resting areas, each with a key that wakes it.
 /// A new area and the AI's symbols and colours belong to "Alle", changing an area to its tab: all of them stand with the acts of the page.
 /// </summary>
-[Budget(Kb = 900, Calls = 8, Trips = 9)]
+[Budget(Kb = 900, Calls = 9, Trips = 12)]
 [Page("/areas", "items.read")]
-public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last)
+public sealed class AreasPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last, ReadRoutineAsks readAsks) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last, readAsks)
 {
     private bool _canAreas, _looks;
     private BoardArea? _area;

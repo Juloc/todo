@@ -6,6 +6,7 @@ using Todo.Components;
 using Base.Web;
 using Todo.Data;
 using Todo.Google;
+using Todo.Logic;
 using Todo.Services;
 
 namespace Todo.Pages;
@@ -17,10 +18,10 @@ namespace Todo.Pages;
 /// Calls: the card, the client (administrators), and the areas (only while a list is being linked).
 /// </summary>
 // BUDGET (PERF-02): the card, what stands before a connect (the base looks up the client and the link to JulOS), the client (administrators) and the areas (while a list is linked)
-[Budget(Calls = 4, Trips = 14)]
+[Budget(Calls = 5, Trips = 17)]
 [Page(GoogleProvider.ReturnPath, "items.read")]
 public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, ReadGoogleClient readClient, ListAreas areas, FinishGoogle finish, DisconnectGoogle disconnect, RefreshGoogleLists refresh, SyncGoogleNow syncNow, LinkGoogleLists linkAll, GoogleWake wake,
-    LinkGoogleList link, UnlinkGoogleList unlink, SaveGoogleAiWrite aiWrite, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient) : Page
+    LinkGoogleList link, UnlinkGoogleList unlink, SaveGoogleAiWrite aiWrite, RestoreSyncRemoval restore, SaveGoogleClient saveClient, RemoveGoogleClient removeClient, ReadRoutineAsks readAsks) : Page
 {
     private const string Path = GoogleProvider.ReturnPath;
 
@@ -34,6 +35,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
     private Guid? _linking;
     private AreaRow[] _own = [];
     private string? _error;
+    private RoutineFound[] _asks = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -50,6 +52,8 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
         if (!card.Ok) { c.Fail(card.Error!); return; }
         _card = card.Value;
         if ((await c.Run(readWay, new OutsideProviderInput(GoogleProvider.Name))) is { Ok: true } way) _way = way.Value;
+        // right where the import happens: what came several times at a regular distance (the lists of the board ask the same)
+        if (c.Allows("items.write") && await c.Run(readAsks, new None()) is { Ok: true } asks) _asks = asks.Value;
         // no client a moment ago: what is missing says it, and when nothing is missing any more one sentence does
         if (_error is null && _outcome == "noclient" && _way is (null or { Kind: OutsideWayKind.Ready })) _error = "google.noclient";
         if (_admin)
@@ -185,6 +189,7 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
         page.Title("google.title").Sub("google.sub").Layout("narrow stack");
         if (_error is not null) page.Add(new ErrorNotice(_error));
         page.Add(new Connection(_card, _way, _outcome));
+        if (_asks.Length > 0) page.Add(new RoutineAsk(_asks[0], _asks.Length - 1, Path));
         if (_card.Status != "none")
         {
             // nothing to link while no sync could run

@@ -11,9 +11,9 @@ namespace Todo.Pages;
 /// "Personen" of the navigation: a tab for the reader, one for every other person and "Niemand"; under it the columns of the days with the tasks that are for that person (given to them, their turn, or their own). Only what the reader may see
 /// is counted and shown. <c>/people</c> is the base's page of the accounts, so this has its own address.
 /// </summary>
-[Budget(Kb = 900, Calls = 8, Trips = 9)]
+[Budget(Kb = 900, Calls = 9, Trips = 12)]
 [Page("/persons", "items.read")]
-public sealed class PersonsPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last)
+public sealed class PersonsPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last, ReadRoutineAsks readAsks) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last, readAsks)
 {
     private const string Nobody = "none";
 

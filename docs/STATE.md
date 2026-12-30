@@ -7,6 +7,7 @@ Version 0.7.5-dev.47 (`Directory.Build.props`); last release 0.7.4.
 - Today, the board of areas and people, one window to create and edit (tasks, checklists, projects, repeats, labels, star, history), marking several on the board (long press, Ctrl, Shift) with done, day, person, area, delete and Undo.
 - Private and household items, sharing, assignment and rotation, bin with undo, reminders at their time.
 - Capture in one line, AI proposals and tidying, Google Tasks both ways, the door for Calendar.
+- A title that came from Google at a regular distance is offered as a routine (`Logic/Routines.cs`); a no is kept in `routine_no`.
 
 ## Open
 

@@ -13,7 +13,7 @@ namespace Todo.Pages;
 /// The page of the board, the same for the list, "Bereiche" and "Personen" (docs/ARCHITECTURE.md, section 7; <see cref="OneList"/>): one bar with the search and the filters, the board, the key for a new task and "Aufräumen".
 /// The filters and the chosen tab stand in the address. A tick or a star swaps the part "board" in place. With the filter "Status" on "Erledigt" (<c>?show=done</c>) the same page shows what is done in the same place (<see cref="DoneList"/>).
 /// </summary>
-public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : Page
+public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last, ReadRoutineAsks readAsks) : Page
 {
     public const int Stretch = 100;
 
@@ -29,6 +29,7 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
     private protected TidyState Tidy = new(null, 0, 0, 0, 0);
     private protected HashSet<string> More = [];
     private IComponent? _added;
+    private RoutineFound[] _asks = [];
     private AiChoice? _ai;
 
     private protected bool AiAvailable => _ai is { Available: true };
@@ -91,6 +92,8 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         }
         await last.Remember(c, phone, List.Tab is null ? Path : Path + "?t=" + List.Tab, Path == "/persons" ? List.Tab : null);
         if (CanWrite) _added = await CapturedLine.Read(c, readRow);
+        // what came from Google several times at a regular distance is asked about, over the open list
+        if (CanWrite && !Done && !Rest && Query.Length == 0 && await c.Run(readAsks, new None()) is { Ok: true } asks) _asks = asks.Value;
     }
 
     /// <summary>A board of this page with the filters of the address.</summary>
@@ -123,6 +126,7 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         filters.Add(FilterItem.Select("show", "list.status", [.. status], Done ? "done" : Rest ? "rest" : "").Sign(Ic.Check));
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
+        if (_asks.Length > 0) page.Add(new RoutineAsk(_asks[0], _asks.Length - 1, List.Here));
         Body(page);
         var marks = CanWrite && !Done;
         if (marks) page.Add(new Marking(List.Here));
@@ -147,9 +151,9 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
 
 /// <summary>"Liste": everything the person sees as one board by day: columns on a computer, one list on a phone that opens at today. Overdue, later and without a day are cut at <see cref="BoardPage.Stretch"/> rows with "more" (<c>?more=</c>).</summary>
 // PERF-04: up to 3 x 100 rows, each with its tick's and star's form
-[Budget(Kb = 900, Calls = 7, Trips = 8)]
+[Budget(Kb = 900, Calls = 8, Trips = 11)]
 [Page("/", "items.read")]
-public sealed class TodayPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last)
+public sealed class TodayPage(ReadBoard read, ReadDone readDone, ReadItemRow readRow, ReadTidyState readTidy, TodoBadges badges, ReadAiChoice readAi, FamilySize family, LastView last, ReadRoutineAsks readAsks) : BoardPage(read, readDone, readRow, readTidy, badges, readAi, family, last, readAsks)
 {
     private protected override string Path => "/";
 
