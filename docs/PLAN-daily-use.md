@@ -1,6 +1,6 @@
 # Plan: To-Do for daily use (chief, 2026-12-11)
 
-The owner chose on 2026-12-11: all eight findings of the walkthrough, mockup v3 (`docs/mockups/2026-12-11-daily-use-v3.html` and `.png`, the spec in its values), labels now, dates with Calendar "each date has one owner" ([DATES-WITH-CALENDAR.md](DATES-WITH-CALENDAR.md)). Model for structure: the well-known calm to-do apps (inbox, today, upcoming, projects, quick add, priorities, labels); the look is the app's own (base tokens, base pill at the bottom on a phone). Opus plans and checks, Sonnet builds each slice from this page; the chief checks every slice (diff, then 375 and 1440 px, light and dark) before it is merged into `daily-use`, and `daily-use` into `dev`.
+The owner chose on 2026-12-11: all eight findings of the walkthrough, mockup v3 (in Git history), labels now, dates with Calendar "each date has one owner" ([DATES-WITH-CALENDAR.md](DATES-WITH-CALENDAR.md)). Model for structure: the well-known calm to-do apps (inbox, today, upcoming, projects, quick add, priorities, labels); the look is the app's own (base tokens, base pill at the bottom on a phone). Opus plans and checks, Sonnet builds each slice from this page; the chief checks every slice (diff, then 375 and 1440 px, light and dark) before it is merged into `daily-use`, and `daily-use` into `dev`.
 
 ## Small decisions in this plan
 

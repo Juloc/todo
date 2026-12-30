@@ -1,6 +1,6 @@
 # Scope: what we build now
 
-One page, to keep us on track. **This file says what we build and wins whenever a wish and this page disagree.** A new idea goes into `IDEAS.md`. The owner's answers are in [SCOPE-QUESTIONS.md](SCOPE-QUESTIONS.md) (two forms, 2026-11-27); the line to `calendar` was agreed with the calendar chat the same day.
+One page, to keep us on track. **This file says what we build and wins whenever a wish and this page disagree.** A new idea goes into `IDEAS.md`. The owner answered in two forms on 2026-11-27; the line to `calendar` was agreed with the calendar chat the same day.
 
 Status: **agreed with the owner on 2026-11-27, re-checked with him on 2026-11-30 and 2026-12-01** (forms; the decisions are at the end). 0.2.0 and 0.2.1 were built on base 0.4.12 and released; **todo starts fresh on base 1.0** (owner, 2026-12-01). The pure rule and statistics code of 0.2.1, with its tests, is carried over; everything else is new. How it is built: [ARCHITECTURE.md](ARCHITECTURE.md).
 
