@@ -30,7 +30,7 @@ public sealed class GoogleStore(NpgsqlDataSource db, TimeProvider clock)
             select s.user_id from google_sync s
             join outside_accounts a on a.user_id = s.user_id and a.provider = 'google' and a.state = 'connected'
             join users u on u.id = s.user_id
-            where u.state = 'active' and s.next_sync_at <= $1 order by s.next_sync_at limit $2
+            where u.state = 'active' and u.hub_ended_at is null and s.next_sync_at <= $1 order by s.next_sync_at limit $2
             """, r => r.GetGuid(0), ct, clock.GetUtcNow(), max);
     }
 

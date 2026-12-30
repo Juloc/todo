@@ -22,7 +22,7 @@ internal static class ItemSql
     /// <summary>The joins of <see cref="Columns"/>, for the code that reads an item by its id without a caller (the Google sync, the lock of a tick): the area as it is.</summary>
     public const string Joins = """
         left join area a on a.id = i.area_id
-        left join users au on au.id = i.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+        left join users au on au.id = i.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
         left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         """;
 
@@ -32,7 +32,7 @@ internal static class ItemSql
     /// </summary>
     public const string CallerJoins = """
         left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
-        left join users au on au.id = i.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+        left join users au on au.id = i.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
         left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         """;
 
@@ -113,7 +113,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
               (select count(*)::int from item e where e.parent_id = i.parent_id and e.deleted_at is null), exists (select 1 from google_link g where g.item_id = i.id and g.user_id = $1)
             from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
-            left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+            left join users au on au.id = p.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
             left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
             where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2) and {ItemSql.Awake("p")}
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.deleted_at is null and e.state = 'open' and (e.position, e.id) < (i.position, i.id))

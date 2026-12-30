@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- A person whose access ends is not synced with Google, not reminded and not told to the calendar
+
 - Several accounts on one computer: switch between them from the desk; every app shows only the person at the desk
 - A page no longer fails now and then right after somebody clicked on; the newest shared parts
 - The board, the days and the tidy cards are parts of the base now and look the same; a turned phone keeps the phone view, an open page notices a new version

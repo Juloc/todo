@@ -93,7 +93,7 @@ public sealed class ReadPlannable : Service<PlannableQuery, Plannable>
         join item i on {Visible.ItemFor("u.id")} and i.parent_id is not null
         join item p on p.id = i.parent_id and p.holds = 'project'
         left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = u.id)
-        left join users au on au.id = p.assignee_id and au.state = 'active' and au.roles && array['admin', 'member']::text[]
+        left join users au on au.id = p.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
         left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         where u.hub_sub is not null and {Family.Person}
           and (($1::uuid[] is null and i.state = 'open' and not {Waiting} and {ItemSql.Awake()}) or i.id = any($1::uuid[]) or i.parent_id = any($1::uuid[]))

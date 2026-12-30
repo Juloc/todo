@@ -206,8 +206,8 @@ public sealed class DeleteAway : ToolWrite<Guid, None>
 /// <summary>What the family services share (SVC-01: logic takes the transaction).</summary>
 internal static class Family
 {
-    /// <summary>A person of the household, for the alias <c>u</c>: active, and holding todo's role admin or member.</summary>
-    public const string Person = "u.state = 'active' and u.roles && array['admin', 'member']::text[]";
+    /// <summary>A person of the household, for the alias <c>u</c>: active, their access not ended (AUTH-14), and holding todo's role admin or member.</summary>
+    public const string Person = "u.state = 'active' and u.hub_ended_at is null and u.roles && array['admin', 'member']::text[]";
 
     /// <summary>A visible TOP item locked (a line or a step is changed only through the line services: it is "not found" here) for an assignment or a sharing: who owns it (null: the household's), whether it is a chore, and its version.</summary>
     public sealed record Found(Guid? Owner, bool Chore, int Version);
