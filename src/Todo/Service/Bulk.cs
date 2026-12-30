@@ -23,7 +23,7 @@ public sealed record BulkInput(Guid[] Ids, Guid? Target = null, DateOnly? Day = 
 
 /// <param name="Changed">How many items the act changed.</param>
 /// <param name="Skipped">How many it left alone: not seen by the person, already done, or not allowed (a private item of another person that is only shared with them).</param>
-/// <param name="At">A bulk delete: the moment the items went into the bin, so its Undo can name them all.</param>
+/// <param name="At">The moment of the act, so its Undo can name everything it did (a delete: when the items went into the bin).</param>
 public sealed record BulkResult(int Changed, int Skipped, DateTimeOffset? At = null);
 
 /// <summary>The one meaning of "move to a day" (review AI-7): of the given items the person sees, the open top-level ones move to the day. A task gets its due day (and its "not before" is pulled back to it), a chore its start day; the version goes up. A chore on weekdays is only ever due on one of its days, so it starts on the first of them from the chosen day on (which also anchors the week of "every n weeks" there: moved on a Friday, a fortnightly Thursday is due the next Thursday, not the one after). The bulk move and the weekly card's "today" and "later" both call it, so a rule about the day is made once.</summary>
@@ -52,7 +52,7 @@ public sealed class CompleteItems(Zones zones, TimeProvider time) : ToolWrite<Bu
     {
         var today = Days.Today(zones, c.Caller, time);
         var zone = zones.For(c.Caller);
-        var now = time.GetUtcNow();
+        var now = Items.Moment(time);      // one moment for all: the Undo of the notice finds them by it
         int changed = 0, skipped = 0;
         foreach (var id in c.In.Ids.Distinct())
         {
@@ -60,7 +60,7 @@ public sealed class CompleteItems(Zones zones, TimeProvider time) : ToolWrite<Bu
             if (rows.Count == 0 || ListItems.IsDone(rows[0], today) || rows[0].Paused) { skipped++; continue; }
             if (await Items.TickAsync(c.Tx, c.UserId, zone, today, now, id, Ids.New(), null, c.Ct) is not null) skipped++; else changed++;
         }
-        return new BulkResult(changed, skipped);
+        return new BulkResult(changed, skipped, now);
     }
 }
 
@@ -83,14 +83,18 @@ public sealed class MoveItems(Zones zones, TimeProvider time) : ToolWrite<BulkIn
         var day = c.In.Day!.Value;
         var today = Days.Today(zones, c.Caller, time);
         if (day < today.AddDays(-1) || day > today.AddDays(730)) return new Error(ErrorKind.Invalid, "invalid", "The day is out of range.", new Dictionary<string, string> { ["day"] = Validator.OutOfRange });
-        var changed = await ItemDay.MoveAsync(c.Tx, c.UserId, c.In.Ids.Distinct().ToArray(), day, c.Ct);
-        return new BulkResult(changed, c.In.Ids.Distinct().Count() - changed);
+        var ids = c.In.Ids.Distinct().ToArray();
+        var at = Items.Moment(time);
+        await BulkBefore.KeepAsync(c.Tx, c.UserId, at, ids, c.Ct);
+        var changed = await ItemDay.MoveAsync(c.Tx, c.UserId, ids, day, c.Ct);
+        await BulkBefore.SealAsync(c.Tx, c.UserId, at, c.Ct);
+        return new BulkResult(changed, ids.Length - changed, at);
     }
 }
 
 /// <summary>"Ohne Tag" of a selection: the open tasks among them lose their day and time. A repeating item has a day and is left alone.</summary>
 [NoTool("the tools have update_item")]
-public sealed class ClearDayOfItems : ToolWrite<BulkInput, BulkResult>
+public sealed class ClearDayOfItems(TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
@@ -99,23 +103,35 @@ public sealed class ClearDayOfItems : ToolWrite<BulkInput, BulkResult>
     protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
     {
         var ids = c.In.Ids.Distinct().ToArray();
+        var at = Items.Moment(time);
+        await BulkBefore.KeepAsync(c.Tx, c.UserId, at, ids, c.Ct);
         var changed = await c.Tx.ExecAsync($"""
             update item i set due_on = null, due_time = null, version = i.version + 1, updated_at = now()
             where {Visible.Item} and i.parent_id is null and i.state = 'open' and i.rule_kind is null and i.id = any($2)
             """, c.Ct, c.UserId, ids);
-        return new BulkResult(changed, ids.Length - changed);
+        await BulkBefore.SealAsync(c.Tx, c.UserId, at, c.Ct);
+        return new BulkResult(changed, ids.Length - changed, at);
     }
 }
 
 /// <summary>Puts the chosen items into an area (or into none). A private item that is only shared with the person is skipped (only its owner files it, as in the item's form). The area must be one the person may use, and an item of the household only sits in a household area, as in the item's form.</summary>
 [Tool]
-public sealed class SetAreaOfItems : ToolWrite<BulkInput, BulkResult>
+public sealed class SetAreaOfItems(TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
     protected override Error? Validate(BulkInput input) => input.Check();
 
-    protected override ValueTask<Result<BulkResult>> Write(Call<BulkInput> c) => SetAsync(c.Tx, c.UserId, c.In.Ids.Distinct().ToArray(), c.In.Target, c.Ct);
+    protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
+    {
+        var ids = c.In.Ids.Distinct().ToArray();
+        var at = Items.Moment(time);
+        await BulkBefore.KeepAsync(c.Tx, c.UserId, at, ids, c.Ct);
+        var result = await SetAsync(c.Tx, c.UserId, ids, c.In.Target, c.Ct);
+        if (!result.Ok) return result;
+        await BulkBefore.SealAsync(c.Tx, c.UserId, at, c.Ct);
+        return result.Value with { At = at };
+    }
 
     /// <summary>The one move of items into an area (null: out of any), also for <see cref="Todo.Google.TakeOutOfGoogle"/>.</summary>
     internal static async ValueTask<Result<BulkResult>> SetAsync(SqlTx tx, Guid user, Guid[] ids, Guid? target, CancellationToken ct)
@@ -137,7 +153,7 @@ public sealed class SetAreaOfItems : ToolWrite<BulkInput, BulkResult>
 
 /// <summary>Gives the chosen items to a person (or to nobody in particular). The person is checked as in the item's form (a person of the household; for a private item its owner or a person it is shared with); an item that cannot be given to them is skipped.</summary>
 [Tool]
-public sealed class AssignItems : ToolWrite<BulkInput, BulkResult>
+public sealed class AssignItems(TimeProvider time) : ToolWrite<BulkInput, BulkResult>
 {
     public override ServiceInfo Info => new(Op.Write, "items.write") { GoesOut = false };
 
@@ -146,6 +162,8 @@ public sealed class AssignItems : ToolWrite<BulkInput, BulkResult>
     protected override async ValueTask<Result<BulkResult>> Write(Call<BulkInput> c)
     {
         int changed = 0, skipped = 0;
+        var at = Items.Moment(time);
+        await BulkBefore.KeepAsync(c.Tx, c.UserId, at, c.In.Ids.Distinct().ToArray(), c.Ct);
         foreach (var id in c.In.Ids.Distinct())
         {
             var found = await Family.LockAsync(c.Tx, c.UserId, id, c.Ct);
@@ -153,7 +171,8 @@ public sealed class AssignItems : ToolWrite<BulkInput, BulkResult>
             await c.Tx.ExecAsync("update item set version = version + 1, updated_at = now() where id = $1", c.Ct, id);
             changed++;
         }
-        return new BulkResult(changed, skipped);
+        await BulkBefore.SealAsync(c.Tx, c.UserId, at, c.Ct);
+        return new BulkResult(changed, skipped, at);
     }
 }
 

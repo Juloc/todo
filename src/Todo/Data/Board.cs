@@ -4,9 +4,9 @@ namespace Todo.Data;
 
 /// <summary>
 /// A row of the one list: an open item. <see cref="Due"/> is its next due day (null: none). <see cref="ForId"/> is the person it is for: the one it is given to,
-/// whose turn it is, or the owner of a private item; null: nobody's, the household's. <see cref="AreaId"/> only when the reader may see the area.
+/// whose turn it is, or the owner of a private item (<see cref="Markable"/>: it may be marked with others, so not another person's private item and not a project's step); null: nobody's, the household's. <see cref="AreaId"/> only when the reader may see the area.
 /// </summary>
-public sealed record BoardRow(ItemRow Item, DateOnly? Due, int LateDays, Guid? AreaId, Guid? ForId, string? ForName, DateTimeOffset Made = default)
+public sealed record BoardRow(ItemRow Item, DateOnly? Due, int LateDays, Guid? AreaId, Guid? ForId, string? ForName, DateTimeOffset Made = default, bool Markable = false)
 {
     /// <summary>The order in a group: the day (none last), the time (a time first), the priority, then the order in which the items were made.</summary>
     public static int Compare(BoardRow a, BoardRow b)

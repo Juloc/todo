@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- Mark several tasks on the board (a long press, Ctrl or Shift and a click) and set them done, move them, give them to a person or area, or delete them; one notice takes it back
 - Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - A person whose access ends is not synced with Google, not reminded and not told to the calendar
 

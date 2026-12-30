@@ -7,6 +7,7 @@ items.filter.area = Bereich
 items.filter.person = Person
 
 hint.done = Erledigt.
+hint.done_n = Erledigt: {n}.
 hint.removed = Wieder offen.
 hint.restored = Wiederhergestellt.
 hint.saved = Gespeichert.

@@ -114,7 +114,7 @@ public sealed class ReadBoard(Zones zones, TimeProvider time) : Service<BoardQue
             var person = turn.Id ?? (o.Item.Household ? null : o.Owner);
             if (!Passes(itemLabels[o.LabelsOf])) continue;
             var late = due is { } l && l < today ? today.DayNumber - l.DayNumber : 0;
-            rows.Add(new BoardRow(o.Item, due, late, o.AreaId, person, turn.Name, o.Made));
+            rows.Add(new BoardRow(o.Item, due, late, o.AreaId, person, turn.Name, o.Made, o.Item.StepOf == 0 && (o.Item.Household || o.Owner == c.UserId)));
         }
         rows.Sort(BoardRow.Compare);
         return new BoardView(today, [.. rows], capped, [.. areas.Items], [.. people.Items], [.. labels.Items], [.. rowLabels.Items], [.. slots.Items], counts);

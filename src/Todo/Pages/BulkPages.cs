@@ -20,6 +20,10 @@ internal static class BulkIds
         return [.. ids];
     }
 
+    /// <summary>The notice's "Undo" of a bulk act (done, day, area, person).</summary>
+    public static HintAction Undo(DateTimeOffset at, bool done, string back) =>
+        new("/items/bulk-undo?" + (done ? "done=" : "at=") + at.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture) + NextPart(back), "common.undo", Post: true);
+
     /// <summary>The address's part that carries the page to lead back to (<c>&amp;next=</c>, a local path, else All); the question's address, its form and its close link all carry it.</summary>
     public static string NextPart(string? next) => "&next=" + Uri.EscapeDataString(Back.Path(next, "/"));
 }
@@ -29,7 +33,7 @@ internal static class BulkIds
 /// (<see cref="BulkPage"/>) with the ids in its address; <c>do=delete</c> moves them to the bin at once (decision 484) and the toast offers Undo. No page of its own (a get answers 405). Only items the person sees are touched; the services say so.
 /// </summary>
 [Page("/items/bulk", "items.write", PostOnly = true, MaxBody = 16384)]
-public sealed class BulkEntryPage(CompleteItems complete, DeleteItems delete) : Page
+public sealed class BulkEntryPage(CompleteItems complete, DeleteItems delete, MarkableItems markable) : Page
 {
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -39,12 +43,21 @@ public sealed class BulkEntryPage(CompleteItems complete, DeleteItems delete) : 
     {
         var ids = BulkIds.Read(form.GetAll("id").Append(c.Query("id")));      // the icon of a row posts its id in the address
         var back = Back.Path(Back.Next(c, form), "/");      // the page the acts were chosen on (the item's page, the list with its filters), else All
+        if (form.Get("marked") == "1" && ids.Length > 0)
+        {
+            var mine = await c.Run(markable, ids);
+            if (!mine.Ok) return PageResult.From(mine.Error!);
+            ids = mine.Value;
+        }
         if (ids.Length == 0) return PageResult.Redirect(back, "hint.bulk_none");
         var act = form.Get("do");
         if (act == "done")
         {
             var result = await c.Run(complete, new BulkInput(ids));
-            return result.Ok ? PageResult.Redirect(back, "hint.done") : PageResult.From(result.Error!);
+            if (!result.Ok) return PageResult.From(result.Error!);
+            var ticked = result.Value.Changed;
+            if (ticked == 0) return PageResult.Redirect(back);
+            return PageResult.Redirect(back, ticked == 1 ? "hint.done" : "hint.done_n", [("n", ticked)], BulkIds.Undo(result.Value.At!.Value, true, back));
         }
         if (act == "delete")
         {
@@ -100,19 +113,24 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
                 if (form.Get("to") == "none")
                 {
                     var cleared = await c.Run(noDay, new BulkInput(ids));
-                    return cleared.Ok ? PageResult.Redirect(back, "hint.moved", [("n", cleared.Value.Changed)]) : PageResult.From(cleared.Error!);
+                    return Done(cleared, back, "hint.moved");
                 }
                 var chosen = form.Get("to") == "today" ? Days.Today(zones, c.Caller!, time) : Days.Parse(form.Get("day"));
                 if (chosen is not { } day) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Choose a day.", new Dictionary<string, string> { ["day"] = Validator.Required }));
                 var moved = await c.Run(move, new BulkInput(ids, null, day));
-                return moved.Ok ? PageResult.Redirect(back, "hint.moved", [("n", moved.Value.Changed)]) : PageResult.From(moved.Error!);
+                return Done(moved, back, "hint.moved");
             case "area": return Done(await c.Run(area, new BulkInput(ids, Guid.TryParse(form.Get("area"), out var a) ? a : null)), back);
             case "person": return Done(await c.Run(assign, new BulkInput(ids, Guid.TryParse(form.Get("person"), out var p) ? p : null)), back);
             default: return PageResult.From(Error.NotFound());
         }
     }
 
-    private static PageResult Done<T>(Result<T> result, string back, string hint = "hint.saved") => result.Ok ? PageResult.Redirect(back, hint) : PageResult.From(result.Error!);
+    private static PageResult Done(Result<BulkResult> result, string back, string hint = "hint.saved")
+    {
+        if (!result.Ok) return PageResult.From(result.Error!);
+        var (changed, _, at) = result.Value;
+        return PageResult.Redirect(back, hint, [("n", changed)], changed > 0 ? BulkIds.Undo(at!.Value, false, back) : null);
+    }
 
     public override void Define(PageBody page)
     {
@@ -156,5 +174,22 @@ public sealed class BulkPage(ListAreas areas, ListPeople people, MoveItems move,
         page.Title(title).AddDialog(new DialogCard(title, _next,
             [_ids.Length == 1 ? new Text("") : new El(Tag.P, new Say("bulk.count", ("n", count))).Class("muted"), new Form("/items/bulk/" + _act + "?" + string.Join('&', _ids.Select(i => "id=" + i.ToString("D"))) + BulkIds.NextPart(_next), [.. fields]) { Id = id, Layout = "stack" }],
             [.. start], [.. end], 's'));
+    }
+}
+
+/// <summary>The "Undo" of a bulk act's notice: <c>?at=</c> (day, area, person) or <c>?done=</c>, the act's moment in milliseconds.</summary>
+[Page("/items/bulk-undo", "items.write", PostOnly = true, MaxBody = 4096)]
+public sealed class BulkUndoPage(UndoBulk undo) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override void Define(PageBody page) { }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var done = c.Query("done") is not null;
+        if (!long.TryParse(c.Query("done") ?? c.Query("at"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ms) || ms > 253402300799999) return PageResult.Fail(Error.Invalid("invalid", "The moment of the act is missing."));
+        var result = await c.Run(undo, new BulkUndoInput(DateTimeOffset.FromUnixTimeMilliseconds(ms), done));
+        return result.Ok ? PageResult.Redirect(Back.Path(Back.Next(c, form), "/"), "hint.restored") : PageResult.From(result.Error!);
     }
 }

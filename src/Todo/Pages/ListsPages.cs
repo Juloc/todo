@@ -124,11 +124,13 @@ public abstract class BoardPage(ReadBoard read, ReadDone readDone, ReadItemRow r
         page.Add(new FilterBar("board.search", Path, [.. filters]) { SearchValue = Query, SearchPlaceholderKey = "board.search", Keep = keep, Strip = true });
         if (Board.Capped) page.Add(new Notice("warn", new T("today.capped")));
         Body(page);
+        var marks = CanWrite && !Done;
+        if (marks) page.Add(new Marking(List.Here));
         if (CanWrite) page.Add(new TidyFiles());
         if (_added is not null) page.Add(_added);
         if (!CanWrite) return;
         // every act of the page stands here and nowhere else: a computer's pill, on a phone the "+" and the dots of the top bar
-        page.Add(new ActionBar(null, null, [new LinkButton("/items/new?from=" + Uri.EscapeDataString(List.Here), "board.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }, TidyRow.Opener(List.Here), .. Acts()]) { Pill = true });
+        page.Add(new ActionBar(null, null, [new LinkButton("/items/new?from=" + Uri.EscapeDataString(List.Here), "board.new", ButtonKind.Primary) { IconName = Ic.Plus, Dialog = true }, TidyRow.Opener(List.Here), .. Acts()]) { Pill = true, SelectionForm = marks ? Marking.Form : null, SelectionActions = marks ? Marking.Acts(List.Here) : null });
     }
 
     /// <summary>What else can be done on this page, after the new task and "Aufräumen".</summary>

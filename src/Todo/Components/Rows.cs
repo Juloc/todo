@@ -36,3 +36,14 @@ internal static class TaskCell
     public static void Static(ref Html h, string icon, string title, string href, bool done, string? anchor = null) =>
         new NameCell(new Icon(icon), done ? new Muted(new Text(title)) { Inline = true } : new Text(title), href) { Id = anchor }.Write(ref h);
 }
+
+/// <summary>The end of a row that can be marked: its star, and the hidden check box of the marking form (<see cref="Marking.Form"/>) that the base's row gestures tick. Board.js puts the box where the base's ground of a marked row reads it.</summary>
+internal sealed class MarkBox(IComponent end, Guid item, string title) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        end.Write(ref h);
+        h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Class("rg-tick"u8); h.Set(Attr.FormId, Marking.Form); h.Set(Attr.NameOf, "id"); h.Set(Attr.Value, item.ToString("D"));
+        h.Set(Attr.AriaLabel, title); h.Flag(Attr.Hidden);
+    }
+}

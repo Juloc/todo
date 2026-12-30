@@ -216,7 +216,7 @@ internal sealed class OneList : IComponent
             ? new StarToggle(on, new Form("/items/" + id + "/star", new HiddenField("on", on ? "0" : "1"), new HiddenField("next", Here),
                 new Button(on ? "list.unstar" : "list.star", ButtonKind.Quiet) { IconName = "star", IconOnly = true }) { SwapParts = Swaps.Board, Layout = "line" })
             : new StarToggle(false);
-        return new TaskRow(cell, star) { Card = true };
+        return new TaskRow(cell, CanWrite && r.Markable ? new MarkBox(star, item.Id, item.Title) : star) { Card = true };
     }
 
     private static string Window(Guid item, string here) => "/items/" + item.ToString("D") + "/window?from=" + Uri.EscapeDataString(here);
