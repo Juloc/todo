@@ -189,7 +189,8 @@ public sealed class GooglePage(ReadGoogleCard read, ReadOutsideWay readWay, Read
         page.Title("google.title").Sub("google.sub").Layout("narrow stack");
         if (_error is not null) page.Add(new ErrorNotice(_error));
         page.Add(new Connection(_card, _way, _outcome));
-        if (_asks.Length > 0) page.Add(new RoutineAsk(_asks[0], _asks.Length - 1, Path));
+        page.Add(new RoutineAsk(_asks, Path));
+        if (_asks.Length > 1) page.Add(new ActionBar(null, null, RoutineAsk.NoneOfThem));
         if (_card.Status != "none")
         {
             // nothing to link while no sync could run

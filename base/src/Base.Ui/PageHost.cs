@@ -774,6 +774,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
         var uses = new PageUses { FilePick = ctx.RequestServices.GetService<IFilePickView>(), KeysOff = caller?.KeysOff ?? false };
         foreach (var file in ownFiles) uses.Add(file);
         uses.Workspace = info.Workspace;
+        uses.SetupBanner = banner is not null;
         var icons = new IconSet(assets.Url("icons.svg"), shell?.FilledIcons ?? false, assets.Url);
         var b = new Html(content, set, caller?.FormToken, icons, uses, FormatFor(ctx, caller), page.PostedForm) { Forms = shell?.Look.Forms ?? PartForms.Default, AccountMark = shell?.SeveralAccounts == true ? caller?.UserId.ToString("N") : null };
         b.Open(Tag.Body);

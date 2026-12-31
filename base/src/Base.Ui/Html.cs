@@ -20,6 +20,9 @@ public sealed class PageUses
     /// <summary>A component of this page may show a frame of the Files app (the dialog of the pick or of the save): the answer then allows that origin, and only that one, in <c>frame-src</c> (SEC-02, decision 887).</summary>
     internal bool FramesFiles { get; set; }
 
+    /// <summary>The frame writes the banner of the guided setup on this page (<see cref="AfterSetup"/>).</summary>
+    internal bool SetupBanner { get; set; }
+
     /// <summary>The person turned single-key shortcuts off (decision 950); set by the pipeline from the caller.</summary>
     internal bool KeysOff { get; set; }
 
@@ -50,6 +53,8 @@ public ref struct Html
     /// <param name="icons">Where the icon file lies and which pack the app uses; a page without it draws icons of the plain pack from a made-up address (a test of a part).</param>
     /// <param name="uses">Collects the files of the look a component needs beyond the always loaded ones (the head names them, because it is written after the body).</param>
     /// <param name="format">The zone and the moment "now" of this request, for the times and the relative times (<see cref="Format"/>); a page without one (a test of a part) reads in UTC at the moment of the system clock.</param>
+    internal bool SetupBannerShown => _uses?.SetupBanner == true;
+
     public Html(IBufferWriter<byte> writer, TextSet texts, string? formToken = null, IconSet? icons = null, PageUses? uses = null, FormatContext? format = null, FormState? posted = null)
     {
         Context = format ?? FormatContext.Utc(TimeProvider.System.GetUtcNow());

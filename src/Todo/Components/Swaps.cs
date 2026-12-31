@@ -4,7 +4,7 @@ namespace Todo.Components;
 internal static class Swaps
 {
     /// <summary>The four lists: the week card and the columns.</summary>
-    public static readonly string[] Board = ["week-card", "board"];
+    public static readonly string[] Board = ["week-card", "board", "routine"];
 
     /// <summary>The item page after the item's Done or a step's tick: the facts that change (state, due, progress), the forms of Done and Delete, the steps or lines, the months and people, the history.</summary>
     public static readonly string[] Item = ["item-state", "item-due", "item-progress", "item-bar", "item-lines", "item-months", "item-people", "item-history"];

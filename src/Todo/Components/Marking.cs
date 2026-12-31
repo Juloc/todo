@@ -1,33 +1,25 @@
 using Base.Ui;
-using Todo.Pages;
 
 namespace Todo.Components;
 
 /// <summary>
-/// Marking several tasks on a board: a long press, Ctrl or Shift and a click (the base's <c>b-rowgestures</c>, which only ticks the rows' boxes; the Shift range is Board.js). The base's bar of chosen rows then
-/// counts them and holds the acts. Without script nothing of it shows.
+/// Marking several tasks on a board (the base's <see cref="CardMarks"/>): the form the cards' boxes belong to and the acts of the bar of chosen rows. A marked post says so, and only the household's and
+/// the person's own items are changed by it.
 /// </summary>
-internal sealed class Marking(string next) : IComponent
+internal static class Marking
 {
-    public const string Form = "bulk";
+    public static readonly CardMarks Cards = new("bulk");
 
-    public void Write(ref Html h)
-    {
-        new Base.Ui.Form("/items/bulk", new HiddenField("next", next), new HiddenField("marked", "1")) { Id = Form, Layout = "line" }.Write(ref h);
-        h.Use("c/RowGestures.css");
-        h.Use("c/RowGestures.js");
-        h.Use("p/Board.js");
-        h.Open(Tag.BRowGestures); h.Set(Attr.Data("list"), "main"); h.Set(Attr.Data("form"), Form); h.Set(Attr.Data("act"), "do"); h.Set(Attr.Hidden, ""); h.Close(Tag.BRowGestures);
-    }
+    public static IComponent Form(string next) => new Base.Ui.Form("/items/bulk", new HiddenField("next", next), new HiddenField("marked", "1")) { Id = Cards.FormId, Layout = "line" };
 
-    /// <summary>The acts of the bar: "Done" and "Delete" post the form; day, person and area open their question over the page (Board.js adds the marked ids to their address).</summary>
+    /// <summary>"Done" and "Delete" post the form; day, person and area open their question over the page (the base adds the marked ids to their address).</summary>
     public static IComponent[] Acts(string next) =>
     [
-        new Button("bulk.done", ButtonKind.Tonal) { IconName = Ic.Check, FormId = Form, Name = "do", Value = "done" },
+        new Button("bulk.done", ButtonKind.Tonal) { IconName = Ic.Check, FormId = Cards.FormId, Name = "do", Value = "done" },
         Ask("move", Ic.Calendar, next),
         Ask("person", Ic.User, next),
         Ask("area", Ic.Folder, next),
-        new Button("common.delete", ButtonKind.Danger) { IconName = Ic.Trash, FormId = Form, Name = "do", Value = "delete" },
+        new Button("common.delete", ButtonKind.Danger) { IconName = Ic.Trash, FormId = Cards.FormId, Name = "do", Value = "delete" },
     ];
 
     private static LinkButton Ask(string act, string icon, string next) =>

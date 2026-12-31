@@ -126,4 +126,18 @@ public class MarkingTests
         await kit.PostAsync($"/items/bulk-undo?at={at}&next=%2F", anna.Token);
         Assert.Equal(later, await kit.SqlAsync("select to_char(due_on, 'YYYY-MM-DD') from item where id = $1", id));
     }
+
+    [Fact]
+    public async Task Select_in_a_tasks_window_leads_back_with_that_card_marked()
+    {
+        var (kit, anna, _) = await StartAsync();
+        await using var _ = kit;
+        var mine = await ItemAsync(kit, anna.Id, "Anna's own");
+
+        var window = await (await kit.Client.SendAsync(kit.Get($"/items/{mine}/window?from=%2F%3Fmore%3Dx", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Contains($"href=\"/?more=x&amp;mark={mine}#item-{mine}\"", window);
+        var list = await (await kit.Client.SendAsync(kit.Get($"/?more=x&mark={mine}", anna.Token))).Content.ReadAsStringAsync();
+        Assert.Matches($"value=\"{mine}\"[^>]* checked", list);
+    }
+
 }

@@ -5,7 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## 0.7.5 (unreleased)
 
 - A task that came from Google several times at a regular distance is offered as one routine: yes, no, none of them; nothing changes without a yes
-- Mark several tasks on the board (a long press, Ctrl or Shift and a click) and set them done, move them, give them to a person or area, or delete them; one notice takes it back
+- Mark several tasks on the board ("Auswählen" on the page, on a right click and in a task's window; a long press, Ctrl or Shift and a click) and set them done, move them, give them to a person or area, or delete them; one notice takes it back
 - Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - A person whose access ends is not synced with Google, not reminded and not told to the calendar
 

@@ -609,6 +609,7 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 ## Finished parts with their own page in the catalogue
 
 - `MarkChoice` (colour and symbol in a form; every symbol must be in the sprite), `ItemBar` (bar over the pages of one item), `JobPanel` / `JobKey` (a long job), `PickBoard`, `WorkRow`, `TriPane`, `RuleCards` (sorting many things).
+- `CardMarks` (marking task cards: name it on `ColumnBoard.Marks` or `TaskCards.Marks`, give each row `TaskRow.Mark = marks.Row(id)`, write the form of its id, set `ActionBar.SelectionForm`, put `marks.StartKey()` into the page's actions; a link among the selection's actions gets `id=…` added). `AfterSetup(question)` keeps a question back while the setup banner stands; `NoteLine { Tail }` is such a question in one line.
 - `UpdateHero`, `UpdateList`, `StepTimeline` (updates), `NeedsList`, `DocGrid`, `GroupColumns` with `TaskRow`, `Agenda.Runs`, `DayMarks`, `WhenPick`, `ClockPick` (a time on a clock face; `FormControl.Dial()`), `CalendarPick` (the date picker open in a card), `SwitchTable`, `WidgetBoard` (start page cards).
 - "This app" (`/base/catalog?group=this-app`, decision 1137) lists the app's own components with no work of the app. To have one drawn too, mark a static method without parameters that returns it; the group name is not read, the types say which parts it shows:
 

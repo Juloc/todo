@@ -62,7 +62,7 @@ public sealed class WidthTests
             var page = await (await kit.Client.SendAsync(kit.Get(path, anna.Token))).Content.ReadAsStringAsync();
             Assert.True(page.IndexOf(">Yesterday<", StringComparison.Ordinal) < page.IndexOf(">Long ago<", StringComparison.Ordinal), path);
             // a tab is no part the style turns round (the base's ColumnBoard: ".swap-part .cb-past")
-            Assert.DoesNotContain("class=\"swap-part\"", page);
+            Assert.DoesNotContain("class=\"swap-part\" data-swap=\"board\"", page);
         }
 
         var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "base", "src", "Base.Ui", "Components", "ColumnBoard", "ColumnBoard.css"));

@@ -17,6 +17,9 @@ internal sealed class OneList : IComponent
     public required BoardView Board { get; init; }
     public required Guid Me { get; init; }
     public bool CanWrite { get; init; }
+
+    /// <summary>The card that comes marked (<c>?mark=</c>, the "Select" of a task's window).</summary>
+    public Guid? Marked { get; init; }
     public Guid[] Persons { get; init; } = [];
     public Guid[] Areas { get; init; } = [];
     public Guid[] Labels { get; init; } = [];
@@ -135,7 +138,7 @@ internal sealed class OneList : IComponent
         if (s.Week.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null));
         if (s.Later.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later"));
         if (s.NoDay.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday"));
-        new ColumnBoard([.. columns]) { Above = CanWrite && !InTab && !Filtered && Tidy.Run is not null ? new TidyRow(Tidy, Here) : null }.Write(ref h);
+        new ColumnBoard([.. columns]) { Marks = CanWrite ? Marking.Cards : null, Above = CanWrite && !InTab && !Filtered && Tidy.Run is not null ? new TidyRow(Tidy, Here) : null }.Write(ref h);
     }
 
     private int InColumn(BoardRow a, BoardRow b)
@@ -172,7 +175,7 @@ internal sealed class OneList : IComponent
                 MorePhoneOnly = rows.Length <= shown.Length,
             };
         }
-        new ColumnBoard(columns) { Groups = true }.Write(ref h);
+        new ColumnBoard(columns) { Groups = true, Marks = CanWrite ? Marking.Cards : null }.Write(ref h);
     }
 
     private BoardColumn Column(TextSet texts, TimeZoneInfo zone, When when, IComponent title, IComponent? sub, int? count, BoardRow[] rows, string? cut)
@@ -216,7 +219,7 @@ internal sealed class OneList : IComponent
             ? new StarToggle(on, new Form("/items/" + id + "/star", new HiddenField("on", on ? "0" : "1"), new HiddenField("next", Here),
                 new Button(on ? "list.unstar" : "list.star", ButtonKind.Quiet) { IconName = "star", IconOnly = true }) { SwapParts = Swaps.Board, Layout = "line" })
             : new StarToggle(false);
-        return new TaskRow(cell, CanWrite && r.Markable ? new MarkBox(star, item.Id, item.Title) : star) { Card = true };
+        return new TaskRow(cell, star) { Card = true, Mark = CanWrite && r.Markable ? Marking.Cards.Row(id, item.Id == Marked) : null };
     }
 
     private static string Window(Guid item, string here) => "/items/" + item.ToString("D") + "/window?from=" + Uri.EscapeDataString(here);

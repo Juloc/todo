@@ -55,7 +55,7 @@ public sealed class TickCell(string title, string href, string tickAction, strin
     public void Write(ref Html h) => Write(ref h, false);
 
     /// <param name="card">The cell of a card row (<see cref="TaskRow.Card"/>): a label is the bare badge.</param>
-    internal void Write(ref Html h, bool card)
+    internal void Write(ref Html h, bool card, RowMark? box = null)
     {
         h.Open(Tag.Span); h.Class("tick-cell"u8);
         if (Tone == TickTone.Danger) h.Class("tone-danger"u8); else if (Tone == TickTone.Accent) h.Class("tone-accent"u8);
@@ -64,6 +64,12 @@ public sealed class TickCell(string title, string href, string tickAction, strin
         if (Calm) h.Class("calm"u8);
         if (Calm || Mark is not null) h.Use("c/TickCalm.css");
         if (!string.IsNullOrEmpty(AnchorId)) h.Set(Attr.Id, AnchorId);
+        // the box of the marking stands before the ring and takes its place while cards are marked (CardMarks.css)
+        if (box is not null)
+        {
+            h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.FormId, box.Form); h.Set(Attr.NameOf, box.Name); h.Set(Attr.Value, box.Value); h.Set(Attr.AriaLabel, title);
+            if (box.Marked) h.Flag(Attr.Checked);
+        }
         if (Mark is { } mark) { h.Open(Tag.Span); h.Class("tick-mark"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, mark); h.Close(Tag.Span); }
         else TickButton.Write(ref h, Done ? "" : tickAction, Done, Done && DoneLabelKey is not null ? DoneLabelKey : tickLabelKey, Done ? DoneAction : null, [("title", title)], Fields, SwapParts, AnchorId);
         h.Open(Tag.A); h.Class("tick-main"u8); h.Set(Attr.Href, href);

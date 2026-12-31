@@ -51,8 +51,12 @@ public sealed class ColumnBoard(params BoardColumn[] columns) : IComponent
     /// <summary>Rows above the board (what a last run did): each writes its own <c>li</c>; null: none.</summary>
     public IComponent? Above { get; init; }
 
+    /// <summary>The marking of the board's cards (each says with <see cref="TaskRow.Mark"/> that it takes part); null: none.</summary>
+    public CardMarks? Marks { get; init; }
+
     public void Write(ref Html h)
     {
+        Marks?.Write(ref h);
         h.Use("c/ColumnBoard.css");
         h.Use("c/TaskCard.css");
         if (Above is not null) { h.Open(Tag.Ul); h.Class("cboard-above"u8); Above.Write(ref h); h.Close(Tag.Ul); }
@@ -107,11 +111,21 @@ public sealed class ColumnBoard(params BoardColumn[] columns) : IComponent
 /// <summary>A quiet line that says why something is set aside (a resting category), with the key that changes it at its end. The same key alone in a column's head is <see cref="EndBox"/>.</summary>
 public sealed class NoteLine(IComponent lead, IComponent words, IComponent? end = null) : IComponent
 {
+    /// <summary>What follows the words and is never cut: with it the line is one line, the words are cut with dots where there is no room, this and the end stay whole (a name and how often it comes back).</summary>
+    public IComponent? Tail { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/ColumnBoard.css");
-        h.Open(Tag.Div); h.Class("note-line"u8);
-        lead.Write(ref h); words.Write(ref h); end?.Write(ref h);
+        h.Open(Tag.Div); h.Class("note-line"u8); if (Tail is not null) h.Class("one"u8);
+        lead.Write(ref h);
+        if (Tail is null) words.Write(ref h);
+        else
+        {
+            h.Open(Tag.Span); h.Class("note-cut"u8); words.Write(ref h); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("note-tail"u8); Tail.Write(ref h); h.Close(Tag.Span);
+        }
+        end?.Write(ref h);
         h.Close(Tag.Div);
     }
 }

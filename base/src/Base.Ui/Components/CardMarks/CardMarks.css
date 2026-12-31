@@ -1,0 +1,13 @@
+/* CardMarks: task cards that are marked (decision 1170). The box is the base's check box; while cards are marked it stands in the place of the round done key, and a marked card stands on the ground of a chosen row. */
+li.task-li .tick-cell > input[type="checkbox"] { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
+:root[data-marking] li.task-li .tick-cell > input[type="checkbox"],
+li.task-li .tick-cell > input[type="checkbox"]:focus-visible { position: static; flex: none; align-self: flex-start; margin: 11px 11px 11px 2px; width: 22px; height: 22px; opacity: 1; pointer-events: auto; }
+li.task-li .tick-cell:not(:has(.tick-sub)) > input[type="checkbox"] { align-self: center; }
+:root[data-marking] li.task-li .tick-cell > input[type="checkbox"] ~ :not(.tick-main),
+li.task-li .tick-cell > input[type="checkbox"]:focus-visible ~ :not(.tick-main) { display: none; }
+li.task-li:has(.tick-cell > input[type="checkbox"]:checked) > .row { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (pointer: coarse) {
+  /* a long press marks: it selects no words and opens no callout of the link */
+  li.task-li:has(.tick-cell > input[type="checkbox"]), li.task-li:has(.tick-cell > input[type="checkbox"]) a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+@media (scripting: none) { li.task-li .tick-cell > input[type="checkbox"] { display: none; } }

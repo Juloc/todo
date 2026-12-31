@@ -13,3 +13,12 @@ public interface IShellSetup
     /// <summary>The banner "N of M done" over the pages of an administrator while the setup is begun, not hidden and not finished; null otherwise, and always null on the setup page itself. With <paramref name="stepOnly"/> (a window of the desk) only the step header of a page opened with <c>?setup=</c> is answered, never the general banner.</summary>
     ValueTask<IComponent?> BannerAsync(RequestScope scope, Caller caller, string path, string here, CancellationToken ct, bool stepOnly = false);
 }
+
+/// <summary>What waits while the banner of the guided setup stands on the page (a question of its own): two boxes that ask never stand above each other.</summary>
+public sealed class AfterSetup(IComponent content) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (!h.SetupBannerShown) content.Write(ref h);
+    }
+}
