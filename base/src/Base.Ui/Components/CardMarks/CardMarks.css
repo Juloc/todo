@@ -10,4 +10,6 @@ li.task-li:has(.tick-cell > input[type="checkbox"]:checked) > .row { background:
   /* a long press marks: it selects no words and opens no callout of the link */
   li.task-li:has(.tick-cell > input[type="checkbox"]), li.task-li:has(.tick-cell > input[type="checkbox"]) a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
+/* the list of a right click hangs at the end of the body: out of the flow, so it moves nothing and brings no scroll bar */
+b-menu.card-menu { position: fixed; top: 0; left: 0; z-index: 1000; }
 @media (scripting: none) { li.task-li .tick-cell > input[type="checkbox"] { display: none; } }

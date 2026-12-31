@@ -5,7 +5,7 @@ namespace Base.Web.Catalogue;
 /// <summary>The examples of the task board (<c>ColumnBoard</c>, <c>TaskDays</c>), of proposed changes (<c>ReviewGroup</c>) and of the small parts beside them. Same rules as <c>CatalogueExamples.cs</c>.</summary>
 internal static partial class CatalogueExamples
 {
-    [Example("Records and totals", "A board of task cards", "ColumnBoard: columns of cards in one tray. CardMarks: cards are marked with Ctrl or Shift and a click, a long press, a right click or the keyboard. From 900 px the page is as high as the window and each column scrolls; on a phone they stand under one another and the list opens at the column of now, the past above it. With Groups there is one column per group, five cards each on a phone. TaskRow.Card is the card: ring, title, facts with the label beside its icon, a star at the end. NoteLine says why something is set aside.", typeof(ColumnBoard), typeof(CardMarks), typeof(BoardColumn), typeof(TaskRow), typeof(NoteLine), typeof(EndBox), typeof(StarToggle), typeof(CatMark), Wide = true)]
+    [Example("Records and totals", "A board of task cards", "ColumnBoard: columns of cards in one tray. CardMarks: cards are marked with Ctrl or Shift and a click, a long press, a right click or the keyboard. From 900 px the page is as high as the window and each column scrolls; on a phone they stand under one another and the list opens at the column of now, the past above it. With Groups there is one column per group, five cards each on a phone. TaskRow.Card is the card: ring, title, facts with the label beside its icon, a star at the end. NoteLine says why something is set aside.", typeof(ColumnBoard), typeof(CardMarks), typeof(AfterSetup), typeof(BoardColumn), typeof(TaskRow), typeof(NoteLine), typeof(EndBox), typeof(StarToggle), typeof(CatMark), Wide = true)]
     private static IComponent ColumnBoardExample()
     {
         // show
@@ -16,7 +16,7 @@ internal static partial class CatalogueExamples
         return new ColumnBoard(
             new BoardColumn("older", new Text("Overdue"), [Card("Return the books", [Label("Family"), new("Mon, 21 Dec", Kind: TickPartKind.Late)]), Card("Water the plants", [Label("Home")]), Card("Pay the rent", [Label("Money")])]) { Count = 3, Time = BoardTime.Past },
             new BoardColumn("today", new Text("Today"), [Card("Write the offer", [Label("Office"), new("09:00")], true)]) { Sub = new Text("24 Dec"), Lead = new CatMark(Ic.Calendar, 2) { Size = CatMarkSize.Medium }, Time = BoardTime.Now },
-            new BoardColumn("later", new Text("Later"), [Card("Book the flights", [new("in January")])]) { End = new EndBox(new Button("catalog.nav.open", ButtonKind.Tonal)), More = (new Text("3 more"), "/base/catalog"), Empty = new NoteLine(new CatMark("moon"), new Text("Resting")) })
+            new BoardColumn("later", new Text("Later"), [Card("Book the flights", [new("in January")])]) { End = new EndBox(new Button("catalog.nav.open", ButtonKind.Tonal)), More = (new Text("3 more"), "/base/catalog"), Empty = new AfterSetup(new NoteLine(new CatMark("moon"), new Text("Water the plants")) { Tail = new Text("weekly?") }) })
             { Above = new El(Tag.Li, new Text("2 tasks tidied")), Marks = marks };
         // end
     }

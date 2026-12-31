@@ -234,7 +234,7 @@ internal static class TaskForm
         {
             // back to the board the window stands over, with this card marked
             var board = m.From.Split('?')[0] is "/" or "/areas" or "/persons" ? m.From : "/";
-            lines.Add(MenuItem.Link("marks.start", board + (board.Contains('?') ? "&" : "?") + "mark=" + id + "#item-" + id, Ic.CheckAll));
+            lines.Add(MenuItem.Link("marks.start", board + (board.Contains('?') ? "&" : "?") + "mark=" + id + "#item-" + id, Ic.CheckCircle));
         }
         if (!step) lines.Add(MenuItem.Link("item.history", "/items/" + id + "/history?from=" + Uri.EscapeDataString(m.From), Ic.History, dialog: true));
         if (m.CanWrite && open && !step && item.Rule is not null) lines.Add(MenuItem.Link("item.done_earlier", "/items/" + id + "/later", Ic.Clock, dialog: true));

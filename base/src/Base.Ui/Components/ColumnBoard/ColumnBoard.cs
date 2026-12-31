@@ -111,7 +111,7 @@ public sealed class ColumnBoard(params BoardColumn[] columns) : IComponent
 /// <summary>A quiet line that says why something is set aside (a resting category), with the key that changes it at its end. The same key alone in a column's head is <see cref="EndBox"/>.</summary>
 public sealed class NoteLine(IComponent lead, IComponent words, IComponent? end = null) : IComponent
 {
-    /// <summary>What follows the words and is never cut: with it the line is one line, the words are cut with dots where there is no room, this and the end stay whole (a name and how often it comes back).</summary>
+    /// <summary>What follows the words and is never cut: with it the words are one line, cut with dots where there is no room, and this stands behind them, on a phone under them in the height of the keys; the end stays whole (a name and how often it comes back).</summary>
     public IComponent? Tail { get; init; }
 
     public void Write(ref Html h)
@@ -122,8 +122,10 @@ public sealed class NoteLine(IComponent lead, IComponent words, IComponent? end 
         if (Tail is null) words.Write(ref h);
         else
         {
+            h.Open(Tag.Span); h.Class("note-words"u8);
             h.Open(Tag.Span); h.Class("note-cut"u8); words.Write(ref h); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("note-tail"u8); Tail.Write(ref h); h.Close(Tag.Span);
+            h.Close(Tag.Span);
         }
         end?.Write(ref h);
         h.Close(Tag.Div);

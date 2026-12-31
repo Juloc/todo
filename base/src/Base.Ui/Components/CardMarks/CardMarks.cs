@@ -18,7 +18,7 @@ public sealed class CardMarks(string formId)
     public RowMark Row(string value, bool marked = false) => new(formId, Name, value, marked);
 
     /// <summary>The key of the page that starts marking (and ends it again), for the page's <see cref="ActionBar"/>.</summary>
-    public LinkButton StartKey() => new("#" + formId + "-marks", "marks.start", ButtonKind.Tonal) { IconName = Ic.CheckAll };
+    public LinkButton StartKey() => new("#" + formId + "-marks", "marks.start", ButtonKind.Tonal) { IconName = Ic.CheckCircle };
 
     internal void Write(ref Html h)
     {

@@ -118,7 +118,11 @@ function onContext(e) {
     items.push(item);
   };
   if (box.checked) {
+    const seen = new Set();                // the bar holds its delete key twice: in its "⋮" and beside it
     for (const key of document.querySelector(`b-pillsel[data-select-form="${CSS.escape(box.getAttribute('form'))}"]`)?.querySelectorAll('a[href], button[form][name]') ?? []) {
+      const id = key.getAttribute('href') ?? key.name + '=' + key.value;
+      if (seen.has(id)) continue;
+      seen.add(id);
       const item = key.cloneNode(true);
       item.className = key.matches('.dgo, .solid, .danger-ink, .danger') ? 'menu-item danger' : 'menu-item';
       item.setAttribute('role', 'menuitem');
@@ -134,7 +138,7 @@ function onContext(e) {
   }
   closeMenu();
   const details = h('details', { class: 'menu-wrap' }, h('summary', { hidden: '' }), h('div', { class: 'menu', role: 'menu' }, ...items));
-  menu = h('b-menu', { class: 't-bulk-menu' }, details);
+  menu = h('b-menu', { class: 'card-menu' }, details);
   document.body.append(menu);
   details.addEventListener('toggle', () => { if (!details.open) closeMenu(); });
   const r = row.getBoundingClientRect();
