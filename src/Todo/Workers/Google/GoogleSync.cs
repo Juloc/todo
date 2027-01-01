@@ -109,7 +109,6 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         // parents before children, so a child finds its parent's item
         foreach (var t in page.Tasks.OrderBy(t => t.ParentId is null ? 0 : 1).ThenBy(t => t.Updated))
             changed |= await ApplyAsync(userId, list, t, zone, ct);
-        await Q.InSyncAsync(db, async q => { await SeriesSync.DetectAsync(q, userId, list.Id, ct); return 0; }, ct);
         var now = clock.GetUtcNow();
         DateTimeOffset? newest = page.Tasks.Count == 0 ? list.ResumeNewest : (list.ResumeNewest is { } r && r > page.Tasks.Max(t => t.Updated) ? r : page.Tasks.Max(t => t.Updated));
         if (page.NextPageToken is { } next)
@@ -138,24 +137,6 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         {
             var link = await q.FirstAsync("select item_id, synced_hash, closed_at is not null from google_link where list_id = $1 and google_id = $2 for update", r => new LinkRow(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, list.Id, t.Id);
 
-            var series = link is null ? null : await SeriesSync.OfItemAsync(q, link.ItemId, ct);
-            if (series is not null && link is { Closed: false })
-            {
-                if (t.Completed)
-                {
-                    await SeriesSync.CompleteAsync(q, userId, link.ItemId, t, zone, ct);
-                    await SeriesSync.UnlinkAsync(q, link.ItemId, ct);
-                    await SeriesSync.LogAsync(q, userId, t.Deleted ? "completed deleted" : t.Hidden ? "completed hidden" : "completed stays", ct);
-                    return true;
-                }
-                // the occurrence is gone, the item and its history stay
-                if (t.Deleted)
-                {
-                    await SeriesSync.UnlinkAsync(q, link.ItemId, ct);
-                    await SeriesSync.LogAsync(q, userId, "open task deleted", ct);
-                    return true;
-                }
-            }
             if (t.Deleted)
             {
                 await q.ExecAsync("delete from google_skipped where list_id = $1 and google_id = $2", ct, list.Id, t.Id);
@@ -175,13 +156,6 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
 
             var item = await ItemSnapshot.LoadAsync(q, link.ItemId, ct, forUpdate: true);
             if (item is null || item.Row.State == "dropped") return false;
-            // the same task open again for a later day: the next of a repeat; the done one stays as history
-            if (item.Row.State == "done" && !t.Completed && !item.IsChore && t.Due is { } next && item.Row.DueOn is { } last && next > last)
-            {
-                await SeriesSync.LogAsync(q, userId, "same id", ct);
-                await q.ExecAsync("delete from google_link where item_id = $1", ct, link.ItemId);
-                return await CreateItemAsync(q, userId, list, t, zone, ct);
-            }
             var (winner, conflict) = Conflicts.Decide(link.SyncedHash, t.Fields, item.Fields, t.Updated, item.UpdatedAt);
             if (winner == Winner.Nobody)
             {
@@ -221,7 +195,6 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         if ((await q.QueryAsync("select 1 from google_outbox where op = 'delete' and list_id = $1 and google_id = $2", r => r.GetInt32(0), ct, list.Id, t.Id)).Count > 0) return false;
         // its item is unlinked but paired (in the bin when the list was linked again): the task is not a new item
         if ((await q.QueryAsync("select 1 from google_unlinked where user_id = $1 and list_google_id = $2 and google_id = $3", r => r.GetInt32(0), ct, userId, list.GoogleId, t.Id)).Count > 0) return false;
-        if (await SeriesSync.TakeAsync(q, userId, list.Id, t, zone, ct)) return true;
         var count = (await q.QueryAsync("select count(*) from google_link where user_id = $1", r => r.GetInt64(0), ct, userId))[0];
         if (count >= MaxLinks)
         {
@@ -248,7 +221,6 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         if (t.Completed) await AddCompletionAsync(q, userId, id, t, zone, null, ct);
         await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated, title_hash, note_hash) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
             ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
-        await SeriesSync.RememberAsync(q, list.Id, t.Id, id, title, ct);
         return true;
     }
 

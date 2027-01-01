@@ -43,17 +43,15 @@ public static class Rhythm
     }
 
     /// <summary>
-    /// What a written sentence says ("alle 5 Tage", "jeden zweiten Montag", "every 3 weeks", "am 1. jedes Monats"), read by the quick entry (<see cref="Capture"/>): the line and, when the words name a day, the first day; null: no repeat in it.
+    /// What a written sentence says ("alle 5 Tage", "jeden zweiten Montag", "every 3 weeks", "am 1. jedes Monats"), read by the quick entry (<see cref="Capture"/>): the line and, when the words name a day, the first day. <c>Left</c> holds the
+    /// words that are no part of it: then the sentence is not understood whole and nothing of it is taken. Null: no repeat in it at all.
     /// </summary>
-    public static (Line Line, DateOnly? Start)? Read(string? said, DateOnly today)
+    public static (Line Line, DateOnly? Start, string Left)? Read(string? said, DateOnly today)
     {
-        var got = Capture.Parse(said, today, [], []);
-        if (got.Repeat is not { } r) return null;
+        if (Capture.ReadRepeat(said, today) is not var (r, start, left)) return null;
+        var line = Of(new Rule(r.Comes == "weekdays" ? "weekdays" : "every", r.N, r.Unit, r.Comes == "weekdays" || r.Unit == "month" ? r.Days : 0));
         // "jeden zweiten Montag" is every two weeks from that Monday: the line shows the weekday too
-        var days = r.Comes == "weekdays" ? r.Days : r.Unit == "week" && got.Day is { } on ? 1 << Recurrence.DayBit(on) : 0;
-        var line = Of(new Rule(r.Comes == "weekdays" ? "weekdays" : "every", r.N, r.Unit, r.Comes == "weekdays" ? r.Days : r.Unit == "month" ? r.Days : 0)) with { Days = days };
-        var start = got.Day;
-        if (r.Comes == "every" && r.Unit == "week" && got.Day is null) line = line with { Days = 0 };
-        return (line, start);
+        if (r.Comes != "weekdays" && r.Unit == "week" && start is { } on) line = line with { Days = 1 << Recurrence.DayBit(on) };
+        return (line, start, left);
     }
 }

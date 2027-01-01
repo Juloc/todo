@@ -17,6 +17,7 @@ public sealed class RepeatReadPart(Zones zones, TimeProvider time, TextCatalog c
     private Rhythm.Line? _line;
     private DateOnly? _start;
     private DateOnly _day;
+    private string? _left;
     private TextSet _texts = default!;
 
     public override ValueTask Load(PageContext c)
@@ -26,7 +27,10 @@ public sealed class RepeatReadPart(Zones zones, TimeProvider time, TextCatalog c
         _day = Days.Parse(c.Query("day")) ?? today;
         if (c.Query("say") is { Length: > 0 and <= 80 } said)
         {
-            if (Rhythm.Read(said, today) is var (line, start)) (_line, _start, _day) = (line, start, start ?? _day);
+            // words that are left over: the line is not filled, and they are named
+            if (Rhythm.Read(said, today) is not var (line, start, left)) _left = said.Trim();
+            else if (left.Length > 0) _left = left;
+            else (_line, _start, _day) = (line, start, start ?? _day);
         }
         else if (c.Query("r") is { Length: > 0 and <= 30 } r && Services.ChangeFact.TryRepeat(r, out var n, out var unit, out var days))
             _line = r == "once" ? Rhythm.Line.Once : Rhythm.Of(new Todo.Data.Rule(unit == "week" && days != 0 ? "weekdays" : r.EndsWith(Rhythm.After, StringComparison.Ordinal) ? "after" : "every", n, unit, days));
@@ -36,7 +40,7 @@ public sealed class RepeatReadPart(Zones zones, TimeProvider time, TextCatalog c
     public override IComponent Define()
     {
         var code = _line is { Month: > 0 } l ? l.Month : Recurrence.NthCode(_day);
-        var box = new El(Tag.Span, new Text(_line is null ? "" : RhythmWords.Capital(Bits.RuleWords(_texts, _line.Rule()))))
+        var box = new El(Tag.Span, new Text(_left is not null ? PlainText.Of(_texts, "win.say_left", ("x", _left)) : _line is null ? "" : RhythmWords.Capital(Bits.RuleWords(_texts, _line.Rule()))))
             .Set(Attr.Data("day-label"), RhythmWords.MonthDay(_texts, _day)).Set(Attr.Data("code"), N(code)).Set(Attr.Data("code-label"), RhythmWords.Nth(_texts, code));
         if (_line is not null)
         {

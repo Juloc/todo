@@ -41,7 +41,7 @@ const write = async (field) => {
   const read = await ask({ say: field.value, day: dayOf(scope) });
   if (!read || mine !== turn) return;
   const said = scope.querySelector('[data-said]');
-  if (said) said.textContent = read.dataset.ok ? read.textContent : '';
+  if (said) said.textContent = read.textContent;
   // read once, the line holds it: the server reads the field only where no script did
   if (!read.dataset.ok) return;
   field.removeAttribute('name');

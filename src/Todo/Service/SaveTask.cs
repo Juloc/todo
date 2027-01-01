@@ -85,7 +85,7 @@ public sealed class SaveTask(Zones zones, TimeProvider time) : Service<TaskInput
         // the written field wins where no script put it into the line
         if (t.Say.Trim() is { Length: > 0 } written)
         {
-            if (Rhythm.Read(written, today) is not var (line, from)) return Field("say");
+            if (Rhythm.Read(written, today) is not var (line, from, left) || left.Length > 0) return Field("say");
             t = t with { Repeat = "own", Every = line.N, Unit = line.Unit, WeekDays = line.Days, After = false, Month = line.Month };
             (said, due) = (null, from ?? due);
         }

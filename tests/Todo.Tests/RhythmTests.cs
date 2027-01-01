@@ -18,11 +18,20 @@ public class RhythmTests
     [InlineData("jeden letzten Freitag im Monat", "1-month-44", "2027-01-29")]
     [InlineData("every second tuesday of the month", "1-month-17", "2027-01-12")]
     [InlineData("alle 2 Jahre", "24-month", null)]
+    [InlineData("alle 2 Monate am ersten Montag", "2-month-8", "2027-01-04")]
+    [InlineData("alle 3 Monate am letzten Freitag", "3-month-44", "2027-01-29")]
+    [InlineData("every 3 months on the last Friday", "3-month-44", "2027-01-29")]
     public void A_written_repeat_is_read(string said, string line, string? start)
     {
         var got = Rhythm.Read(said, Today)!.Value;
-        Assert.Equal((line, start), (got.Line.Text(), got.Start?.ToString("yyyy-MM-dd")));
+        Assert.Equal((line, start, ""), (got.Line.Text(), got.Start?.ToString("yyyy-MM-dd"), got.Left));
     }
+
+    [Theory]
+    [InlineData("alle 5 Tage um 18 Uhr", "um 18 Uhr")]
+    [InlineData("alle 2 Monate am 5.", "am 5.")]
+    [InlineData("jede Woche außer im Sommer", "außer im Sommer")]
+    public void What_is_not_understood_is_named_and_not_dropped(string said, string left) => Assert.Equal(left, Rhythm.Read(said, Today)!.Value.Left);
 
     [Fact]
     public void A_month_by_weekday_stays_on_it()

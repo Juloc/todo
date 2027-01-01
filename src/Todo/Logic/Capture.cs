@@ -195,14 +195,41 @@ public static class Capture
         return null;
     }
 
+    /// <summary>
+    /// The first repeat of a text that is meant to be nothing but a repeat (the field "Hineinschreiben"), with the day it names and every word that is not part of it: nothing written is dropped in silence. Null: no repeat in it.
+    /// </summary>
+    internal static (CaptureRepeat Repeat, DateOnly? Start, string Left)? ReadRepeat(string? text, DateOnly today)
+    {
+        var words = (text ?? "").Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var used = new bool[words.Length];
+        for (var i = 0; i < words.Length; i++)
+        {
+            if (Repeat(words, i, used, today) is not { } r) continue;
+            for (var k = 0; k < r.Words; k++) used[i + k] = true;
+            var left = string.Join(' ', words.Where((_, w) => !used[w]));
+            var start = r.Start;
+            // a day beside it ("ab Freitag" is not understood, "Freitag" and "morgen" are) is where it starts
+            var rest = Parse(left, today, [], []);
+            if (left.Length > 0 && rest is { Title: "", Day: { } day, Time: null, Repeat: null, Priority: null, Minutes: null }) (left, start) = ("", day);
+            return (r.Repeat, start, left);
+        }
+        return null;
+    }
+
     /// <summary>The n-th weekday of a month as a repeat. Without "im Monat" / "of the month" it counts only when it starts with "am" / "on the" and an ordinal word of the first to the last.</summary>
     private static (CaptureRepeat Repeat, int Words, DateOnly? Start)? NthRepeat(string[] words, int at, bool[] used, DateOnly today)
     {
         string Low(int k) => at + k < words.Length && !used[at + k] ? words[at + k].ToLowerInvariant().TrimEnd(',') : "";
         var k = 0;
         var monthly = false;
-        if (Low(0) is "jeden" or "every" && Low(1) is "monat" or "month") { k = 2; monthly = true; }
-        var german = Low(0) is "am" or "jeden";
+        var months = 1;
+        // "alle 2 Monate am ersten Montag", "every 3 months on the last Friday"
+        if (Low(0) is "alle" or "every" && int.TryParse(Low(1), NumberStyles.None, CultureInfo.InvariantCulture, out var every) && every is >= 1 and <= 365 && Low(2) is "monate" or "monaten" or "monat" or "months" or "month")
+        {
+            (k, monthly, months) = (3, true, every);
+        }
+        else if (Low(0) is "jeden" or "every" && Low(1) is "monat" or "month") { k = 2; monthly = true; }
+        var german = Low(0) is "am" or "jeden" or "alle";
         if (Low(k) is "am") { k++; german = true; }
         else if (Low(k) is "on" && Low(k + 1) is "the") { k += 2; german = false; }
         else if (Low(k) is "jeden" or "every") { german = Low(k) == "jeden"; k++; }
@@ -221,7 +248,7 @@ public static class Capture
         if (!monthly && Low(0) is "jeden" or "every") return null;
         var start = Recurrence.NthWeekday(today, nth, wd);
         if (start < today) start = Recurrence.NthWeekday(today.AddMonths(1), nth, wd);
-        return (new CaptureRepeat("every", 1, "month", Recurrence.NthCode(nth, wd)), end, start);
+        return (new CaptureRepeat("every", months, "month", Recurrence.NthCode(nth, wd)), end, start);
     }
 
     /// <summary>The weeks between two such weekdays that the word after "jeden" / "every" says: "2." to "8." ("2nd" to "8th"), "zweiten", "second", "other"; null otherwise.</summary>

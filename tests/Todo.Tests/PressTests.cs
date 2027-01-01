@@ -3,12 +3,11 @@ using Base.Web;
 using Base.Accounts;
 using Base.Core;
 using Base.Service;
-using Todo.Google;
 using Todo.Services;
 
 namespace Todo.Tests;
 
-/// <summary>Every press of a button built for rhythm, suggestions and Google's repeats is followed to the page it lands on, with script and without: never "not found", never empty.</summary>
+/// <summary>Every press of a button built for rhythm and suggestions is followed to the page it lands on, with script and without: never "not found", never empty.</summary>
 public class PressTests
 {
     private static async Task<string> LandAsync(AppKit kit, string token, HttpResponseMessage response)
@@ -36,44 +35,6 @@ public class PressTests
         request.Headers.Add("Cookie", Cookies.SessionName(new AppId(TodoHost.AppIdValue), https: false) + "=" + token);
         request.Headers.Add("Origin", "http://localhost");
         return await LandAsync(kit, token, await kit.Client.SendAsync(request, TestContext.Current.CancellationToken));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Yes_no_and_undo_of_a_google_repeat_end_on_the_list_with_the_note_also_when_answered_before(bool script)
-    {
-        await using var w = await GoogleWorld.StartAsync();
-        Assert.True((await w.ConnectAsync(w.Anna, "anna@example.com", "Home")).Ok);
-        await w.LinkAsync(w.Anna, "Home");
-        var list = w.ListOf("anna@example.com", "Home");
-        string Day(int from) => DateTime.UtcNow.Date.AddDays(from).ToString("yyyy-MM-dd") + "T00:00:00.000Z";
-        foreach (var title in new[] { "Bins", "Gym" })
-        {
-            w.Stand.Add(list, title, due: Day(-14), completed: true);
-            w.Stand.Add(list, title, due: Day(-7), completed: true);
-            w.Stand.Add(list, title, due: Day(0));
-        }
-        await w.RunSyncAsync(w.Anna.Id);
-
-        var kit = w.Kit;
-        var asks = (await w.RunAsync(w.Anna.Token, w.Svc<ReadTidyState>(), new Base.Service.None())).Value.Series;
-        (string, string)[] Fields(SeriesAsk a, string answer) => [("next", "/items"), ("list", a.List.ToString("D")), ("key", a.Key), ("answer", answer)];
-
-        // one question at a time on the list
-        var page = await LandAsync(kit, w.Anna.Token, await kit.Client.SendAsync(kit.Get("/items", w.Anna.Token), TestContext.Current.CancellationToken));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "value=\"yes\""));
-
-        var yes = await PressAsync(kit, w.Anna.Token, "/series", script, Fields(asks[0], "yes"));
-        Assert.Contains("value=\"undo\"", yes);
-        Assert.Contains("value=\"yes\"", yes);                                  // the next one
-        await PressAsync(kit, w.Anna.Token, "/series", script, Fields(asks[0], "yes"));      // another window answers again
-        Assert.Contains("value=\"yes\"", await PressAsync(kit, w.Anna.Token, "/series", script, Fields(asks[0], "undo")));
-        await PressAsync(kit, w.Anna.Token, "/series", script, Fields(asks[0], "undo"));
-        Assert.Contains("value=\"undo\"", await PressAsync(kit, w.Anna.Token, "/series", script, Fields(asks[1], "no")));
-        // gone meanwhile
-        await kit.SqlAsync("delete from google_series");
-        foreach (var answer in new[] { "yes", "no", "undo" }) await PressAsync(kit, w.Anna.Token, "/series", script, Fields(asks[1], answer));
     }
 
     [Theory]

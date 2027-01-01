@@ -121,7 +121,7 @@ public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels l
 // PERF-04: the item, the people, the areas, the labels and the AI's switch
 [Budget(Calls = 5, Trips = 6)]
 [Page("/items/{id:guid}/window", "items.read", MaxBody = 32768)]
-public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, ListLabels labels, ReadAiChoice aiChoice, ReadPersonSettings settings, SaveSettings saveSettings, SaveTask save, Todo.Google.MarkSeries series, TickLine tick, DeleteLine delete, Complete complete, RemoveCompletion remove, MoveStep move,
+public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, ListLabels labels, ReadAiChoice aiChoice, ReadPersonSettings settings, SaveSettings saveSettings, SaveTask save, TickLine tick, DeleteLine delete, Complete complete, RemoveCompletion remove, MoveStep move,
     TextCatalog texts) : Page
 {
     private ItemView _v = default!;
@@ -172,9 +172,7 @@ public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, 
         if (saved.Ok) await TaskPosts.KeepWayAsync(c, saveSettings, input);
         // changed on another device meanwhile: the window again, with what was typed and a notice (saving once more writes it)
         if (!saved.Ok) return saved.Error!.Kind == ErrorKind.Conflict ? PageResult.Again(saved.Error) : PageResult.From(saved.Error!);
-        // a repeat set by hand on a task that came from Google is the same series Google brings again
-        var google = input.Repeat == "own" && await c.Run(series, id) is { Ok: true, Value: true };
-        if (form.Get("act") is not { Length: > 0 } act) return PageResult.Redirect(Back.To(c.Query("from"), id), google ? "hint.google_series" : "hint.saved");
+        if (form.Get("act") is not { Length: > 0 } act) return PageResult.Redirect(Back.To(c.Query("from"), id), "hint.saved");
 
         // a key of a step: the window is saved, now the step's one thing
         await Load(c);
