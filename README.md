@@ -1,61 +1,65 @@
-# To-Do
+<p align="center"><img src="docs/pictures/head.webp" alt="To-Do: everything your home needs done, and who did it last"></p>
 
-To-Do keeps what your household has to do: what is due today, ticked off in one tap, and when and how often each chore was done. It runs on your own server and works on your phone or in any browser.
+<p align="center">
+  <a href="https://github.com/Juloc/todo/releases"><img src="https://img.shields.io/github/v/release/Juloc/todo?include_prereleases&display_name=release&label=release&color=2f9c6c" alt="Newest release"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512bd4?logo=dotnet&logoColor=white" alt=".NET 10">
+  <img src="https://img.shields.io/badge/PostgreSQL-18-4169e1?logo=postgresql&logoColor=white" alt="PostgreSQL 18">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white" alt="Runs in Docker">
+  <a href="https://github.com/Juloc/JulOS"><img src="https://img.shields.io/badge/part_of-JulOS-8b6fe0" alt="Part of JulOS"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2ea44f" alt="MIT licence"></a>
+</p>
 
-![Today on a wide screen: the week as a strip with dots for what is due, then the chores and tasks of the day, late ones first and marked](docs/screenshots/today-wide-light.png)
+<p align="center">
+  <a href="#install-it">Install</a> ·
+  <a href="https://github.com/Juloc/todo/releases">What is new</a> ·
+  <a href="https://github.com/Juloc/JulOS">JulOS</a> ·
+  <a href="https://github.com/Juloc/todo/issues">Something is wrong?</a>
+</p>
 
-## What it does
+## Today first
 
-- **See your week at a glance.** A strip of seven days shows with dots what is due when; one tap opens a day.
-- **Tick it off in one tap.** Late things come first and are marked. Ticked by mistake? Undo it from the line that appears.
-- **Chores come back by themselves.** A set time after the last time ("7 days after the bathroom was last cleaned"), a fixed rhythm ("every 3 days"), or fixed weekdays ("Monday and Thursday"). A task happens once, on a day or some time.
-- **Know when and how often.** Every chore shows when it was last done, the usual gap, how often in the last 30 days, and the last 12 months as one square per week in the colour of who did it.
-- **Nothing is lost.** Every time something is done is kept. A forgotten one is entered afterwards with its day; one taken back by mistake comes back within ten minutes.
-- **The household's or just yours.** An item belongs to everyone in the household or is private, and sits in an area such as kitchen, bathroom or garden.
-- **Share the work.** Give an item to a person and it stands on their day (the others see it folded under "For others"). A chore can take turns: whoever did it the fewest times, and is not away, is next. Mark someone away for a week and the chores skip them. Each chore shows who did it how often.
-- **Keep Google Tasks in step.** Connect your own Google account under Settings, Google Tasks, and link a Google list to one of your private areas: new tasks arrive as items, your items go back as tasks, ticks and deletes follow. Disconnect at any time; nothing is deleted on either side. Setting it up needs your own Google project (an administrator uploads its client file once); a public [privacy page](docs/GOOGLE-SYNC.md#8-the-pages) says what is read and written.
-- **Yours alone.** Everyone signs in with a password and an authenticator app. A private item is seen only by its person and the people they share it with, the administrator included. To-Do speaks German and English and follows your light or dark setting.
+What is due stands on top. One tap and it is done, one more and it is back.
 
-## On the phone and on a wide screen
+![What is due today, tomorrow and later](docs/pictures/today.webp)
 
-| | |
-|---|---|
-| ![Today on a phone in light mode: the week strip and the rows of the day with their round ticks](docs/screenshots/today-phone-light.png) | ![Today on a phone in dark mode](docs/screenshots/today-phone-dark.png) |
-| ![One chore on a phone: how it comes back, last done, the usual gap, the last 30 days and the year as week squares by person](docs/screenshots/item-phone-light.png) | ![A new item on a phone: the short form with title, household or mine, area and how it comes back](docs/screenshots/new-phone-light.png) |
+## Chores that come back by themselves
 
-![One chore on a wide screen in dark mode, with its numbers, the year as week squares and its history](docs/screenshots/item-wide-dark.png)
+Seven days after the bathroom was last cleaned, every Monday, or whenever you like.
 
-![All items on a wide screen, with filters by kind and by area and when each is due next](docs/screenshots/all-wide-light.png)
+<img src="docs/pictures/chores-phone.webp" width="49%" alt="The chores of today on a phone"> <img src="docs/pictures/chores-phone-dark.webp" width="49%" alt="The chores on a phone in the dark">
 
-## Install
+## Who cleaned the bathroom last?
 
-You need Docker with Compose. In the folder of this repository:
+To-Do remembers every time, for months. It can also take turns for you, so nobody has to argue.
+
+![Who cleaned the bathroom, month by month](docs/pictures/history.webp)
+
+## Yours or everybody's
+
+Keep a list to yourself, or share it with the whole house. Google Tasks stays in step if you like.
+
+![The areas of the home with their chores](docs/pictures/areas.webp)
+
+## At home in JulOS
+
+<a href="https://github.com/Juloc/JulOS"><img src="docs/pictures/julos.webp" alt="Part of JulOS: your own desk in the browser, one sign-in for all your apps"></a>
+
+To-Do opens in a window on your JulOS desk, next to your mail, your files and everything else. You sign in once. It also runs fine on its own.
+
+## Install it
+
+Open the store in [JulOS](https://github.com/Juloc/JulOS), choose To-Do and press Install.
+
+Without JulOS, all you need is Docker and one file:
 
 ```bash
-docker compose up -d --build
-```
-
-```bash
+curl -O https://raw.githubusercontent.com/Juloc/todo/main/docker-compose.yml
+docker compose up -d
 docker compose logs app
 ```
 
-Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account
-(password, authenticator app, recovery codes). There is nothing to configure in files: the settings live in the app. Under People you invite the other adults of your household; under Areas you set up kitchen, bathroom and the rest.
+Open `http://localhost:8080` and type in the setup code from the last command.
 
-For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies). A ready stack file for a server is described in [docs/DEPLOY.md](docs/DEPLOY.md).
+To update, run `docker compose pull` and then `docker compose up -d` again.
 
-**Update:** get the new version of the repository and run `docker compose up -d --build` again. The database is brought up to date at the start.
-
-**Backup:** everything worth keeping is in two volumes, `db` (the database) and `data` (the server's key file). Back up both.
-
-## More
-
-- Running it on a server with a reverse proxy: [docs/DEPLOY.md](docs/DEPLOY.md)
-- What it is meant to become: [docs/SCOPE.md](docs/SCOPE.md)
-- How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Working on To-Do: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- The pictures and how they are made: [docs/screenshots/README.md](docs/screenshots/README.md)
-- What changed in each version: [CHANGELOG.md](CHANGELOG.md)
-- The rules of the app family: [base/RULES.md](base/RULES.md)
-
-To-Do is free software under the MIT licence ([LICENSE](LICENSE)).
+A reverse proxy, backups and Google Tasks: [docs/INSTALL.md](docs/INSTALL.md).

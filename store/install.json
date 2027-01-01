@@ -12,5 +12,60 @@
     "google"
   ],
   "data_volume": "data",
-  "data_user": 1654
+  "data_user": 1654,
+  "category": "Alltag",
+  "icon": "docs/pictures/icon.svg",
+  "homepage": "https://github.com/Juloc/todo",
+  "labels": {
+    "de": "To-Do",
+    "en": "To-Do"
+  },
+  "description": {
+    "de": "Alles, was zu Hause ansteht, und wer es zuletzt gemacht hat.",
+    "en": "Everything your home needs done, and who did it last."
+  },
+  "features": [
+    {
+      "de": "Was heute dran ist, steht oben",
+      "en": "What is due today stands on top"
+    },
+    {
+      "de": "Aufgaben kommen von selbst wieder",
+      "en": "Chores come back by themselves"
+    },
+    {
+      "de": "Merkt sich, wer was wann gemacht hat",
+      "en": "Remembers who did what and when"
+    },
+    {
+      "de": "Wechselt sich ab, damit keiner streiten muss",
+      "en": "Takes turns, so nobody has to argue"
+    },
+    {
+      "de": "Passt zu Google Tasks",
+      "en": "Stays in step with Google Tasks"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "store/pictures/heute.webp",
+      "caption": "Was ansteht"
+    },
+    {
+      "src": "store/pictures/heute-handy.webp",
+      "caption": "Heute am Handy"
+    },
+    {
+      "src": "store/pictures/verlauf.webp",
+      "caption": "Wer es wann gemacht hat"
+    },
+    {
+      "src": "store/pictures/bereiche.webp",
+      "caption": "Nach Bereichen"
+    },
+    {
+      "src": "store/pictures/heute-dunkel.webp",
+      "caption": "Im Dunkeln"
+    }
+  ]
 }
