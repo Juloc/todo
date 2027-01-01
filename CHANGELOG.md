@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- A repeat is set in one line, "Alle" a number of your own and days, weeks, months or years, instead of fixed proposals; under it "fest im Kalender" or "nach dem Erledigen"
 - In "Aufräumen" you can change a proposal or the task itself (title, list, day, repeat, done): the card then says "von dir geändert" and shows exactly what will be taken; one key brings back the proposal or the original
 - A page for people on GitHub, with pictures; installs from one file
 - The icon of the app is the family's picture everywhere, and the bar over its window has the page's colour (base 2.0.1-dev.192)

@@ -91,6 +91,8 @@ public class TaskWindowTests
         await NewAsync(kit, token, ("title", "Bins"), ("repeat", "own"), ("n", "3"), ("unit", "week"), ("wd", "1"), ("wd", "4"));
         Assert.Equal("weekdays 3 9", await kit.SqlAsync("select rule_kind || ' ' || rule_n || ' ' || rule_days from item where title = 'Bins'"));
         await NewAsync(kit, token, ("title", "Bath"), ("repeat", "own"), ("n", "7"), ("unit", "day"), ("from", "after"));
+        await NewAsync(kit, token, ("title", "Tax"), ("repeat", "own"), ("n", "2"), ("unit", "year"));
+        Assert.Equal("every 24 month", await kit.SqlAsync("select concat_ws(' ', rule_kind, rule_n, rule_unit) from item where title = 'Tax'"));
         Assert.Equal("after", await Column(kit, "rule_kind", "Bath"));
 
         var id = (Guid)(await Column(kit, "id", "Bath"))!;

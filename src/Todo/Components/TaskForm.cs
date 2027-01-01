@@ -32,11 +32,9 @@ internal static class TaskForm
     private const string DoneId = "win-done", DeleteId = "win-delete", AwayId = "win-archive", TodayId = "win-today";
 
     private static readonly Choice[] Kinds = [new("task", "kind.task"), new("list", "kind.list"), new("project", "kind.project")];
-    private static readonly string[] Presets = ["once", "1-day", "1-week", "2-week", "1-month", "12-month"];
-    private static readonly Tile[] Rhythms =
-        [new("once", "win.never"), new("1-day", "rule.every.day.one"), new("1-week", "rule.every.week.one"), new("2-week", "win.two_weeks"), new("1-month", "rule.every.month.one"), new("12-month", "rule.every.year"), new("own", "win.own")];
-    private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month")];
-    private static readonly Choice[] Froms = [new("every", "win.from.every"), new("after", "win.from.after")];
+    private static readonly Choice[] Repeating = [new("once", "win.never"), new("own", "win.repeats")];
+    private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month"), new("year", "form.unit.year")];
+    private static readonly Tile[] FromTiles = [new("every", "win.from.every"), new("after", "win.from.after")];
     private static readonly Choice[] Priorities = [new("2", "form.priority.normal"), new("3", "form.priority.last")];
 
     /// <summary>The kind the window shows for an item: a repeating one is a task with its rhythm.</summary>
@@ -251,10 +249,11 @@ internal static class TaskForm
         var due = Days.Parse(state.Value("due", (i is null ? m.Day : v!.Due ?? i.DueOn) is { } dd ? Days.Text(dd) : ""));
         var time = state.Value("time", i?.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "");
         var rule = i?.Rule;
-        var preset = rule is null ? "once" : rule.Kind == "every" && Presets.Contains(rule.N.ToString(CultureInfo.InvariantCulture) + "-" + rule.Unit) ? rule.N.ToString(CultureInfo.InvariantCulture) + "-" + rule.Unit : "own";
-        var own = preset == "own" ? rule! : null;
-        var unit = own is null ? "week" : own.Kind == "weekdays" ? "week" : own.Unit;
-        var days = state.Entered ? [.. state.Values("wd").Select(x => int.TryParse(x, out var n) ? n : 0)] : Enumerable.Range(1, 7).Where(d => own is { Kind: "weekdays" } && (own.Days & (1 << (d - 1))) != 0).ToArray();
+        var preset = rule is null ? "once" : "own";
+        var years = rule is { Unit: "month", Kind: not "weekdays" } && rule.N % 12 == 0;
+        var unit = rule is null || rule.Kind == "weekdays" ? "week" : years ? "year" : rule.Unit;
+        var every = rule is null ? 1 : years ? rule.N / 12 : rule.N;
+        var days = state.Entered ? [.. state.Values("wd").Select(x => int.TryParse(x, out var n) ? n : 0)] : Enumerable.Range(1, 7).Where(d => rule is { Kind: "weekdays" } && (rule.Days & (1 << (d - 1))) != 0).ToArray();
 
         var first = new List<IComponent>
         {
@@ -263,13 +262,12 @@ internal static class TaskForm
             new FoldRow("items.col.time", new FormControl("time", "items.col.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "").Dial())
             { Icon = Ic.Clock, Value = time, State = state, Names = ["time"], Open = m.Open == "time" },
             new FoldRow("win.f.repeat",
-                new ChoiceTiles("repeat", "win.f.repeat", state, Rhythms, preset),
+                new FormSegmented("repeat", "win.f.repeat", state, Repeating, preset),
                 new ShownWhen(state, "repeat", ["own"],
-                    new El(Tag.Div,
-                        new FormControl("n", "win.every", state, ControlKind.Number, start: (own?.N ?? 3).ToString(CultureInfo.InvariantCulture)).Range("1", "365"),
-                        new FormSelect("unit", "form.unit", state, Units, unit)).Class("line"),
+                    new FormControl("n", "win.every", state, ControlKind.Number, start: every.ToString(CultureInfo.InvariantCulture)).Range("1", "365"),
+                    new FormSelect("unit", "form.unit", state, Units, unit),
                     new ShownWhen(state, "unit", ["week"], new WeekdayChips("wd", "win.on_days", days) { State = state }),
-                    new FormSegmented("from", "win.from", state, Froms, own?.Kind == "after" ? "after" : "every")))
+                    new ChoiceTiles("from", "win.from", state, FromTiles, rule?.Kind == "after" ? "after" : "every")))
             { Icon = Ic.Refresh, Value = rule is null ? null : Bits.RuleWords(m.Texts, rule), State = state, Names = ["repeat", "n", "unit"], Open = m.Open == "repeat" },
         };
 

@@ -103,6 +103,7 @@ form.unit = Einheit
 form.unit.day = Tage
 form.unit.week = Wochen
 form.unit.month = Monate
+form.unit.year = Jahre
 form.weekdays = An diesen Tagen
 form.due = Tag
 form.due_hint = Bei etwas Einmaligem: der Tag, an dem es fällig ist. Leer: irgendwann.
@@ -892,9 +893,9 @@ picker.search = Suchen
 #! override
 picker.nothing = Nichts gefunden.
 # the one window of a task
-win.own = Eigener
+win.repeats = Wiederholt
 win.from = Zählt ab
-win.from.every = Fester Rhythmus
-win.from.after = Nach Erledigung
+win.from.every = fest im Kalender
+win.from.after = nach dem Erledigen
 win.menu = Mehr zur Aufgabe
 win.steps_add = + Schritte

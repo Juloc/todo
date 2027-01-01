@@ -31,7 +31,8 @@ public sealed record TaskInput(
         if (NewArea.Length > 0) v.Text("newarea", NewArea, AreaNameMax);
         if (NewLabel.Length > 0 && (NewLabel.Length > SaveLabel.NameMax || "@+#!".Contains(NewLabel[0]))) v.Fail("newlabel", Validator.NotValid);
         foreach (var name in Bad) v.Fail(name, Validator.NotValid);
-        if (Repeat == "own" && Every is not (>= 1 and <= 365)) v.Fail("n", Validator.OutOfRange);
+        // a year is twelve months, so the most are 30 years
+        if (Repeat == "own" && (Every is not (>= 1 and <= 365) || (Unit == "year" && Every > 30))) v.Fail("n", Validator.OutOfRange);
         if (Steps.Length > ReadItem.LineCap || Steps.Any(s => s.Length > 200)) v.Fail("steps", Validator.OutOfRange);
         return v.Error;
     }
@@ -85,7 +86,7 @@ public sealed class SaveTask(Zones zones, TimeProvider time) : Service<TaskInput
         if (said is { } r) (comes, n, unit, days, spoken) = (r.Comes, r.N, r.Unit, r.Days, true);
         else if (t.Repeat == "own")
         {
-            (n, unit) = (t.Every, t.Unit);
+            (n, unit) = t.Unit == "year" ? (t.Every * 12, "month") : (t.Every, t.Unit);
             if (t.Unit == "week" && t.WeekDays != 0) (comes, days) = ("weekdays", t.WeekDays);
             else comes = t.After ? "after" : "every";
         }

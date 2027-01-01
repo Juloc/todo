@@ -103,6 +103,7 @@ form.unit = Unit
 form.unit.day = days
 form.unit.week = weeks
 form.unit.month = months
+form.unit.year = years
 form.weekdays = On these days
 form.due = Day
 form.due_hint = For something done once: the day it is due. Empty: some time.
@@ -892,9 +893,9 @@ picker.search = Search
 #! override
 picker.nothing = Nothing found.
 # the one window of a task
-win.own = Own
+win.repeats = Repeats
 win.from = Counts from
-win.from.every = Fixed rhythm
-win.from.after = When done
+win.from.every = fixed in the calendar
+win.from.after = after it was done
 win.menu = More for this task
 win.steps_add = + Steps

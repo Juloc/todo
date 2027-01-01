@@ -260,9 +260,7 @@ function rhythm(form) {
   const row = rowOf(form, 'repeat');
   const chosen = form.querySelector('input[name="repeat"]:checked');
   if (!row || !chosen) return;
-  const title = chosen.closest('label')?.querySelector('.choice-title')?.textContent || '';
   if (chosen.value === 'once') return show(row, '', emptyWords(form));
-  if (chosen.value !== 'own') return show(row, title);
   const every = form.querySelector('input[name="n"]')?.value || '';
   const unit = form.querySelector('select[name="unit"]');
   const days = [...form.querySelectorAll('input[name="wd"]:checked')].map((b) => b.closest('label').textContent.trim());
