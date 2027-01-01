@@ -912,6 +912,7 @@ win.from.after = after it was done
 win.menu = More for this task
 win.steps_add = + Steps
 series.ask = “{title}” comes {rhythm}. Keep it as a repeat?
+series.each_day = every {day}
 series.yes = Yes
 series.no = No
 series.yes_done = “{title}” is kept as a repeat.

@@ -14,7 +14,9 @@ internal sealed class SeriesRows(IReadOnlyList<SeriesAsk> asks, string here) : I
         foreach (var a in asks)
         {
             var rule = a.Unit == "week" ? new Rule("weekdays", a.N, "week", 1 << Recurrence.DayBit(a.Next)) : new Rule("every", a.N, a.Unit, 0);
-            var text = PlainText.Of(h.Texts, a.Answer is null ? "series.ask" : a.Answer == "yes" ? "series.yes_done" : "series.no_done", ("title", a.Title), ("rhythm", Bits.RuleWords(h.Texts, rule)));
+            var text = PlainText.Of(h.Texts, a.Answer is null ? "series.ask" : a.Answer == "yes" ? "series.yes_done" : "series.no_done", ("title", a.Title), ("rhythm", a is { Unit: "week", N: 1 }
+                ? PlainText.Of(h.Texts, "series.each_day", ("day", PlainText.Of(h.Texts, "fmt.weekday_long." + (Recurrence.DayBit(a.Next) + 1).ToString(CultureInfo.InvariantCulture))))
+                : Bits.RuleWords(h.Texts, rule)));
             List<IComponent> keys = [new HiddenField("next", here), new HiddenField("list", a.List.ToString("D")), new HiddenField("key", a.Key)];
             if (a.Answer is null)
             {

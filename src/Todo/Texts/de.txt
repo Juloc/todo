@@ -912,6 +912,7 @@ win.from.after = nach dem Erledigen
 win.menu = Mehr zur Aufgabe
 win.steps_add = + Schritte
 series.ask = „{title}“ kommt {rhythm}. Als Wiederholung führen?
+series.each_day = jeden {day}
 series.yes = Ja
 series.no = Nein
 series.yes_done = „{title}“ wird als Wiederholung geführt.

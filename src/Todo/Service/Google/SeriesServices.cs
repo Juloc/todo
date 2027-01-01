@@ -47,7 +47,12 @@ public sealed class AnswerSeries : Service<SeriesAnswer, None>
             where t.list_id = $1 and t.title_key = $2 and i.owner_id = $3 and i.due_on is not null and i.rule_kind is null and i.deleted_at is null and (i.state <> 'dropped' or exists (select 1 from completion k where k.item_id = i.id))
             """, r => new Seen(r.GetGuid(0), r.GetBoolean(1), r.GetFieldValue<DateOnly>(2)), c.Ct, list, key, c.UserId);
         var open = seen.Where(s => !s.Done).ToArray();
-        if (seen.Count == 0 || open.Length > 1) return Error.NotFound();
+        // what the question was about is gone or no longer one series: the question goes, nothing else changes
+        if (seen.Count == 0 || open.Length > 1)
+        {
+            await c.Tx.ExecAsync("delete from google_series" + Where, c.Ct, list, key);
+            return default(None);
+        }
         var one = open.Length == 1 ? open[0] : seen.OrderByDescending(s => s.Due).First();
         var others = seen.Where(s => s.Id != one.Id).Select(s => s.Id).ToArray();
         // what was, for the undo
