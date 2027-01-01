@@ -400,7 +400,7 @@ internal static class TaskForm
             if (v.AreaId is null || i.Minutes is null) parts.Add(new LinkButton(at + "/fill-ai" + from, "tai.fill.link", ButtonKind.Tonal) { IconName = Ic.Spark, Dialog = true });
         }
         var wrong = new[] { "minutes", "priority", "min_part", "not_before" }.Any(n => state.Error(n) is not null);
-        return new FoldCard("form.more", [.. parts]) { Quiet = true, Open = wrong || m.Open == "more" };
+        return new FoldCard("form.more_settings", [.. parts]) { Quiet = true, Open = wrong || m.Open == "more" };
     }
 
     /// <summary>The rows of somebody who may only read (or of a step): the same facts, nothing opens.</summary>
