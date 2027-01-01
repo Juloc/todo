@@ -160,7 +160,8 @@ public class CalendarSlotTests
         var annaToken = await ToolTests.TokenAsync(k, w.Anna.Id);
 
         async Task<string> Page(string path, string cookie) => await (await k.Client.SendAsync(k.Get(path, cookie))).Content.ReadAsStringAsync();
-        static bool Shows(string html) => html.Contains("im Kalender", StringComparison.OrdinalIgnoreCase) || html.Contains("in calendar", StringComparison.OrdinalIgnoreCase);
+        // "fest im Kalender" is a choice of the repeat row, not a slot
+        static bool Shows(string html) => html.Replace("fest im Kalender", "", StringComparison.Ordinal) is var rest && (rest.Contains("im Kalender", StringComparison.OrdinalIgnoreCase) || rest.Contains("in calendar", StringComparison.OrdinalIgnoreCase));
 
         foreach (var path in new[] { "/items", "/upcoming", "/", "/inbox", $"/items/{shared}/window", $"/items/{shared}/history" })
         {
