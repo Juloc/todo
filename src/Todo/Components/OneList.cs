@@ -135,7 +135,10 @@ internal sealed class OneList : IComponent
         if (s.Week.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Week, new T("list.week"), null, InTab ? s.Week.Length : null, s.Week, null));
         if (s.Later.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.Later, new T("list.later"), null, s.Later.Length, s.Later, "later"));
         if (s.NoDay.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday"));
-        new ColumnBoard([.. columns]) { Above = CanWrite && !InTab && !Filtered && Tidy.Run is not null ? new TidyRow(Tidy, Here) : null }.Write(ref h);
+        // what needs the person stands above the days
+        IComponent? above = CanWrite && !InTab && !Filtered && Tidy.Run is not null ? new TidyRow(Tidy, Here) : null;
+        if (CanWrite && !InTab && !Filtered && Tidy.Series.Length > 0) above = new El(Tag.Div, [new SeriesRows(Tidy.Series, Here), .. above is null ? (IComponent[])[] : [new El(Tag.Ul, above)]]).Class("stack s");
+        new ColumnBoard([.. columns]) { Above = above }.Write(ref h);
     }
 
     private int InColumn(BoardRow a, BoardRow b)

@@ -17,7 +17,7 @@ internal sealed record OutboxRow(long Id, Guid UserId, Guid? ItemId, string Op, 
 /// (<see cref="GoogleClient"/>'s write methods are <c>internal</c> and a test scans the sources). A write that fails for a reason of the network or of the quota is thrown up to the run, which backs off;
 /// a refusal of one task is counted on its row and the run goes on.
 /// </summary>
-internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, GoogleStore store)
+internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, GoogleStore store, TimeProvider clock)
 {
     public const int MaxAttempts = 5, MaxParentWaits = 20;
 
@@ -83,6 +83,30 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
         var fields = item.Fields;
         var titleHash = TaskJson.TextHash(fields.Title);
         var noteHash = TaskJson.TextHash(fields.Note);
+
+        // a repeat of Google's own: Google makes the next task, so none is sent while the series there lives (up to a week past the day it is expected)
+        var series = await Q.InTxAsync(db, q => SeriesSync.OfItemAsync(q, item.Row.Id, ct), ct);
+        if (series is not null && link is null)
+        {
+            if (item.Due >= DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-7))
+            {
+                await db.ExecAsync("delete from google_outbox where id = $1", ct, row.Id);
+                return WriteResult.Done;
+            }
+            await Q.InTxAsync(db, async q => { await SeriesSync.LogAsync(q, row.UserId, "no next task", ct); return 0; }, ct);
+        }
+        // ticked here: the task at Google is completed, not moved on
+        if (series is not null && link is not null && item.Row.LastDueOn >= series.NextDue)
+        {
+            await client.PatchTask(token, list.GoogleId, link.GoogleId, TaskJson.Body(fields with { Due = series.NextDue, Done = true }, false, false), ct);
+            await Q.InSyncAsync(db, async q =>
+            {
+                await SeriesSync.UnlinkAsync(q, item.Row.Id, ct);
+                await SeriesSync.LogAsync(q, row.UserId, "completed from To-Do", ct);
+                return 0;
+            }, ct);
+            return WriteResult.Done;
+        }
 
         GoogleTask task;
         if (link is null)
@@ -150,6 +174,7 @@ internal sealed class GoogleWriter(NpgsqlDataSource db, GoogleClient client, Goo
             await q.ExecAsync("update google_link set synced_hash = $2, google_updated = $3, title_hash = case when $4::boolean then $5 else title_hash end, note_hash = case when $6::boolean then $7 else note_hash end where item_id = $1",
                 ct, item.Row.Id, fields.Fingerprint(), task.Updated, sendTitle, titleHash, sendNote, noteHash);
             await DoneAsync(q, row, ct);
+            if (series is not null && fields.Due is { } day) await q.ExecAsync("update google_series set next_due = $2 where item_id = $1", ct, item.Row.Id, day);
             return 0;
         }, ct);
         return WriteResult.Done;
