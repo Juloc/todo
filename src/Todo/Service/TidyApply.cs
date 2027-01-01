@@ -7,7 +7,7 @@ using Todo.Logic;
 namespace Todo.Services;
 
 /// <param name="Item">An overdue item, as "Aufräumen" lists it.</param>
-/// <param name="What">"today", "monday" (the next Monday after today), "noday" (no day and no time; not for a repeating item), "done" (ticked off today) or "keep" (the day stays; only with <paramref name="Edit"/>).</param>
+/// <param name="What">"today", "monday" (the next Monday after today), "noday" (no day and no time; not for a repeating item), "day" (the day of <see cref="TidyEdit.Day"/>), "done" (ticked off today) or "keep" (the day stays; only with <paramref name="Edit"/>).</param>
 /// <param name="Edit">What else changes with it, or null.</param>
 public sealed record TidyChoice(Guid Item, string What, TidyEdit? Edit = null);
 
@@ -15,9 +15,10 @@ public sealed record TidyChoice(Guid Item, string What, TidyEdit? Edit = null);
 /// <param name="AreaSet">The area changes: to <paramref name="NewArea"/> when that is given, else to <paramref name="Area"/> (null: none).</param>
 /// <param name="NewArea">The name of an area: the one of that name is taken, else it is made (needs areas.write).</param>
 /// <param name="Repeat">"once", "1-day", "1-week", "2-week", "1-month" or "12-month" (<see cref="FactInput.Repeats"/>), or null.</param>
-public sealed record TidyEdit(string? Title = null, bool AreaSet = false, Guid? Area = null, string? NewArea = null, string? Repeat = null)
+/// <param name="Day">The day the person chose, for the choice "day"; null otherwise.</param>
+public sealed record TidyEdit(string? Title = null, bool AreaSet = false, Guid? Area = null, string? NewArea = null, string? Repeat = null, DateOnly? Day = null)
 {
-    internal bool Empty => Title is null && !AreaSet && Repeat is null;
+    internal bool Empty => Title is null && !AreaSet && Repeat is null && Day is null;
 }
 
 /// <param name="Run">Made by the caller (a UUID): one tidy of one person; every act of it carries the same.</param>
@@ -25,7 +26,7 @@ public sealed record TidyEdit(string? Title = null, bool AreaSet = false, Guid? 
 /// <param name="Items">What becomes of which item, at most <see cref="Tidy.Max"/>.</param>
 public sealed record TidyInput(Guid Run, int Act, TidyChoice[] Items)
 {
-    public static readonly string[] Whats = ["today", "monday", "noday", "done", "keep"];
+    public static readonly string[] Whats = ["today", "monday", "noday", "day", "done", "keep"];
 }
 
 /// <param name="Changed">How many items the act changed.</param>
@@ -50,6 +51,7 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time, Permissions permis
         if (input.Items is not { Length: > 0 }) v.Fail("items", Validator.Required);
         else if (input.Items.Length > Tidy.Max) v.Fail("items", Validator.OutOfRange);
         else if (input.Items.Any(x => x is null || Array.IndexOf(TidyInput.Whats, x.What) < 0)) v.Fail("items", Validator.NotValid);
+        if (v.Error is null && input.Items!.Any(x => x.What == "day" && x.Edit?.Day is null)) v.Fail("day", Validator.Required);
         foreach (var edit in (input.Items ?? []).Select(x => x?.Edit))
         {
             if (edit is null) continue;
@@ -110,6 +112,7 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time, Permissions permis
         Guid[] Of(string what) => take.Where(id => choices[id] == what).ToArray();
         if (Of("today") is { Length: > 0 } toToday) await ItemDay.MoveAsync(c.Tx, c.UserId, toToday, today, c.Ct);
         if (Of("monday") is { Length: > 0 } toMonday) await ItemDay.MoveAsync(c.Tx, c.UserId, toMonday, monday, c.Ct);
+        foreach (var on in Of("day").GroupBy(id => edits[id].Day!.Value)) await ItemDay.MoveAsync(c.Tx, c.UserId, [.. on], on.Key, c.Ct);
         if (Of("noday") is { Length: > 0 } noDay)
             await c.Tx.ExecAsync($"update item i set due_on = null, due_time = null, version = i.version + 1, updated_at = now() where {Visible.Item} and i.id = any($2)", c.Ct, c.UserId, noDay);
         var changed = take.ToHashSet();

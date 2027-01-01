@@ -55,6 +55,39 @@ public class TidyEditTests
     }
 
     [Fact]
+    public async Task A_day_of_the_persons_own_is_shown_taken_and_goes_back()
+    {
+        var ai = new FakeAi();
+        await using var t = await TidyKit.StartAsync(more: b => Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IAiClient>(b.Services, ai));
+        var a = await t.TaskAsync(t.Anna.Id, 5, "a");
+        await t.TaskAsync(t.Anna.Id, 4, "b");
+        var was = await RowAsync(t, a);
+        ai.Answers.Enqueue("""{"items":[{"n":1,"do":"noday","why":"alt","title":"Better"}]}""");
+        var run = Guid.CreateVersion7();
+        var window = TidyPages.Window("ai", run, 1);
+        var first = await TidyPages.PostAsync(t, window, t.Anna.Token, ("do", "ask"));
+        Assert.DoesNotContain("<span>von dir geändert</span>", first);
+        var id = a.ToString("D");
+        var on = t.Today.AddDays(9).ToString("yyyy-MM-dd");
+        (string, string)[] card = [("p-ai-noday", id + ".noday"), ("t-ai-noday", id), ("c-ai-noday", "noday"), ("w-" + id, "day"), ("o-" + id, "1"),
+            ("e-t0-" + id, "a"), ("e-t-" + id, "Better"), ("e-d0-" + id, ""), ("e-d-" + id, on), ("e-r0-" + id, "once"), ("e-r-" + id, "once")];
+
+        // "Zurück zum Original" takes the suggestion off the card, "Zurück zum Vorschlag" brings it again
+        var original = await TidyPages.PostAsync(t, window, t.Anna.Token, [.. card, ("reset", "orig." + id)]);
+        Assert.Contains("<span>von dir geändert</span>", original);
+        Assert.DoesNotContain("value=\"Better\"", original);
+        var suggestion = await TidyPages.PostAsync(t, window, t.Anna.Token, [.. card, ("reset", "ai." + id)]);
+        Assert.DoesNotContain("<span>von dir geändert</span>", suggestion);
+        Assert.Contains("value=\"Better\"", suggestion);
+
+        var done = await TidyPages.PostAsync(t, window, t.Anna.Token, card);
+        Assert.Contains("1 geändert", done);
+        Assert.Equal($"Better|{on}|open", await RowAsync(t, a));
+        Assert.Equal(1, (await t.UndoAsync(t.Anna, run)).Value.Undone);
+        Assert.Equal(was, await RowAsync(t, a));
+    }
+
+    [Fact]
     public async Task What_the_person_may_not_change_leaves_the_task_as_it_is()
     {
         await using var t = await TidyKit.StartAsync(o => o with { Roles = [.. o.Roles, new("helper", new Localized("Helper", "Helfer"), ["items.read", "items.write"])] });

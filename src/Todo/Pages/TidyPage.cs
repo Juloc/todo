@@ -112,7 +112,16 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         await OfferAsync(c);
         ReadState(form);
         var act = form.Get("do");
-        if (_way == "ai" && Draft(form) is { } draft) await kept.NoteAsync(_me, draft, c.Ct);
+        if (_way == "ai" && Draft(form) is { } draft)
+        {
+            // "Zurück zum Vorschlag" drops what the person did with a card; "Zurück zum Original" takes the suggestion off it
+            if (form.Get("reset").Split('.') is [var back0, var of0] && Guid.TryParse(of0, out var card))
+            {
+                if (back0 == "ai") draft.Choices.Remove(card);
+                else if (back0 == "orig") draft.Choices[card] = new TidyPick("keep", true, true);
+            }
+            await kept.NoteAsync(_me, draft, c.Ct);
+        }
         // "Ändern" and "Unterpunkte" of a task: its window, which leads back here
         if (form.Get("go").Split('.') is [var page, var to] && page is "edit" or "steps-ai" && Guid.TryParse(to, out var item))
             return PageResult.Redirect("/items/" + item.ToString("D") + "/" + (page == "edit" ? "window" : page) + "?from=" + Uri.EscapeDataString(Here("ai")));
@@ -206,7 +215,8 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var area = Field("a");
         var name = area == "new" ? form.Get("e-n-" + id).Trim() : "";
         Guid? to = Guid.TryParse(area, out var a) ? a : null;
-        var edit = new TidyEdit(title, area == "" || to is not null || name.Length is > 0 and <= 60, to, name.Length is > 0 and <= 60 ? name : null, repeat);
+        var day = Field("d") is { Length: > 0 } d && DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var on) ? on : (DateOnly?)null;
+        var edit = new TidyEdit(title, area == "" || to is not null || name.Length is > 0 and <= 60, to, name.Length is > 0 and <= 60 ? name : null, repeat, day);
         return edit.Empty ? null : edit;
     }
 
@@ -219,7 +229,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var all = new List<TidyChoice>();
         void Take(Guid id, string what)
         {
-            if (Choosable(what) && all.Count < Tidy.Max) all.Add(new TidyChoice(id, what, Edited(form, id)));
+            var edit = Edited(form, id);
+            what = Shown(what, edit);
+            if (Choosable(what) && all.Count < Tidy.Max) all.Add(new TidyChoice(id, what, edit));
         }
         foreach (var block in Blocks)
             foreach (var id in Ticked(form, block)) Take(id, form.Get("c-" + block));
@@ -243,6 +255,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         return [.. all];
     }
 
+    /// <summary>The choice a card shows: a day of the person's own wins; "day" without one is no choice.</summary>
+    private static string Shown(string what, TidyEdit? edit) => edit?.Day is not null ? "day" : what == "day" ? "" : what;
+
     /// <summary>What the form shows now, to show it again after the person was elsewhere; null when it is no form of the AI's way.</summary>
     internal static TidyDraft? Draft(FormData form)
     {
@@ -256,7 +271,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             foreach (var (id, proposed) in Rows(form, block).Take(Tidy.Max))
             {
                 var own = form.Get("w-" + id.ToString("D"));
-                choices[id] = new TidyPick(Choosable(own) ? own : proposed, ticked.Contains(id), form.Get("o-" + id.ToString("D")) == "1", Edited(form, id));
+                var edit = Edited(form, id);
+                var what = Shown(Choosable(own) ? own : proposed, edit);
+                choices[id] = new TidyPick(what.Length > 0 ? what : proposed, ticked.Contains(id), form.Get("o-" + id.ToString("D")) == "1" || edit?.Day is not null, edit);
                 rows++;
             }
             if (rows > 0) groups[block] = form.Get("c-" + block) is var g && TidyInput.Whats.Contains(g) ? g : "";
@@ -317,7 +334,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                     body.Add(new Form(here, new Button("tidy.ai.again", ButtonKind.Quiet) { Name = "do", Value = "ask", IconName = Ic.Refresh }) { Layout = "stack center" });
                 line = new El(Tag.Span).Set(Attr.Data("tidy-sum"), "")
                     .Set(Attr.Data("today"), Words("tidy.sum.today")).Set(Attr.Data("monday"), Words("tidy.sum.monday")).Set(Attr.Data("noday"), Words("tidy.sum.noday"))
-                    .Set(Attr.Data("done"), Words("tidy.sum.done")).Set(Attr.Data("keep"), Words("tidy.sum.keep")).Set(Attr.Data("google"), Words("tidy.sum.google"))
+                    .Set(Attr.Data("day"), Words("tidy.sum.day")).Set(Attr.Data("done"), Words("tidy.sum.done")).Set(Attr.Data("keep"), Words("tidy.sum.keep")).Set(Attr.Data("google"), Words("tidy.sum.google"))
                     .Set(Attr.Data("none"), Words("tidy.none_chosen")).Set(Attr.Data("one"), Words("tidy.change_one")).Set(Attr.Data("many"), Words("tidy.change_n"));
                 foot = [new Button("tidy.change", ButtonKind.Primary) { FormId = "tidy" }];
             }
@@ -385,14 +402,18 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         var (now, on, own, edit) = draft?.Choices.GetValueOrDefault(i.Id) ?? new TidyPick(proposed, what is not ("done" or "unsure"), false, ai.Edit);
         var reason = ai.Same ? Words("tidy.ai.same") : ai.Reason;
         if (now == "noday" && i.Repeats) now = proposed;
+        var mine = own || now != proposed || edit != ai.Edit;
         List<Choice> choices = [new("today", "tidy.c.today"), new("monday", "tidy.c.monday")];
         if (!i.Repeats) choices.Add(new("noday", "tidy.c.noday"));
+        choices.Add(new("day", "tidy.c.day"));
         choices.Add(new("done", "tidy.c.done"));
         choices.Add(new("keep", "tidy.c.keep"));
         List<ReviewFact> meta = [];
         if (i.AreaName is { } area) meta.Add(new(new Text(area), new CatMark(i.AreaIcon) { Size = CatMarkSize.Small }, Replaced: true));
         if (i.PersonId is { } person && person != _me && i.PersonName is { } name) meta.Add(new(new Text(name)));
-        if (reason.Length > 0) meta.Add(new(new Text(reason), new Icon(Ic.Spark), Reason: true));
+        // once the person changed the card it is theirs: no sign of the AI, no reason of the AI
+        if (mine) meta.Add(new(new Text(Words("tidy.mine")), new Icon(Ic.Edit), Reason: true));
+        else if (reason.Length > 0) meta.Add(new(new Text(reason), new Icon(Ic.Spark), Reason: true));
 
         var title = edit?.Title ?? i.Title;
         List<IComponent> fields =
@@ -400,7 +421,14 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             new HiddenField("e-t0-" + id, i.Title),
             new FormControl("e-t-" + id, "tidy.f.title", FormState.Empty, ControlKind.Text, 200, title),
         ];
-        var marks = new List<ReviewMark> { Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", i.Title)), ai.Edit?.Title, edit?.Title, ("word", Words("tidy.m.was"))) };
+        var picked0 = edit?.Day;
+        fields.Add(new HiddenField("e-d0-" + id, ""));
+        fields.Add(new FormControl("e-d-" + id, "tidy.f.day", FormState.Empty, ControlKind.Date, 10, picked0?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""));
+        var marks = new List<ReviewMark>
+        {
+            Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", i.Title)), mine ? null : ai.Edit?.Title, edit?.Title, ("word", Words("tidy.m.was"))),
+            Mark("d", id, picked0 is { } chosenDay ? Words("tidy.m.day", ("x", Day(chosenDay))) : "", null, null, ("word", Words("tidy.m.day"))),
+        };
         // somebody else's private item is not filed by the person it is shared with
         if (!i.Foreign)
         {
@@ -422,7 +450,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
                 said = same is not null ? Word("list").Replace("{x}", same.Name, StringComparison.Ordinal) : newName.Length > 0 ? Word("new").Replace("{x}", newName, StringComparison.Ordinal) : Words("tidy.m.nolist");
             }
             static string? Code(TidyEdit? e) => e is not { AreaSet: true } ? null : e.NewArea is { } n ? "new:" + n : e.Area?.ToString("D") ?? "";
-            marks.Add(Mark("a", id, said, Code(ai.Edit), Code(edit), ("word", Word("list")), ("new", Word("new")), ("none", Words("tidy.m.nolist"))) with { Replaces = true });
+            marks.Add(Mark("a", id, said, mine ? null : Code(ai.Edit), Code(edit), ("word", Word("list")), ("new", Word("new")), ("none", Words("tidy.m.nolist"))) with { Replaces = true });
         }
         var rule = i.Rule is null ? "once" : i.Rule.Kind == "every" ? N(i.Rule.N) + "-" + i.Rule.Unit : "keep";
         if (!FactInput.Repeats.Contains(rule)) rule = "keep";
@@ -430,8 +458,10 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         repeats.AddRange(RepeatKeys.Select((key, k) => new Choice(FactInput.Repeats[k], key)));
         fields.Add(new HiddenField("e-r0-" + id, rule));
         fields.Add(new FormSelect("e-r-" + id, "tidy.f.repeat", FormState.Empty, [.. repeats], edit?.Repeat ?? rule) { Search = false });
+        fields.Add(new ReviewMore("tidy.back.ai", "reset", "ai." + id));
+        fields.Add(new ReviewMore("tidy.back.orig", "reset", "orig." + id));
         fields.Add(new ReviewMore("tidy.more", "go", "edit." + id));
-        marks.Add(Mark("r", id, edit?.Repeat is not { } to2 ? "" : to2 == "once" ? Words("tidy.m.once") : Words(RepeatKeys[Array.IndexOf(FactInput.Repeats, to2)]), ai.Edit?.Repeat, edit?.Repeat, ("once", Words("tidy.m.once"))));
+        marks.Add(Mark("r", id, edit?.Repeat is not { } to2 ? "" : to2 == "once" ? Words("tidy.m.once") : Words(RepeatKeys[Array.IndexOf(FactInput.Repeats, to2)]), mine ? null : ai.Edit?.Repeat, edit?.Repeat, ("once", Words("tidy.m.once"))));
 
         List<IComponent> hidden = [new HiddenField("p-ai-" + what, id + "." + proposed)];
         if (own) hidden.Add(new HiddenField("o-" + id, "1"));
@@ -442,7 +472,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             Marks = marks,
             Facts = meta,
             Fields = fields,
-            Data = [("tidy-task", proposed)],
+            Data = [("tidy-task", proposed), ("mine", Words("tidy.mine"))],
         };
     }
 

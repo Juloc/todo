@@ -14,11 +14,15 @@ const marks = (task) => {
     const mark = task.querySelector(`[data-mark="${name}"]`);
     mark.hidden = !text;
     mark.querySelector(':scope > span').textContent = text;
-    mark.classList.toggle('by-ai', value === mark.dataset.ai);
+    mark.classList.toggle('by-ai', !task.querySelector('input[name^="o-"]') && value === mark.dataset.ai);
   };
   const was = field('t0').value;
   const title = field('t').value.trim() || was;
   task.querySelector('summary').textContent = title;
+  // a day of the person's own: the choice says "day" and a mark says which
+  const day = field('d');
+  const on = day.value && pickOf(task).value === 'day';
+  put('d', on ? task.querySelector('[data-mark="d"]').dataset.word.replace('{x}', () => new Date(`${day.value}T12:00`).toLocaleDateString(document.documentElement.lang, { weekday: 'short', day: 'numeric', month: 'numeric' })) : '', day.value);
   put('t', title === was ? '' : task.querySelector('[data-mark="t"]').dataset.word.replace('{x}', () => was), title);
   const area = field('a');
   if (area) {
@@ -37,11 +41,16 @@ const marks = (task) => {
 };
 
 // a field of a card was changed: a card left unticked is ticked and keeps its day (never "done" by that)
-const edited = (task, form, back) => {
+const edited = (task, form, back, name) => {
   const tick = task.querySelector('.check input');
-  if (!tick.checked && !back) {
-    pickOf(task).value = 'keep';
-    own(task, pickOf(task));
+  const pick = pickOf(task);
+  const day = task.querySelector(`[name="e-d-${pick.name.slice(2)}"]`);
+  if (name?.startsWith('e-d-')) pick.value = day.value ? 'day' : task.dataset.tidyTask;
+  else if (!tick.checked && !back) pick.value = 'keep';
+  // taking one value back never ticks a card; every other change makes the card the person's and ticks it
+  if (!back) {
+    own(task, pick);
+    tick.checked = true;
   }
   marks(task);
   sum(form);
@@ -53,7 +62,7 @@ const sum = (form) => {
   const line = box?.querySelector('[data-tidy-sum]');
   const key = box?.querySelector('.sheet-foot button[form]');
   if (!line || !key) return;
-  const n = { today: 0, monday: 0, noday: 0, done: 0, keep: 0 };
+  const n = { today: 0, monday: 0, noday: 0, day: 0, done: 0, keep: 0 };
   let google = 0;
   let all = 0;
   for (const block of form.querySelectorAll('[data-tidy-block]')) {
@@ -106,6 +115,10 @@ const own = (task, input) => {
     mark.value = '1';
     task.append(mark);
   }
+  // from now on it is the person's: no sign of the AI, no reason of the AI
+  const why = task.querySelector('.rv-why');
+  if (why) why.textContent = task.dataset.mine;
+  for (const m of task.querySelectorAll('.by-ai')) m.classList.remove('by-ai');
 };
 
 const ready = () => {
@@ -124,8 +137,16 @@ document.addEventListener('change', (e) => {
   const form = e.target instanceof Element ? e.target.closest('form[data-tidy-ready]') : null;
   if (!form) return;
   const task = e.target.closest('[data-tidy-task]');
-  if (task && e.target.name?.startsWith('e-')) return edited(task, form, e.target.dataset.back);
-  if (task) own(task, e.target);
+  if (task && e.target.name?.startsWith('e-')) return edited(task, form, e.target.dataset.back, e.target.name);
+  if (task) {
+    own(task, e.target);
+    // another choice than "day" drops the day chosen before; "day" without one opens nothing by itself
+    const day = task.querySelector('[name^="e-d-"]');
+    if (e.target === pickOf(task)) {
+      if (e.target.value !== 'day') day.value = '';
+      marks(task);
+    }
+  }
   else if (e.target.matches('select[name^="c-ai-"]')) {
     const block = e.target.closest('[data-tidy-block^="ai-"]');
     if (block) follow(block);
@@ -136,13 +157,14 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
   const task = e.target instanceof HTMLInputElement && e.target.name.startsWith('e-') ? e.target.closest('form[data-tidy-ready] [data-tidy-task]') : null;
-  if (task) edited(task, e.target.form, e.target.dataset.back);
+  if (task) edited(task, e.target.form, e.target.dataset.back, e.target.name);
 });
 
 // a mark's × puts its field back to what it showed
 document.addEventListener('click', (e) => {
   const key = e.target instanceof Element ? e.target.closest('form[data-tidy-ready] button[name="reset"]') : null;
-  if (!key) return;
+  // "back to the suggestion / the original" goes to the server, which knows both
+  if (!key || /^(ai|orig)\./.test(key.value)) return;
   e.preventDefault();
   const task = key.closest('[data-tidy-task]');
   const [name, id] = key.value.split('.');
