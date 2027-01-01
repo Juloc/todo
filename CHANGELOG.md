@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- The repeat of a task is a number you type or step, or written like a sentence; proposals of Tidy up can be changed
 - A repeat is set in one line, "Alle" a number of your own and days, weeks, months or years, or written ("jeden zweiten Montag"); months also by weekday ("am ersten Montag"); the same in "Aufräumen"
 - In "Aufräumen" you can change a proposal or the task itself (title, list, day, repeat, done): the card then says "von dir geändert" and shows exactly what will be taken; one key brings back the proposal or the original
 - Long windows scroll on a phone, a loading bar in the JulOS window, right click wherever there is a menu, no letter behind app pictures
