@@ -69,7 +69,7 @@ public static class TodoHost
         Setup = GoogleSetup.Steps,
         // the way "Aufräumen" was last used (Pages/TidyPage.cs)
         // and where To-Do was last, to open there again (Components/LastView.cs)
-        Settings = [SettingRule.OneOf(Pages.TidyPage.WayKey, SettingScope.Person, Pages.TidyPage.Ways),
+        Settings = [SettingRule.OneOf(Pages.TidyPage.WayKey, SettingScope.Person, Pages.TidyPage.Ways), SettingRule.OneOf(Pages.TaskPosts.WayKey, SettingScope.Person, Pages.TaskPosts.Ways),
             SettingRule.Text(Components.LastView.Computer, SettingScope.Person, 60), SettingRule.Text(Components.LastView.Phone, SettingScope.Person, 60),
             SettingRule.Text(Components.LastView.PersonComputer, SettingScope.Person, 40), SettingRule.Text(Components.LastView.PersonPhone, SettingScope.Person, 40)],
         Roles =

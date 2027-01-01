@@ -56,7 +56,7 @@ public sealed record ItemInput(
         return v.Error;
     }
 
-    public Rule? Rule => Comes == "once" ? null : new Rule(Comes, N ?? 1, Comes == "weekdays" ? "week" : Unit ?? "day", Comes == "weekdays" ? Days : 0);
+    public Rule? Rule => Comes == "once" ? null : new Rule(Comes, N ?? 1, Comes == "weekdays" ? "week" : Unit ?? "day", Comes == "weekdays" || (Comes == "every" && Unit == "month") ? Days : 0);
 }
 
 /// <summary>

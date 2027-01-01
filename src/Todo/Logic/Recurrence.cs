@@ -45,6 +45,15 @@ public static class Recurrence
     private static DateOnly FirstOfRhythmAfter(Rule rule, DateOnly startsOn, DateOnly after)
     {
         if (startsOn > after) return startsOn;
+        if (rule.Unit == "month" && NthOf(rule) is var (nth, weekday))
+        {
+            var from = (after.Year - startsOn.Year) * 12 + after.Month - startsOn.Month;
+            for (var k = Math.Max(0, from / rule.N - 1); ; k++)
+            {
+                var d = NthWeekday(startsOn.AddMonths(k * rule.N), nth, weekday);
+                if (d > after && d >= startsOn) return d;
+            }
+        }
         if (rule.Unit == "month")
         {
             // from the anchor each time, so the day of starts_on comes back after a short month (31 Jan, 28 Feb, 31 Mar)
@@ -78,6 +87,22 @@ public static class Recurrence
             if (weeks % n == 0 && (days & (1 << DayBit(d))) != 0) return d;
         }
         return from;   // not reached: one of the chosen days lies in every n-th week
+    }
+
+    /// <summary>"On the n-th weekday of the month" as <see cref="Rule.Days"/> of an "every … month" rule: n (1 to 4, 5 = the last) times 8 plus the weekday (Monday = 0). 0 in such a rule: the day of the month of starts_on.</summary>
+    public static int NthCode(int nth, int weekday) => Math.Clamp(nth, 1, 5) * 8 + weekday;
+
+    /// <summary>The code of the weekday a day is in its month: the 29th to 31st are the last one.</summary>
+    public static int NthCode(DateOnly day) => NthCode((day.Day - 1) / 7 + 1, DayBit(day));
+
+    public static (int Nth, int Weekday)? NthOf(Rule rule) => rule is { Unit: "month", Days: >= 8 } && rule.Days / 8 <= 5 && rule.Days % 8 < 7 ? (rule.Days / 8, rule.Days % 8) : null;
+
+    /// <summary>That weekday in the month of <paramref name="month"/>.</summary>
+    public static DateOnly NthWeekday(DateOnly month, int nth, int weekday)
+    {
+        var first = new DateOnly(month.Year, month.Month, 1);
+        var d = first.AddDays((weekday - DayBit(first) + 7) % 7 + 7 * (nth - 1));
+        return d.Month == month.Month ? d : d.AddDays(-7);
     }
 
     /// <summary>Monday = 0 … Sunday = 6.</summary>

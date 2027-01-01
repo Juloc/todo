@@ -93,6 +93,16 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
             return was.Comes == "once" ? input : input with { Comes = "once", N = null, Unit = null, Days = 0, StartsOn = null, DueOn = due };
         if (!TryRepeat(value, out var n, out var unit, out var days)) return input;
         var start = due ?? Days.Today(zones, c.Caller, time);
+        var comes = value.EndsWith(After, StringComparison.Ordinal) ? "after" : "every";
+        if (days != 0 && unit == "month")
+        {
+            if (was.Comes == "every" && was.N == n && was.Days == days) return input;
+            var now = Days.Today(zones, c.Caller, time);
+            var from = start < now ? now : start;
+            var (nth, weekday) = Recurrence.NthOf(new Rule("every", 1, "month", days))!.Value;
+            var on = Recurrence.NthWeekday(from, nth, weekday);
+            return input with { Comes = "every", N = n, Unit = unit, Days = days, StartsOn = on < from ? Recurrence.NthWeekday(from.AddMonths(1), nth, weekday) : on, DueOn = null };
+        }
         if (days != 0)
         {
             if (was.Comes == "weekdays" && was.N == n && was.Days == days) return input;
@@ -102,19 +112,23 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
             while ((days & (1 << Recurrence.DayBit(first))) == 0) first = first.AddDays(1);
             return input with { Comes = "weekdays", N = n, Unit = "week", Days = days, StartsOn = first, DueOn = null };
         }
-        if (was.Comes == "every" && was.N == n && was.Unit == unit) return input;
-        return input with { Comes = "every", N = n, Unit = unit, Days = 0, StartsOn = start, DueOn = null };
+        if (was.Comes == comes && was.N == n && was.Unit == unit && was.Days == 0) return input;
+        return input with { Comes = comes, N = n, Unit = unit, Days = 0, StartsOn = start, DueOn = null };
     }
 
-    /// <summary>A repeat as it is posted: "once", "{n}-{unit}" (every n days, weeks or months) or "{n}-week-{mask}" (on these weekdays, Monday = 1 … Sunday = 64).</summary>
+    internal const string After = "-after";
+
+    /// <summary>A repeat as it is posted: "once", "{n}-{unit}" (every n days, weeks or months) or "{n}-week-{mask}" (on these weekdays, Monday = 1 … Sunday = 64), "{n}-month-{code}" (<see cref="Recurrence.NthCode(DateOnly)"/>); "-after" at the end counts from the last time.</summary>
     internal static bool TryRepeat(string value, out int n, out string unit, out int days)
     {
         (n, unit, days) = (0, "", 0);
         if (value is "once") return true;
+        if (value.EndsWith(After, StringComparison.Ordinal)) value = value[..^After.Length];
         var parts = value.Split('-');
         if (parts.Length is < 2 or > 3 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out n) || n is < 1 or > 365 || parts[1] is not ("day" or "week" or "month")) return false;
         unit = parts[1];
-        return parts.Length == 2 || (unit == "week" && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out days) && days is > 0 and < 128);
+        return parts.Length == 2 || (unit != "day" && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out days) && days is > 0 and < 128
+            && (unit == "week" || Recurrence.NthOf(new Rule("every", 1, "month", days)) is not null));
     }
 
     private static TimeOnly? Clock(string value) => TimeOnly.TryParseExact(value, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;

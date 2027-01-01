@@ -42,6 +42,9 @@ internal static class Bits
             var said = (rule.N <= 1 ? PlainText.Of(texts, "rule.each") + " " : "") + string.Join(", ", days);
             return rule.N > 1 ? said + " · " + PlainText.Plural(texts, "rule.weeks", rule.N) : said;
         }
+        if (rule.Kind == "every" && Recurrence.NthOf(rule) is var (nth, weekday))
+            return PlainText.Of(texts, rule.N <= 1 ? "rule.month_nth" : "rule.months_nth", ("n", rule.N.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ("nth", PlainText.Of(texts, "rule.nth." + nth)), ("day", PlainText.Of(texts, "fmt.weekday_long." + (weekday + 1))));
         if (rule is { Kind: "every", Unit: "month", N: 12 }) return PlainText.Of(texts, "rule.every.year");
         return PlainText.Plural(texts, Key(rule.Kind, rule.Unit), rule.N);
     }

@@ -1,6 +1,7 @@
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Base.Web.Settings;
 using Todo.Ai;
 using Todo.Components;
 using Todo.Data;
@@ -14,6 +15,18 @@ namespace Todo.Pages;
 /// </summary>
 internal static class TaskPosts
 {
+    /// <summary>The way a repeat was set last, per person: "line" or "say".</summary>
+    internal const string WayKey = "rhythm_way";
+    internal static readonly string[] Ways = ["line", "say"];
+
+    internal static async ValueTask<bool> WroteAsync(PageContext c, ReadPersonSettings settings) =>
+        await c.Run(settings, new None()) is { Ok: true } stored && stored.Value.TryGetValue(WayKey, out var json) && json.Trim('"') == "say";
+
+    internal static async ValueTask KeepWayAsync(PageContext c, SaveSettings save, TaskInput input)
+    {
+        if (input.Repeat == "own" || input.Say.Length > 0) await c.Run(save, new SaveSettingsInput([SettingChange.Text(WayKey, input.Wrote || input.Say.Length > 0 ? "say" : "line")]));
+    }
+
     /// <summary>A new area or label needs the right to make one.</summary>
     public static Error? MayName(PageContext c, TaskInput t) =>
         (t.NewArea.Length > 0 || t.NewLabel.Length > 0) && !c.Allows("areas.write") ? Error.Forbidden("forbidden", "You may not make areas or labels.") : null;
@@ -28,7 +41,7 @@ internal static class TaskPosts
 // PERF-04: people, areas, labels and the AI's switch
 [Budget(Calls = 4, Trips = 5)]
 [Page("/items/new", "items.write", MaxBody = 32768)]
-public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels labels, ReadAiChoice aiChoice, SaveTask save, CapturePreviewLines preview, TextCatalog texts, Zones zones, TimeProvider time) : Page
+public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels labels, ReadAiChoice aiChoice, ReadPersonSettings settings, SaveSettings saveSettings, SaveTask save, CapturePreviewLines preview, TextCatalog texts, Zones zones, TimeProvider time) : Page
 {
     private PersonRow[] _people = [];
     private AreaRow[] _areas = [];
@@ -44,6 +57,8 @@ public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels l
     private string _kind = "task", _who = ForWhom.MineValue;
     private Guid? _area;
     private DateOnly? _day;
+
+    private bool _sayFirst;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -62,6 +77,7 @@ public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels l
         if (!lb.Ok) { c.Fail(lb.Error!); return; }
         _labels = lb.Value;
         _ai = (await c.Run(aiChoice, new None())) is { Ok: true } ai ? ai.Value : null;
+        _sayFirst = await TaskPosts.WroteAsync(c, settings);
         if (c.Query("kind") is "list" or "project") _kind = c.Query("kind")!;
         _day = Days.Parse(c.Query("day"));
         // ?who= and ?area=: what the address asks for, only when this person is offered it
@@ -85,6 +101,7 @@ public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels l
         }
         var made = await c.Run(save, input);
         if (!made.Ok) return PageResult.From(made.Error!);
+        await TaskPosts.KeepWayAsync(c, saveSettings, input);
         var to = Back.Path(c.Query("from"), "/");
         return PageResult.Redirect(to + (to.Contains('?') ? "&" : "?") + "added=" + made.Value.ToString("D"));
     }
@@ -94,7 +111,7 @@ public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels l
         if (_lines is not null) { CapturePage.Preview(page, Form, _lines, _rows, _from, failed: false); return; }
         var model = new TaskModel(null, _people, _areas, _labels, _texts, _me, _today, _from, true, _mayAreas)
         {
-            Kind = _kind, Who = _who, Area = _area, Day = _day, Ai = _ai is { Available: true }, AiOff = _ai is { Configured: true, Available: false },
+            Kind = _kind, Who = _who, Area = _area, Day = _day, Ai = _ai is { Available: true }, AiOff = _ai is { Configured: true, Available: false }, SayFirst = _sayFirst,
         };
         page.Title("board.new").Place(_from.Split('?', '#')[0]).AddDialog(TaskForm.Dialog(model, Form, "board.new"));
     }
@@ -104,7 +121,7 @@ public sealed class TaskNewPage(ListPeople people, ListAreas areas, ListLabels l
 // PERF-04: the item, the people, the areas, the labels and the AI's switch
 [Budget(Calls = 5, Trips = 6)]
 [Page("/items/{id:guid}/window", "items.read", MaxBody = 32768)]
-public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, ListLabels labels, ReadAiChoice aiChoice, SaveTask save, TickLine tick, DeleteLine delete, Complete complete, RemoveCompletion remove, MoveStep move,
+public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, ListLabels labels, ReadAiChoice aiChoice, ReadPersonSettings settings, SaveSettings saveSettings, SaveTask save, TickLine tick, DeleteLine delete, Complete complete, RemoveCompletion remove, MoveStep move,
     TextCatalog texts) : Page
 {
     private ItemView _v = default!;
@@ -116,6 +133,8 @@ public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, 
     private Guid _me;
     private bool _canWrite, _mayAreas;
     private string _from = "/", _open = "";
+
+    private bool _sayFirst;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -140,6 +159,7 @@ public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, 
         _labels = lb.Value;
         // a failure to ask the AI is no failure of the window
         if (_canWrite && _v.Item.State == "open" && _v.Parent is null) _ai = (await c.Run(aiChoice, new None())) is { Ok: true } ai ? ai.Value : null;
+        if (_canWrite) _sayFirst = await TaskPosts.WroteAsync(c, settings);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -149,6 +169,7 @@ public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, 
         var input = TaskForm.Read(form, id);
         if (TaskPosts.MayName(c, input) is { } no) return PageResult.From(no);
         var saved = await c.Run(save, input);
+        if (saved.Ok) await TaskPosts.KeepWayAsync(c, saveSettings, input);
         // changed on another device meanwhile: the window again, with what was typed and a notice (saving once more writes it)
         if (!saved.Ok) return saved.Error!.Kind == ErrorKind.Conflict ? PageResult.Again(saved.Error) : PageResult.From(saved.Error!);
         if (form.Get("act") is not { Length: > 0 } act) return PageResult.Redirect(Back.To(c.Query("from"), id), "hint.saved");
@@ -176,7 +197,7 @@ public sealed class TaskPage(ReadItem read, ListPeople people, ListAreas areas, 
     {
         var model = new TaskModel(_v, _people, _areas, _labels, _texts, _me, _v.Today, _from, _canWrite, _mayAreas)
         {
-            Ai = _ai is { Available: true }, AiOff = _ai is { Configured: true, Available: false }, Open = _open,
+            Ai = _ai is { Available: true }, AiOff = _ai is { Configured: true, Available: false }, Open = _open, SayFirst = _sayFirst,
         };
         page.Title("win.head").Place(_from.Split('?', '#')[0]).AddDialog(TaskForm.Dialog(model, Form, "win.head"));
         page.TitleOf(_v.Item.Title);

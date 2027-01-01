@@ -6,6 +6,7 @@ using Base.Web;
 using Base.Web.Settings;
 using Todo.Ai;
 using Todo.Components;
+using Todo.Data;
 using Todo.Logic;
 using Todo.Services;
 
@@ -211,7 +212,9 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             return reset != f + "." + id && now != form.Get("e-" + f + "0-" + id).Trim() ? now : null;
         }
         var title = Field("t") is { Length: > 0 and <= 200 } t ? t : null;
-        var repeat = Field("r") is { } r && FactInput.Repeats.Contains(r) ? r : null;
+        // a card without its rhythm's fields changes nothing of the repeat
+        var said = form.Get("repeat-" + id).Length > 0 ? RhythmFields.Posted(form, "-" + id) : null;
+        var repeat = said?.Text() is { } r && said.Rule() is not null == said.Repeats && reset != "r." + id && r != form.Get("e-r0-" + id) ? r : null;
         var area = Field("a");
         var name = area == "new" ? form.Get("e-n-" + id).Trim() : "";
         Guid? to = Guid.TryParse(area, out var a) ? a : null;
@@ -426,7 +429,7 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         fields.Add(new FormControl("e-d-" + id, "tidy.f.day", FormState.Empty, ControlKind.Date, 10, picked0?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""));
         var marks = new List<ReviewMark>
         {
-            Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", i.Title)), mine ? null : ai.Edit?.Title, edit?.Title, ("word", Words("tidy.m.was"))),
+            Mark("t", id, edit?.Title is null ? "" : Words("tidy.m.was", ("x", Short(i.Title))), mine ? null : ai.Edit?.Title, edit?.Title, ("word", Words("tidy.m.was"))),
             Mark("d", id, picked0 is { } chosenDay ? Words("tidy.m.day", ("x", Day(chosenDay))) : "", null, null, ("word", Words("tidy.m.day"))),
         };
         // somebody else's private item is not filed by the person it is shared with
@@ -452,16 +455,14 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
             static string? Code(TidyEdit? e) => e is not { AreaSet: true } ? null : e.NewArea is { } n ? "new:" + n : e.Area?.ToString("D") ?? "";
             marks.Add(Mark("a", id, said, mine ? null : Code(ai.Edit), Code(edit), ("word", Word("list")), ("new", Word("new")), ("none", Words("tidy.m.nolist"))) with { Replaces = true });
         }
-        var rule = i.Rule is null ? "once" : i.Rule.Kind == "every" ? N(i.Rule.N) + "-" + i.Rule.Unit : "keep";
-        if (!FactInput.Repeats.Contains(rule)) rule = "keep";
-        List<Choice> repeats = rule == "keep" ? [new("keep", "", Text: Bits.RuleWords(_texts, i.Rule))] : [];
-        repeats.AddRange(RepeatKeys.Select((key, k) => new Choice(FactInput.Repeats[k], key)));
+        var rule = Rhythm.Of(i.Rule).Text();
+        var now2 = RuleOf(edit?.Repeat) is var (set, to2) && set ? to2 : i.Rule;
         fields.Add(new HiddenField("e-r0-" + id, rule));
-        fields.Add(new FormSelect("e-r-" + id, "tidy.f.repeat", FormState.Empty, [.. repeats], edit?.Repeat ?? rule) { Search = false });
+        fields.Add(new RhythmFields(_texts, FormState.New(), "-" + id, now2, edit?.Day ?? i.Day));
         fields.Add(new ReviewMore("tidy.back.ai", "reset", "ai." + id));
         fields.Add(new ReviewMore("tidy.back.orig", "reset", "orig." + id));
         fields.Add(new ReviewMore("tidy.more", "go", "edit." + id));
-        marks.Add(Mark("r", id, edit?.Repeat is not { } to2 ? "" : to2 == "once" ? Words("tidy.m.once") : Words(RepeatKeys[Array.IndexOf(FactInput.Repeats, to2)]), mine ? null : ai.Edit?.Repeat, edit?.Repeat, ("once", Words("tidy.m.once"))));
+        marks.Add(Mark("r", id, RuleOf(edit?.Repeat) is var (changed, to3) && changed ? to3 is null ? Words("tidy.m.once") : RhythmWords.Capital(Bits.RuleWords(_texts, to3)) : "", mine ? null : ai.Edit?.Repeat, edit?.Repeat, ("once", Words("tidy.m.once"))));
 
         List<IComponent> hidden = [new HiddenField("p-ai-" + what, id + "." + proposed)];
         if (own) hidden.Add(new HiddenField("o-" + id, "1"));
@@ -476,8 +477,16 @@ public sealed class TidyPage(ReadTidy read, ApplyTidy apply, UndoTidy undo, Prop
         };
     }
 
-    // the words of FactInput.Repeats, in its order
-    private static readonly string[] RepeatKeys = ["rule.once", "rule.every.day.one", "rule.every.week.one", "win.two_weeks", "rule.every.month.one", "rule.every.year"];
+    /// <summary>A title in one line of a phone.</summary>
+    private static string Short(string title) => title.Length <= 24 ? title : title[..23].TrimEnd() + "…";
+
+    /// <summary>The rule a repeat's short text stands for (<see cref="Rhythm.Line.Text"/>); Set is false without a text.</summary>
+    private static (bool Set, Rule? Rule) RuleOf(string? text)
+    {
+        if (text is null || !ChangeFact.TryRepeat(text, out var n, out var unit, out var days)) return (false, null);
+        if (text == "once") return (true, null);
+        return (true, new Rule(unit == "week" && days != 0 ? "weekdays" : text.EndsWith(Rhythm.After, StringComparison.Ordinal) ? "after" : "every", n, unit, days));
+    }
 
     /// <summary>
     /// One change of a card, there only while it changes something; the × takes it back (without script it posts the form). <paramref name="ai"/> is what the AI filled in: while the field still holds it, the spark says so.

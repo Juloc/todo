@@ -18,6 +18,8 @@ internal sealed record TaskModel(ItemView? Item, PersonRow[] People, AreaRow[] A
     public DateOnly? Day { get; init; }
     public string Who { get; init; } = ForWhom.MineValue;
     public Guid? Area { get; init; }
+    /// <summary>The repeat was written the last time, so the written field comes first.</summary>
+    public bool SayFirst { get; init; }
     /// <summary>The row that stands open (<c>due</c>, <c>time</c>, <c>repeat</c>, <c>area</c>, <c>who</c>, <c>labels</c>, <c>more</c>), from an old address.</summary>
     public string Open { get; init; } = "";
 }
@@ -32,9 +34,6 @@ internal static class TaskForm
     private const string DoneId = "win-done", DeleteId = "win-delete", AwayId = "win-archive", TodayId = "win-today";
 
     private static readonly Choice[] Kinds = [new("task", "kind.task"), new("list", "kind.list"), new("project", "kind.project")];
-    private static readonly Choice[] Repeating = [new("once", "win.never"), new("own", "win.repeats")];
-    private static readonly Choice[] Units = [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month"), new("year", "form.unit.year")];
-    private static readonly Tile[] FromTiles = [new("every", "win.from.every"), new("after", "win.from.after")];
     private static readonly Choice[] Priorities = [new("2", "form.priority.normal"), new("3", "form.priority.last")];
 
     /// <summary>The kind the window shows for an item: a repeating one is a task with its rhythm.</summary>
@@ -72,9 +71,7 @@ internal static class TaskForm
             if (TimeOnly.TryParseExact(at, ["HH:mm", "H:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) time = t;
             else bad.Add("time");
         }
-        var weekdays = 0;
-        foreach (var posted in form.GetAll("wd"))
-            if (int.TryParse(posted, NumberStyles.None, CultureInfo.InvariantCulture, out var d) && d is >= 1 and <= 7) weekdays |= 1 << (d - 1);
+        var rhythm = RhythmFields.Posted(form, "");
         // the fields for new steps: a checklist or project has "s0, s1, …", a task's folded ones "t0, …"
         List<string> steps = [];
         foreach (var prefix in new[] { "s", "t" })
@@ -83,11 +80,12 @@ internal static class TaskForm
         var kind = form.Get("kind") is "list" or "project" ? form.Get("kind") : "task";
         var repeat = form.Get("repeat") is { Length: > 0 } rep ? rep : "once";
         return new TaskInput(id, Int("version") ?? 0, form.Get("title"), form.Get("note"), (form.Get("star") == "1") != (form.Get("flip") == "1"), kind, Day("due"), time, Days.Parse(form.Get("was")),
-            repeat, repeat == "own" ? Int("n") : null, form.Get("unit") is { Length: > 0 } u ? u : "day", weekdays, form.Get("from") == "after",
+            repeat, repeat == "own" ? Int("n") : null, form.Get("unit") is { Length: > 0 } u ? u : "day", rhythm.Days, rhythm.FromLast,
             form.Get("who"), One(form.Get("assignee")), form.Get("shared") == "1" ? Ids(form.GetAll("share")) : null, Ids(form.GetAll("rota")),
             One(form.Get("area")), form.Get("newarea").Trim(), Ids(form.GetAll("labels")), form.Get("newlabel").Trim(),
             Int("minutes"), Int("priority") ?? 2, Int("min_part"), Day("not_before"), form.Get("splittable") == "1", form.Get("no_reminder") == "1", [.. steps],
-            [.. bad], form.Get("who0"), One(form.Get("area0")), Days.Parse(form.Get("day0")));
+            [.. bad], form.Get("who0"), One(form.Get("area0")), Days.Parse(form.Get("day0")),
+            rhythm.Month, form.Get("say").Trim(), form.Get("wrote") == "1");
     }
 
     private static string StepName(string prefix, int k) => prefix + k.ToString(CultureInfo.InvariantCulture);
@@ -125,13 +123,16 @@ internal static class TaskForm
                 new El(Tag.Div, menu is null ? [Grow(new FormSegmented("kind", "form.kind", state, Kinds, i is null ? m.Kind : KindOf(i)))] : [Grow(new FormSegmented("kind", "form.kind", state, Kinds, i is null ? m.Kind : KindOf(i))), menu]).Class("line"),
             };
             var (first, second) = Rows(m, state);
+            var repeat = Repeat(m, state);
             var steps = Steps(m, state);
             var note = new MarkedField("note", "form.note", Seeded(state, m)) { Grows = true, MaxLength = 2000, PlaceholderKey = "win.note_field" };
             var more = More(m, state);
-            if (wide) fields.Add(new DialogCols([new FoldRows([.. first, .. second])], [.. steps, note, more]) { LateColumns = true });
+            if (wide) fields.Add(new DialogCols([new FoldRows([.. first, repeat, .. second])], [.. steps, note, more]) { LateColumns = true });
             else
             {
                 fields.Add(new DialogCols([new FoldRows([.. first])], [new FoldRows([.. second])]) { LateColumns = true });
+                // the whole width: seven weekdays and four units in one line
+                fields.Add(new FoldRows([repeat]));
                 fields.AddRange(steps);
                 fields.Add(note);
                 fields.Add(more);
@@ -249,26 +250,12 @@ internal static class TaskForm
         var due = Days.Parse(state.Value("due", (i is null ? m.Day : v!.Due ?? i.DueOn) is { } dd ? Days.Text(dd) : ""));
         var time = state.Value("time", i?.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "");
         var rule = i?.Rule;
-        var preset = rule is null ? "once" : "own";
-        var years = rule is { Unit: "month", Kind: not "weekdays" } && rule.N % 12 == 0;
-        var unit = rule is null || rule.Kind == "weekdays" ? "week" : years ? "year" : rule.Unit;
-        var every = rule is null ? 1 : years ? rule.N / 12 : rule.N;
-        var days = state.Entered ? [.. state.Values("wd").Select(x => int.TryParse(x, out var n) ? n : 0)] : Enumerable.Range(1, 7).Where(d => rule is { Kind: "weekdays" } && (rule.Days & (1 << (d - 1))) != 0).ToArray();
-
         var first = new List<IComponent>
         {
             new FoldRow("items.col.due", new CalendarPick("due", due, "items.col.due") { Id = "due" })
             { Icon = Ic.Calendar, Value = due is { } day ? DayWords(m, day) : null, State = state, Names = ["due"], Open = m.Open == "due" },
             new FoldRow("items.col.time", new FormControl("time", "items.col.time", state, ControlKind.Time, start: i?.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "").Dial())
             { Icon = Ic.Clock, Value = time, State = state, Names = ["time"], Open = m.Open == "time" },
-            new FoldRow("win.f.repeat",
-                new FormSegmented("repeat", "win.f.repeat", state, Repeating, preset),
-                new ShownWhen(state, "repeat", ["own"],
-                    new FormControl("n", "win.every", state, ControlKind.Number, start: every.ToString(CultureInfo.InvariantCulture)).Range("1", "365"),
-                    new FormSelect("unit", "form.unit", state, Units, unit),
-                    new ShownWhen(state, "unit", ["week"], new WeekdayChips("wd", "win.on_days", days) { State = state }),
-                    new ChoiceTiles("from", "win.from", state, FromTiles, rule?.Kind == "after" ? "after" : "every")))
-            { Icon = Ic.Refresh, Value = rule is null ? null : Bits.RuleWords(m.Texts, rule), State = state, Names = ["repeat", "n", "unit"], Open = m.Open == "repeat" },
         };
 
         var second = new List<IComponent>();
@@ -290,6 +277,15 @@ internal static class TaskForm
         var names = string.Join(", ", m.Labels.Where(l => ticked.Contains(l.Id)).Select(l => l.Name));
         second.Add(new FoldRow("form.labels", [.. labels]) { Icon = Ic.Bookmark, Value = names, Live = true, State = state, Names = ["labels", "newlabel"], Open = m.Open == "labels" });
         return (first, second);
+    }
+
+    private static FoldRow Repeat(TaskModel m, FormState state)
+    {
+        var v = m.Item;
+        var rule = v?.Item.Rule;
+        var day = Days.Parse(state.Value("due", "")) ?? v?.Due ?? v?.Item.DueOn ?? m.Day ?? m.Today;
+        return new FoldRow("win.f.repeat", new RhythmFields(m.Texts, state, "", rule, day, sayFirst: m.SayFirst))
+        { Icon = Ic.Refresh, Value = rule is null ? null : RhythmWords.Capital(Bits.RuleWords(m.Texts, rule)), State = state, Names = ["repeat", "n", "unit", "say"], Open = m.Open == "repeat" };
     }
 
     /// <summary>"Für": the household, me, one person or in turns; with it whom a private task is shared with and who takes turns.</summary>

@@ -70,7 +70,7 @@ public class TidyEditTests
         var id = a.ToString("D");
         var on = t.Today.AddDays(9).ToString("yyyy-MM-dd");
         (string, string)[] card = [("p-ai-noday", id + ".noday"), ("t-ai-noday", id), ("c-ai-noday", "noday"), ("w-" + id, "day"), ("o-" + id, "1"),
-            ("e-t0-" + id, "a"), ("e-t-" + id, "Better"), ("e-d0-" + id, ""), ("e-d-" + id, on), ("e-r0-" + id, "once"), ("e-r-" + id, "once")];
+            ("e-t0-" + id, "a"), ("e-t-" + id, "Better"), ("e-d0-" + id, ""), ("e-d-" + id, on), ("e-r0-" + id, "once"), ("repeat-" + id, "once")];
 
         // "Zurück zum Original" takes the suggestion off the card, "Zurück zum Vorschlag" brings it again
         var original = await TidyPages.PostAsync(t, window, t.Anna.Token, [.. card, ("reset", "orig." + id)]);
@@ -120,7 +120,7 @@ public class TidyEditTests
         var window = Window("ai", run, 1);
         await PostAsync(t, window, t.Anna.Token, ("do", "ask"));
         (string, string)[] card = [("c-ai-today", "today"), ("p-ai-today", id + ".today"), ("t-ai-today", id), ("w-" + id, "keep"), ("o-" + id, "1"),
-            ("e-t0-" + id, "a"), ("e-t-" + id, "Better"), ("e-a0-" + id, ""), ("e-a-" + id, "new"), ("e-n-" + id, "Games"), ("e-r0-" + id, "once"), ("e-r-" + id, "1-month")];
+            ("e-t0-" + id, "a"), ("e-t-" + id, "Better"), ("e-a0-" + id, ""), ("e-a-" + id, "new"), ("e-n-" + id, "Games"), ("e-r0-" + id, "once"), ("repeat-" + id, "own"), ("n-" + id, "1"), ("unit-" + id, "month"), ("month-" + id, "0"), ("from-" + id, "every")];
 
         await t.Kit.PostAsync("/tidy/note", t.Anna.Token, card);
         var again = await PageAsync(t, window, t.Anna.Token);

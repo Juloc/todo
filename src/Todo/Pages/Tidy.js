@@ -23,7 +23,7 @@ const marks = (task) => {
   const day = field('d');
   const on = day.value && pickOf(task).value === 'day';
   put('d', on ? task.querySelector('[data-mark="d"]').dataset.word.replace('{x}', () => new Date(`${day.value}T12:00`).toLocaleDateString(document.documentElement.lang, { weekday: 'short', day: 'numeric', month: 'numeric' })) : '', day.value);
-  put('t', title === was ? '' : task.querySelector('[data-mark="t"]').dataset.word.replace('{x}', () => was), title);
+  put('t', title === was ? '' : task.querySelector('[data-mark="t"]').dataset.word.replace('{x}', () => (was.length <= 24 ? was : `${was.slice(0, 23).trimEnd()}…`)), title);
   const area = field('a');
   if (area) {
     const words = task.querySelector('[data-mark="a"]').dataset;
@@ -36,8 +36,10 @@ const marks = (task) => {
     }
     put('a', said, area.value === 'new' ? `new:${field('n').value.trim()}` : area.value);
   }
-  const repeat = field('r');
-  put('r', repeat.value === field('r0').value ? '' : repeat.value === 'once' ? task.querySelector('[data-mark="r"]').dataset.once : repeat.selectedOptions[0].text, repeat.value);
+  // the rhythm says itself what it holds (p/Rhythm.js)
+  const rhythm = task.querySelector('[data-rhythm]');
+  const text = rhythm?.dataset.text;
+  if (text !== undefined) put('r', text === field('r0').value ? '' : text === 'once' ? task.querySelector('[data-mark="r"]').dataset.once : rhythm.dataset.words, text);
 };
 
 // a field of a card was changed: a card left unticked is ticked and keeps its day (never "done" by that)
@@ -137,6 +139,8 @@ document.addEventListener('change', (e) => {
   const form = e.target instanceof Element ? e.target.closest('form[data-tidy-ready]') : null;
   if (!form) return;
   const task = e.target.closest('[data-tidy-task]');
+  // the rhythm's fields come in as its own event
+  if (task && e.target.closest('[data-rhythm]')) return;
   if (task && e.target.name?.startsWith('e-')) return edited(task, form, e.target.dataset.back, e.target.name);
   if (task) {
     own(task, e.target);
@@ -164,7 +168,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('click', (e) => {
   const key = e.target instanceof Element ? e.target.closest('form[data-tidy-ready] button[name="reset"]') : null;
   // "back to the suggestion / the original" goes to the server, which knows both
-  if (!key || /^(ai|orig)\./.test(key.value)) return;
+  if (!key || /^(ai|orig|r)\./.test(key.value)) return;
   e.preventDefault();
   const task = key.closest('[data-tidy-task]');
   const [name, id] = key.value.split('.');
@@ -225,3 +229,8 @@ document.addEventListener('keydown', (e) => {
 
 new MutationObserver(ready).observe(document.documentElement, { childList: true, subtree: true });
 ready();
+
+document.addEventListener('rhythm', (e) => {
+  const task = e.target.closest('form[data-tidy-ready] [data-tidy-task]');
+  if (task) edited(task, e.target.closest('form'), false, 'rhythm');
+});

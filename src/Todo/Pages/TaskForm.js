@@ -256,25 +256,11 @@ document.addEventListener('marks', (e) => {
   if (!form.elements.time.value) show(rowOf(form, 'time'), time ? timeIs(time) : '', emptyWords(form));
 });
 
-function rhythm(form) {
-  const row = rowOf(form, 'repeat');
-  const chosen = form.querySelector('input[name="repeat"]:checked');
-  if (!row || !chosen) return;
-  if (chosen.value === 'once') return show(row, '', emptyWords(form));
-  const every = form.querySelector('input[name="n"]')?.value || '';
-  const unit = form.querySelector('select[name="unit"]');
-  const days = [...form.querySelectorAll('input[name="wd"]:checked')].map((b) => b.closest('label').textContent.trim());
-  const words = [form.querySelector('label[for="f-n"]')?.textContent, every, unit?.selectedOptions[0]?.textContent];
-  if (unit?.value === 'week' && days.length) words.push(row.querySelector('[role="group"]')?.getAttribute('aria-label'), days.join(' '));
-  show(row, words.filter(Boolean).join(' '));
-}
-
 document.addEventListener('change', (e) => {
   const form = inTask(e);
   if (!form) return;
   if (e.target.name === 'due') show(rowOf(form, 'due'), dayWords(e.target.value), emptyWords(form));
   else if (e.target.name === 'time') show(rowOf(form, 'time'), e.target.value, emptyWords(form));
-  else if (['repeat', 'n', 'unit', 'wd'].includes(e.target.name)) rhythm(form);
 }, true);
 
 // the clock shows at once when its row opens (toggle does not bubble)

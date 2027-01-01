@@ -154,9 +154,16 @@ public class CaptureTests
     [InlineData("Bins am 2. Montag im Monat")]
     [InlineData("Bins jeden 2. Montag im Monat")]
     [InlineData("Bins every 2nd monday of the month")]
+    public void The_n_th_weekday_of_a_month_is_a_rule_by_that_weekday(string line)
+    {
+        var c = P(line);
+        Assert.Equal(("Bins", new CaptureRepeat("every", 1, "month", 16)), (c.Title, c.Repeat));
+    }
+
+    [Theory]
     [InlineData("Bins jeden 9. Montag")]
     [InlineData("Bins jeden 2. Montag und Donnerstag")]
-    public void The_n_th_weekday_of_a_month_is_no_rule_and_no_day(string line)
+    public void A_phrase_no_rule_takes_is_no_rule_and_no_day(string line)
     {
         var c = P(line);
         Assert.Null(c.Repeat);
@@ -469,9 +476,9 @@ public class CaptureSentenceList
         new("Gym every 2nd monday", "Gym", Day: "2026-12-14", Repeat: "every:2:week:0"),
         new("Müll jeden 2. Montag", "Müll", Day: "2026-12-14", Repeat: "every:2:week:0"),
         // the n-th weekday of a month is no rule: it stays in the title, its weekday is not a day
-        new("Gym am 2. Montag im Monat", "Gym am 2. Montag im Monat"),
-        new("Gym jeden Monat am 2. Montag", "Gym jeden Monat am 2. Montag"),
-        new("Gym every month on the 2nd monday", "Gym every month on the 2nd monday"),
+        new("Gym am 2. Montag im Monat", "Gym", Day: "2026-12-14", Repeat: "every:1:month:16"),
+        new("Gym jeden Monat am 2. Montag", "Gym", Day: "2026-12-14", Repeat: "every:1:month:16"),
+        new("Gym every month on the 2nd monday", "Gym", Day: "2026-12-14", Repeat: "every:1:month:16"),
         // parts of the day
         new("Blumen morgens", "Blumen", Day: "2026-12-07", Time: "08:00"),
         new("Mittagessen planen mittags", "Mittagessen planen", Day: "2026-12-07", Time: "12:00"),

@@ -14,7 +14,7 @@ public sealed record TidyChoice(Guid Item, string What, TidyEdit? Edit = null);
 /// <param name="Title">The new title, or null.</param>
 /// <param name="AreaSet">The area changes: to <paramref name="NewArea"/> when that is given, else to <paramref name="Area"/> (null: none).</param>
 /// <param name="NewArea">The name of an area: the one of that name is taken, else it is made (needs areas.write).</param>
-/// <param name="Repeat">"once", "1-day", "1-week", "2-week", "1-month" or "12-month" (<see cref="FactInput.Repeats"/>), or null.</param>
+/// <param name="Repeat">A repeat as <see cref="Todo.Logic.Rhythm.Line.Text"/> writes it, or null.</param>
 /// <param name="Day">The day the person chose, for the choice "day"; null otherwise.</param>
 public sealed record TidyEdit(string? Title = null, bool AreaSet = false, Guid? Area = null, string? NewArea = null, string? Repeat = null, DateOnly? Day = null)
 {
@@ -57,7 +57,7 @@ public sealed class ApplyTidy(Zones zones, TimeProvider time, Permissions permis
             if (edit is null) continue;
             if (edit.Title is { } title) v.Text("title", title, 200);
             if (edit is { AreaSet: true, NewArea: { } name }) v.Text("name", name, 60);
-            if (edit.Repeat is { } repeat && Array.IndexOf(FactInput.Repeats, repeat) < 0) v.Fail("repeat", Validator.NotValid);
+            if (edit.Repeat is { } repeat && !ChangeFact.TryRepeat(repeat, out _, out _, out _)) v.Fail("repeat", Validator.NotValid);
         }
         return v.Error;
     }

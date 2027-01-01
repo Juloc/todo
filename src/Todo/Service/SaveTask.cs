@@ -17,7 +17,8 @@ public sealed record TaskInput(
     string Who, Guid? Assignee, Guid[]? Share, Guid[] Rota,
     Guid? AreaId, string NewArea, Guid[] Labels, string NewLabel,
     int? Minutes, int Priority, int? MinPart, DateOnly? NotBefore, bool Splittable, bool NoReminder, string[] Steps,
-    string[] Bad, string StartWho = "", Guid? StartArea = null, DateOnly? StartDay = null)
+    string[] Bad, string StartWho = "", Guid? StartArea = null, DateOnly? StartDay = null,
+    int Month = 0, string Say = "", bool Wrote = false)
 {
     public const int LineMax = 400;
     public const int AreaNameMax = 60;
@@ -81,9 +82,17 @@ public sealed class SaveTask(Zones zones, TimeProvider time) : Service<TaskInput
         }
 
         // ---- the rhythm and the day ----
+        // the written field wins where no script put it into the line
+        if (t.Say.Trim() is { Length: > 0 } written)
+        {
+            if (Rhythm.Read(written, today) is not var (line, from)) return Field("say");
+            t = t with { Repeat = "own", Every = line.N, Unit = line.Unit, WeekDays = line.Days, After = false, Month = line.Month };
+            (said, due) = (null, from ?? due);
+        }
         var (comes, n, unit, days) = ("once", (int?)null, (string?)null, 0);
         var spoken = false;
         if (said is { } r) (comes, n, unit, days, spoken) = (r.Comes, r.N, r.Unit, r.Days, true);
+        else if (t.Repeat == "own" && t.Unit == "month" && t.Month > 0) (comes, n, unit, days) = ("every", t.Every, "month", t.Month);
         else if (t.Repeat == "own")
         {
             (n, unit) = t.Unit == "year" ? (t.Every * 12, "month") : (t.Every, t.Unit);
@@ -99,10 +108,17 @@ public sealed class SaveTask(Zones zones, TimeProvider time) : Service<TaskInput
         if (comes == "once") { if (at is not null && due is null) due = today; }
         else
         {
-            var same = was is not null && was.Comes == comes && (was.N ?? 1) == n && (comes == "weekdays" ? was.Days == days : was.Unit == unit);
+            var same = was is not null && was.Comes == comes && (was.N ?? 1) == n && (comes == "weekdays" ? was.Days == days : was.Unit == unit && was.Days == days);
             var moved = was is null || was.StartsOn is null || due != t.Was;
             var first = due ?? (spoken ? null : was?.StartsOn) ?? today;
             if (same && !moved) starts = was!.StartsOn;
+            else if (comes == "every" && days != 0)
+            {
+                var (nth, weekday) = Recurrence.NthOf(new Rule(comes, n ?? 1, "month", days))!.Value;
+                if (first < today) first = today;
+                var on = Recurrence.NthWeekday(first, nth, weekday);
+                starts = on < first ? Recurrence.NthWeekday(first.AddMonths(1), nth, weekday) : on;
+            }
             else if (days != 0 && (!same || moved))
             {
                 if (first < today) first = today;
