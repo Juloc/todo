@@ -29,7 +29,8 @@ public sealed class AnswerSeries : Service<SeriesAnswer, None>
         var (list, key, answer) = c.In;
         var found = await c.Tx.QueryAsync("select item_id, answer, n, unit, next_due, undo::text, answered_at from google_series where user_id = $1 and list_id = $2 and title_key = $3 for update",
             r => new Row(r.IsDBNull(0) ? null : r.GetGuid(0), r.TextOrNull(1), r.GetInt16(2), r.GetString(3), r.GetFieldValue<DateOnly>(4), r.TextOrNull(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6)), c.Ct, c.UserId, list, key);
-        if (found.Count == 0) return Error.NotFound();
+        // answered and gone in another window: the press ends on the list like any other
+        if (found.Count == 0) return default(None);
         var row = found[0];
         await c.Tx.ExecAsync("select set_config('todo.sync', 'on', true)", c.Ct);
         const string Where = " where list_id = $1 and title_key = $2";

@@ -32,34 +32,34 @@ internal static class Bits
         h.Text(capital ? char.ToUpperInvariant(words[0]) + words[1..] : words);
     }
 
+    /// <summary>The one wording of a rhythm, for every place that names one: "jeden zweiten Montag", "alle 3 Wochen am Montag und Donnerstag", "am ersten Montag im Monat", "alle 5 Tage, ab dem Erledigen". Lower case: a line that starts with it capitalises.</summary>
     public static string RuleWords(TextSet texts, Rule? rule)
     {
         if (rule is null) return PlainText.Of(texts, "rule.once");
+        static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string Day(int d) => PlainText.Of(texts, "fmt.weekday_long." + N(d + 1));
         if (rule.Kind == "weekdays")
         {
             var days = new List<string>(7);
-            for (var d = 0; d < 7; d++) if ((rule.Days & (1 << d)) != 0) days.Add(PlainText.Of(texts, WeekdayKeys[d]));
-            var said = (rule.N <= 1 ? PlainText.Of(texts, "rule.each") + " " : "") + string.Join(", ", days);
-            return rule.N > 1 ? said + " · " + PlainText.Plural(texts, "rule.weeks", rule.N) : said;
+            for (var d = 0; d < 7; d++) if ((rule.Days & (1 << d)) != 0) days.Add(Day(d));
+            if (days.Count > 0)
+            {
+                if (rule is { N: <= 1, Days: 31 }) return PlainText.Of(texts, "rule.workdays");
+                var said = days.Count == 1 ? days[0] : string.Join(", ", days.Take(days.Count - 1)) + " " + PlainText.Of(texts, "rule.and") + " " + days[^1];
+                if (rule.N <= 1) return PlainText.Of(texts, "rule.each_day", ("day", said));
+                if (rule.N == 2 && days.Count == 1) return PlainText.Of(texts, "rule.second_day", ("day", said));
+                return PlainText.Of(texts, "rule.weeks_on", ("n", N(rule.N)), ("day", said));
+            }
         }
         if (rule.Kind == "every" && Recurrence.NthOf(rule) is var (nth, weekday))
-            return PlainText.Of(texts, rule.N <= 1 ? "rule.month_nth" : "rule.months_nth", ("n", rule.N.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                ("nth", PlainText.Of(texts, "rule.nth." + nth)), ("day", PlainText.Of(texts, "fmt.weekday_long." + (weekday + 1))));
-        if (rule is { Kind: "every", Unit: "month", N: 12 }) return PlainText.Of(texts, "rule.every.year");
-        return PlainText.Plural(texts, Key(rule.Kind, rule.Unit), rule.N);
+            return PlainText.Of(texts, rule.N <= 1 ? "rule.month_nth" : "rule.months_nth", ("n", N(rule.N)), ("nth", PlainText.Of(texts, "rule.nth." + N(nth))), ("day", Day(weekday)));
+        var plain = rule is { Unit: "month" } && rule.N % 12 == 0
+            ? PlainText.Plural(texts, "rule.years", rule.N / 12)
+            : PlainText.Plural(texts, "rule.every." + (rule.Unit is "week" or "month" ? rule.Unit : "day"), rule.N);
+        return rule.Kind == "after" ? PlainText.Of(texts, "rule.after", ("rhythm", plain)) : plain;
     }
 
     public static readonly string[] WeekdayKeys = ["fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];
-
-    private static string Key(string kind, string unit) => (kind, unit) switch
-    {
-        ("after", "week") => "rule.after.week",
-        ("after", "month") => "rule.after.month",
-        ("after", _) => "rule.after.day",
-        (_, "week") => "rule.every.week",
-        (_, "month") => "rule.every.month",
-        _ => "rule.every.day",
-    };
 
     /// <summary>The time of day as 24-hour words ("18:00"): the same in both languages.</summary>
     public static void Time(ref Html h, TimeOnly time)

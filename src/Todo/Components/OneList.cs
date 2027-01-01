@@ -137,7 +137,6 @@ internal sealed class OneList : IComponent
         if (s.NoDay.Length > 0) columns.Add(Column(h.Texts, h.Context.Zone, When.NoDay, new T("board.noday"), null, s.NoDay.Length, s.NoDay, "noday"));
         // what needs the person stands above the days
         IComponent? above = CanWrite && !InTab && !Filtered && Tidy.Run is not null ? new TidyRow(Tidy, Here) : null;
-        if (CanWrite && !InTab && !Filtered && Tidy.Series.Length > 0) above = new El(Tag.Div, [new SeriesRows(Tidy.Series, Here), .. above is null ? (IComponent[])[] : [new El(Tag.Ul, above)]]).Class("stack s");
         new ColumnBoard([.. columns]) { Above = above }.Write(ref h);
     }
 
@@ -182,13 +181,20 @@ internal sealed class OneList : IComponent
     {
         var id = when switch { When.Old => "older", When.Today => "today", When.Tomorrow => "tomorrow", When.Week => "week", When.Later => "later", _ => "noday" };
         var shown = cut is null || More.Contains(cut) || rows.Length <= TodayPage.Stretch ? rows : rows[..TodayPage.Stretch];
-        return new BoardColumn(id, title, Cards(texts, zone, shown, when))
+        var asks = when == When.Today && CanWrite && !InTab && !Filtered
+            ? new[] { Tidy.Series.LastOrDefault(a => a.Answer is not null), Tidy.Series.FirstOrDefault(a => a.Answer is null) }.OfType<Todo.Google.SeriesAsk>().ToArray()
+            : [];
+        var none = when == When.Today && rows.Length == 0 ? new El(Tag.P, new T("list.today_empty")).Class("muted") : null;
+        var question = asks.Length > 0 ? new SeriesRows(asks, Here) : null;
+        var cards = Cards(texts, zone, shown, when);
+        if (question is not null && cards.Length > 0) cards = [new El(Tag.Li, question).Class("stack s"), .. cards];
+        return new BoardColumn(id, title, cards)
         {
             Sub = sub,
             Count = count,
             Time = when == When.Old ? BoardTime.Past : when == When.Today ? BoardTime.Now : BoardTime.Any,
             More = shown.Length < rows.Length ? MoreLink(cut!, rows.Length - shown.Length) : null,
-            Empty = when == When.Today && rows.Length == 0 ? new El(Tag.P, new T("list.today_empty")).Class("muted") : null,
+            Empty = question is not null && rows.Length == 0 ? new El(Tag.Div, none!, question).Class("stack s") : none,
         };
     }
 
