@@ -10,7 +10,6 @@ Version 0.7.5-dev.47 (`Directory.Build.props`); last release 0.7.4.
 
 ## Open
 
-- Base fault: a dialog card opened as a page of its own cannot be scrolled when longer than the screen (`Sheet.css` gives `.sheet-body` `overscroll-behavior: contain` also in `.sheet.as-page`; `.sheet.as-page > .sheet-body { overscroll-behavior: auto }` mends it). It hits "Aufräumen" with many proposals.
 - [PLAN-best-in-class.md](PLAN-best-in-class.md): the waves up to the level of Todoist and Google Tasks (parts are built; check the code before taking one).
 - Search across apps: [SEARCH.md](SEARCH.md), not built, waits for base.
 - On a phone a chosen filter is not shown as a chip.

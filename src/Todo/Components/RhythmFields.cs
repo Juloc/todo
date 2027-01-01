@@ -22,7 +22,7 @@ internal sealed class RhythmFields(TextSet texts, FormState state, string suffix
             new El(Tag.Small, new Text("")).Set(Attr.Data("said"), ""));
         List<IComponent> row =
         [
-            new FormControl("n" + suffix, "win.every", state, ControlKind.Number, start: line.N.ToString(CultureInfo.InvariantCulture)).Range("1", "365"),
+            new FormControl("n" + suffix, "win.every", state, ControlKind.Number, start: line.N.ToString(CultureInfo.InvariantCulture)).Range("1", "365").Steps(),
             new FormSegmented("unit" + suffix, "form.unit", state, [new("day", "form.unit.day"), new("week", "form.unit.week"), new("month", "form.unit.month"), new("year", "form.unit.year")], line.Unit),
             new ShownWhen(state, "unit" + suffix, ["week"], new WeekdayChips("wd" + suffix, "win.on_days", days) { State = state }),
             new ShownWhen(state, "unit" + suffix, ["month"], new FormSegmented("month" + suffix, "win.month_on", state,
