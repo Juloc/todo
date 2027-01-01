@@ -23,7 +23,7 @@ internal static class ItemSql
     public const string Joins = """
         left join area a on a.id = i.area_id
         left join users au on au.id = i.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
-        left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
+        left join lateral (select max(k.done_on) filter (where k.source <> 'series') as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         """;
 
     /// <summary>
@@ -33,7 +33,7 @@ internal static class ItemSql
     public const string CallerJoins = """
         left join area a on a.id = i.area_id and (a.owner_id is null or a.owner_id = $1)
         left join users au on au.id = i.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
-        left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
+        left join lateral (select max(k.done_on) filter (where k.source <> 'series') as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
         """;
 
     /// <summary>The Eingang (inbox): open items of the top level without a day, a rule, an area or a pause (docs/PLAN-daily-use.md, "Small decisions"); the condition for an item of the alias <c>i</c>. <see cref="Inbox.Matches"/> is the same rule in memory.</summary>
@@ -114,7 +114,7 @@ public sealed class ReadToday(Zones zones, TimeProvider time) : Service<TodayQue
             from item i join item p on p.id = i.parent_id
             left join area a on a.id = p.area_id and (a.owner_id is null or a.owner_id = $1)
             left join users au on au.id = p.assignee_id and au.state = 'active' and au.hub_ended_at is null and au.roles && array['admin', 'member']::text[]
-            left join lateral (select max(k.done_on) as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
+            left join lateral (select max(k.done_on) filter (where k.source <> 'series') as last_done, max(k.due_on) as last_due from completion k where k.item_id = i.id) h on true
             where {Visible.Item} and p.holds = 'project' and p.state = 'open' and not p.paused and i.state = 'open' and (p.due_on is null or p.due_on <= $2) and {ItemSql.Awake("p")}
               and not exists (select 1 from item e where e.parent_id = i.parent_id and e.deleted_at is null and e.state = 'open' and (e.position, e.id) < (i.position, i.id))
             order by i.id limit $3

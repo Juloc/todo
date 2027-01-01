@@ -84,7 +84,7 @@ public sealed class ChangeFact(Zones zones, TimeProvider time) : Service<FactInp
         var due = was.DueOn;
         if (was.Comes != "once")
         {
-            var last = await c.Tx.QueryAsync("select max(done_on), max(due_on) from completion where item_id = $1",
+            var last = await c.Tx.QueryAsync("select max(done_on) filter (where source <> 'series'), max(due_on) from completion where item_id = $1",
                 r => (Done: r.IsDBNull(0) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(0), Due: r.IsDBNull(1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(1)), c.Ct, input.Id);
             var rule = new Rule(was.Comes, was.N ?? 1, was.Comes == "weekdays" ? "week" : was.Unit ?? "day", was.Days);
             due = was.StartsOn is { } s ? Recurrence.Next(rule, s, last[0].Done, last[0].Due) : null;

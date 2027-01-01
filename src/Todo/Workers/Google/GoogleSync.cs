@@ -18,14 +18,19 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
 {
     public const int MaxLinks = 2000, MaxWritesPerRun = 40;
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> Turns = new();
+
     /// <summary>
     /// Runs once for a person. Returns whether it changed anything on either side. Errors of the network or the quota end the run and set the back-off; they never escape. The access token is the base's
     /// (<see cref="OutsideTokens"/>: refreshed one at a time, a refused refresh token or a second 401 turns the connection into "connect again").
     /// </summary>
     public async Task<bool> RunAsync(Guid userId, CancellationToken ct)
     {
+        // one run at a time for a person: two at once would both take a new task in
+        var turn = Turns.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+        await turn.WaitAsync(ct);
         try { return await TryAsync(userId, ct); }
-        finally { foreach (var region in GoogleLive.Regions) hub.PublishRegion(GoogleLive.Topic(userId), region); }          // the Google page that is open says how it went
+        finally { turn.Release(); foreach (var region in GoogleLive.Regions) hub.PublishRegion(GoogleLive.Topic(userId), region); }          // the Google page that is open says how it went
     }
 
     private async Task<bool> TryAsync(Guid userId, CancellationToken ct)
@@ -109,6 +114,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         // parents before children, so a child finds its parent's item
         foreach (var t in page.Tasks.OrderBy(t => t.ParentId is null ? 0 : 1).ThenBy(t => t.Updated))
             changed |= await ApplyAsync(userId, list, t, zone, ct);
+        await Q.InSyncAsync(db, async q => { await SeriesSync.DetectAsync(q, userId, list.Id, ct); return 0; }, ct);
         var now = clock.GetUtcNow();
         DateTimeOffset? newest = page.Tasks.Count == 0 ? list.ResumeNewest : (list.ResumeNewest is { } r && r > page.Tasks.Max(t => t.Updated) ? r : page.Tasks.Max(t => t.Updated));
         if (page.NextPageToken is { } next)
@@ -137,6 +143,27 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         {
             var link = await q.FirstAsync("select item_id, synced_hash, closed_at is not null from google_link where list_id = $1 and google_id = $2 for update", r => new LinkRow(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, list.Id, t.Id);
 
+            var series = link is null ? null : await SeriesSync.OfItemAsync(q, link.ItemId, ct);
+            if (series is not null && link is { Closed: false })
+            {
+                if (t.Completed)
+                {
+                    // a title or note Google changed with the tick is taken, ours stays in the history
+                    if (await ItemSnapshot.LoadAsync(q, link.ItemId, ct, forUpdate: true) is { } before)
+                        await SeriesSync.TakeTextAsync(q, before, t.Title, t.Notes, ct);
+                    await SeriesSync.CompleteAsync(q, userId, link.ItemId, t, zone, ct);
+                    await SeriesSync.UnlinkAsync(q, link.ItemId, ct);
+                    await SeriesSync.LogAsync(q, userId, t.Deleted ? "completed deleted" : t.Hidden ? "completed hidden" : "completed stays", ct);
+                    return true;
+                }
+                // the occurrence is gone, the item and its history stay
+                if (t.Deleted)
+                {
+                    await SeriesSync.UnlinkAsync(q, link.ItemId, ct);
+                    await SeriesSync.LogAsync(q, userId, "open task deleted", ct);
+                    return true;
+                }
+            }
             if (t.Deleted)
             {
                 await q.ExecAsync("delete from google_skipped where list_id = $1 and google_id = $2", ct, list.Id, t.Id);
@@ -195,6 +222,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         if ((await q.QueryAsync("select 1 from google_outbox where op = 'delete' and list_id = $1 and google_id = $2", r => r.GetInt32(0), ct, list.Id, t.Id)).Count > 0) return false;
         // its item is unlinked but paired (in the bin when the list was linked again): the task is not a new item
         if ((await q.QueryAsync("select 1 from google_unlinked where user_id = $1 and list_google_id = $2 and google_id = $3", r => r.GetInt32(0), ct, userId, list.GoogleId, t.Id)).Count > 0) return false;
+        if (await SeriesSync.TakeAsync(q, userId, list.Id, t, zone, ct)) return true;
         var count = (await q.QueryAsync("select count(*) from google_link where user_id = $1", r => r.GetInt64(0), ct, userId))[0];
         if (count >= MaxLinks)
         {
@@ -221,6 +249,7 @@ internal sealed class GoogleSync(NpgsqlDataSource db, GoogleStore store, Outside
         if (t.Completed) await AddCompletionAsync(q, userId, id, t, zone, null, ct);
         await q.ExecAsync("insert into google_link (item_id, user_id, list_id, google_id, parent_google_id, synced_hash, google_updated, title_hash, note_hash) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
             ct, id, userId, list.Id, t.Id, t.ParentId, t.Fields.Fingerprint(), t.Updated, TaskJson.TextHash(t.Title), TaskJson.TextHash(t.Notes));
+        await SeriesSync.RememberAsync(q, list.Id, t.Id, id, title, ct);
         return true;
     }
 

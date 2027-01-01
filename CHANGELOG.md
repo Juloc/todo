@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## 0.7.5 (unreleased)
 
+- A task that Google brings again and again is recognised and asked about once: kept as a repeat it is one task with its history
 - A repeat is set in one line, "Alle" a number of your own and days, weeks, months or years, or written ("jeden zweiten Montag"); months also by weekday ("am ersten Montag"); the same in "Aufräumen"
 - In "Aufräumen" you can change a proposal or the task itself (title, list, day, repeat, done): the card then says "von dir geändert" and shows exactly what will be taken; one key brings back the proposal or the original
 - Long windows scroll on a phone, a loading bar in the JulOS window, right click wherever there is a menu, no letter behind app pictures

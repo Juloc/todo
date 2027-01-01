@@ -494,7 +494,7 @@ internal static class Items
         (DateOnly? Done, DateOnly? Due) before = (null, null);
         if (later)
         {
-            var b = await tx.QueryAsync("select max(done_on), max(due_on) from completion where item_id = $1 and done_on < $2",
+            var b = await tx.QueryAsync("select max(done_on) filter (where source <> 'series'), max(due_on) from completion where item_id = $1 and done_on < $2",
                 r => (r.IsDBNull(0) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(0), r.IsDBNull(1) ? (DateOnly?)null : r.GetFieldValue<DateOnly>(1)), ct, id, day);
             before = b[0];
         }

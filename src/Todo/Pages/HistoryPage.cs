@@ -11,10 +11,11 @@ namespace Todo.Pages;
 /// The cross leads back to the task's window.
 /// </summary>
 [Page("/items/{id:guid}/history", "items.read")]
-public sealed class HistoryPage(ReadItem read) : Page
+public sealed class HistoryPage(ReadItem read, ReadKeptTexts kept) : Page
 {
     private ItemView _v = default!;
     private bool _canWrite;
+    private KeptText[] _kept = [];
     private string _from = "/";
 
     public override async ValueTask Load(PageContext c)
@@ -24,6 +25,7 @@ public sealed class HistoryPage(ReadItem read) : Page
         var r = await c.Run(read, c.RouteGuid("id") ?? Guid.Empty);
         if (!r.Ok) { c.Fail(r.Error!); return; }
         _v = r.Value;
+        if (await c.Run(kept, _v.Item.Id) is { Ok: true } old) _kept = old.Value;
     }
 
     public override void Define(PageBody page)
@@ -35,6 +37,7 @@ public sealed class HistoryPage(ReadItem read) : Page
         if (_v.Item.Rule is not null && _v.Months is { } months) body.Add(new Card("panel.months", new MonthSquares(months)));
         if (_v.Rota.Length > 0 || _v.Shared.Length > 0) body.Add(new Card(_v.Rota.Length > 0 ? "item.who_did" : "item.people", new PeopleRows(_v)));
         body.Add(new History(_v, _canWrite && _v.Parent is null, here));
+        if (_kept.Length > 0) body.Add(new Card("item.kept", new RowList([.. _kept.Select(k => new ListRow(null, new Text(k.Title), new Text(k.Note)))])));
         page.Title("item.history").Place(_from.Split('?', '#')[0]).AddDialog(new DialogCard("item.history", window, [.. body], [], [], 'm') { CrossGoesBack = true });
         page.TitleOf(_v.Item.Title);
     }
